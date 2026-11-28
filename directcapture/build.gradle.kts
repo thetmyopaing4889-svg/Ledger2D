@@ -6,8 +6,8 @@ android {
         applicationId = "com.myanmar.cherrydirectcapture"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "18.0-smart-permission-test"
+        versionCode = 19
+        versionName = "19.0-verified-smart-setup"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -62,7 +62,7 @@ public final class BatchActivity extends Activity {
     private void draw(){
         permissionHandler.removeCallbacks(permissionTick);permissionLabel=null;permissionButton=null;
         panel.removeAllViews();footer.removeAllViews();footer.setVisibility(View.GONE);panel.setBackgroundColor(Color.WHITE);root.setBackgroundColor(Color.WHITE);footer.setBackgroundColor(Color.WHITE);
-        if(page!=1)label("🍒 Direct Capture Test 18",24);
+        if(page!=1)label("🍒 Direct Capture Test 19",24);
         if(page==2){draft();return;}
         if(page==1&&!CaptureService.armed()&&store.batchState(batch)==1){review();return;}
         label("စမ်းသပ် Chat များသာ • စာရင်းအစစ် မသိမ်းပါ",16);
@@ -71,8 +71,15 @@ public final class BatchActivity extends Activity {
         panel.addView(permissionLabel);panel.addView(permissionButton);
         connectionDeadline=android.os.SystemClock.uptimeMillis()+8000;
         refreshPermissionUi();
-        if(!CaptureService.armed()&&!CapturePermission.special(this)&&android.os.Build.VERSION.SDK_INT>=30)
-            button("Smart Permission Setup",v->smartSetup());
+        if(!CaptureService.armed()&&android.os.Build.VERSION.SDK_INT>=30){
+            boolean grant=CapturePermission.special(this);
+            label(grant?"Smart Permission • GRANTED":"Smart Permission • NOT GRANTED",14);
+            if(!grant){
+                String last=SetupProgress.read(this);
+                if(!"NOT_STARTED".equals(last))label("Setup: "+last+" • "+SetupProgress.message(last),13);
+                button("Smart Permission Setup",v->smartSetup());
+            }
+        }
         if(CaptureService.armed()){
             label("ဖမ်းယူမှု "+CaptureService.sessionSaved()+" ကြိမ်",16);
             button("Stop",v->{CaptureService.endSession();page=1;draw();});
@@ -85,6 +92,7 @@ public final class BatchActivity extends Activity {
         if(debug){
             label("Permission: "+CapturePermission.status(this).name(),14);
             label("Smart Setup grant: "+(CapturePermission.special(this)?"GRANTED":"NOT GRANTED"),14);
+            label("Smart Setup last stage: "+SetupProgress.read(this),14);
             label("Service: "+CaptureService.diagnostic(this),14);
             label("Lifecycle: "+CaptureService.lifecycleDiagnostic(this),14);
             label("Capture: "+CaptureService.captureDiagnostic(this),14);
@@ -131,7 +139,7 @@ public final class BatchActivity extends Activity {
     }
     private void permissionAction(){
         PermissionState.Status status=CapturePermission.status(this);
-        if(status==PermissionState.Status.DISABLED){if(CapturePermission.special(this))restorePermission(null);else openAccessibilitySettings();}
+        if(status==PermissionState.Status.DISABLED){if(CapturePermission.special(this))restorePermission(null);else dialog().setTitle("Permission ဖွင့်ရန်").setMessage("Smart Permission မရရှိသေးပါ။ ပုံမှန် Accessibility Settings သို့မဟုတ် Smart Setup ရွေးပါ။").setNegativeButton("မလုပ်တော့ပါ",null).setNeutralButton("Settings",(d,w)->openAccessibilitySettings()).setPositiveButton("Smart Setup",(d,w)->{if(android.os.Build.VERSION.SDK_INT>=30)smartSetup();else openAccessibilitySettings();}).show();}
         else if(status!=PermissionState.Status.READY)showConnection(null);
         else refreshPermissionUi();
     }
@@ -139,7 +147,7 @@ public final class BatchActivity extends Activity {
     private void smartSetup(){
         if(CapturePermission.special(this)){draw();return;}
         dialog().setTitle("Smart Permission Setup")
-            .setMessage("ကိုယ်ပိုင်ဖုန်းအတွက် Android Wireless Debugging ဖြင့် Cherry ကို System Settings ပြင်နိုင်သော အထူးအခွင့်အရေး တစ်ကြိမ်ပေးမည်။ အခွင့်အရေးကျယ်သောကြောင့် ယုံကြည်ရသော Test APK တွင်သာ သုံးပါ။ Wi-Fi ချိတ်ပါ။ Developer options > Wireless debugging > Pair device with pairing code ဖွင့်ပြီး Cherry notification တွင် code ၆ လုံးထည့်ပါ။ Setup ပြီးပါက Wireless debugging ပိတ်ပြီး Cherry pairing ကို Forget လုပ်ပါ။ စာသားများ မပို့ပါ။")
+            .setMessage("ကိုယ်ပိုင်ဖုန်းအတွက် Android Wireless Debugging ဖြင့် Cherry ကို System Settings ပြင်နိုင်သော အထူးအခွင့်အရေး တစ်ကြိမ်ပေးမည်။ အခွင့်အရေးကျယ်သောကြောင့် ယုံကြည်ရသော Test APK တွင်သာ သုံးပါ။ Wi-Fi ချိတ်ပါ။ Redmi/HyperOS တွင် ADB grant အတွက် USB debugging (Security settings) လိုနိုင်ပါသည်။ ၎င်းသည် အခွင့်အရေးကျယ်သော setting ဖြစ်ပြီး ကိုယ်တိုင်ဆုံးဖြတ်ပါ။ Developer options > Wireless debugging > Pair device with pairing code ဖွင့်ပြီး Cherry notification တွင် code ၆ လုံးထည့်ပါ။ Auto discovery မရမှ code + pairing port + connect port ကို space ခြားထည့်ပါ။ Setup ပြီးပါက Wireless debugging နှင့် ဖွင့်ခဲ့သော Security settings ကို ပိတ်ပြီး Cherry pairing ကို Forget လုပ်ပါ။ စာသားများ မပို့ပါ။")
             .setNegativeButton("မလုပ်တော့ပါ",null).setPositiveButton("စတင်မည်",(d,w)->{
                 if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFICATION_REQUEST);
@@ -167,7 +175,7 @@ public final class BatchActivity extends Activity {
         if(!foreground||CaptureService.armed())return;
         if(CapturePermission.status(this)==PermissionState.Status.READY){refreshPermissionUi();if(pkg!=null)startCapture(pkg);return;}
         if(CapturePermission.restoreOwn(this)){
-            connectionDeadline=android.os.SystemClock.uptimeMillis()+8000;refreshPermissionUi();showConnection(pkg);
+            connectionDeadline=android.os.SystemClock.uptimeMillis()+8000;refreshPermissionUi();showConnection(pkg,true);
         }else dialog().setMessage("Permission ပြန်ဖွင့်မရသေးပါ။ Android Settings မှ ဖွင့်နိုင်ပါသည်။")
             .setNegativeButton("ပိတ်မည်",null).setPositiveButton("Settings",(d,w)->openAccessibilitySettings()).show();
     }
@@ -188,7 +196,8 @@ public final class BatchActivity extends Activity {
         }else showConnection(pkg);
         return false;
     }
-    private void showConnection(String pkg){
+    private void showConnection(String pkg){showConnection(pkg,false);}
+    private void showConnection(String pkg,boolean fromRestore){
         if(connectionDialog!=null&&connectionDialog.isShowing())return;
         final long deadline=android.os.SystemClock.uptimeMillis()+8000;
         AlertDialog waiting=dialog().setTitle("Service ချိတ်ဆက်မှု")
@@ -202,6 +211,7 @@ public final class BatchActivity extends Activity {
             if(!foreground||!waiting.isShowing())return;
             PermissionState.Status current=CapturePermission.status(this);
             if(current==PermissionState.Status.READY){
+                if(fromRestore){waiting.dismiss();refreshPermissionUi();if(pkg!=null)startCapture(pkg);return;}
                 waiting.setMessage("Service ချိတ်ဆက်ပြီးပါပြီ။ Permission ထပ်ဖွင့်ရန် မလိုပါ။");
                 waiting.getButton(AlertDialog.BUTTON_POSITIVE).setText(pkg==null?"ပြီးပါပြီ":"ဆက်လုပ်မည်");
             }else if(current==PermissionState.Status.DISABLED){
