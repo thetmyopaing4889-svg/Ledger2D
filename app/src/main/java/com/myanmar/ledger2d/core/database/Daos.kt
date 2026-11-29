@@ -237,6 +237,8 @@ data class AgentStatementCommissionRow(
 }
 
 @Dao interface AuditDao {
+    @Query("SELECT * FROM audit_events WHERE entityType = 'DIRECT_ENTRY_BATCH' AND action = :requestAction ORDER BY id LIMIT 1")
+    suspend fun directBatchReceipt(requestAction: String): AuditEventEntity?
     @Query("SELECT * FROM audit_events ORDER BY createdAt DESC") fun observeAll(): Flow<List<AuditEventEntity>>
     @Insert suspend fun insert(value: AuditEventEntity): Long
 }
