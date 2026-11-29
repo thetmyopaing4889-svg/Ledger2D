@@ -69,6 +69,9 @@ import com.myanmar.ledger2d.core.database.*
 import com.myanmar.ledger2d.core.design.*
 import com.myanmar.ledger2d.core.domain.*
 import com.myanmar.ledger2d.core.model.DrawSession
+import com.myanmar.ledger2d.core.repository.DirectEntryDraft
+import com.myanmar.ledger2d.core.repository.DirectBatchPreview
+import com.myanmar.ledger2d.core.repository.DirectDraftState
 import com.myanmar.ledger2d.core.profile.ProfileKind
 import com.myanmar.ledger2d.core.profile.ProfilePhotoChange
 import java.text.NumberFormat
@@ -1234,6 +1237,11 @@ fun CustomerFormScreen(vm:LedgerViewModel,id:Long,agentId:Long,onBack:()->Unit){
 }
 @Composable
 fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: Long, onBack: () -> Unit, entryId: Long = 0L, quickEntry: Boolean = false) {
+    if (quickEntry && entryId == 0L && com.myanmar.ledger2d.BuildConfig.DEBUG &&
+        com.myanmar.ledger2d.BuildConfig.APPLICATION_ID.endsWith(".directimportpreview")) {
+        DirectQuickEntryScreen(vm,onBack)
+        return
+    }
     val language = LocalLanguage.current
     var agentId by rememberSaveable(initialAgentId, quickEntry) { mutableStateOf(if (quickEntry) language.defaultAgentId else initialAgentId) }
     var customerId by rememberSaveable(initialCustomerId, quickEntry) { mutableStateOf(if (quickEntry) language.defaultCustomerId else initialCustomerId) }
@@ -1385,6 +1393,209 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
         }
     }
 }
+
+/** Isolated preview. Existing single-entry and edit paths remain unchanged. */
+@Composable private fun DirectQuickEntryScreen(vm:LedgerViewModel,onBack:()->Unit){
+    val language=LocalLanguage.current
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner=androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val coroutine=rememberCoroutineScope()
+    val initial=remember{DirectForm(language.defaultAgentId,language.defaultCustomerId,language.selectedDate,language.selectedSession)}
+    val loaded=remember{runCatching{DirectEntryJournal.load(context)?:initial}}
+    var readError by remember{mutableStateOf(loaded.isFailure)}
+    var form by remember{mutableStateOf(loaded.getOrDefault(initial))}
+    var error by remember{mutableStateOf("")}
+    var saving by remember{mutableStateOf(false)}
+    var receipt by remember{mutableStateOf<List<Long>>(emptyList())}
+    var deleteId by remember{mutableStateOf<String?>(null)}
+    val agents by vm.agents.collectAsStateWithLifecycle()
+    val customers by remember(form.agent){vm.customers(form.agent)}.collectAsStateWithLifecycle(initialValue=emptyList())
+    val scoped=customers.filter{it.agentId==form.agent}
+    val scopeReady=agents.any{it.id==form.agent}&&scoped.any{it.id==form.customer}
+    val date=runCatching{LocalDate.parse(form.date)}.getOrNull()
+    val locked=saving||form.captureToken!=null||form.saveToken!=null||receipt.isNotEmpty()||readError
+    val scopeLocked=locked||form.drafts.any{it.origin!="manual"}
+    val active=form.drafts.first{it.id==form.active}
+    val revision by vm.revision.collectAsStateWithLifecycle()
+    fun persist(next:DirectForm):Boolean{
+        if(readError)return false
+        return runCatching{DirectEntryJournal.save(context,next);form=next;true}
+            .getOrElse{error="စာရင်း ယာယီသိမ်း၍ မရပါ။";false}
+    }
+    DisposableEffect(lifecycleOwner){
+        val observer=androidx.lifecycle.LifecycleEventObserver{_,event->
+            if(event==androidx.lifecycle.Lifecycle.Event.ON_RESUME){
+                runCatching{DirectEntryJournal.load(context)}.onSuccess{if(it!=null)form=it}
+                    .onFailure{readError=true}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose{lifecycleOwner.lifecycle.removeObserver(observer)}
+    }
+    val previewKey=listOf(form.agent,form.customer,form.date,form.session,form.backdated,form.drafts,revision,scopeReady)
+    var preview by remember(previewKey){mutableStateOf<DirectBatchPreview?>(null)}
+    LaunchedEffect(previewKey){
+        if(scopeReady&&date!=null&&form.drafts.any{it.body.isNotBlank()}){
+            kotlinx.coroutines.delay(180)
+            val frozen=form
+            preview=runCatching{vm.directBatchPreview(frozen.scope(),frozen.drafts)}.getOrElse{
+                if(it is kotlinx.coroutines.CancellationException)throw it
+                DirectBatchPreview(ParseResult.Error("စာရင်း ပြန်စစ်ပါ။"))
+            }
+        }
+    }
+    fun launchImport(){
+        if(!scopeReady||date==null||!DrawSchedule.isWeekday(date)||form.saveToken!=null||readError)return
+        if(form.captureToken==null&&!persist(form.copy(captureToken=directId())))return
+        if(form.reviewed.isNotEmpty())return
+        runCatching{
+            context.startActivity(android.content.Intent().setClassName(context,"com.myanmar.cherrydirectcapture.BatchActivity"))
+        }.onFailure{error="Import ဖွင့်၍ မရပါ။"}
+    }
+    fun submitBatch(){
+        if(saving||readError||form.captureToken!=null||date==null)return
+        if(form.saveToken==null){
+            if(!scopeReady||preview?.canConfirm!=true)return
+            if(!persist(form.copy(saveToken=directId())))return
+        }
+        val frozen=form
+        val token=checkNotNull(frozen.saveToken)
+        saving=true;error=""
+        coroutine.launch{
+            try{
+                val result=vm.directBatchConfirm(token,frozen.scope(),frozen.drafts)
+                val empty=DirectEntryDraft(directId(),"")
+                if(persist(frozen.copy(drafts=listOf(empty),active=empty.id,saveToken=null)))receipt=result.ids
+                else error="သိမ်းပြီးသား ရလဒ် ပြန်ရယူရန် အတည်ပြုမည် နှိပ်ပါ။"
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){
+                // If Room positively confirms there is no receipt after failure,
+                // permit correction; otherwise keep the immutable retry token.
+                val absent=runCatching{!vm.directBatchReceiptExists(token)}.getOrDefault(false)
+                if(absent)persist(frozen.copy(saveToken=null))
+                error=e.message?:"စာရင်းသွင်း၍ မရပါ။"
+            }finally{saving=false}
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled=saving){}
+    if(form.reviewed.isNotEmpty()){
+        var selectedAgent by remember(form.captureToken){mutableStateOf(0L)}
+        var selectedCustomer by remember(form.captureToken){mutableStateOf(0L)}
+        var mismatch by remember(form.captureToken){mutableStateOf(false)}
+        val targetCustomers by remember(selectedAgent){vm.customers(selectedAgent)}.collectAsStateWithLifecycle(initialValue=emptyList())
+        val valid=agents.any{it.id==selectedAgent}&&targetCustomers.any{it.id==selectedCustomer&&it.agentId==selectedAgent}
+        fun accept(){
+            if(!valid)return
+            val existing=form.drafts.filter{it.body.isNotBlank()}
+            val next=existing+form.reviewed
+            if(persist(form.copy(agent=selectedAgent,customer=selectedCustomer,drafts=next,active=form.reviewed.first().id,
+                captureToken=null,reviewed=emptyList(),reviewedChat="")))mismatch=false
+        }
+        val oldAgent=agents.firstOrNull{it.id==form.agent}?.name?:"—"
+        val oldCustomer=scoped.firstOrNull{it.id==form.customer}?.name?:"—"
+        val newAgent=agents.firstOrNull{it.id==selectedAgent}?.name?:"—"
+        val newCustomer=targetCustomers.firstOrNull{it.id==selectedCustomer}?.name?:"—"
+        AlertDialog(onDismissRequest={},title={Text(if(mismatch)"ဒိုင် / ထိုးသား မတူပါ" else "ဒိုင်နှင့် ထိုးသား အတည်ပြုရန်")},
+            text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("${form.reviewedChat} • ${form.reviewed.size} စောင်")
+                Text("${form.date} • ${form.session.label}")
+                Text("မူလ • $oldAgent / $oldCustomer")
+                if(mismatch){
+                    Text("အသစ် • $newAgent / $newCustomer")
+                    Text("Input Box ရှိ မူလစာများပါ ဒိုင်/ထိုးသားအသစ်သို့ ပြောင်းမည်။")
+                }else{
+                    PremiumScopeDropdown("ဒိုင်ရွေးပါ",newAgent,agents.map{it.id to it.name},selectedAgent,Modifier.fillMaxWidth(),enabled=true){selectedAgent=it;selectedCustomer=0L}
+                    PremiumScopeDropdown("ထိုးသားရွေးပါ",newCustomer,targetCustomers.filter{it.agentId==selectedAgent}.map{it.id to it.name},selectedCustomer,Modifier.fillMaxWidth(),enabled=selectedAgent>0){selectedCustomer=it}
+                }
+            }},
+            confirmButton={TextButton(enabled=valid,onClick={
+                if(!mismatch&&(selectedAgent!=form.agent||selectedCustomer!=form.customer))mismatch=true else accept()
+            }){Text(if(mismatch)"ပြောင်းမည်" else "အတည်ပြုမည်")}},
+            dismissButton={TextButton(onClick={
+                if(mismatch)mismatch=false
+                else persist(form.copy(captureToken=null,reviewed=emptyList(),reviewedChat=""))
+            }){Text(if(mismatch)"ပြန်ရွေးမည်" else "မထည့်တော့ပါ")}})
+    }
+    deleteId?.let{id->AlertDialog(onDismissRequest={deleteId=null},title={Text("စာစောင် ဖယ်ရှားရန်")},
+        text={Text("ရွေးထားသောစာကို ဖယ်ရှားမည်။")},confirmButton={TextButton(onClick={
+            val remain=form.drafts.filterNot{it.id==id}.ifEmpty{listOf(DirectEntryDraft(directId(),""))}
+            persist(form.copy(drafts=remain,active=remain.first().id));deleteId=null
+        }){Text("ဖယ်ရှားမည်")}},dismissButton={TextButton(onClick={deleteId=null}){Text("မဖယ်ပါ")}})}
+    if(receipt.isNotEmpty())AlertDialog(onDismissRequest={receipt=emptyList()},title={Text("စာရင်းသွင်းပြီးပါပြီ")},
+        text={Text("စာ ${receipt.size} စောင် သိမ်းပြီးပါပြီ။")},confirmButton={TextButton(onClick={receipt=emptyList()}){Text("ဆက်သွင်းရန်")}},
+        dismissButton={TextButton(onClick={receipt=emptyList();onBack()}){Text("ပြီးပါပြီ")}})
+    AppScaffold("2D Form\nစာရင်းသွင်းရန်",{if(!saving)onBack()},includeQuickEntryFab=false){padding->
+        Column(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground().imePadding()){
+            LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=AppDimens.screen,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                item{
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        PremiumScopeDropdown(language.translate("ဒိုင်ရွေးပါ"),agents.firstOrNull{it.id==form.agent}?.name?:"—",
+                            agents.map{it.id to it.name},form.agent,Modifier.weight(1f),enabled=!scopeLocked,
+                            avatar={id->CherryProfileAvatar(vm.profilePhotos,ProfileKind.AGENT,id,Modifier.size(32.dp))}){id->
+                            if(id!=form.agent)persist(form.copy(agent=id,customer=0L))
+                        }
+                        PremiumScopeDropdown(language.translate("ထိုးသားရွေးပါ"),scoped.firstOrNull{it.id==form.customer}?.name?:"—",
+                            scoped.map{it.id to it.name},form.customer,Modifier.weight(1f),enabled=!scopeLocked&&agents.any{it.id==form.agent},
+                            avatar={id->CherryProfileAvatar(vm.profilePhotos,ProfileKind.CUSTOMER,id,Modifier.size(32.dp))}){persist(form.copy(customer=it))}
+                    }
+                }
+                item{BetEntryDateSessionRow(form.date,form.session,!scopeLocked,{if(persist(form.copy(date=it)))language.setDate(it)},
+                    {if(persist(form.copy(session=it)))language.setSession(it)})}
+                item{Row(verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=form.backdated,onCheckedChange={persist(form.copy(backdated=it))},enabled=!locked)
+                    Text(language.translate("နောက်ကြောင်းပြန်စာရင်းသွင်းခြင်း"),style=MaterialTheme.typography.bodyMedium)
+                }}
+                item{
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text("Input Box",Modifier.weight(1f),fontWeight=FontWeight.Bold,color=AppColors.PrimaryDeep)
+                        TextButton(enabled=scopeReady&&date!=null&&!saving&&!readError&&form.saveToken==null&&form.reviewed.isEmpty(),onClick={launchImport()}){
+                            Text(if(form.captureToken!=null)"Import ဆက်လုပ်ရန်" else "Import")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
+                        form.drafts.forEachIndexed{index,d->
+                            val status=preview?.states?.get(d.id)
+                            val tint=when(status){
+                                DirectDraftState.VALID->Color(0xFF16834A)
+                                DirectDraftState.CLOSED,DirectDraftState.INVALID->Color(0xFFB3261E)
+                                DirectDraftState.OVER_LIMIT->Color(0xFFC56A00)
+                                else->Color(0xFF777777)
+                            }
+                            Surface(shape=RoundedCornerShape(9.dp),color=if(d.id==form.active)Color(0xFFFDE1EA) else Color.White,
+                                border=BorderStroke(if(d.id==form.active)2.dp else 1.dp,tint),
+                                modifier=Modifier.size(42.dp).clickable(enabled=!locked){persist(form.copy(active=d.id))}){
+                                Box(contentAlignment=Alignment.Center){Text("${index+1}",fontWeight=FontWeight.Bold,color=tint)}
+                            }
+                        }
+                        TextButton(enabled=!locked&&form.drafts.size<200,onClick={
+                            val d=DirectEntryDraft(directId(),"");persist(form.copy(drafts=form.drafts+d,active=d.id))
+                        }){Text("+")}
+                    }
+                    OutlinedTextField(active.body,{value->
+                        if(value.length<=250000)persist(form.copy(drafts=form.drafts.map{if(it.id==active.id)it.copy(body=value)else it}))
+                    },Modifier.fillMaxWidth().heightIn(min=130.dp),enabled=!locked,
+                        label={Text(language.translate("စာရင်းထည့်ရန်"))},placeholder={Text("ဥပမာ 456ခွေပူး1000၊ 20.39R2000")},
+                        shape=premiumSelectorShape,colors=premiumSelectorColors())
+                    if(form.drafts.size>1||active.body.isNotBlank())TextButton(enabled=!locked,onClick={deleteId=active.id}){Text("ဖယ်ရှားရန်")}
+                }
+                item{BetEntryFormatGrid(active.format,!locked){f->persist(form.copy(drafts=form.drafts.map{if(it.id==active.id)it.copy(format=f)else it}))}}
+                item{
+                    if(!scopeReady)UnavailableState(language.text("ဒိုင်နှင့် ထိုးသား ရွေးပါ","Select an agent and customer"))
+                    else if(preview==null&&form.drafts.any{it.body.isNotBlank()})LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else PreviewCard(preview?.let{BetPreview(it.parse,it.validation,issues=it.issues)}?:BetPreview(emptyInput=true))
+                }
+                if(error.isNotBlank())item{UnavailableState(error)}
+                if(readError)item{UnavailableState("ယာယီစာရင်း ဖိုင်ကို မဖတ်နိုင်ပါ။ မူရင်းဖိုင်ကို မဖျက်ထားပါ။")}
+                if(form.saveToken!=null&&!saving)item{Text("ယခင်အတည်ပြုချက် ရလဒ်ကို ပြန်ရယူရန် အတည်ပြုမည် နှိပ်ပါ။")}
+            }
+            Surface(color=Color(0xFFFCEEF3),shadowElevation=10.dp){
+                BetEntryConfirmButton(onClick={submitBatch()},modifier=Modifier.fillMaxWidth().padding(AppDimens.screen),
+                    enabled=!saving&&!readError&&receipt.isEmpty()&&form.captureToken==null&&date!=null&&(form.saveToken!=null||(scopeReady&&preview?.canConfirm==true)),saving=saving)
+            }
+        }
+    }
+}
+
 @Composable private fun PreviewCard(preview:BetPreview){
     ElevatedCard{
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){

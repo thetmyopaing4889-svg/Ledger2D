@@ -334,6 +334,15 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
         }
     }
 
+    private val directBatchWriter by lazy { com.myanmar.ledger2d.core.repository.DirectEntryBatchWriter(container) }
+    suspend fun directBatchPreview(scope:com.myanmar.ledger2d.core.repository.DirectEntryScope,
+        drafts:List<com.myanmar.ledger2d.core.repository.DirectEntryDraft>)=directBatchWriter.preview(scope,drafts)
+    suspend fun directBatchConfirm(requestId:String,scope:com.myanmar.ledger2d.core.repository.DirectEntryScope,
+        drafts:List<com.myanmar.ledger2d.core.repository.DirectEntryDraft>)=mutationMutex.withLock {
+        directBatchWriter.confirm(requestId,scope,drafts).also{changed()}
+    }
+    suspend fun directBatchReceiptExists(requestId:String)=container.database.auditDao().directBatchReceipt("CREATE:$requestId")!=null
+
     fun refreshPreview(customerId:Long,agentId:Long,date:LocalDate,session:DrawSession,raw:String,format:QuickFormat,editingEntryId:Long=0L,allowBackdated:Boolean=false){
         val requestId=++previewRequestId
         // Empty input is a normal initial state, not a limit/closed-number error.

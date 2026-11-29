@@ -1,0 +1,37 @@
+package com.myanmar.ledger2d.feature.main
+import android.app.Application
+import com.myanmar.ledger2d.core.model.DrawSession
+import com.myanmar.ledger2d.core.repository.DirectEntryDraft
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[33],manifest=Config.NONE,application=Application::class)
+class DirectEntryJournalTest {
+    @Test fun explicitReviewPreservesScopeAndManualDraftAndCannotPublishTwice(){
+        val c=RuntimeEnvironment.getApplication()
+        val manual=DirectEntryDraft("manual1","12 1000")
+        val form=DirectForm(11L,22L,"2026-11-30",DrawSession.MORNING,drafts=listOf(manual),captureToken="request1")
+        DirectEntryJournal.save(c,form)
+        val rows=JSONArray().put(JSONObject().put("include",true).put("body","20 1000\n21 1000"))
+            .put(JSONObject().put("include",false).put("body","UI"))
+            .put(JSONObject().put("include",true).put("body","34 1000"))
+        assertTrue(DirectEntryJournal.hasPendingCapture(c))
+        assertTrue(DirectEntryJournal.acceptReview(c,"batch1","Dummy Chat",rows))
+        val result=DirectEntryJournal.load(c)!!
+        assertEquals(form.scope(),result.scope())
+        assertEquals(listOf(manual),result.drafts)
+        assertEquals(listOf("20 1000\n21 1000","34 1000"),result.reviewed.map{it.body})
+        assertEquals(listOf("request1_0","request1_2"),result.reviewed.map{it.id})
+        assertFalse(DirectEntryJournal.hasPendingCapture(c))
+        assertFalse(DirectEntryJournal.acceptReview(c,"batch1","Dummy Chat",rows))
+        DirectEntryJournal.cancelCapture(c)
+        assertEquals(listOf(manual),DirectEntryJournal.load(c)!!.drafts)
+    }
+}

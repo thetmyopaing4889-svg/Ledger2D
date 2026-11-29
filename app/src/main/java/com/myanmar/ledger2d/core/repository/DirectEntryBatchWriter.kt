@@ -46,7 +46,7 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
         DirectBatchPreview(ParseResult.Error(message),states=drafts.associate{it.id to DirectDraftState.INVALID},issues=listOf(message)),emptyList())
     private fun validDrafts(drafts:List<DirectEntryDraft>)=drafts.size in 1..200&&
         drafts.sumOf{it.body.length.toLong()}<=250000L&&drafts.map{it.id}.distinct().size==drafts.size&&
-        drafts.all{it.id.matches(Regex("[A-Za-z0-9_-]{1,100}"))&&it.body.isNotBlank()&&it.origin.length in 1..180&&
+        drafts.all{it.id.matches(Regex("[A-Za-z0-9_-]{1,100}"))&&it.origin.length in 1..180&&
             it.origin.matches(Regex("[A-Za-z0-9_./:-]+"))}
     private suspend fun prepare(scope:DirectEntryScope,drafts:List<DirectEntryDraft>):Prepared {
         if(!validDrafts(drafts))return failure(drafts,"စာရင်းတစ်ခုချင်း ပြည့်စုံစွာ ထည့်ပါ။")
