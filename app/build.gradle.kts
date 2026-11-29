@@ -67,6 +67,16 @@ android {
     }
 }
 
+ // Robolectric 4.14.1 already supplies desktop conscrypt-openjdk-uber.
+ // Android's AAR contains identically named Java classes but Android-only JNI.
+ // Keep the verified Build 19 AAR in the APK; exclude it only from host tests.
+configurations.configureEach {
+    if (name.endsWith("UnitTestRuntimeClasspath", ignoreCase = true) ||
+        name.endsWith("UnitTestCompileClasspath", ignoreCase = true)) {
+        exclude(group = "org.conscrypt", module = "conscrypt-android")
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     // Tolerant HTML5 parser; mirrors the Colab HTMLParser's visible-text extraction.

@@ -160,8 +160,17 @@ class TwoDReaderCatalogTest {
         val debugManifest = File("src/debug/AndroidManifest.xml").readText()
         val mainStrings = File("src/main/res/values/strings.xml").readText()
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(debugManifest.contains("android:label=\"@string/app_name\""))
         assertTrue(mainStrings.contains("Cherry 2D Ledger"))
+        if (gradle.contains("applicationIdSuffix = \".directimportpreview\"")) {
+            assertTrue(debugManifest.contains("android:label=\"Cherry Direct Import Preview\""))
+            assertTrue(!debugManifest.contains("android.intent.action.MAIN"))
+            assertTrue(debugManifest.contains("android.permission.WRITE_SECURE_SETTINGS"))
+            val mainManifest = File("src/main/AndroidManifest.xml").readText()
+            assertTrue(!mainManifest.contains("WRITE_SECURE_SETTINGS"))
+            assertTrue(!mainManifest.contains("cherrydirectcapture"))
+            return
+        }
+        assertTrue(debugManifest.contains("android:label=\"@string/app_name\""))
         // A dedicated SET LIVE debug test is intentionally a different install.
         // Keep verifying the original preview ID on all non-probe branches.
         if (gradle.contains("applicationIdSuffix = \".setintegrationtest\"")) {
