@@ -1,9 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Use the full Cherry LIVE UI in this integration-test debug APK.
-         The main manifest supplies the only launcher. No probe-only process. -->
-    <application
-        android:label="@string/app_name"
-        tools:replace="android:label"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions"/>
+    <queries><package android:name="com.viber.voip"/></queries>
+    <application android:label="Cherry Direct Import Preview" tools:replace="android:label">
+        <activity android:name="com.myanmar.cherrydirectcapture.BatchActivity"
+            android:exported="false" android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
+        <service android:name="com.myanmar.cherrydirectcapture.CaptureService" android:exported="true"
+            android:label="Cherry Direct Import Preview" android:stopWithTask="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/direct_capture_service"/>
+        </service>
+        <service android:name="com.myanmar.cherrydirectcapture.SmartSetupService" android:exported="false"
+            android:process=":setup" android:foregroundServiceType="shortService" android:stopWithTask="true"/>
+        <receiver android:name="com.myanmar.cherrydirectcapture.SmartSetupReply" android:exported="false" android:process=":setup"/>
+    </application>
 </manifest>

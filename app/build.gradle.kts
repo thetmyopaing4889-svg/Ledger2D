@@ -44,8 +44,8 @@ android {
             // Never ask testers to uninstall their ledger to compare Rules layouts.
             // Full Cherry LIVE with SET integration in an isolated debug install.
             // Do not overwrite production, rulespreview, 15s or 3s probe APKs.
-            applicationIdSuffix = ".setintegrationtest"
-            versionNameSuffix = "-set-integration-preview"
+            applicationIdSuffix = ".directimportpreview"
+            versionNameSuffix = "-direct-import-preview"
         }
         release {
             // Keep the distributable release APK complete. R8/resource shrinking
@@ -61,7 +61,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.merges += setOf("META-INF/LICENSE","META-INF/LICENSE.txt","META-INF/NOTICE","META-INF/NOTICE.txt","META-INF/DEPENDENCIES")
+    }
 }
 
 dependencies {
@@ -90,6 +93,10 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    // Build 19 setup is restricted to the isolated debug preview.
+    debugImplementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    debugImplementation("org.conscrypt:conscrypt-android:2.5.3")
+    debugImplementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -41,7 +41,7 @@ class LedgerApplication : Application() {
             (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
                 ?.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() }?.processName
         }
-        if (BuildConfig.DEBUG && processName == packageName + ":setprobe") return
+        if (BuildConfig.DEBUG && (processName == packageName + ":setprobe" || processName == packageName + ":setup")) return
         LedgerApplicationContextHolder.context = this
         registerActivityLifecycleCallbacks(LiveAppVisibility)
 

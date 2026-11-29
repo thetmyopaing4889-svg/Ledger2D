@@ -1,0 +1,480 @@
+package com.myanmar.cherrydirectcapture;
+
+import android.accessibilityservice.AccessibilityService;
+import com.myanmar.ledger2d.R;
+import com.myanmar.ledger2d.feature.main.DirectEntryJournal;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.os.PowerManager;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.List;
+import android.view.View;
+import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.TextView;
+import android.widget.FrameLayout;
+import android.graphics.drawable.GradientDrawable;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class CaptureService extends AccessibilityService {
+    // Session is explicit and in-memory; process death or unbind disarms.
+    private static boolean session;
+    private static CaptureService instance;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private boolean selfTest;
+    private int sessionBaseline;
+    private String sessionId="", targetPackage="", observedTitle="";
+    private boolean screenReceiverRegistered;
+    private final BroadcastReceiver screenReceiver=new BroadcastReceiver() {
+        @Override public void onReceive(Context c,Intent intent) {
+            if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                endSession();
+                record("screen off; session stopped");
+            }
+        }
+    };
+    private static boolean ownActivityVisible;
+    private final Runnable testTimeout=()->finishSelfTest("timeout; no self-test click");
+    private WindowManager manager;
+    private LinearLayout overlay;
+    private Button capture;
+    private ImageButton orb;
+    private TextView counter;
+    private CaptureStore store;
+    static String targetDiagnostic(Context c) {
+        return c.getSharedPreferences("capture_health",MODE_PRIVATE).getString("target","no target event yet");
+    }
+    static String captureDiagnostic(Context c) {
+        return c.getSharedPreferences("capture_health",MODE_PRIVATE).getString("capture","no capture attempt yet");
+    }
+    private void recordTarget(String reason) {
+        getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("target",reason).apply();
+    }
+    private void recordCapture(String reason) {
+        getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("capture",reason).apply();
+    }
+
+    static boolean connected() { return instance!=null && instance.screenReceiverRegistered; }
+    static boolean armed() { return connected() && session; }
+    static boolean beginSession() { return beginSession(""); }
+    static boolean beginSession(String pkg) {
+        if(!connected() || instance.locked() || !DirectEntryJournal.hasPendingCapture(instance) || !"com.viber.voip".equals(pkg) || CapturePermission.status(instance)!=PermissionState.Status.READY) return false;
+        endSession();
+        if(!pkg.isEmpty() && !CapturePolicy.target(pkg)) return false;
+        instance.targetPackage=pkg;instance.observedTitle="";
+        instance.sessionId=instance.store.beginBatch(pkg);
+        session=true;
+        instance.sessionBaseline=instance.store.count();
+        instance.record("session started; open authorized test chat");
+        instance.recordTarget("checked only on explicit capture");
+        instance.recordCapture("no capture attempt yet");
+        instance.recordOverlay("creating session overlay");
+        instance.show();
+        if(instance.overlay==null) {
+            endSession();
+            instance.record("session could not start: overlay unavailable");
+            return false;
+        }
+        return true;
+    }
+    static void endSession() {
+        session=false;
+        if(instance!=null) {
+            instance.handler.removeCallbacksAndMessages(null);
+            if(instance.selfTest) instance.finishSelfTest("stopped");
+            instance.hide();
+            instance.closeBatch();
+            instance.record("session stopped");
+        }
+    }
+    private void closeBatch() {
+        if(store!=null && !sessionId.isEmpty()) store.stopBatch(sessionId);
+        sessionId=""; targetPackage=""; observedTitle="";
+    }
+    static String diagnostic(Context c) {
+        return c.getSharedPreferences("capture_health",MODE_PRIVATE)
+                .getString("state","no service connection recorded");
+    }
+    private void record(String reason) {
+        // Never include text, node contents, chat names or non-target package names.
+        getSharedPreferences("capture_health",MODE_PRIVATE).edit()
+            .putString("state",reason).apply();
+    }
+    @Override protected void onServiceConnected() {
+        super.onServiceConnected();
+        session=false;
+        instance=this;
+        manager=(WindowManager)getSystemService(WINDOW_SERVICE);
+        if(store==null) store=new CaptureStore(this);
+        if(!screenReceiverRegistered) {
+            IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);
+            if(Build.VERSION.SDK_INT>=33) registerReceiver(screenReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(screenReceiver,filter);
+            screenReceiverRegistered=true;
+        }
+        record("service connected; start session");
+        lifecycle("connected");
+    }
+    private boolean locked() {
+        KeyguardManager km=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+        PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
+        return (km!=null && km.isKeyguardLocked()) || (pm!=null && !pm.isInteractive());
+    }
+    private String category(String pkg) {
+        if(CapturePolicy.target(pkg)) return pkg;
+        if(getPackageName().equals(pkg)) return "test app";
+        if("com.android.systemui".equals(pkg)) return "system UI";
+        return pkg.isEmpty()?"no root":"other app";
+    }
+    // The session overlay is intentionally independent of Activity focus and roots.
+    // No package/tree query on app transitions. Self-test remains own-app only.
+    static void activityVisible(boolean visible) {
+        ownActivityVisible=visible;
+        if(!visible && instance!=null && instance.selfTest)
+            instance.finishSelfTest("cancelled: left test app");
+    }
+    static int sessionSaved() {
+        return armed() && instance.store!=null
+            ? Math.max(0,instance.store.count()-instance.sessionBaseline) : 0;
+    }
+    static void testOverlay() {
+        if(instance==null) return;
+        endSession();
+        if(!ownActivityVisible || instance.locked()) {
+            instance.recordSelfTest("refused: test app not visible or device locked");
+            return;
+        }
+        instance.selfTest=true;
+        instance.recordSelfTest("creating accessibility overlay");
+        instance.show(); // independent of getRootInActiveWindow and event routing
+        if(instance.selfTest) instance.handler.postDelayed(instance.testTimeout,15000);
+    }
+    static String selfTestDiagnostic(Context c) {
+        return c.getSharedPreferences("capture_health",MODE_PRIVATE).getString("self_test","not tested");
+    }
+    private void recordSelfTest(String reason) {
+        getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("self_test",reason).apply();
+    }
+    private void finishSelfTest(String reason) {
+        handler.removeCallbacks(testTimeout);
+        selfTest=false;
+        hide();
+        recordSelfTest(reason);
+    }
+    static String windowDiagnostic(Context c) {
+        return c.getSharedPreferences("capture_health",MODE_PRIVATE).getString("windows","no capture attempt");
+    }
+    // Explicit capture press only: record coarse package categories and window metadata,
+    // not names, message contents, accessibility descriptions or hidden-window content.
+    private void recordWindows(String source) {
+        StringBuilder out=new StringBuilder(source);
+        try {
+            List<AccessibilityWindowInfo> windows=getWindows();
+            int seen=0;
+            for(AccessibilityWindowInfo w:windows) {
+                try {
+                    if(seen++>=12) continue;
+                    out.append("; type=").append(w.getType()).append(" active=").append(w.isActive())
+                        .append(" focused=").append(w.isFocused());
+                    if(w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION &&
+                       (w.isActive() || w.isFocused())) {
+                        AccessibilityNodeInfo root=w.getRoot();
+                        if(root!=null) try {
+                            out.append(" app=").append(category(root.getPackageName()==null?"":root.getPackageName().toString()));
+                        } finally {root.recycle();}
+                    }
+                } finally {w.recycle();}
+            }
+        } catch(RuntimeException e) {out.append("; error=").append(e.getClass().getSimpleName());}
+        getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("windows",out.toString()).apply();
+    }
+    static String overlayDiagnostic(Context c) {
+        return c.getSharedPreferences("capture_health",MODE_PRIVATE).getString("overlay","not tested");
+    }
+    private void recordOverlay(String reason) {
+        getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("overlay",reason).apply();
+    }
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        // No app detection, tree access, or text collection on events.
+        if((armed() || selfTest) && locked()) endSession();
+    }
+    private void show() {
+        if(overlay!=null) return;
+        if(manager==null) {
+            if(selfTest) finishSelfTest("failed: WindowManager unavailable");
+            else recordOverlay("failed: WindowManager unavailable");
+            return;
+        }
+        final boolean testing=selfTest;
+        LinearLayout layout=new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        if(!testing){showOrb(layout);return;}
+        capture=new Button(this); capture.setAllCaps(false);
+        capture.setTextColor(Color.WHITE); capture.setBackgroundColor(Color.rgb(170,24,61));
+        refresh();
+        if(testing) capture.setText("Overlay စမ်းမည်");
+        capture.setOnClickListener(v->{
+            if(testing) {
+                if(selfTest && ownActivityVisible && !locked()) {
+                    finishSelfTest("PASS: self-test click received; no chat read");
+                    toast("Overlay ခလုတ် အလုပ်လုပ်သည်");
+                }
+            } else if(!selfTest) captureOnce();
+        });
+        Button stop=new Button(this); stop.setAllCaps(false); stop.setText("Stop");
+        stop.setOnClickListener(v->endSession());
+        layout.addView(capture); layout.addView(stop);
+        WindowManager.LayoutParams params=new WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
+        params.gravity=Gravity.END|Gravity.CENTER_VERTICAL;
+        if(testing) layout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                if(selfTest) recordSelfTest("attached; press floating Overlay test button");
+            }
+            @Override public void onViewDetachedFromWindow(View v) {}
+        });
+        try {
+            manager.addView(layout,params); overlay=layout;
+            if(testing) {
+                recordSelfTest(layout.isAttachedToWindow()?"attached; press floating Overlay test button":"addView returned; awaiting attachment");
+            } else recordOverlay("session overlay added; retained until stop");
+        } catch(RuntimeException e) {
+            capture=null;
+            if(testing) finishSelfTest("addView failed: "+e.getClass().getSimpleName());
+            else recordOverlay("overlay failed: "+e.getClass().getSimpleName());
+        }
+    }
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private GradientDrawable round(int color,int radius){
+        GradientDrawable bg=new GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(radius));return bg;
+    }
+    private void showOrb(LinearLayout layout){
+        layout.setGravity(Gravity.CENTER_HORIZONTAL);
+        layout.setPadding(dp(3),dp(3),dp(3),dp(3));
+        FrameLayout frame=new FrameLayout(this);
+        orb=new ImageButton(this);
+        orb.setImageResource(R.drawable.btn_cherry_orb);
+        orb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        orb.setPadding(0,0,0,0);
+        orb.setBackground(round(Color.WHITE,32));orb.setClipToOutline(true);
+        orb.setElevation(dp(3));orb.setContentDescription("စာဖမ်းမည်");
+        FrameLayout.LayoutParams imageParams=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.CENTER);
+        frame.addView(orb,imageParams);
+        counter=new TextView(this);counter.setTextColor(Color.WHITE);counter.setTextSize(11);
+        counter.setGravity(Gravity.CENTER);counter.setBackground(round(Color.rgb(135,15,49),14));
+        counter.setPadding(dp(4),0,dp(4),0);
+        FrameLayout.LayoutParams countParams=new FrameLayout.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,dp(20),Gravity.TOP|Gravity.END);
+        frame.addView(counter,countParams);
+        layout.addView(frame,new LinearLayout.LayoutParams(dp(66),dp(62)));
+        Button stop=new Button(this);stop.setAllCaps(false);stop.setText("Stop");stop.setTextSize(11);
+        stop.setMinWidth(0);stop.setMinimumWidth(0);stop.setMinHeight(0);stop.setMinimumHeight(0);
+        stop.setPadding(dp(4),0,dp(4),0);stop.setBackground(round(Color.rgb(125,17,45),14));stop.setTextColor(Color.WHITE);
+        layout.addView(stop,new LinearLayout.LayoutParams(dp(60),dp(32)));
+        stop.setOnClickListener(v->{
+            stopAndReturn();
+        });
+        WindowManager.LayoutParams params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
+        params.gravity=Gravity.TOP|Gravity.START;
+        android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
+        params.x=Math.max(0,metrics.widthPixels-dp(80));params.y=Math.max(0,metrics.heightPixels/2-dp(50));
+        orb.setOnClickListener(v->captureOnce());
+        orb.setOnTouchListener(new View.OnTouchListener(){
+            float downX,downY;int startX,startY;boolean dragged;
+            final int slop=ViewConfiguration.get(CaptureService.this).getScaledTouchSlop();
+            @Override public boolean onTouch(View v,MotionEvent event){
+                switch(event.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:
+                        downX=event.getRawX();downY=event.getRawY();startX=params.x;startY=params.y;dragged=false;return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx=event.getRawX()-downX,dy=event.getRawY()-downY;
+                        if(Math.abs(dx)>slop||Math.abs(dy)>slop)dragged=true;
+                        if(dragged && overlay==layout){
+                            android.util.DisplayMetrics m=getResources().getDisplayMetrics();
+                            params.x=OrbPosition.clamp(startX+Math.round(dx),m.widthPixels,layout.getWidth());
+                            params.y=OrbPosition.clamp(startY+Math.round(dy),m.heightPixels,layout.getHeight()+dp(32));
+                            try{manager.updateViewLayout(layout,params);}catch(RuntimeException ignored){}
+                        }return true;
+                    case MotionEvent.ACTION_UP:
+                        if(!dragged)v.performClick();return true;
+                    case MotionEvent.ACTION_CANCEL:return true;
+                    default:return true;
+                }
+            }
+        });
+        try{manager.addView(layout,params);overlay=layout;refresh();recordOverlay("session orb added");}
+        catch(RuntimeException e){orb=null;counter=null;recordOverlay("orb failed: "+e.getClass().getSimpleName());}
+    }
+    private void stopAndReturn(){
+        String stopped=sessionId;
+        // Close capture first. Request foreground activity from the explicit overlay click
+        // while its window is still attached, then remove it even if the OS refuses.
+        session=false;handler.removeCallbacksAndMessages(null);
+        try{
+            closeBatch();
+            Intent intent=new Intent(this,BatchActivity.class).setAction(BatchActivity.REVIEW_ACTION)
+                .putExtra("review_batch",stopped)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("return","requested").apply();
+            startActivity(intent);
+        }catch(RuntimeException e){
+            getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("return","failed: "+e.getClass().getSimpleName()).apply();
+            toast("Test App ကို ပြန်ဖွင့်ပါ");
+        }finally{hide();record("session stopped");}
+    }
+    private void refresh() {
+        if(capture!=null) capture.setText("🍒 ဖမ်းမည် ("+sessionSaved()+")");
+        if(counter!=null) counter.setText(""+sessionSaved());
+    }
+    private void hide() {
+        if(overlay!=null && manager!=null) {
+            try { manager.removeViewImmediate(overlay); } catch(RuntimeException ignored) {}
+        }
+        overlay=null; capture=null; orb=null; counter=null;
+    }
+    private void captureOnce() {
+        String source="overlay";
+        if(!armed() || locked() || ownActivityVisible || selfTest || !DirectEntryJournal.hasPendingCapture(this) || CapturePermission.status(this)!=PermissionState.Status.READY) {
+            recordCapture(source+": refused; session stopped, locked or test app visible");
+            toast("Viber Chat ကို ဖွင့်ပါ"); return;
+        }
+        // An explicit tap is the only place where active chat content is accessed.
+        AccessibilityNodeInfo root=getRootInActiveWindow();
+        if(root==null) {
+            recordCapture(source+": no active root");
+            recordWindows(source);
+            toast("Chat ကို ထိပြီး ထပ်ဖမ်းပါ"); return;
+        }
+        try {
+            String pkg=root.getPackageName()==null?"":root.getPackageName().toString();
+            recordTarget("explicit tap: "+category(pkg));
+            if(!CapturePolicy.allowExplicit(armed(),locked(),ownActivityVisible,selfTest,pkg) ||
+                (!targetPackage.isEmpty() && !targetPackage.equals(pkg))) {
+                recordCapture(source+": active root not target: "+category(pkg));
+                toast("Viber Chat ကို ဖွင့်ပါ"); return;
+            }
+            JSONArray nodes=new JSONArray();
+            scan(root,pkg,nodes,new int[]{0,0},0,"0","","");
+            if(nodes.length()==0) { recordCapture(source+": no visible text nodes"); toast("မြင်ရသောစာသား မရရှိပါ"); return; }
+            if(!CapturePolicy.allowExplicit(armed(),locked(),ownActivityVisible,selfTest,pkg)) {
+                recordCapture(source+": cancelled"); return;
+            }
+            AccessibilityNodeInfo check=getRootInActiveWindow();
+            if(check==null) {recordCapture(source+": root lost before save");return;}
+            try {
+                if(check.getPackageName()==null || !pkg.contentEquals(check.getPackageName()) ||
+                    check.getWindowId()!=root.getWindowId()) {
+                    recordCapture(source+": active window changed before save"); return;
+                }
+            } finally {check.recycle();}
+            if(ViberStructure.PKG.equals(pkg)){
+                JSONObject snapshot=new JSONObject();snapshot.put("nodes",nodes);
+                ViberStructure.Screen screen=ViberReview.screen(snapshot);
+                if(screen.messages.isEmpty()){toast("Chat စာသား မတွေ့ပါ");return;}
+                if(!observedTitle.isEmpty()&&!screen.title.isEmpty()&&!observedTitle.equals(screen.title)){
+                    toast("Chat မတူပါ။ Stop နှိပ်ပြီး ပြန်စပါ");return;
+                }
+                if(!store.canAppendCapture(sessionId,nodes)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
+                long savedId=store.saveBatchCapture(sessionId,pkg,nodes);
+                if(!screen.title.isEmpty())observedTitle=screen.title;
+                recordCapture(source+": saved "+pkg+"; id="+savedId+"; nodes="+nodes.length());
+            }else{
+                if(!store.canAppendCapture(sessionId,nodes)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
+                long savedId=store.saveBatchCapture(sessionId,pkg,nodes);
+                recordCapture(source+": saved "+pkg+"; id="+savedId+"; nodes="+nodes.length());
+            }
+            refresh();
+            if(orb!=null){orb.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);orb.setAlpha(.65f);orb.animate().alpha(1f).setDuration(220).start();}
+            if(counter!=null){counter.setText("✓ "+sessionSaved());handler.postDelayed(()->refresh(),850);}
+            toast("သိမ်းပြီး — ယခုအကြိမ် "+sessionSaved()+" ကြိမ်");
+        } catch(Exception e) { recordCapture(source+": failed "+e.getClass().getSimpleName()); toast("မသိမ်းနိုင်ပါ — ထပ်စမ်းပါ"); }
+        finally { root.recycle(); }
+    }
+    // No content is read on an accessibility event. Only this explicit click traverses the tree.
+    // Preserve raw parent/child candidates and duplicates for feasibility review, not message counts.
+    private static void scan(AccessibilityNodeInfo node,String pkg,JSONArray out,int[] budget,int depth,String path,String parentId,String parentClass) throws Exception {
+        if(depth>100 || ++budget[0]>5000) throw new IllegalStateException("Tree limit");
+        if(!node.isVisibleToUser() || node.isPassword() || node.isEditable()) return;
+        if(node.getPackageName()==null || !pkg.contentEquals(node.getPackageName())) return;
+        String text=node.getText()==null?"":node.getText().toString();
+        String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
+        if(!text.isEmpty() || !desc.isEmpty()) {
+            budget[1]+=text.length()+desc.length();
+            if(budget[1]>100000) throw new IllegalStateException("Text limit");
+            Rect r=new Rect(); node.getBoundsInScreen(r);
+            if(r.width()>0 && r.height()>0) {
+                JSONObject n=new JSONObject();
+                n.put("text",text); n.put("description",desc);
+                n.put("view_id",node.getViewIdResourceName());
+                n.put("class",String.valueOf(node.getClassName()));
+                n.put("depth",depth);
+                n.put("path",path);
+                n.put("parent_id",parentId);
+                n.put("parent_class",parentClass);
+                n.put("child_count",node.getChildCount());
+                n.put("scrollable",node.isScrollable());
+                n.put("bounds",new JSONArray().put(r.left).put(r.top).put(r.right).put(r.bottom));
+                out.put(n);
+            }
+        }
+        for(int i=0;i<node.getChildCount();i++) {
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child!=null) try { scan(child,pkg,out,budget,depth+1,path+"/"+i,
+                node.getViewIdResourceName()==null?"":node.getViewIdResourceName(),String.valueOf(node.getClassName())); } finally { child.recycle(); }
+        }
+    }
+    private void toast(String s) { Toast.makeText(this,s,Toast.LENGTH_SHORT).show(); }
+    @Override public void onInterrupt() {
+        // Feedback interruption is not an unbind. No feedback stream to stop.
+        record("feedback interrupted; session "+(session?"armed":"stopped"));
+    }
+    private void disconnect() {
+        session=false; closeBatch(); if(selfTest) finishSelfTest("cancelled: service disconnected");
+        handler.removeCallbacksAndMessages(null); hide();
+        if(screenReceiverRegistered) {
+            unregisterReceiver(screenReceiver);
+            screenReceiverRegistered=false;
+        }
+        if(instance==this) instance=null;
+        record("service disconnected; session stopped");
+    }
+    static String lifecycleDiagnostic(Context c){
+        android.content.SharedPreferences p=c.getSharedPreferences("capture_health",MODE_PRIVATE);
+        return "connections="+p.getInt("connected_count",0)+"; task removed="+p.getInt("task_removed_count",0)+"; unbind="+p.getInt("unbind_count",0)+"; destroyed="+p.getInt("destroy_count",0)+"; last="+p.getString("lifecycle_last","none");
+    }
+    private void lifecycle(String event){
+        android.content.SharedPreferences p=getSharedPreferences("capture_health",MODE_PRIVATE);
+        p.edit().putInt(event+"_count",p.getInt(event+"_count",0)+1).putString("lifecycle_last",event+" @ "+System.currentTimeMillis()).apply();
+    }
+    @Override public void onTaskRemoved(Intent rootIntent){
+        lifecycle("task_removed");endSession();super.onTaskRemoved(rootIntent);
+    }
+    @Override public boolean onUnbind(Intent intent) {
+        lifecycle("unbind");disconnect(); return super.onUnbind(intent);
+    }
+    @Override public void onDestroy() {
+        lifecycle("destroy");disconnect();
+        if(store!=null) {store.close(); store=null;}
+        super.onDestroy();
+    }
+}
