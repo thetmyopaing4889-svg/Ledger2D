@@ -85,7 +85,7 @@ private fun palette(state:DirectDraftState)=when(state){
 @Composable
 internal fun DirectPremiumInputBox(
     drafts:List<DirectEntryDraft>,activeId:String,states:Map<String,DirectDraftState>,
-    editable:Boolean,importEnabled:Boolean,resuming:Boolean,onImport:()->Unit,
+    editable:Boolean,importEnabled:Boolean,resuming:Boolean,onImport:(Boolean)->Unit,
     onSelect:(String)->Unit,onAdd:()->Unit,onDelete:()->Unit,onEdit:(String)->Unit,
 ){
     val language=LocalLanguage.current
@@ -116,7 +116,7 @@ internal fun DirectPremiumInputBox(
         Row(Modifier.fillMaxWidth().heightIn(min=52.dp),verticalAlignment=Alignment.CenterVertically){
             Text("Input Box",Modifier.weight(1f),fontWeight=FontWeight.Bold,
                 style=MaterialTheme.typography.titleMedium,color=AppColors.PrimaryDeep)
-            CherrySignatureImport(importEnabled,resuming,onImport)
+            CherryImportAction(importEnabled,resuming,onImport)
         }
         val cardShape=RoundedCornerShape(17.dp)
         Column(Modifier.fillMaxWidth()
@@ -261,7 +261,7 @@ internal fun DirectPremiumInputBox(
 /** Signature silhouette rather than another rectangular button. Gesture animation is
  * finite and only reacts to user input. Existing import action is passed through.
  */
-@Composable private fun CherrySignatureImport(enabled:Boolean,resuming:Boolean,onClick:()->Unit){
+@Composable internal fun CherrySignatureImport(enabled:Boolean,resuming:Boolean,red:Boolean,checking:Boolean,ring:Float,status:String,onClick:()->Unit){
     val view=LocalView.current
     val language=LocalLanguage.current
     val interaction=remember{MutableInteractionSource()}
@@ -272,7 +272,7 @@ internal fun DirectPremiumInputBox(
     Column(Modifier.widthIn(min=62.dp).heightIn(min=52.dp)
         .clickable(enabled=enabled,interactionSource=interaction,indication=null,role=Role.Button){
             view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);onClick()
-        }.semantics{contentDescription=label}
+        }.semantics{contentDescription=label;stateDescription=status}
         .graphicsLayer{alpha=if(enabled)1f else .46f;scaleX=scale;scaleY=scale},
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Canvas(Modifier.size(width=62.dp,height=39.dp)){
@@ -297,12 +297,13 @@ internal fun DirectPremiumInputBox(
             }
             drawPath(leaf,Brush.linearGradient(listOf(Color(0xFFA3C97E),Color(0xFF47763A)),start=pt(44f,2f),end=pt(61f,13f)))
             fun fruit(x:Float,y:Float,r:Float){
-                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFA8BE),Color(0xFFE33A64),Color(0xFFB00E43),Color(0xFF77092F)),
+                drawCircle(Brush.radialGradient(if(red)listOf(Color(0xFFFFA8BE),Color(0xFFE33A64),Color(0xFFB00E43),Color(0xFF77092F))
+                    else listOf(Color.White,Color(0xFFFFF8FC),Color(0xFFE1D4DE),Color(0xFFBCA9B6)),
                     center=pt(x-r*.30f,y-r*.42f),radius=r*1.55f*u),radius=r*u,center=pt(x,y))
                 drawOval(Color.White.copy(alpha=.68f),topLeft=pt(x-r*.53f,y-r*.66f),size=Size(r*.53f*u,r*.19f*u))
             }
             fruit(22f,29f,14f);fruit(48f,31f,17f)
-            val ink=Color.White
+            val ink=if(red)Color.White else Color(0xFF876677)
             drawLine(ink,pt(48f,22f),pt(48f,33f),2*u,StrokeCap.Round)
             drawLine(ink,pt(42f,28f),pt(48f,34f),2*u,StrokeCap.Round)
             drawLine(ink,pt(48f,34f),pt(54f,28f),2*u,StrokeCap.Round)
@@ -311,6 +312,15 @@ internal fun DirectPremiumInputBox(
                 lineTo(pt(56f,40f).x,pt(56f,40f).y);lineTo(pt(56f,35f).x,pt(56f,35f).y)
             }
             drawPath(tray,ink,style=Stroke(width=1.8f*u,cap=StrokeCap.Round))
+            if(ring>=0f){
+                val top=pt(2f,1f)
+                val bounds=Size(72*u,45*u)
+                val alpha=if(ring<.12f)ring/.12f else if(ring>.8f)(1f-ring)/.2f else 1f
+                drawArc(Color(0xFF32FF91).copy(alpha=.27f*alpha),-90f+360f*ring,85f,false,topLeft=top,size=bounds,style=Stroke(5*u,cap=StrokeCap.Round))
+                drawArc(Color(0xFF00BD58).copy(alpha=alpha),-90f+360f*ring,85f,false,topLeft=top,size=bounds,style=Stroke(2*u,cap=StrokeCap.Round))
+            }else if(checking){
+                drawArc(Color(0xFF9D7C91),-90f,82f,false,topLeft=pt(2f,1f),size=Size(72*u,45*u),style=Stroke(1.5f*u,cap=StrokeCap.Round))
+            }
         }
         Text(if(resuming)"Import ↻" else "Import",color=AppColors.PrimaryDeep,fontSize=10.sp,
             lineHeight=12.sp,fontWeight=FontWeight.Bold,maxLines=1)

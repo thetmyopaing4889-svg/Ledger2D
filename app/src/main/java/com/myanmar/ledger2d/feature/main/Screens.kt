@@ -1444,13 +1444,24 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
             }
         }
     }
-    fun launchImport(){
-        if(!scopeReady||date==null||!DrawSchedule.isWeekday(date)||form.saveToken!=null||readError)return
-        if(form.captureToken==null&&!persist(form.copy(captureToken=directId())))return
-        if(form.reviewed.isNotEmpty())return
-        runCatching{
-            context.startActivity(android.content.Intent().setClassName(context,"com.myanmar.cherrydirectcapture.BatchActivity"))
-        }.onFailure{error="Import ဖွင့်၍ မရပါ။"}
+    fun launchImport(newViber:Boolean){
+        if(!scopeReady||date==null||!DrawSchedule.isWeekday(date)||form.saveToken!=null||readError||saving||receipt.isNotEmpty()||form.reviewed.isNotEmpty())return
+        val fresh=form.captureToken==null
+        if(newViber){
+            if(!fresh||com.myanmar.cherrydirectcapture.DirectImportPlatform.snapshot(context).state!=ImportPermissionState.READY)return
+        }else if(fresh)return
+        if(fresh&&!persist(form.copy(captureToken=directId())))return
+        val launched=runCatching{
+            if(newViber)com.myanmar.cherrydirectcapture.DirectImportPlatform.startViber(context)
+            else {
+                context.startActivity(android.content.Intent().setClassName(context,"com.myanmar.cherrydirectcapture.BatchActivity"))
+                true
+            }
+        }.getOrDefault(false)
+        if(!launched){
+            if(fresh)persist(form.copy(captureToken=null))
+            error="Import ဖွင့်၍ မရပါ။ အသုံးပြုခွင့်နှင့် App ကို ပြန်စစ်ပါ။"
+        }
     }
     fun submitBatch(){
         if(saving||readError||form.captureToken!=null||date==null)return
@@ -1549,8 +1560,8 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
                     DirectPremiumInputBox(
                         drafts=form.drafts, activeId=form.active, states=preview?.states.orEmpty(),
                         editable=!locked,
-                        importEnabled=scopeReady&&date!=null&&!saving&&!readError&&form.saveToken==null&&form.reviewed.isEmpty(),
-                        resuming=form.captureToken!=null, onImport={launchImport()},
+                        importEnabled=scopeReady&&date!=null&&DrawSchedule.isWeekday(date)&&!saving&&!readError&&receipt.isEmpty()&&form.saveToken==null&&form.reviewed.isEmpty(),
+                        resuming=form.captureToken!=null, onImport={launchImport(it)},
                         onSelect={id->persist(form.copy(active=id))},
                         onAdd={
                             val d=DirectEntryDraft(directId(),"")

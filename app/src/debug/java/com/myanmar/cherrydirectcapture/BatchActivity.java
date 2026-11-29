@@ -25,6 +25,8 @@ public final class BatchActivity extends Activity {
     private boolean foreground;
     private final Runnable permissionTick=this::refreshPermissionUi;
     static final String REVIEW_ACTION="com.myanmar.cherrydirectcapture.REVIEW_STOPPED";
+    static final String SETUP_ACTION="com.myanmar.cherrydirectcapture.PERMISSION_SETUP_ONLY";
+    private boolean setupOnly(){return SETUP_ACTION.equals(getIntent().getAction());}
     private static final int CHERRY=Color.rgb(181,27,70);
     @Override public void onCreate(Bundle b){
         super.onCreate(b);store=new CaptureStore(this);
@@ -37,7 +39,12 @@ public final class BatchActivity extends Activity {
         footer.setVisibility(View.GONE);setContentView(root);
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("page",page);}
-    @Override protected void onResume(){super.onResume();if(!DirectEntryJournal.hasPendingCapture(this)){CaptureService.endSession();store.clear();finish();return;}
+    @Override protected void onResume(){super.onResume();
+        if(setupOnly()){
+            if(DirectEntryJournal.hasPendingCapture(this)){finish();return;}
+            foreground=true;drawSetupOnly();return;
+        }
+        if(!DirectEntryJournal.hasPendingCapture(this)){CaptureService.endSession();store.clear();finish();return;}
         String token=DirectEntryJournal.captureToken(this);
         android.content.SharedPreferences scope=getSharedPreferences("direct_capture_scope",MODE_PRIVATE);
         if(!token.equals(scope.getString("token",""))){CaptureService.endSession();store.clear();if(!scope.edit().putString("token",token).commit()){finish();return;}page=0;}
@@ -54,7 +61,7 @@ public final class BatchActivity extends Activity {
         draw();}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);page=0;}
     @Override protected void onPause(){foreground=false;permissionHandler.removeCallbacksAndMessages(null);if(connectionDialog!=null){connectionDialog.dismiss();connectionDialog=null;}CaptureService.activityVisible(false);super.onPause();}
-    @Override public void onBackPressed(){dialog().setMessage("Import ကို ပယ်ဖျက်မလား?").setNegativeButton("ဆက်လုပ်မည်",null).setPositiveButton("ပယ်ဖျက်မည်",(d,w)->cancelImport()).show();}
+    @Override public void onBackPressed(){if(setupOnly()){stopService(new Intent(this,SmartSetupService.class));finish();return;}dialog().setMessage("Import ကို ပယ်ဖျက်မလား?").setNegativeButton("ဆက်လုပ်မည်",null).setPositiveButton("ပယ်ဖျက်မည်",(d,w)->cancelImport()).show();}
     private void cancelImport(){try{CaptureService.endSession();store.clear();DirectEntryJournal.cancelCapture(this);finish();}catch(Exception e){error(e);}}
     @Override protected void onDestroy(){permissionHandler.removeCallbacksAndMessages(null);store.close();super.onDestroy();}
     private boolean darkReview(){return page==1&&!CaptureService.armed()&&store.batchState(batch)==1;}
@@ -64,7 +71,24 @@ public final class BatchActivity extends Activity {
     private Button make(String s,View.OnClickListener f){Button b=new Button(uiContext());b.setAllCaps(false);b.setText(s);b.setOnClickListener(f);if(darkReview()){b.setTextColor(0xffefeff5);b.setBackground(rounded(0xff30303a,12));}return b;}
     private void button(String s,View.OnClickListener f){panel.addView(make(s,f));}
     private void error(Exception e){dialog().setMessage("မလုပ်နိုင်ပါ။ စာသားနှင့် အခြေအနေ ပြန်စစ်ပါ။").setPositiveButton("OK",null).show();}
+    private void drawSetupOnly(){
+        permissionHandler.removeCallbacks(permissionTick);permissionLabel=null;permissionButton=null;
+        panel.removeAllViews();footer.removeAllViews();footer.setVisibility(View.GONE);
+        root.setBackgroundColor(0xfffff3f7);panel.setBackgroundColor(0xfffff3f7);
+        label("🍒 Cherry Smart Setup",24);
+        if(CapturePermission.status(this)==PermissionState.Status.READY){
+            label("စာဖမ်းယူခွင့် အဆင်ပြေပါပြီ။",16);
+        }else{
+            if(CapturePermission.special(this))button("စာဖမ်းယူခွင့် ဖွင့်ရန်",v->permissionAction());
+            else if(android.os.Build.VERSION.SDK_INT>=30)button("Smart Setup",v->smartSetup());
+            String last=SetupProgress.read(this);
+            if(!"NOT_STARTED".equals(last)&&!"GRANTED".equals(last))label(SetupProgress.message(last),13);
+            button("Android Accessibility Settings",v->openAccessibilitySettings());
+        }
+        button("Cherry သို့ ပြန်ရန်",v->onBackPressed());
+    }
     private void draw(){
+        if(setupOnly()){drawSetupOnly();return;}
         permissionHandler.removeCallbacks(permissionTick);permissionLabel=null;permissionButton=null;
         panel.removeAllViews();footer.removeAllViews();footer.setVisibility(View.GONE);panel.setBackgroundColor(Color.WHITE);root.setBackgroundColor(Color.WHITE);footer.setBackgroundColor(Color.WHITE);
         if(page==1&&!CaptureService.armed()&&store.batchState(batch)==1){review();return;}
@@ -139,7 +163,7 @@ public final class BatchActivity extends Activity {
             dialog().setMessage("Cherry notification ကို ဖွင့်ပေးပါ။").setPositiveButton("OK",null).show();return;
         }
         try{
-            startForegroundService(new Intent(this,SmartSetupService.class));
+            startForegroundService(new Intent(this,SmartSetupService.class).putExtra("setup_only",setupOnly()));
             startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
         }catch(RuntimeException e){stopService(new Intent(this,SmartSetupService.class));error(e);}
     }
@@ -183,7 +207,7 @@ public final class BatchActivity extends Activity {
             if(!foreground||!waiting.isShowing())return;
             PermissionState.Status current=CapturePermission.status(this);
             if(current==PermissionState.Status.READY){
-                if(fromRestore){waiting.dismiss();refreshPermissionUi();if(pkg!=null)startCapture(pkg);return;}
+                if(fromRestore){waiting.dismiss();refreshPermissionUi();if(setupOnly())drawSetupOnly();else if(pkg!=null)startCapture(pkg);return;}
                 waiting.setMessage("Service ချိတ်ဆက်ပြီးပါပြီ။ Permission ထပ်ဖွင့်ရန် မလိုပါ။");
                 waiting.getButton(AlertDialog.BUTTON_POSITIVE).setText(pkg==null?"ပြီးပါပြီ":"ဆက်လုပ်မည်");
             }else if(current==PermissionState.Status.DISABLED){

@@ -31,6 +31,7 @@ public final class SmartSetupService extends Service {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private String token;
     private boolean running;
+    private boolean setupOnly;
     private volatile boolean done;
     private volatile String stage="START";
     private final Runnable timeout=()->finish(false,"TIMEOUT_"+stage,"Setup အချိန်ပြည့်ပါပြီ။");
@@ -39,6 +40,7 @@ public final class SmartSetupService extends Service {
         if(done)return START_NOT_STICKY;
         if(active==this)return START_NOT_STICKY;
         active=this;token=UUID.randomUUID().toString();
+        setupOnly=intent!=null&&intent.getBooleanExtra("setup_only",false);
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Cherry Smart Setup",NotificationManager.IMPORTANCE_HIGH));
         nm.cancel(RESULT);
@@ -55,8 +57,9 @@ public final class SmartSetupService extends Service {
         return PendingIntent.getBroadcast(this,reply?7183:7184,i,flags);
     }
     private PendingIntent home(){
-        return PendingIntent.getActivity(this,7185,new Intent(this,BatchActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Intent home=new Intent(this,BatchActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if(setupOnly)home.setAction(BatchActivity.SETUP_ACTION);
+        return PendingIntent.getActivity(this,7185,home,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
     private Notification notification(String message,boolean input){
         Notification.Builder b=new Notification.Builder(this,CHANNEL)
