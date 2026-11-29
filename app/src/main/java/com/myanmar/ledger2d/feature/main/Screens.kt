@@ -1546,37 +1546,21 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
                     Text(language.translate("နောက်ကြောင်းပြန်စာရင်းသွင်းခြင်း"),style=MaterialTheme.typography.bodyMedium)
                 }}
                 item{
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                        Text("Input Box",Modifier.weight(1f),fontWeight=FontWeight.Bold,color=AppColors.PrimaryDeep)
-                        TextButton(enabled=scopeReady&&date!=null&&!saving&&!readError&&form.saveToken==null&&form.reviewed.isEmpty(),onClick={launchImport()}){
-                            Text(if(form.captureToken!=null)"Import ဆက်လုပ်ရန်" else "Import")
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
-                        form.drafts.forEachIndexed{index,d->
-                            val status=preview?.states?.get(d.id)
-                            val tint=when(status){
-                                DirectDraftState.VALID->Color(0xFF16834A)
-                                DirectDraftState.CLOSED,DirectDraftState.INVALID->Color(0xFFB3261E)
-                                DirectDraftState.OVER_LIMIT->Color(0xFFC56A00)
-                                else->Color(0xFF777777)
-                            }
-                            Surface(shape=RoundedCornerShape(9.dp),color=if(d.id==form.active)Color(0xFFFDE1EA) else Color.White,
-                                border=BorderStroke(if(d.id==form.active)2.dp else 1.dp,tint),
-                                modifier=Modifier.size(42.dp).clickable(enabled=!locked){persist(form.copy(active=d.id))}){
-                                Box(contentAlignment=Alignment.Center){Text("${index+1}",fontWeight=FontWeight.Bold,color=tint)}
-                            }
-                        }
-                        TextButton(enabled=!locked&&form.drafts.size<200,onClick={
-                            val d=DirectEntryDraft(directId(),"");persist(form.copy(drafts=form.drafts+d,active=d.id))
-                        }){Text("+")}
-                    }
-                    OutlinedTextField(active.body,{value->
-                        if(value.length<=250000)persist(form.copy(drafts=form.drafts.map{if(it.id==active.id)it.copy(body=value)else it}))
-                    },Modifier.fillMaxWidth().heightIn(min=130.dp),enabled=!locked,
-                        label={Text(language.translate("စာရင်းထည့်ရန်"))},placeholder={Text("ဥပမာ 456ခွေပူး1000၊ 20.39R2000")},
-                        shape=premiumSelectorShape,colors=premiumSelectorColors())
-                    if(form.drafts.size>1||active.body.isNotBlank())TextButton(enabled=!locked,onClick={deleteId=active.id}){Text("ဖယ်ရှားရန်")}
+                    DirectPremiumInputBox(
+                        drafts=form.drafts, activeId=form.active, states=preview?.states.orEmpty(),
+                        editable=!locked,
+                        importEnabled=scopeReady&&date!=null&&!saving&&!readError&&form.saveToken==null&&form.reviewed.isEmpty(),
+                        resuming=form.captureToken!=null, onImport={launchImport()},
+                        onSelect={id->persist(form.copy(active=id))},
+                        onAdd={
+                            val d=DirectEntryDraft(directId(),"")
+                            persist(form.copy(drafts=form.drafts+d,active=d.id))
+                        },
+                        onDelete={deleteId=active.id},
+                        onEdit={value->
+                            if(value.length<=250000)persist(form.copy(drafts=form.drafts.map{if(it.id==active.id)it.copy(body=value)else it}))
+                        },
+                    )
                 }
                 item{BetEntryFormatGrid(active.format,!locked){f->persist(form.copy(drafts=form.drafts.map{if(it.id==active.id)it.copy(format=f)else it}))}}
                 item{
