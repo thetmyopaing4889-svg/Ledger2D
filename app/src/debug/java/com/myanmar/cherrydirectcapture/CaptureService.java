@@ -373,7 +373,8 @@ public final class CaptureService extends AccessibilityService {
                 recordCapture(source+": active root not target: "+category(pkg));
                 toast("ရွေးထားသော Chat ကို ဖွင့်ပါ"); return;
             }
-            if(!CaptureApps.observed(pkg)&&sessionSaved()>0){toast("စမ်းသပ် App — Stop နှိပ်၍ ယခုစာများကို တိုက်စစ်ပါ");return;}
+            // Like Viber, allow repeated explicit snapshots in the same selected source app.
+            // The review stage keeps overlaps visible and requires manual selection.
             JSONArray nodes=new JSONArray();
             scan(root,pkg,nodes,new int[]{0,0},0,"0","","");
             if(nodes.length()==0) { recordCapture(source+": no visible text nodes"); toast("မြင်ရသောစာသား မရရှိပါ"); return; }
