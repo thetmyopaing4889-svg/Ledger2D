@@ -1445,15 +1445,15 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
             }
         }
     }
-    fun launchImport(newViber:Boolean){
+    fun launchImport(source:String?){
         if(!scopeReady||date==null||!DrawSchedule.isWeekday(date)||form.saveToken!=null||readError||saving||receipt.isNotEmpty()||form.reviewed.isNotEmpty())return
         val fresh=form.captureToken==null
-        if(newViber){
+        if(source!=null){
             if(!fresh||com.myanmar.cherrydirectcapture.DirectImportPlatform.snapshot(context).state!=ImportPermissionState.READY)return
         }else if(fresh)return
         if(fresh&&!persist(form.copy(captureToken=directId())))return
         val launched=runCatching{
-            if(newViber)com.myanmar.cherrydirectcapture.DirectImportPlatform.startViber(context)
+            if(source!=null)com.myanmar.cherrydirectcapture.DirectImportPlatform.startSource(context,source)
             else {
                 context.startActivity(android.content.Intent().setClassName(context,"com.myanmar.cherrydirectcapture.BatchActivity"))
                 true

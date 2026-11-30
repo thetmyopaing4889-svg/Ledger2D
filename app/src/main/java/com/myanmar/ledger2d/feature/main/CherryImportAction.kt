@@ -8,6 +8,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** No capture token is created by the menu, permission checks, or settings. */
-@Composable internal fun CherryImportAction(enabled:Boolean,resuming:Boolean,onImport:(Boolean)->Unit){
+@Composable internal fun CherryImportAction(enabled:Boolean,resuming:Boolean,onImport:(String?)->Unit){
     val c=LocalContext.current
     val view=LocalView.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
@@ -67,6 +74,10 @@ import kotlinx.coroutines.launch
     val diameter=((LocalConfiguration.current.screenWidthDp-104)/3).coerceIn(28,46).dp
     var pending by remember{mutableStateOf<Job?>(null)}
     val ring=remember{Animatable(-1f)}
+    fun launch(pkg:String){
+        val now=refresh()
+        if(allowed&&now.canReveal&&DirectImportPlatform.installed(c,pkg))callback(pkg) else unavailable()
+    }
     fun close(){
         expanded=false
     }
@@ -132,7 +143,7 @@ import kotlinx.coroutines.launch
     }
     Box{
         CherrySignatureImport(enabled,resuming,snapshot.red,busy,ring.value,description){
-            if(resuming){callback(false)}
+            if(resuming){callback(null)}
             else if(popup){close()}
             else if(busy){ /* ignore repeated tap */ }
             else check()
@@ -144,13 +155,13 @@ import kotlinx.coroutines.launch
                 // popup remains confined to the existing header band and does not reflow the editor.
                 Row(Modifier.height(52.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                    SourceBubble("Viber","com.viber.voip",Color(0xFF7661D2),snapshot.viberInstalled&&snapshot.canReveal,expanded,0,diameter,(diameter+2.dp)*3+(62.dp-diameter)/2){
-                        close()
-                        val now=refresh()
-                        if(allowed&&now.canReveal&&now.viberInstalled)callback(true) else unavailable()
+                    SourceBubble("Viber","com.viber.voip",Color(0xFF7360F2),snapshot.viberInstalled&&snapshot.canReveal,expanded,0,diameter,(diameter+2.dp)*3+(62.dp-diameter)/2){
+                        close();launch("com.viber.voip")
                     }
-                    SourceBubble("Messenger","com.facebook.orca",Color(0xFF1674E7),false,expanded,65,diameter,(diameter+2.dp)*2+(62.dp-diameter)/2){}
-                    SourceBubble("More",null,Color(0xFF956478),true,expanded,130,diameter,diameter+2.dp+(62.dp-diameter)/2){
+                    SourceBubble("Messenger","com.facebook.orca",Color(0xFF0866FF),DirectImportPlatform.installed(c,"com.facebook.orca")&&snapshot.canReveal,expanded,65,diameter,(diameter+2.dp)*2+(62.dp-diameter)/2){
+                        close();launch("com.facebook.orca")
+                    }
+                    SourceBubble("More",null,Color(0xFFB75A80),true,expanded,130,diameter,diameter+2.dp+(62.dp-diameter)/2){
                         expanded=false;popup=false;more=true
                     }
                     Box(Modifier.width(62.dp).fillMaxHeight().clickable(role=Role.Button){close()}
@@ -158,12 +169,27 @@ import kotlinx.coroutines.launch
                 }
             }
         }
-        DropdownMenu(expanded=more,onDismissRequest={more=false}){
-            listOf("Messenger","Messages / SMS","Telegram","WhatsApp","LINE","WeChat").forEach{
-                DropdownMenuItem(text={Text(it+" • စမ်းသပ်ရန် ကျန်")},onClick={},enabled=false)
-            }
-        }
     }
+    if(more)AlertDialog(onDismissRequest={more=false},shape=RoundedCornerShape(22.dp),containerColor=Color(0xFFFFF5F8),
+        title={Text("အခြား App များ",color=AppColors.PrimaryDeep,fontWeight=FontWeight.Bold)},
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text("စမ်းသပ် Import • စာသားကို ကိုယ်တိုင်တိုက်စစ်ပါ",fontSize=12.sp,color=AppColors.PrimaryDeep)
+            extraImportSources.chunked(3).forEach{group->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+                    group.forEach{source->
+                        val installed=DirectImportPlatform.installed(c,source.pkg)
+                        Column(Modifier.weight(1f).clickable(enabled=installed&&snapshot.canReveal,role=Role.Button){
+                            more=false;launch(source.pkg)
+                        }.padding(3.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                            SourceOrb(source.name,source.pkg,source.color,48.dp)
+                            Text(source.name,fontSize=10.sp,maxLines=2,color=AppColors.PrimaryDeep,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(if(installed)"စမ်းသပ်" else "မရှိပါ",fontSize=9.sp,color=Color(0xFF806B76))
+                        }
+                    }
+                    repeat(3-group.size){Spacer(Modifier.weight(1f))}
+                }
+            }
+        }},confirmButton={TextButton(onClick={more=false}){Text("ပိတ်မည်")}})
     if(dialog=="setup")AlertDialog(onDismissRequest={dialog=""},shape=RoundedCornerShape(24.dp),
         title={Text("🍒 Import ဖွင့်ရန်",color=AppColors.PrimaryDeep,fontWeight=FontWeight.Bold)},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -183,9 +209,6 @@ import kotlinx.coroutines.launch
     val c=LocalContext.current
     val density=LocalDensity.current
     val motion=remember{Animatable(0f)}
-    val icon=remember(pkg,expanded){
-        pkg?.let{runCatching{c.packageManager.getApplicationIcon(it).toBitmap(64,64).asImageBitmap()}.getOrNull()}
-    }
     LaunchedEffect(expanded){
         if(!ValueAnimator.areAnimatorsEnabled()){motion.snapTo(if(expanded)1f else 0f)}
         else if(expanded){delay(stagger);motion.animateTo(1f,spring(dampingRatio=.52f,stiffness=440f))}
@@ -204,12 +227,38 @@ import kotlinx.coroutines.launch
         alpha=p.coerceIn(0f,1f)*if(enabled)1f else .72f
     }.clip(CircleShape).clickable(enabled=enabled&&expanded,role=Role.Button,onClick=onClick)
         .semantics{contentDescription=name;stateDescription=description},contentAlignment=Alignment.Center){
-        Box(Modifier.size(diameter-4.dp).shadow(2.dp,CircleShape).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color.White,Color(0xFFF0E1E8))))
-            .border(1.dp,Color.White,CircleShape),contentAlignment=Alignment.Center){
-            if(icon!=null)Image(icon,contentDescription=null,modifier=Modifier.size(diameter-8.dp))
-            else if(pkg==null)Icon(Icons.Default.MoreHoriz,contentDescription=null,tint=color,modifier=Modifier.size(diameter-16.dp))
-            else Text(if(name=="Viber")"Viber" else "Msg",color=color,fontSize=8.sp,fontWeight=FontWeight.Bold,maxLines=1)
+        SourceOrb(name,pkg,color,diameter-4.dp)
+    }
+}
+
+private data class ExtraImportSource(val name:String,val pkg:String,val color:Color)
+private val extraImportSources=listOf(
+    ExtraImportSource("Messages","com.google.android.apps.messaging",Color(0xFF1967D2)),
+    ExtraImportSource("SMS","com.android.mms",Color(0xFF1967D2)),
+    ExtraImportSource("Samsung Messages","com.samsung.android.messaging",Color(0xFF1967D2)),
+    ExtraImportSource("Telegram","org.telegram.messenger",Color(0xFF279ED9)),
+    ExtraImportSource("Telegram","org.telegram.messenger.web",Color(0xFF279ED9)),
+    ExtraImportSource("WhatsApp","com.whatsapp",Color(0xFF25B568)),
+    ExtraImportSource("WhatsApp Business","com.whatsapp.w4b",Color(0xFF25B568)),
+    ExtraImportSource("LINE","jp.naver.line.android",Color(0xFF06C755)),
+    ExtraImportSource("WeChat","com.tencent.mm",Color(0xFF07A85A))
+)
+
+/** One circular face, not a launcher tile inside a second ring. */
+@Composable private fun SourceOrb(name:String,pkg:String?,color:Color,diameter:Dp){
+    val context=LocalContext.current
+    val image=remember(pkg){pkg?.let{runCatching{
+        context.packageManager.getApplicationIcon(it).toBitmap(128,128).asImageBitmap()
+    }.getOrNull()}}
+    Box(Modifier.size(diameter).shadow(3.dp,CircleShape).clip(CircleShape)
+        .background(Brush.radialGradient(listOf(color.copy(alpha=.55f),color,Color(0xFF40253D)))),contentAlignment=Alignment.Center){
+        if(image!=null)Image(image,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+        else if(pkg==null)Icon(Icons.Default.MoreHoriz,contentDescription=null,tint=Color.White,modifier=Modifier.size(diameter*.56f))
+        else Text(name.take(3),color=Color.White,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
+        Canvas(Modifier.matchParentSize()){
+            drawCircle(Brush.radialGradient(listOf(Color.Transparent,Color.Transparent,Color.Black.copy(alpha=.25f)),center=Offset(size.width*.36f,size.height*.26f),radius=size.width*.80f))
+            drawOval(Brush.verticalGradient(listOf(Color.White.copy(alpha=.68f),Color.Transparent)),topLeft=Offset(size.width*.20f,size.height*.10f),size=Size(size.width*.52f,size.height*.26f))
+            drawCircle(Color.White.copy(alpha=.55f),style=Stroke(width=.8.dp.toPx()))
         }
     }
 }

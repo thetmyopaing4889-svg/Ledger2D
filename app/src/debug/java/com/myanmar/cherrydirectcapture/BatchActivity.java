@@ -107,7 +107,8 @@ public final class BatchActivity extends Activity {
         if(CaptureService.armed()){
             label("ဖမ်းယူမှု "+CaptureService.sessionSaved()+" ကြိမ်",16);
             button("Stop",v->{CaptureService.endSession();page=1;draw();});
-        }else button("Viber",v->chooseApp());
+        }else if(store.batchState(batch)==1)button("စာသားတိုက်စစ်ရန်",v->{page=1;draw();});
+        else button("Viber",v->chooseApp());
         button("မပို့ဘဲ ပယ်ဖျက်မည်",v->onBackPressed());
     }
     private void chooseApp(){
@@ -276,7 +277,7 @@ public final class BatchActivity extends Activity {
             Button menu=make("⋮",v->reviewMenu());menu.setContentDescription("Review options");source.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(44)));panel.addView(source);
             if(mixed)label("Chat အမည်မတူပါ။ Chat တစ်ခုချင်း ပြန်ဖမ်းပါ။",16);
             if(!viber){
-                label("စမ်းသပ်အဆင့် — စာစောင်အမှန်ကို မူရင်းနှင့် တိုက်စစ်ပြီး ထည့်ပါ။",15);
+                label("စမ်းသပ်အဆင့် — မူရင်း Chat နှင့် တိုက်စစ်ပြီး မှန်သောစာကိုသာ ရွေးပါ။",15);
                 if(confirmed.isEmpty())button("Chat အမည် အတည်ပြုရန်",v->confirmChat());
             }
             if(uncertain>0)label("မသေချာသောစာများကို တိုက်စစ်ပါ။",14);
@@ -313,7 +314,7 @@ public final class BatchActivity extends Activity {
                 .setMessage("စာ "+total+" စောင်နှင့် ချန်ထားသောစာ "+skipped+" ခုကို တိုက်စစ်ပါ။ Chat တစ်ခုတည်းမှ စာစောင်များ ဖြစ်ကြောင်း အတည်ပြုပါ။")
                 .setNegativeButton("ပြန်စစ်မည်",null).setPositiveButton("အတည်ပြုမည်",(di,w)->{
                     try{if(store.batchChat(batch).isEmpty()&&!suggested.isEmpty())store.saveBatchChat(batch,suggested);
-                        if(!DirectEntryJournal.acceptReview(this,batch,store.batchChat(batch),store.review(batch)))throw new IllegalStateException("Handoff unavailable");
+                        if(!DirectEntryJournal.acceptSourceReview(this,batch,store.batchChat(batch),store.review(batch),pkg))throw new IllegalStateException("Handoff unavailable");
                         try{store.clear();}finally{finish();}}catch(Exception e){error(e);}
                 }).show());
             android.graphics.drawable.GradientDrawable glossy=new android.graphics.drawable.GradientDrawable(

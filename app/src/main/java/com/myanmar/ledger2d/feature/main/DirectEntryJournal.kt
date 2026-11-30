@@ -73,15 +73,16 @@ object DirectEntryJournal {
         val f=load(c)?:return
         if(f.captureToken!=null)save(c,f.copy(captureToken=null,reviewed=emptyList(),reviewedChat=""))
     }
-    @JvmStatic @Synchronized fun acceptReview(c:Context,batch:String,chat:String,rows:JSONArray):Boolean {
+    @JvmStatic fun acceptReview(c:Context,batch:String,chat:String,rows:JSONArray):Boolean = acceptSourceReview(c,batch,chat,rows,"com.viber.voip")
+    @JvmStatic @Synchronized fun acceptSourceReview(c:Context,batch:String,chat:String,rows:JSONArray,pkg:String):Boolean {
         val f=load(c)?:return false
         val token=f.captureToken?:return false
         if(f.reviewed.isNotEmpty()||f.saveToken!=null||!batch.matches(Regex("[A-Za-z0-9_-]{1,100}"))||
-            chat.isBlank()||chat.length>200)return false
+            chat.isBlank()||chat.length>200||!pkg.matches(Regex("[a-zA-Z0-9_.]{1,100}")))return false
         val accepted=(0 until rows.length()).mapNotNull{i->
             val row=rows.getJSONObject(i)
             if(!row.optBoolean("include"))null
-            else DirectEntryDraft(token+"_"+i,row.getString("body"),origin="viber/$batch/$i")
+            else DirectEntryDraft(token+"_"+i,row.getString("body"),origin="${if(pkg=="com.viber.voip") "viber" else pkg}/$batch/$i")
         }
         if(accepted.isEmpty()||accepted.any{it.body.isBlank()})return false
         save(c,f.copy(reviewed=accepted,reviewedChat=chat))

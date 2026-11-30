@@ -85,7 +85,7 @@ private fun palette(state:DirectDraftState)=when(state){
 @Composable
 internal fun DirectPremiumInputBox(
     drafts:List<DirectEntryDraft>,activeId:String,states:Map<String,DirectDraftState>,
-    editable:Boolean,importEnabled:Boolean,resuming:Boolean,onImport:(Boolean)->Unit,
+    editable:Boolean,importEnabled:Boolean,resuming:Boolean,onImport:(String?)->Unit,
     onSelect:(String)->Unit,onAdd:()->Unit,onDelete:()->Unit,onClear:()->Unit,onEdit:(String)->Unit,
 ){
     val language=LocalLanguage.current

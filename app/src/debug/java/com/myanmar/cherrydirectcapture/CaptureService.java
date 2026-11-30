@@ -76,7 +76,7 @@ public final class CaptureService extends AccessibilityService {
     static boolean armed() { return connected() && session; }
     static boolean beginSession() { return beginSession(""); }
     static boolean beginSession(String pkg) {
-        if(!connected() || instance.locked() || !DirectEntryJournal.hasPendingCapture(instance) || !"com.viber.voip".equals(pkg) || CapturePermission.status(instance)!=PermissionState.Status.READY) return false;
+        if(!connected() || instance.locked() || !DirectEntryJournal.hasPendingCapture(instance) || !CapturePolicy.target(pkg) || CapturePermission.status(instance)!=PermissionState.Status.READY) return false;
         endSession();
         if(!pkg.isEmpty() && !CapturePolicy.target(pkg)) return false;
         instance.targetPackage=pkg;instance.observedTitle="";
@@ -356,7 +356,7 @@ public final class CaptureService extends AccessibilityService {
         String source="overlay";
         if(!armed() || locked() || ownActivityVisible || selfTest || !DirectEntryJournal.hasPendingCapture(this) || CapturePermission.status(this)!=PermissionState.Status.READY) {
             recordCapture(source+": refused; session stopped, locked or test app visible");
-            toast("Viber Chat ကို ဖွင့်ပါ"); return;
+            toast("ရွေးထားသော Chat ကို ဖွင့်ပါ"); return;
         }
         // An explicit tap is the only place where active chat content is accessed.
         AccessibilityNodeInfo root=getRootInActiveWindow();
@@ -371,8 +371,9 @@ public final class CaptureService extends AccessibilityService {
             if(!CapturePolicy.allowExplicit(armed(),locked(),ownActivityVisible,selfTest,pkg) ||
                 (!targetPackage.isEmpty() && !targetPackage.equals(pkg))) {
                 recordCapture(source+": active root not target: "+category(pkg));
-                toast("Viber Chat ကို ဖွင့်ပါ"); return;
+                toast("ရွေးထားသော Chat ကို ဖွင့်ပါ"); return;
             }
+            if(!CaptureApps.observed(pkg)&&sessionSaved()>0){toast("စမ်းသပ် App — Stop နှိပ်၍ ယခုစာများကို တိုက်စစ်ပါ");return;}
             JSONArray nodes=new JSONArray();
             scan(root,pkg,nodes,new int[]{0,0},0,"0","","");
             if(nodes.length()==0) { recordCapture(source+": no visible text nodes"); toast("မြင်ရသောစာသား မရရှိပါ"); return; }

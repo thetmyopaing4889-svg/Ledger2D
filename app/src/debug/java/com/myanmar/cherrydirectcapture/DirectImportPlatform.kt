@@ -29,9 +29,9 @@ internal object DirectImportPlatform {
             CapturePermission.status(c)==PermissionState.Status.DISABLED&&CapturePermission.restoreOwn(c)
     }.getOrDefault(false)
 
-    /** Only new, explicitly confirmed Viber handoffs; resume uses existing BatchActivity. */
-    fun startViber(c:Context):Boolean {
-        val pkg="com.viber.voip"
+    fun installed(c:Context,pkg:String):Boolean=CapturePolicy.target(pkg)&&runCatching{c.packageManager.getLaunchIntentForPackage(pkg)!=null}.getOrDefault(false)
+    /** Explicit source selection; capture itself still requires the overlay tap. */
+    fun startSource(c:Context,pkg:String):Boolean {
         val token=DirectEntryJournal.captureToken(c)
         if(token.isEmpty()||CaptureService.armed()||!snapshot(c).canReveal||!CapturePolicy.target(pkg))return false
         val launch=c.packageManager.getLaunchIntentForPackage(pkg)?:return false

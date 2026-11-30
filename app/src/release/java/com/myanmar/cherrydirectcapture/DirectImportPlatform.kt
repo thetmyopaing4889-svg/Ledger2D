@@ -11,5 +11,6 @@ internal object DirectImportPlatform {
     fun settings(c:Context)=false
     fun advanced(c:Context)=false
     fun recover(c:Context)=false
-    fun startViber(c:Context)=false
+    fun installed(c:Context,pkg:String)=false
+    fun startSource(c:Context,pkg:String)=false
 }
