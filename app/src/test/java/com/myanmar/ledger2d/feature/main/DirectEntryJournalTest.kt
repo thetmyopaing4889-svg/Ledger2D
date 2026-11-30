@@ -14,6 +14,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[33],manifest=Config.NONE,application=Application::class)
 class DirectEntryJournalTest {
+    @Test fun allClearPersistsSingleBlankAndPreservesScope(){
+        val c=RuntimeEnvironment.getApplication()
+        val f=DirectForm(11L,22L,"2026-11-30",DrawSession.MORNING,backdated=true,
+            drafts=listOf(DirectEntryDraft("manual1","12 1000"),DirectEntryDraft("import2","34 2000",origin="viber/b/2")),active="import2")
+        DirectEntryJournal.save(c,f)
+        val cleared=clearedDirectForm(f)!!
+        DirectEntryJournal.save(c,cleared)
+        val reopened=DirectEntryJournal.load(c)!!
+        assertEquals(f.scope(),reopened.scope())
+        assertEquals(1,reopened.drafts.size)
+        assertEquals("",reopened.drafts.single().body)
+        assertEquals("manual",reopened.drafts.single().origin)
+        assertEquals(reopened.drafts.single().id,reopened.active)
+        assertNull(clearedDirectForm(f.copy(captureToken="request1")))
+        assertNull(clearedDirectForm(f.copy(saveToken="save1")))
+    }
     @Test fun explicitReviewPreservesScopeAndManualDraftAndCannotPublishTwice(){
         val c=RuntimeEnvironment.getApplication()
         val manual=DirectEntryDraft("manual1","12 1000")

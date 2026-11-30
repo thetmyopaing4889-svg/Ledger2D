@@ -86,7 +86,7 @@ private fun palette(state:DirectDraftState)=when(state){
 internal fun DirectPremiumInputBox(
     drafts:List<DirectEntryDraft>,activeId:String,states:Map<String,DirectDraftState>,
     editable:Boolean,importEnabled:Boolean,resuming:Boolean,onImport:(Boolean)->Unit,
-    onSelect:(String)->Unit,onAdd:()->Unit,onDelete:()->Unit,onEdit:(String)->Unit,
+    onSelect:(String)->Unit,onAdd:()->Unit,onDelete:()->Unit,onClear:()->Unit,onEdit:(String)->Unit,
 ){
     val language=LocalLanguage.current
     val view=LocalView.current
@@ -116,6 +116,13 @@ internal fun DirectPremiumInputBox(
         Row(Modifier.fillMaxWidth().heightIn(min=52.dp),verticalAlignment=Alignment.CenterVertically){
             Text("Input Box",Modifier.weight(1f),fontWeight=FontWeight.Bold,
                 style=MaterialTheme.typography.titleMedium,color=AppColors.PrimaryDeep)
+            if(drafts.size>1||drafts.any{it.body.isNotBlank()}){
+                TextButton(onClick=onClear,enabled=editable,contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)){
+                    Icon(Icons.Default.DeleteOutline,contentDescription=null,modifier=Modifier.size(15.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("All Clear",fontSize=11.sp,maxLines=1)
+                }
+            }
             CherryImportAction(importEnabled,resuming,onImport)
         }
         val cardShape=RoundedCornerShape(17.dp)
@@ -126,8 +133,10 @@ internal fun DirectPremiumInputBox(
             .border(1.dp,Color.White,cardShape).padding(horizontal=7.dp,vertical=4.dp)){
             Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                LazyRow(Modifier.weight(1f).fillMaxHeight(),state=listState,
-                    contentPadding=PaddingValues(horizontal=2.dp),
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()){
+                // The trailing inset lets the last tab move into view even when all tabs initially fit.
+                LazyRow(Modifier.fillMaxSize(),state=listState,
+                    contentPadding=PaddingValues(start=2.dp,end=if(drafts.size>1)(maxWidth-36.dp).coerceAtLeast(2.dp) else 2.dp),
                     horizontalArrangement=Arrangement.spacedBy(2.dp),
                     verticalAlignment=Alignment.CenterVertically){
                     itemsIndexed(drafts,key={_,d->d.id}){i,d->
@@ -135,17 +144,18 @@ internal fun DirectPremiumInputBox(
                         GlassNumberTab(i+1,state,d.id==activeId,editable){choose(d.id)}
                     }
                 }
+                }
                 val countDescription=language.text(
                     "စာစောင် ${activeIndex+1} / ${drafts.size}၊ အမှား $errors၊ Limit ကျော် $over။ အားလုံးကြည့်ရန်",
                     "Entry ${activeIndex+1} of ${drafts.size}, $errors errors, $over over limit. Show all entries")
-                Column(Modifier.height(40.dp).widthIn(min=42.dp)
+                Column(Modifier.height(40.dp).widthIn(min=64.dp)
                     .clip(RoundedCornerShape(10.dp)).clickable(role=Role.Button){showAll=true}
                     .semantics{contentDescription=countDescription}.padding(horizontal=3.dp),
                     verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                    Text("${activeIndex+1}/${drafts.size}",fontSize=11.sp,fontWeight=FontWeight.Bold,color=AppColors.PrimaryDeep,maxLines=1)
+                    Text(language.text("စာစောင် ","Entry ")+"${activeIndex+1}/${drafts.size}",fontSize=10.sp,fontWeight=FontWeight.Bold,color=AppColors.PrimaryDeep,maxLines=1)
                     if(errors>0||over>0)Row(horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
-                        if(errors>0)StatusCount(errors,DirectDraftState.INVALID)
-                        if(over>0)StatusCount(over,DirectDraftState.OVER_LIMIT)
+                        if(errors>0)Text(language.text("မှား ","Error ")+errors,fontSize=9.sp,color=palette(DirectDraftState.INVALID).deep,maxLines=1)
+                        if(over>0)Text("Limit "+over,fontSize=9.sp,color=palette(DirectDraftState.OVER_LIMIT).deep,maxLines=1)
                     }
                 }
                 Box(Modifier.size(38.dp).clip(CircleShape)
@@ -270,7 +280,7 @@ internal fun DirectPremiumInputBox(
         spring(dampingRatio=.60f,stiffness=520f),label="cherryImportPress")
     val label=if(resuming)language.text("Import ဆက်လုပ်ရန်","Resume import") else "Import"
     Column(Modifier.widthIn(min=62.dp).heightIn(min=52.dp)
-        .clickable(enabled=enabled,interactionSource=interaction,indication=null,role=Role.Button){
+        .clickable(enabled=enabled&&!checking,interactionSource=interaction,indication=null,role=Role.Button){
             view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);onClick()
         }.semantics{contentDescription=label;stateDescription=status}
         .graphicsLayer{alpha=if(enabled)1f else .46f;scaleX=scale;scaleY=scale},

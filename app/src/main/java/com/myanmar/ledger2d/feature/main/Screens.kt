@@ -1408,6 +1408,7 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
     var saving by remember{mutableStateOf(false)}
     var receipt by remember{mutableStateOf<List<Long>>(emptyList())}
     var deleteId by remember{mutableStateOf<String?>(null)}
+    var clearAll by remember{mutableStateOf(false)}
     val agents by vm.agents.collectAsStateWithLifecycle()
     val customers by remember(form.agent){vm.customers(form.agent)}.collectAsStateWithLifecycle(initialValue=emptyList())
     val scoped=customers.filter{it.agentId==form.agent}
@@ -1532,6 +1533,13 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
             val remain=form.drafts.filterNot{it.id==id}.ifEmpty{listOf(DirectEntryDraft(directId(),""))}
             persist(form.copy(drafts=remain,active=remain.first().id));deleteId=null
         }){Text("ဖယ်ရှားမည်")}},dismissButton={TextButton(onClick={deleteId=null}){Text("မဖယ်ပါ")}})}
+    if(clearAll)AlertDialog(onDismissRequest={clearAll=false},title={Text(language.text("စာစောင်အားလုံး ဖျက်ရန်","All Clear"))},
+        text={Text(language.text("Input Box ထဲရှိ မသိမ်းရသေးသော စာစောင်အားလုံးကို ဖျက်မည်။","Clear all unsaved Input Box entries?"))},
+        confirmButton={TextButton(onClick={
+            if(!locked)clearedDirectForm(form)?.let{persist(it)}
+            clearAll=false
+        }){Text(language.text("ဖျက်မည်","Clear"))}},
+        dismissButton={TextButton(onClick={clearAll=false}){Text(language.text("မဖျက်ပါ","Cancel"))}})
     if(receipt.isNotEmpty())AlertDialog(onDismissRequest={receipt=emptyList()},title={Text("စာရင်းသွင်းပြီးပါပြီ")},
         text={Text("စာ ${receipt.size} စောင် သိမ်းပြီးပါပြီ။")},confirmButton={TextButton(onClick={receipt=emptyList()}){Text("ဆက်သွင်းရန်")}},
         dismissButton={TextButton(onClick={receipt=emptyList();onBack()}){Text("ပြီးပါပြီ")}})
@@ -1568,6 +1576,7 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
                             persist(form.copy(drafts=form.drafts+d,active=d.id))
                         },
                         onDelete={deleteId=active.id},
+                        onClear={if(!locked)clearAll=true},
                         onEdit={value->
                             if(value.length<=250000)persist(form.copy(drafts=form.drafts.map{if(it.id==active.id)it.copy(body=value)else it}))
                         },

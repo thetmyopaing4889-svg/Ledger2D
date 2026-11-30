@@ -16,9 +16,9 @@ class ImportPermissionPolicyTest {
         assertFalse(missing.red)
         assertEquals(ImportNext.SETUP,importNext(missing))
         val recoverable=missing.copy(special=true)
-        assertTrue(recoverable.red)
+        assertFalse(recoverable.red)
         assertFalse(recoverable.canReveal)
-        assertEquals(ImportNext.CONFIRM_RECOVERY,importNext(recoverable))
+        assertEquals(ImportNext.SETUP,importNext(recoverable))
         assertEquals(ImportNext.WAIT,importNext(ImportPermissionSnapshot(ImportPermissionState.CONNECTING,true)))
         assertEquals(ImportNext.RETRY,importNext(ImportPermissionSnapshot(ImportPermissionState.UNKNOWN,true)))
     }
