@@ -23,7 +23,10 @@ final class BatchCandidates {
             boolean[] overlap=(!pkg.isEmpty()&&pkg.equals(previousPackage))?CaptureEvidence.overlap(previous,sequence):new boolean[sequence.size()];
             Set<Integer> overlapNodes=new HashSet<>();
             for(int i=0;i<overlap.length;i++)if(overlap[i])overlapNodes.add(indices.get(i));
-            for(int n=0;n<evidence.size();n++){
+            List<Integer> ordered=new ArrayList<>();
+            for(int n=0;n<evidence.size();n++)ordered.add(n);
+            ordered.sort(Comparator.comparingInt((Integer n)->CommonReview.top(evidence.get(n).bounds)).thenComparingInt(n->n));
+            for(int n:ordered){
                 CaptureEvidence.Node e=evidence.get(n);
                 if(e.kind.equals("EMPTY"))continue;
                 JSONObject row=new JSONObject();
