@@ -74,16 +74,16 @@ import kotlinx.coroutines.launch
     val diameter=((LocalConfiguration.current.screenWidthDp-104)/3).coerceIn(28,46).dp
     var pending by remember{mutableStateOf<Job?>(null)}
     val ring=remember{Animatable(-1f)}
-    fun launch(pkg:String){
-        val now=refresh()
-        if(allowed&&now.canReveal&&DirectImportPlatform.installed(c,pkg))callback(pkg) else unavailable()
-    }
     fun close(){
         expanded=false
     }
     fun refresh():ImportPermissionSnapshot=DirectImportPlatform.snapshot(c).also{snapshot=it}
     fun unavailable(){
         Toast.makeText(c,"Import မရနိုင်သေးပါ။ ထပ်နှိပ်၍ စမ်းပါ။",Toast.LENGTH_SHORT).show()
+    }
+    fun launch(pkg:String){
+        val now=refresh()
+        if(allowed&&now.canReveal&&DirectImportPlatform.installed(c,pkg))callback(pkg) else unavailable()
     }
     fun check(){
         if(busy||!allowed)return
