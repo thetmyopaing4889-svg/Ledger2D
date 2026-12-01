@@ -26,9 +26,13 @@ object DirectEntryTextPolicy {
     fun exclude(sender: String?, body: String?): Boolean {
         val from = sender.orEmpty().trim().lowercase(Locale.ROOT)
         val value = body.orEmpty().trim()
+        val normalizedBody = value.lowercase(Locale.ROOT)
         if (from == "forward post" || from.startsWith("forward post ") ||
             from == "voice message" || from.startsWith("voice message ") ||
-            from == "shared post" || from == "video attachment") return true
+            from == "shared post" || from == "video attachment" ||
+            normalizedBody.startsWith("forward post") ||
+            normalizedBody.startsWith("forwarded post") ||
+            normalizedBody.startsWith("shared post")) return true
         return link.containsMatchIn(value) || attachment.matches(value)
     }
 
@@ -39,10 +43,13 @@ object DirectEntryTextPolicy {
         val tokens = id.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
         val classLeaf = className.orEmpty().substringAfterLast('.')
         val accessible = description.orEmpty().trim()
+        val avatarNode = tokens.any { it in setOf("avatar", "profile", "contact", "user") }
+        val hardMedia = tokens.any { it in setOf("video", "audio", "voice", "sticker", "gif", "attachment", "reel", "document", "file", "link") }
+        if (avatarNode && !hardMedia) return false
         if (tokens.any { it in mediaIdTokens }) return true
         if (tokens.any { it in imageIdTokens } &&
             (tokens.any { it in messageContextTokens } ||
-                classLeaf in imageClasses && attachmentDescriptor.matches(accessible))) return true
+                classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || tokens.size == 1))) return true
         if (attachmentDescriptor.matches(accessible)) return true
         if (classLeaf in mediaClasses) return true
         return false
