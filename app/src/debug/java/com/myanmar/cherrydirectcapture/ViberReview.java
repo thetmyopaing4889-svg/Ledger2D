@@ -65,7 +65,7 @@ final class ViberReview {
             for(int i=0;i<nodes.length();i++)if(!used.contains(i)){
                 JSONObject n=nodes.getJSONObject(i);JSONObject r=row(snap,n,i);
                 if(r.getString("body").trim().isEmpty())continue;
-                boolean media=screen.excludedMedia.contains(i)||
+                boolean media=screen.excludedMedia.contains(i)||n.optBoolean("media_node")||
                     DirectEntryTextPolicy.exclude("",r.getString("body"))||
                     DirectEntryTextPolicy.isMediaNode(n.optString("view_id",""),n.optString("class",""),n.optString("text",""),n.optString("description",""),n.optString("parent_id",""),n.optString("parent_class",""));
                 r.put("include",false);
@@ -81,7 +81,9 @@ final class ViberReview {
         String t=node.optString("text",""),body=t.trim().isEmpty()?node.optString("description",""):t;
         JSONObject r=new JSONObject();r.put("source",snap.getLong("capture")+":"+(index+1));r.put("capture",snap.getLong("capture"));
         r.put("original",body);r.put("body",body);r.put("path",node.optString("path",""));r.put("bounds",node.optString("bounds",""));
-        r.put("view_id",node.optString("view_id",""));r.put("class",node.optString("class",""));r.put("captured_ms",snap.optLong("captured_ms",0));return r;
+        r.put("view_id",node.optString("view_id",""));r.put("class",node.optString("class",""));
+        r.put("description",node.optString("description",""));r.put("parent_id",node.optString("parent_id",""));
+        r.put("parent_class",node.optString("parent_class",""));r.put("captured_ms",snap.optLong("captured_ms",0));return r;
     }
     private ViberReview(){}
 }

@@ -42,7 +42,7 @@ final class ViberStructure {
             boolean attachedMedia=false;
             for(Node other:nodes)if(other.index!=n.index&&sameMessageSubtree(rowPath,other.path)&&
                 DirectEntryTextPolicy.isMediaNode(other.id,other.className,other.text,other.desc,other.parent,other.parentClass)){attachedMedia=true;break;}
-            boolean ownMedia=DirectEntryTextPolicy.isMediaNode(n.id,n.className,n.text,n.desc);
+            boolean ownMedia=DirectEntryTextPolicy.isMediaNode(n.id,n.className,n.text,n.desc,n.parent,n.parentClass);
             if(DirectEntryTextPolicy.exclude("",body)||ownMedia||attachedMedia){excludedMedia.add(n.index);continue;}
             String parent=CaptureEvidence.parentPath(n.path);List<Node> t=times.get(parent);
             String time=!parent.isEmpty()&&bodies.getOrDefault(parent,0)==1&&t!=null&&t.size()==1&&
@@ -56,7 +56,7 @@ final class ViberStructure {
     private static boolean sameMessageSubtree(String rowPath,String candidatePath){
         if(rowPath.isEmpty()||candidatePath.isEmpty())return false;
         if(candidatePath.equals(rowPath)||candidatePath.startsWith(rowPath+"/"))return true;
-        return rowPath.startsWith(candidatePath+"/")&&rowPath.length()-candidatePath.length()<=4;
+        return CaptureEvidence.parentPath(rowPath).equals(candidatePath);
     }
     static final class Match {
         final int oldStart,newStart,count;

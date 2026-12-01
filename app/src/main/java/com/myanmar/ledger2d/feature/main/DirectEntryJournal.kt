@@ -84,9 +84,12 @@ object DirectEntryJournal {
             if(!row.optBoolean("include"))null
             else {
                 val body=row.getString("body")
-                // Final handoff guard: media/link rows must never enter Quick Entry,
-                // even if a review control or manual correction is bypassed.
-                if(DirectEntryTextPolicy.exclude("",body))return false
+                // Final handoff guard: enforce both the review lock and structural media evidence.
+                val structuralMedia=DirectEntryTextPolicy.isMediaNode(
+                    row.optString("view_id",""),row.optString("class",""),body,
+                    row.optString("description",""),row.optString("parent_id",""),row.optString("parent_class",""))
+                if(row.optBoolean("locked_excluded")||row.optString("kind")=="MEDIA_EXCLUDED"||
+                    structuralMedia||DirectEntryTextPolicy.exclude("",body))return false
                 DirectEntryDraft(token+"_"+i,body,origin="${if(pkg=="com.viber.voip") "viber" else pkg}/$batch/$i")
             }
         }

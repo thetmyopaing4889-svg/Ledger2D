@@ -453,6 +453,8 @@ public final class CaptureService extends AccessibilityService {
             evidence.observe(text,desc,false,path,viewId,className,b.left,b.top,b.right,b.bottom);
             if(DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass)){
                 out.put(new JSONObject().put("media_node",true).put("path",path)
+                    .put("view_id",viewId).put("class",className)
+                    .put("parent_id",parentId).put("parent_class",parentClass)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
             }
             String label=MessengerStructure.relevantLabel(text,desc);
@@ -460,6 +462,8 @@ public final class CaptureService extends AccessibilityService {
                 budget[1]+=label.length();
                 if(budget[1]>100000)throw new IllegalStateException("Text limit");
                 out.put(new JSONObject().put("label",label).put("path",path)
+                    .put("view_id",viewId).put("class",className)
+                    .put("parent_id",parentId).put("parent_class",parentClass)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
             }
         }

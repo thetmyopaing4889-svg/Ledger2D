@@ -48,7 +48,10 @@ object DirectEntryTextPolicy {
         val ids = tokens(viewId.orEmpty())
         val parent = tokens(parentId.orEmpty())
         val classLeaf = className.orEmpty().substringAfterLast('.')
+        val parentClassLeaf = parentClass.orEmpty().substringAfterLast('.')
         val accessible = description.orEmpty().trim()
+        val parentHasMedia = parent.any { it in setOf("media", "attachment", "image", "photo", "preview", "video", "audio", "voice") } ||
+            parentClassLeaf in mediaClasses || parentClassLeaf in imageClasses
         val avatarNode = ids.any { it in setOf("avatar", "profile", "contact", "user") } ||
             parent.any { it in setOf("avatar", "profile", "contact") }
         val hardMedia = ids.any { it in setOf("video", "audio", "voice", "sticker", "gif", "attachment", "reel", "document", "file", "link") }
@@ -59,8 +62,9 @@ object DirectEntryTextPolicy {
                 classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || ids.size == 1))) return true
         if (attachmentDescriptor.matches(accessible)) return true
         if (classLeaf in mediaClasses) return true
-        val parentHasMedia = parent.any { it in setOf("media", "attachment", "image", "photo", "preview", "video", "audio", "voice") }
         if (classLeaf in imageClasses && parentHasMedia) return true
+        // A short media label is only structural evidence when it sits inside a known media container.
+        if (parentHasMedia && attachmentDescriptor.matches(text.orEmpty().trim())) return true
         return false
     }
 }

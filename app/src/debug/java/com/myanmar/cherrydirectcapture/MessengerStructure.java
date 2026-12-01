@@ -30,6 +30,25 @@ final class MessengerStructure {
         return b[2]>b[0]&&b[3]>b[1]?b:null;
     }
     private static boolean inside(int[] a,int l,int t,int r,int b){return a!=null&&a[0]>=l&&a[1]>=t&&a[2]<=r&&a[3]<=b;}
+    private static boolean intersects(int[] a,int l,int t,int r,int b){
+        return a!=null&&a[2]>l&&a[0]<r&&a[3]>t&&a[1]<b;
+    }
+    private static String parentPath(String path){
+        int i=path.lastIndexOf('/');return i<0?"":path.substring(0,i);
+    }
+    private static boolean messageContainerId(String id){
+        String value=id==null?"":id.toLowerCase(Locale.ROOT);
+        if(value.isEmpty()||value.contains("recycler")||value.contains("list")||value.contains("feed"))return false;
+        return value.contains("message")||value.contains("bubble")||value.contains("chat_item");
+    }
+    private static boolean sameMessageWrapper(JSONObject message,JSONObject media,String pane){
+        String messagePath=message.optString("path"),mediaPath=media.optString("path");
+        if(messagePath.equals(mediaPath)||descendant(mediaPath,messagePath)||descendant(messagePath,mediaPath))return true;
+        String messageParent=parentPath(messagePath),mediaParent=parentPath(mediaPath);
+        if(messageParent.isEmpty()||!messageParent.equals(mediaParent)||!descendant(messageParent,pane))return false;
+        String a=message.optString("parent_id"),b=media.optString("parent_id");
+        return !a.isEmpty()&&a.equals(b)&&messageContainerId(a);
+    }
     private static String ancestor(String a,String b){
         String[] x=a.split("/"),y=b.split("/");int n=0;
         while(n<x.length&&n<y.length&&x[n].equals(y[n]))n++;
@@ -54,7 +73,7 @@ final class MessengerStructure {
         List<JSONObject> mediaNodes=new ArrayList<>();
         for(int i=0;i<nodes.length();i++){
             JSONObject n=nodes.getJSONObject(i);
-            if(n.optBoolean("media_node")&&inside(rect(n),l,hr[3],r,cr[1])&&descendant(n.optString("path"),pane))mediaNodes.add(n);
+            if(n.optBoolean("media_node")&&intersects(rect(n),l,hr[3],r,cr[1])&&descendant(n.optString("path"),pane))mediaNodes.add(n);
         }
         List<JSONObject> candidates=new ArrayList<>();int excludedMedia=0;
         for(int i=0;i<nodes.length();i++){
@@ -68,14 +87,12 @@ final class MessengerStructure {
             String sender=raw.substring(0,comma),body=raw.substring(comma+2);
             if(sender.contains("\n")||sender.contains("\r")||body.trim().isEmpty()||body.length()>20000)continue;
             // Exclude a caption when its same message wrapper contains an attachment node.
-            String messagePath=n.optString("path");
-            boolean attachedMedia=mediaNodes.stream().anyMatch(m->{
-                String mp=m.optString("path");
-                return descendant(mp,messagePath)||(descendant(messagePath,mp)&&messagePath.length()-mp.length()<=4);
-            });
+            boolean attachedMedia=mediaNodes.stream().anyMatch(m->sameMessageWrapper(n,m,pane));
             if(attachedMedia||MessengerContentPolicy.exclude(sender,body)){excludedMedia++;continue;}
             JSONObject clean=new JSONObject().put("messenger_scoped_v1",true).put("text",body)
-                .put("chat_title",title).put("bounds",n.getJSONArray("bounds")).put("path",n.getString("path"));
+                .put("chat_title",title).put("bounds",n.getJSONArray("bounds")).put("path",n.getString("path"))
+                .put("view_id",n.optString("view_id","")).put("class",n.optString("class",""))
+                .put("parent_id",n.optString("parent_id","")).put("parent_class",n.optString("parent_class",""));
             candidates.add(clean);
         }
         candidates.sort(Comparator.comparingInt(n->CommonReview.top(n.optString("bounds"))));
