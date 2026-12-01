@@ -11,9 +11,11 @@ object DirectEntryTextPolicy {
         """(?iu)^(?:(?:sent|shared|forwarded)(?: you)?\s+(?:a |an )?(?:voice message|audio message|audio file|video|photo|image|sticker|gif|file|link|reel|post|attachment)[.!]?|(?:voice message|audio message|audio file|video message|photo attachment|video attachment|shared post|forwarded post|forward post|shared link|link preview|facebook post|facebook reel)(?:[ :]+[0-9]{1,2}:[0-9]{2})?)$"""
     )
     private val mediaIdTokens = setOf(
-        "image", "photo", "video", "audio", "voice", "sticker", "gif", "link",
+        "video", "audio", "voice", "sticker", "gif", "link",
         "attachment", "preview", "thumbnail", "reel", "document", "file"
     )
+    private val imageIdTokens = setOf("image", "photo")
+    private val messageContextTokens = setOf("message", "media", "attachment", "preview", "shared")
     private val attachmentDescriptor = Regex(
         """(?iu)^(?:photo|image|video|audio|voice message|sticker|gif|file|shared post|forward post|link preview|ဓာတ်ပုံ|ပုံ|ဗီဒီယို|အသံဖိုင်|အသံမက်ဆေ့ချ်|စတစ်ကာ|ပူးတွဲဖိုင်)(?:[ :]+[0-9]{1,2}:[0-9]{2})?$"""
     )
@@ -35,11 +37,14 @@ object DirectEntryTextPolicy {
         val rawId = viewId.orEmpty().substringAfterLast('/').substringAfterLast(':')
         val id = rawId.replace(Regex("([a-z])([A-Z])"), "$1_$2").lowercase(Locale.ROOT)
         val tokens = id.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-        if (tokens.any { it in mediaIdTokens }) return true
         val classLeaf = className.orEmpty().substringAfterLast('.')
         val accessible = description.orEmpty().trim()
+        if (tokens.any { it in mediaIdTokens }) return true
+        if (tokens.any { it in imageIdTokens } &&
+            (tokens.any { it in messageContextTokens } ||
+                classLeaf in imageClasses && attachmentDescriptor.matches(accessible))) return true
         if (attachmentDescriptor.matches(accessible)) return true
         if (classLeaf in mediaClasses) return true
-        return classLeaf in imageClasses && attachmentDescriptor.matches(accessible)
+        return false
     }
 }
