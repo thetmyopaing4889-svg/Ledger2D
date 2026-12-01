@@ -59,8 +59,8 @@ object DirectEntryTextPolicy {
                 classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || ids.size == 1))) return true
         if (attachmentDescriptor.matches(accessible)) return true
         if (classLeaf in mediaClasses) return true
-        val parentHasMessage = parent.any { it in setOf("message", "media", "attachment", "bubble", "content") }
-        if (classLeaf in imageClasses && parentHasMessage) return true
+        val parentHasMedia = parent.any { it in setOf("media", "attachment", "image", "photo", "preview", "video", "audio", "voice") }
+        if (classLeaf in imageClasses && parentHasMedia) return true
         return false
     }
 }
