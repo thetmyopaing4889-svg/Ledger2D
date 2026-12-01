@@ -477,15 +477,21 @@ public final class CaptureService extends AccessibilityService {
         if(node.getPackageName()==null || !pkg.contentEquals(node.getPackageName())) return;
         String text=node.getText()==null?"":node.getText().toString();
         String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
-        if(!text.isEmpty() || !desc.isEmpty()) {
+        String viewId=node.getViewIdResourceName()==null?"":node.getViewIdResourceName();
+        String className=String.valueOf(node.getClassName());
+        boolean mediaNode=DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass);
+        // Keep a bounded structural marker for an attachment even when Android exposes
+        // no text/contentDescription for its image/video node.
+        if(!text.isEmpty() || !desc.isEmpty() || mediaNode) {
             budget[1]+=text.length()+desc.length();
             if(budget[1]>100000) throw new IllegalStateException("Text limit");
             Rect r=new Rect(); node.getBoundsInScreen(r);
             if(r.width()>0 && r.height()>0) {
                 JSONObject n=new JSONObject();
                 n.put("text",text); n.put("description",desc);
-                n.put("view_id",node.getViewIdResourceName());
-                n.put("class",String.valueOf(node.getClassName()));
+                n.put("view_id",viewId);
+                n.put("class",className);
+                n.put("media_node",mediaNode);
                 n.put("depth",depth);
                 n.put("path",path);
                 n.put("parent_id",parentId);
