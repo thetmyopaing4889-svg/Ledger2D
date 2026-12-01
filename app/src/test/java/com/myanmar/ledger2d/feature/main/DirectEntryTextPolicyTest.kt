@@ -41,5 +41,9 @@ class DirectEntryTextPolicyTest {
         assertFalse(DirectEntryTextPolicy.isMediaNode(
             "com.viber.voip:id/textMessageView", "android.widget.TextView", "Photo", "Photo",
             "com.viber.voip:id/message_item", "android.widget.FrameLayout"))
+        assertTrue(DirectEntryTextPolicy.isMediaNode(
+            "com.viber.voip:id/unknown", "android.view.View", "", "Link"))
+        assertTrue(DirectEntryTextPolicy.isMediaNode(
+            "com.viber.voip:id/unknown", "android.view.View", "", "Shared a photo"))
     }
 }

@@ -17,7 +17,7 @@ object DirectEntryTextPolicy {
     private val imageIdTokens = setOf("image", "photo")
     private val messageContextTokens = setOf("message", "media", "attachment", "preview", "shared")
     private val attachmentDescriptor = Regex(
-        """(?iu)^(?:photo|image|video|audio|voice message|sticker|gif|file|shared post|forward post|link preview|ဓာတ်ပုံ|ပုံ|ဗီဒီယို|အသံဖိုင်|အသံမက်ဆေ့ချ်|စတစ်ကာ|ပူးတွဲဖိုင်)(?:[ :]+[0-9]{1,2}:[0-9]{2})?$"""
+        """(?iu)^(?:photo|photo attachment|image|video|video message|video attachment|audio|audio message|audio file|voice message|sticker|gif|file|link|reel|post|attachment|shared post|forward post|link preview|facebook post|facebook reel|ဓာတ်ပုံ|ပုံ|ဗီဒီယို|အသံဖိုင်|အသံမက်ဆေ့ချ်|စတစ်ကာ|ပူးတွဲဖိုင်)(?:[ :]+[0-9]{1,2}:[0-9]{2})?$"""
     )
     private val imageClasses = setOf("ImageView", "ImageButton")
     private val mediaClasses = setOf("VideoView", "SurfaceView", "WebView", "AudioView", "MediaView")
@@ -68,7 +68,7 @@ object DirectEntryTextPolicy {
             (ids.any { it in messageContextTokens } ||
                 classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || ids.size == 1))) return true
         val isTextNode = classLeaf.endsWith("TextView") || classLeaf in textNodeClasses
-        if (attachmentDescriptor.matches(accessible) && !isTextNode) return true
+        if ((attachmentDescriptor.matches(accessible) || attachment.matches(accessible)) && !isTextNode) return true
         if (classLeaf in mediaClasses) return true
         if (classLeaf in imageClasses && parentHasMedia) return true
         // A short media label is only structural evidence when it sits inside a known media container.
