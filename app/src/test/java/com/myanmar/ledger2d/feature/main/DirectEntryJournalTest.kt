@@ -30,6 +30,19 @@ class DirectEntryJournalTest {
         assertNull(clearedDirectForm(f.copy(captureToken="request1")))
         assertNull(clearedDirectForm(f.copy(saveToken="save1")))
     }
+    @Test fun finalHandoffGuardRejectsLinksAndAttachmentLabelsButKeepsNumbers(){
+        val c=RuntimeEnvironment.getApplication()
+        val form=DirectForm(11L,22L,"2026-11-30",DrawSession.MORNING,captureToken="guard1")
+        DirectEntryJournal.save(c,form)
+        val rows=JSONArray().put(JSONObject().put("include",true).put("body","12/34/56"))
+            .put(JSONObject().put("include",true).put("body","https://facebook.com/example"))
+        assertFalse(DirectEntryJournal.acceptSourceReview(c,"batch1","Dummy Chat",rows,"com.viber.voip"))
+        assertTrue(DirectEntryJournal.hasPendingCapture(c))
+        val clean=JSONArray().put(JSONObject().put("include",true).put("body","၁၂/၃၄/၅၆"))
+            .put(JSONObject().put("include",true).put("body","1000 + 2000"))
+        assertTrue(DirectEntryJournal.acceptSourceReview(c,"batch1","Dummy Chat",clean,"com.viber.voip"))
+        assertEquals(listOf("၁၂/၃၄/၅၆","1000 + 2000"),DirectEntryJournal.load(c)!!.reviewed.map{it.body})
+    }
     @Test fun explicitReviewPreservesScopeAndManualDraftAndCannotPublishTwice(){
         val c=RuntimeEnvironment.getApplication()
         val manual=DirectEntryDraft("manual1","12 1000")

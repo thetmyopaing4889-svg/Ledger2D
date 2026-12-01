@@ -1,0 +1,50 @@
+package com.myanmar.cherrydirectcapture;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class ViberReviewTest {
+    private static JSONObject node(String id,String parent,String path,String text,String desc,String cls,int y) throws Exception {
+        return new JSONObject().put("view_id",ViberStructure.ID+id).put("parent_id",parent)
+            .put("path",path).put("text",text).put("description",desc).put("class",cls)
+            .put("bounds",new JSONArray().put(20).put(y).put(500).put(y+80));
+    }
+    private static JSONObject message(int i,String body,int y) throws Exception {
+        String parent="0/1/1/"+i;
+        return node("textMessageView","",parent+"/1",body,"","android.widget.TextView",y);
+    }
+    private static JSONObject time(int i,int y) throws Exception {
+        String parent="0/1/1/"+i;
+        return node("timestampView","",parent+"/4","3:10 PM","","android.widget.TextView",y+82);
+    }
+    @Test public void viberReviewKeepsOnlyPlainTextAndLocksLinksAndMedia() throws Exception {
+        JSONArray nodes=new JSONArray();
+        nodes.put(node("title",ViberStructure.ID+"toolbar","0/0/1","Test Chat","","android.widget.TextView",10));
+        nodes.put(message(0,"12/34/56",100));nodes.put(time(0,100));
+        nodes.put(message(1,"၁၂/၃၄\nနမူနာစာသား",220));nodes.put(time(1,220));
+        nodes.put(message(2,"https://facebook.com/example",340));nodes.put(time(2,340));
+        nodes.put(message(3,"Sent a video",460));nodes.put(time(3,460));
+        nodes.put(message(4,"Voice message 0:05",580));nodes.put(time(4,580));
+        nodes.put(node("message_image_preview","0/1/1/5","0/1/1/5/1","","Photo","android.widget.ImageView",700));
+        nodes.put(node("message_video_preview","0/1/1/6","0/1/1/6/1","Shared a video","","android.widget.TextView",820));
+        JSONObject capture=new JSONObject().put("package",ViberStructure.PKG).put("capture",1)
+            .put("captured_ms",1000).put("nodes",nodes);
+        JSONArray result=ViberReview.build(new JSONArray().put(capture));
+        int included=0,locked=0;
+        for(int i=0;i<result.length();i++){
+            JSONObject row=result.getJSONObject(i);
+            if(row.optBoolean("include")){
+                included++;
+                assertFalse(com.myanmar.ledger2d.feature.main.DirectEntryTextPolicy.exclude("",row.getString("body")));
+            }
+            if("MEDIA_EXCLUDED".equals(row.optString("kind"))){
+                locked++;assertFalse(row.optBoolean("include"));
+                assertTrue(row.optBoolean("locked_excluded"));
+            }
+        }
+        assertEquals(2,included);
+        assertEquals(5,locked);
+    }
+}

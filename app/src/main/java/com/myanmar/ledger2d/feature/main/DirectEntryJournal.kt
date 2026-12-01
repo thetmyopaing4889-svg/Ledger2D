@@ -82,7 +82,13 @@ object DirectEntryJournal {
         val accepted=(0 until rows.length()).mapNotNull{i->
             val row=rows.getJSONObject(i)
             if(!row.optBoolean("include"))null
-            else DirectEntryDraft(token+"_"+i,row.getString("body"),origin="${if(pkg=="com.viber.voip") "viber" else pkg}/$batch/$i")
+            else {
+                val body=row.getString("body")
+                // Final handoff guard: media/link rows must never enter Quick Entry,
+                // even if a review control or manual correction is bypassed.
+                if(DirectEntryTextPolicy.exclude("",body))return false
+                DirectEntryDraft(token+"_"+i,body,origin="${if(pkg=="com.viber.voip") "viber" else pkg}/$batch/$i")
+            }
         }
         if(accepted.isEmpty()||accepted.any{it.body.isBlank()})return false
         save(c,f.copy(reviewed=accepted,reviewedChat=chat))

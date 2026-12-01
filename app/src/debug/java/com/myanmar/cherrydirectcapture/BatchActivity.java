@@ -316,6 +316,8 @@ public final class BatchActivity extends Activity {
                     if(r.optBoolean("repeat"))bubble.addView(text("ယခင်ဖမ်းယူမှုနှင့် စာသားတူ — စာစောင်တူဟု မသတ်မှတ်ရသေးပါ",12,0xfff3c775));
                     if(r.optBoolean("unlinked_capture"))bubble.addView(text("မူရင်းအစီအစဉ် တိုက်စစ်ရန်",12,0xfff3c775));
                 }
+                boolean lockedMedia=r.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(r.optString("kind"));
+                if(lockedMedia)bubble.addView(text("Link / Media — ထည့်သွင်းခြင်းမှ ဖယ်ထားသည်",12,0xfff3c775));
                 if(!included||(viber&&(r.optBoolean("unlinked_capture")||r.optBoolean("repeat")||r.optBoolean("overlap_hint")||r.optBoolean("alias_hint")))){
                     String note=!included?(viber?"ချန်ထားသောစာ":"မရွေးရသေးပါ"):r.optBoolean("unlinked_capture")?"အစီအစဉ် တိုက်စစ်ရန်":"ထပ်နေမှု တိုက်စစ်ရန်";
                     bubble.addView(text(note,12,0xfff3c775));
@@ -332,10 +334,13 @@ public final class BatchActivity extends Activity {
                     });
                     line.addView(select,new LinearLayout.LayoutParams(dp(44),dp(44)));
                 }
-                Button options=make("⋮",v->messageMenu(v,rows,index));
-                options.setContentDescription("စာစောင် ပြင်ဆင်ရန်");
-                options.setMinWidth(0);options.setMinimumWidth(0);options.setPadding(0,0,0,0);
-                line.addView(options,new LinearLayout.LayoutParams(dp(44),dp(44)));panel.addView(line);
+                if(!lockedMedia){
+                    Button options=make("⋮",v->messageMenu(v,rows,index));
+                    options.setContentDescription("စာစောင် ပြင်ဆင်ရန်");
+                    options.setMinWidth(0);options.setMinimumWidth(0);options.setPadding(0,0,0,0);
+                    line.addView(options,new LinearLayout.LayoutParams(dp(44),dp(44)));
+                }
+                panel.addView(line);
             }
             if(viber?hidden>0:secondary>0)button(viber?(excluded?"ချန်ထားသောစာ ပိတ်ရန်":"ချန်ထားသောစာများ ပြန်စစ်ရန်"):(excluded?"အခြားစာသား ပိတ်ရန်":"အခြားစာသား "+secondary+" ခု ကြည့်ရန်"),v->{excluded=!excluded;draw();});
             if(!viber||uncertain>0||excluded)button("စာစောင် ထပ်ထည့်ရန်",v->editReview(rows,-1));
@@ -374,6 +379,7 @@ public final class BatchActivity extends Activity {
     private void messageMenu(View anchor,JSONArray rows,int index){
         try{
             JSONObject r=rows.getJSONObject(index);boolean included=r.optBoolean("include");
+            if(r.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(r.optString("kind")))return;
             PopupMenu menu=new PopupMenu(uiContext(),anchor);
             menu.getMenu().add(0,1,0,"ပြင်ဆင်ရန်");menu.getMenu().add(0,2,1,included?"ဖယ်ရှားရန်":"ပြန်ထည့်ရန်");
             if(included){
