@@ -76,6 +76,14 @@ public class MessengerStructureTest{
         assertEquals(1,x.messages.length());assertEquals(1,x.excludedMedia);
         assertEquals("Plain number 12/34",x.messages.getJSONObject(0).getString("text"));
     }
+    @Test public void excludesMediaCaptionWhenTheCandidateItselfHasMediaParent()throws Exception{
+        String parent="com.facebook.orca:id/message_media_container";
+        JSONArray a=base().put(n("Sender, Video"+MessengerStructure.TAIL,"0/1/1/0/1",100,180)
+            .put("view_id","com.facebook.orca:id/textMessageView").put("class","android.widget.TextView")
+            .put("parent_id",parent).put("parent_class","android.widget.FrameLayout"));
+        MessengerStructure.Result x=MessengerStructure.filter(a,0,0,500,800);
+        assertEquals(0,x.messages.length());assertEquals(1,x.excludedMedia);
+    }
     @Test public void mediaMarkerOnHigherChatAncestorDoesNotSuppressUnrelatedPlainMessage()throws Exception{
         JSONArray a=base()
             .put(n("Sender, plain number 12/34"+MessengerStructure.TAIL,"0/1/1/0/1",100,180))

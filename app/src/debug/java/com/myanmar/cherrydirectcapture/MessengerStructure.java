@@ -2,6 +2,7 @@ package com.myanmar.cherrydirectcapture;
 
 import org.json.*;
 import java.util.*;
+import com.myanmar.ledger2d.feature.main.DirectEntryTextPolicy;
 
 /** Conservative adapter based only on the English labels observed in the device review.
  * A missing/ambiguous thread or message wrapper is not proof of an empty chat.
@@ -91,7 +92,9 @@ final class MessengerStructure {
             if(sender.contains("\n")||sender.contains("\r")||body.trim().isEmpty()||body.length()>20000)continue;
             // Exclude a caption when its same message wrapper contains an attachment node.
             boolean attachedMedia=mediaNodes.stream().anyMatch(m->sameMessageWrapper(n,m,pane));
-            if(attachedMedia||MessengerContentPolicy.exclude(sender,body)){excludedMedia++;continue;}
+            boolean ownMedia=DirectEntryTextPolicy.isMediaNode(n.optString("view_id",""),n.optString("class",""),
+                body,n.optString("description",""),n.optString("parent_id",""),n.optString("parent_class",""));
+            if(attachedMedia||ownMedia||MessengerContentPolicy.exclude(sender,body)){excludedMedia++;continue;}
             JSONObject clean=new JSONObject().put("messenger_scoped_v1",true).put("text",body)
                 .put("chat_title",title).put("bounds",n.getJSONArray("bounds")).put("path",n.getString("path"))
                 .put("view_id",n.optString("view_id","")).put("class",n.optString("class",""))

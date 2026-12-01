@@ -60,7 +60,8 @@ object DirectEntryTextPolicy {
         if (ids.any { it in imageIdTokens } &&
             (ids.any { it in messageContextTokens } ||
                 classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || ids.size == 1))) return true
-        if (attachmentDescriptor.matches(accessible)) return true
+        val isTextNode = classLeaf.endsWith("TextView") || classLeaf in setOf("EditText", "Button")
+        if (attachmentDescriptor.matches(accessible) && !isTextNode) return true
         if (classLeaf in mediaClasses) return true
         if (classLeaf in imageClasses && parentHasMedia) return true
         // A short media label is only structural evidence when it sits inside a known media container.
