@@ -18,8 +18,9 @@ final class MessengerStructure {
     }
     private static boolean recognized(String s){return s!=null&&(s.endsWith(HEADER)||s.endsWith(TAIL));}
     static final class Result{
-        final String reason,title;final JSONArray messages;
-        Result(String reason,String title,JSONArray messages){this.reason=reason;this.title=title;this.messages=messages;}
+        final String reason,title;final JSONArray messages;final int excludedMedia;
+        Result(String reason,String title,JSONArray messages){this(reason,title,messages,0);}
+        Result(String reason,String title,JSONArray messages,int excludedMedia){this.reason=reason;this.title=title;this.messages=messages;this.excludedMedia=excludedMedia;}
     }
     private static Result fail(String reason){return new Result(reason,"",new JSONArray());}
     private static int[] rect(JSONObject node){
@@ -50,7 +51,7 @@ final class MessengerStructure {
         if(pane.isEmpty()||pane.equals("0")||hr[3]>=cr[1])return fail("unverified conversation scope");
         String label=h.getString("label"),title=label.substring(0,label.length()-HEADER.length());
         if(title.trim().isEmpty()||title.length()>200||title.contains("\n"))return fail("invalid thread title");
-        List<JSONObject> candidates=new ArrayList<>();
+        List<JSONObject> candidates=new ArrayList<>();int excludedMedia=0;
         for(int i=0;i<nodes.length();i++){
             JSONObject n=nodes.getJSONObject(i);
             if(!descendant(n.optString("path"),pane)||!inside(rect(n),l,hr[3],r,cr[1]))continue;
@@ -61,8 +62,8 @@ final class MessengerStructure {
             if(comma<=0||comma>100)continue;
             String sender=raw.substring(0,comma),body=raw.substring(comma+2);
             if(sender.contains("\n")||sender.contains("\r")||body.trim().isEmpty()||body.length()>20000)continue;
-            // Do not treat forwarded media labels as ordinary text.
-            if(sender.startsWith("Forward post")||sender.startsWith("Voice message"))continue;
+            // Do not treat shared attachments or URL-bearing messages as plain text.
+            if(MessengerContentPolicy.exclude(sender,body)){excludedMedia++;continue;}
             JSONObject clean=new JSONObject().put("messenger_scoped_v1",true).put("text",body)
                 .put("chat_title",title).put("bounds",n.getJSONArray("bounds")).put("path",n.getString("path"));
             candidates.add(clean);
@@ -79,7 +80,7 @@ final class MessengerStructure {
             }
             result.put(a);
         }
-        return new Result(result.length()==0?"no supported message labels":"scoped candidates",title,result);
+        return new Result(result.length()==0?"no supported message labels":"scoped candidates",title,result,excludedMedia);
     }
     static boolean validBatch(JSONArray raw){
         if(raw.length()<1||raw.length()>30)return false;
@@ -91,7 +92,7 @@ final class MessengerStructure {
             if(nodes==null||nodes.length()==0)return false;
             for(int i=0;i<nodes.length();i++){
                 JSONObject n=nodes.optJSONObject(i);
-                if(n==null||!n.optBoolean("messenger_scoped_v1")||n.optString("text").trim().isEmpty()||n.optString("chat_title").isEmpty())return false;
+                if(n==null||!n.optBoolean("messenger_scoped_v1")||n.optString("text").trim().isEmpty()||n.optString("chat_title").isEmpty()||MessengerContentPolicy.exclude("",n.optString("text")))return false;
                 if(title.isEmpty())title=n.optString("chat_title");
                 else if(!title.equals(n.optString("chat_title")))return false;
             }

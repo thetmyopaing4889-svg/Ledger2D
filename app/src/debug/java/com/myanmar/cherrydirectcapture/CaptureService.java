@@ -388,7 +388,7 @@ public final class CaptureService extends AccessibilityService {
                 recordMessenger("Messenger structure: attempt started");
                 collectMessenger(root,nodes,new int[]{0,0},0,"0",evidence);
                 MessengerStructure.Result result=MessengerStructure.filter(nodes,viewport.left,viewport.top,viewport.right,viewport.bottom);
-                recordMessenger(evidence.report(result.reason,result.messages.length(),viewport.width(),viewport.height()));
+                recordMessenger(evidence.report(result.reason,result.messages.length(),viewport.width(),viewport.height())+"\nexcludedMediaOrLink="+result.excludedMedia);
                 recordCapture(source+": messenger "+result.reason+"; candidates="+result.messages.length());
                 if(result.messages.length()==0){toast("Chat စာစောင် အတည်မပြုနိုင်ပါ — မူရင်း Chat ကို ပြန်စစ်ပါ");return;}
                 if(!observedTitle.isEmpty()&&!observedTitle.equals(result.title)){

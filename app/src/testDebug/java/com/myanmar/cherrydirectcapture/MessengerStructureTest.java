@@ -54,6 +54,19 @@ public class MessengerStructureTest{
         mixed.getJSONObject(1).getJSONArray("nodes").getJSONObject(0).put("chat_title","Different chat");
         assertFalse(MessengerStructure.validBatch(mixed));
     }
+    @Test public void excludesMediaAndLinksButPreservesPlainMessages()throws Exception{
+        JSONArray a=base().put(n("Sender, 12/34\nနမူနာ"+MessengerStructure.TAIL,"0/1/1/0",100,130))
+            .put(n("Sender, https://www.facebook.com/example"+MessengerStructure.TAIL,"0/1/1/1",140,160))
+            .put(n("Forward post, title"+MessengerStructure.TAIL,"0/1/1/2",170,190))
+            .put(n("Sender, Voice message"+MessengerStructure.TAIL,"0/1/1/3",200,230))
+            .put(n("Sender, Sent a video"+MessengerStructure.TAIL,"0/1/1/4",240,260))
+            .put(n("Sender, Example video review tomorrow"+MessengerStructure.TAIL,"0/1/1/5",270,290))
+            .put(n("Sender, text\nhttps://example.org/video"+MessengerStructure.TAIL,"0/1/1/6",300,340));
+        MessengerStructure.Result x=MessengerStructure.filter(a,0,0,500,800);
+        assertEquals(2,x.messages.length());assertEquals(5,x.excludedMedia);
+        assertEquals("12/34\nနမူနာ",x.messages.getJSONObject(0).getString("text"));
+        assertEquals("Example video review tomorrow",x.messages.getJSONObject(1).getString("text"));
+    }
     @Test public void rejectsAmbiguousAndOldGenericData()throws Exception{
         JSONArray a=base().put(n("Sender, sample"+MessengerStructure.TAIL,"0/1/1/0",100,200))
             .put(n("Sender, sample"+MessengerStructure.TAIL,"0/1/1/0/1",100,200));
