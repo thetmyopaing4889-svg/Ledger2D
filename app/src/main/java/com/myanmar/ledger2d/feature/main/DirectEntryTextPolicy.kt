@@ -68,7 +68,10 @@ object DirectEntryTextPolicy {
             (ids.any { it in messageContextTokens } ||
                 classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || ids.size == 1))) return true
         val isTextNode = classLeaf.endsWith("TextView") || classLeaf in textNodeClasses
-        if ((attachmentDescriptor.matches(accessible) || attachment.matches(accessible)) && !isTextNode) return true
+        val describedAttachment = attachmentDescriptor.matches(accessible) || attachment.matches(accessible)
+        // A TextView with the same text and description is ordinary message text;
+        // an otherwise empty TextView carrying only a media accessibility label is not.
+        if (describedAttachment && (!isTextNode || text.orEmpty().isBlank() || accessible != text.orEmpty().trim())) return true
         if (classLeaf in mediaClasses) return true
         if (classLeaf in imageClasses && parentHasMedia) return true
         // A short media label is only structural evidence when it sits inside a known media container.
