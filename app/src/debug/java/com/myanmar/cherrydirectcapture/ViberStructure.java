@@ -41,7 +41,8 @@ final class ViberStructure {
             boolean attachedMedia=false;
             for(Node other:nodes)if(other.index!=n.index&&sameMessageSubtree(rowPath,other.path)&&
                 DirectEntryTextPolicy.isMediaNode(other.id,other.className,other.text,other.desc)){attachedMedia=true;break;}
-            if(DirectEntryTextPolicy.exclude("",body)||attachedMedia){excludedMedia.add(n.index);continue;}
+            boolean ownMedia=DirectEntryTextPolicy.isMediaNode(n.id,n.className,n.text,n.desc);
+            if(DirectEntryTextPolicy.exclude("",body)||ownMedia||attachedMedia){excludedMedia.add(n.index);continue;}
             String parent=CaptureEvidence.parentPath(n.path);List<Node> t=times.get(parent);
             String time=!parent.isEmpty()&&bodies.getOrDefault(parent,0)==1&&t!=null&&t.size()==1&&
                 CaptureTextReview.kind(t.get(0).text,"")==CaptureTextReview.Kind.POSSIBLE_TIME?t.get(0).text:"";

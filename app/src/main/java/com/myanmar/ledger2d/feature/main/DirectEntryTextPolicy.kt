@@ -15,10 +15,10 @@ object DirectEntryTextPolicy {
         "attachment", "preview", "thumbnail", "reel", "document", "file"
     )
     private val attachmentDescriptor = Regex(
-        """(?iu)^(?:photo|image|video|audio|voice message|sticker|gif|file|shared post|forward post|link preview)(?:[ :]+[0-9]{1,2}:[0-9]{2})?$"""
+        """(?iu)^(?:photo|image|video|audio|voice message|sticker|gif|file|shared post|forward post|link preview|ဓာတ်ပုံ|ပုံ|ဗီဒီယို|အသံဖိုင်|အသံမက်ဆေ့ချ်|စတစ်ကာ|ပူးတွဲဖိုင်)(?:[ :]+[0-9]{1,2}:[0-9]{2})?$"""
     )
     private val imageClasses = setOf("ImageView", "ImageButton")
-    private val mediaClasses = setOf("VideoView", "SurfaceView", "WebView")
+    private val mediaClasses = setOf("VideoView", "SurfaceView", "WebView", "AudioView", "MediaView")
 
     @JvmStatic
     fun exclude(sender: String?, body: String?): Boolean {
@@ -37,7 +37,9 @@ object DirectEntryTextPolicy {
         val tokens = id.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
         if (tokens.any { it in mediaIdTokens }) return true
         val classLeaf = className.orEmpty().substringAfterLast('.')
+        val accessible = description.orEmpty().trim()
+        if (attachmentDescriptor.matches(accessible)) return true
         if (classLeaf in mediaClasses) return true
-        return classLeaf in imageClasses && attachmentDescriptor.matches(description.orEmpty().trim())
+        return classLeaf in imageClasses && attachmentDescriptor.matches(accessible)
     }
 }

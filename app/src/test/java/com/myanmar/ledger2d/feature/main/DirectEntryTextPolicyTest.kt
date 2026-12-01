@@ -25,5 +25,10 @@ class DirectEntryTextPolicyTest {
             "com.viber.voip:id/message_video_preview", "android.widget.TextView", "Video", ""))
         assertFalse(DirectEntryTextPolicy.isMediaNode(
             "com.viber.voip:id/textMessageView", "android.widget.TextView", "12/34", ""))
+        assertFalse(DirectEntryTextPolicy.isMediaNode(
+            "com.viber.voip:id/avatar_image", "android.widget.ImageView", "", "Profile photo"))
+        assertTrue(DirectEntryTextPolicy.isMediaNode(
+            "com.viber.voip:id/unknown", "android.widget.TextView", "", "ဗီဒီယို"))
+        assertFalse(DirectEntryTextPolicy.exclude("", "Photo"))
     }
 }
