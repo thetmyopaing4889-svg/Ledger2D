@@ -3,6 +3,7 @@ package com.myanmar.cherrydirectcapture;
 import android.accessibilityservice.AccessibilityService;
 import com.myanmar.ledger2d.R;
 import com.myanmar.ledger2d.feature.main.DirectEntryJournal;
+import com.myanmar.ledger2d.feature.main.DirectEntryTextPolicy;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.BroadcastReceiver;
