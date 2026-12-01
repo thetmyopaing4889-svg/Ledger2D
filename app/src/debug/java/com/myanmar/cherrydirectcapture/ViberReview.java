@@ -13,7 +13,7 @@ final class ViberReview {
         for(int i=0;i<nodes.length();i++){
             JSONObject n=nodes.getJSONObject(i);JSONArray b=n.optJSONArray("bounds");int[] bounds=new int[b==null?0:b.length()];
             for(int k=0;k<bounds.length;k++)bounds[k]=b.optInt(k);
-            list.add(new ViberStructure.Node(i,n.optString("view_id",""),n.optString("parent_id",""),n.optString("path",""),n.optString("text",""),n.optString("description",""),n.optString("class",""),bounds));
+            list.add(new ViberStructure.Node(i,n.optString("view_id",""),n.optString("parent_id",""),n.optString("path",""),n.optString("text",""),n.optString("description",""),n.optString("class",""),n.optString("parent_class",""),bounds));
         }return ViberStructure.parse(list);
     }
     static String suggestedChat(JSONArray captures)throws JSONException{
@@ -67,7 +67,7 @@ final class ViberReview {
                 if(r.getString("body").trim().isEmpty())continue;
                 boolean media=screen.excludedMedia.contains(i)||
                     DirectEntryTextPolicy.exclude("",r.getString("body"))||
-                    DirectEntryTextPolicy.isMediaNode(n.optString("view_id",""),n.optString("class",""),n.optString("text",""),n.optString("description",""));
+                    DirectEntryTextPolicy.isMediaNode(n.optString("view_id",""),n.optString("class",""),n.optString("text",""),n.optString("description",""),n.optString("parent_id",""),n.optString("parent_class",""));
                 r.put("include",false);
                 if(media){r.put("kind","MEDIA_EXCLUDED");r.put("locked_excluded",true);}
                 else r.put("kind",screen.knownUi.contains(i)?"VIBER_UI":"UNRECOGNIZED_NODE");

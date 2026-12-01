@@ -5,10 +5,11 @@ import com.myanmar.ledger2d.feature.main.DirectEntryTextPolicy;
 final class ViberStructure {
     static final String PKG="com.viber.voip", ID=PKG+":id/";
     static final class Node {
-        final int index;final String id,parent,path,text,desc,className;final int[] bounds;
-        Node(int index,String id,String parent,String path,String text,String desc,int[] bounds){this(index,id,parent,path,text,desc,"",bounds);}
-        Node(int index,String id,String parent,String path,String text,String desc,String className,int[] bounds){
-            this.index=index;this.id=id;this.parent=parent;this.path=path;this.text=text;this.desc=desc;this.className=className;this.bounds=bounds;
+        final int index;final String id,parent,path,text,desc,className,parentClass;final int[] bounds;
+        Node(int index,String id,String parent,String path,String text,String desc,int[] bounds){this(index,id,parent,path,text,desc,"","",bounds);}
+        Node(int index,String id,String parent,String path,String text,String desc,String className,int[] bounds){this(index,id,parent,path,text,desc,className,"",bounds);}
+        Node(int index,String id,String parent,String path,String text,String desc,String className,String parentClass,int[] bounds){
+            this.index=index;this.id=id;this.parent=parent;this.path=path;this.text=text;this.desc=desc;this.className=className;this.parentClass=parentClass;this.bounds=bounds;
         }
         boolean is(String name){return (ID+name).equals(id);}
     }
@@ -40,7 +41,7 @@ final class ViberStructure {
             String rowPath=CaptureEvidence.parentPath(n.path);
             boolean attachedMedia=false;
             for(Node other:nodes)if(other.index!=n.index&&sameMessageSubtree(rowPath,other.path)&&
-                DirectEntryTextPolicy.isMediaNode(other.id,other.className,other.text,other.desc)){attachedMedia=true;break;}
+                DirectEntryTextPolicy.isMediaNode(other.id,other.className,other.text,other.desc,other.parent,other.parentClass)){attachedMedia=true;break;}
             boolean ownMedia=DirectEntryTextPolicy.isMediaNode(n.id,n.className,n.text,n.desc);
             if(DirectEntryTextPolicy.exclude("",body)||ownMedia||attachedMedia){excludedMedia.add(n.index);continue;}
             String parent=CaptureEvidence.parentPath(n.path);List<Node> t=times.get(parent);

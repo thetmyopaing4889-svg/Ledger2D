@@ -37,21 +37,30 @@ object DirectEntryTextPolicy {
     }
 
     @JvmStatic
-    fun isMediaNode(viewId: String?, className: String?, text: String?, description: String?): Boolean {
-        val rawId = viewId.orEmpty().substringAfterLast('/').substringAfterLast(':')
-        val id = rawId.replace(Regex("([a-z])([A-Z])"), "$1_$2").lowercase(Locale.ROOT)
-        val tokens = id.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    fun isMediaNode(viewId: String?, className: String?, text: String?, description: String?): Boolean =
+        isMediaNode(viewId, className, text, description, null, null)
+
+    @JvmStatic
+    fun isMediaNode(viewId: String?, className: String?, text: String?, description: String?, parentId: String?, parentClass: String?): Boolean {
+        fun tokens(value: String) = value.substringAfterLast('/').substringAfterLast(':')
+            .replace(Regex("([a-z])([A-Z])"), "$1_$2").lowercase(Locale.ROOT)
+            .split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        val ids = tokens(viewId.orEmpty())
+        val parent = tokens(parentId.orEmpty())
         val classLeaf = className.orEmpty().substringAfterLast('.')
         val accessible = description.orEmpty().trim()
-        val avatarNode = tokens.any { it in setOf("avatar", "profile", "contact", "user") }
-        val hardMedia = tokens.any { it in setOf("video", "audio", "voice", "sticker", "gif", "attachment", "reel", "document", "file", "link") }
+        val avatarNode = ids.any { it in setOf("avatar", "profile", "contact", "user") } ||
+            parent.any { it in setOf("avatar", "profile", "contact") }
+        val hardMedia = ids.any { it in setOf("video", "audio", "voice", "sticker", "gif", "attachment", "reel", "document", "file", "link") }
         if (avatarNode && !hardMedia) return false
-        if (tokens.any { it in mediaIdTokens }) return true
-        if (tokens.any { it in imageIdTokens } &&
-            (tokens.any { it in messageContextTokens } ||
-                classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || tokens.size == 1))) return true
+        if (ids.any { it in mediaIdTokens }) return true
+        if (ids.any { it in imageIdTokens } &&
+            (ids.any { it in messageContextTokens } ||
+                classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || ids.size == 1))) return true
         if (attachmentDescriptor.matches(accessible)) return true
         if (classLeaf in mediaClasses) return true
+        val parentHasMessage = parent.any { it in setOf("message", "media", "attachment", "bubble", "content") }
+        if (classLeaf in imageClasses && parentHasMessage) return true
         return false
     }
 }

@@ -387,7 +387,7 @@ public final class CaptureService extends AccessibilityService {
                 Rect viewport=new Rect();root.getBoundsInScreen(viewport);
                 MessengerDiagnostics evidence=new MessengerDiagnostics();
                 recordMessenger("Messenger structure: attempt started");
-                collectMessenger(root,nodes,new int[]{0,0},0,"0",evidence);
+                collectMessenger(root,nodes,new int[]{0,0},0,"0",evidence,"","");
                 MessengerStructure.Result result=MessengerStructure.filter(nodes,viewport.left,viewport.top,viewport.right,viewport.bottom);
                 recordMessenger(evidence.report(result.reason,result.messages.length(),viewport.width(),viewport.height())+"\nexcludedMediaOrLink="+result.excludedMedia);
                 recordCapture(source+": messenger "+result.reason+"; candidates="+result.messages.length());
@@ -435,7 +435,7 @@ public final class CaptureService extends AccessibilityService {
     }
     // Messenger: only retain matching message/header labels and composer geometry in memory.
     // Do not persist raw accessibility trees or inbox text.
-    private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,int[] budget,int depth,String path,MessengerDiagnostics evidence)throws Exception{
+    private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,int[] budget,int depth,String path,MessengerDiagnostics evidence,String parentId,String parentClass)throws Exception{
         if(depth>100||++budget[0]>5000)throw new IllegalStateException("Tree limit");
         if(!node.isVisibleToUser()||node.isPassword()||node.getPackageName()==null||
             !MessengerStructure.PKG.contentEquals(node.getPackageName()))return;
@@ -451,7 +451,7 @@ public final class CaptureService extends AccessibilityService {
             String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
             String className=String.valueOf(node.getClassName()),viewId=node.getViewIdResourceName();
             evidence.observe(text,desc,false,path,viewId,className,b.left,b.top,b.right,b.bottom);
-            if(DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc)){
+            if(DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass)){
                 out.put(new JSONObject().put("media_node",true).put("path",path)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
             }
@@ -465,7 +465,8 @@ public final class CaptureService extends AccessibilityService {
         }
         for(int i=0;i<node.getChildCount();i++){
             AccessibilityNodeInfo child=node.getChild(i);
-            if(child!=null)try{collectMessenger(child,out,budget,depth+1,path+"/"+i,evidence);}finally{child.recycle();}
+            if(child!=null)try{collectMessenger(child,out,budget,depth+1,path+"/"+i,evidence,
+                node.getViewIdResourceName()==null?"":node.getViewIdResourceName(),String.valueOf(node.getClassName()));}finally{child.recycle();}
         }
     }
     // No content is read on an accessibility event. Only this explicit click traverses the tree.
