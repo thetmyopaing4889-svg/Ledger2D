@@ -29,6 +29,8 @@ public class MessengerStructureTest{
         JSONArray raw=new JSONArray().put(new JSONObject().put("package",MessengerStructure.PKG).put("capture",1).put("nodes",x.messages));
         JSONArray review=MessengerStructure.review(raw);assertEquals(2,review.length());
         assertFalse(review.getJSONObject(0).getBoolean("include"));
+        assertFalse(review.getJSONObject(1).getBoolean("repeat"));
+        assertFalse(review.getJSONObject(1).getBoolean("unlinked_capture"));
         assertEquals(body,review.getJSONObject(1).getString("body"));
     }
     @Test public void repeatedSnapshotsKeepOverlapAndRequireSameChat()throws Exception{
@@ -44,7 +46,10 @@ public class MessengerStructureTest{
         JSONArray rows=MessengerStructure.review(raw);
         assertEquals(2,rows.length());
         assertTrue(rows.getJSONObject(1).getBoolean("repeat"));
-        assertTrue(rows.getJSONObject(1).getBoolean("overlap_hint"));
+        assertFalse(rows.getJSONObject(1).getBoolean("overlap_hint"));
+        assertTrue(rows.getJSONObject(0).getBoolean("unlinked_capture"));
+        assertTrue(rows.getJSONObject(1).getBoolean("unlinked_capture"));
+        assertEquals(2,rows.getJSONObject(1).getInt("snapshot_number"));
         JSONArray mixed=new JSONArray(raw.toString());
         mixed.getJSONObject(1).getJSONArray("nodes").getJSONObject(0).put("chat_title","Different chat");
         assertFalse(MessengerStructure.validBatch(mixed));

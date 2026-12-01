@@ -102,17 +102,21 @@ final class MessengerStructure {
     static String titleFromNodes(JSONArray nodes){return nodes.length()==0?"":nodes.optJSONObject(0).optString("chat_title","");}
     static JSONArray review(JSONArray raw)throws JSONException{
         JSONArray rows=new JSONArray();if(!validBatch(raw))return rows;
-        Set<String> seen=new HashSet<>();
+        Set<String> previousBodies=new HashSet<>();
         for(int c=0;c<raw.length();c++){
             JSONObject snap=raw.getJSONObject(c);JSONArray nodes=snap.getJSONArray("nodes");
+            Set<String> thisSnapshot=new HashSet<>();
             for(int i=0;i<nodes.length();i++){
                 JSONObject n=nodes.getJSONObject(i);String body=n.getString("text");
-                boolean repeat=!seen.add(body);
+                boolean repeat=previousBodies.contains(body);
+                thisSnapshot.add(body);
                 rows.put(new JSONObject().put("source",snap.getLong("capture")+":"+(i+1))
                     .put("capture",snap.getLong("capture")).put("body",body).put("original",body)
                     .put("kind","TEXT").put("include",false).put("manual_candidate",true)
-                    .put("repeat",repeat).put("overlap_hint",repeat));
+                    .put("repeat",repeat).put("overlap_hint",false)
+                    .put("snapshot_number",c+1).put("unlinked_capture",raw.length()>1));
             }
+            previousBodies.addAll(thisSnapshot);
         }
         return rows;
     }

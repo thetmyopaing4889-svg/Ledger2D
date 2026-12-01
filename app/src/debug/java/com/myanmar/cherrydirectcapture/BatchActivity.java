@@ -262,6 +262,7 @@ public final class BatchActivity extends Activity {
             boolean usable=viber||MessengerStructure.validBatch(store.batchRaw(batch));
             if(!usable){
                 label("Chat စာစောင် အတည်မပြုနိုင်ပါ။ ယခင်ဖမ်းယူမှုကို ပယ်ဖျက်ပြီး စမ်းသပ် Chat ဖြင့် ပြန်စပါ။",16);
+                if(MessengerStructure.PKG.equals(pkg))button("Messenger စစ်ဆေးချက်",v->showMessengerEvidence());
                 button("မပို့ဘဲ ပယ်ဖျက်မည်",v->onBackPressed());
                 return;
             }
@@ -293,6 +294,8 @@ public final class BatchActivity extends Activity {
                 label("မူရင်း Chat နှင့် တိုက်စစ်ပြီး ထည့်မည့်စာကို အမှန်ခြစ်ပါ။",14);
                 if(rows.length()==0)label("ဖမ်းမိသောစာသား မရှိပါ။ မူရင်း Chat ကို ပြန်စစ်ပါ။",15);
                 if(confirmed.isEmpty())button("Chat အမည် အတည်ပြုရန်",v->confirmChat());
+                button("Messenger စစ်ဆေးချက်",v->showMessengerEvidence());
+                if(store.batchRaw(batch).length()>1)label("ဖမ်းယူခဲ့သည့် အစီအစဉ်ဖြစ်သည်။ Chat မူရင်းအစီအစဉ်နှင့် စာတူများကို တိုက်စစ်ပါ။",14);
             }
             if(uncertain>0)label("မသေချာသောစာများကို တိုက်စစ်ပါ။",14);
             for(int i=0;i<rows.length();i++){
@@ -307,7 +310,13 @@ public final class BatchActivity extends Activity {
                 String time=r.optString("sent_time","");
                 if(!viber&&time.isEmpty())time=r.optString("time_hint","");
                 if(!time.isEmpty()){TextView stamp=text(time,12,0xffb9bac7);stamp.setGravity(Gravity.END);bubble.addView(stamp);}
-                if(!included||r.optBoolean("unlinked_capture")||r.optBoolean("repeat")||r.optBoolean("overlap_hint")||r.optBoolean("alias_hint")){
+                if(!viber){
+                    int snap=r.optInt("snapshot_number",0);
+                    if(snap>0)bubble.addView(text("ဖမ်းယူမှု "+snap,12,0xffb9bac7));
+                    if(r.optBoolean("repeat"))bubble.addView(text("ယခင်ဖမ်းယူမှုနှင့် စာသားတူ — စာစောင်တူဟု မသတ်မှတ်ရသေးပါ",12,0xfff3c775));
+                    if(r.optBoolean("unlinked_capture"))bubble.addView(text("မူရင်းအစီအစဉ် တိုက်စစ်ရန်",12,0xfff3c775));
+                }
+                if(!included||(viber&&(r.optBoolean("unlinked_capture")||r.optBoolean("repeat")||r.optBoolean("overlap_hint")||r.optBoolean("alias_hint")))){
                     String note=!included?(viber?"ချန်ထားသောစာ":"မရွေးရသေးပါ"):r.optBoolean("unlinked_capture")?"အစီအစဉ် တိုက်စစ်ရန်":"ထပ်နေမှု တိုက်စစ်ရန်";
                     bubble.addView(text(note,12,0xfff3c775));
                 }
@@ -349,6 +358,13 @@ public final class BatchActivity extends Activity {
             confirm.setAlpha(confirm.isEnabled()?1f:.45f);
             footer.addView(confirm,new LinearLayout.LayoutParams(-1,dp(54)));
         }catch(Exception e){error(e);button("ပြန်သွားရန်",v->{page=0;draw();});}
+    }
+    private void showMessengerEvidence(){
+        TextView report=text(CaptureService.messengerDiagnostic(this),13,0xffeeeeF4);
+        report.setTextIsSelectable(true);report.setPadding(dp(12),dp(8),dp(12),dp(8));
+        ScrollView contents=new ScrollView(uiContext());contents.addView(report);
+        dialog().setTitle("Messenger စစ်ဆေးချက် — စာသားမပါ").setView(contents)
+            .setPositiveButton("ပိတ်မည်",null).show();
     }
     private void reviewMenu(){
         dialog().setTitle("စာသားတိုက်စစ်ရန်").setItems(new String[]{"Chat အမည် ပြင်ဆင်ရန်","စာစောင် ထပ်ထည့်ရန်","မပို့ဘဲ ပယ်ဖျက်မည်"},(di,i)->{

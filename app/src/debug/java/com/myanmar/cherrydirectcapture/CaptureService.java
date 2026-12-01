@@ -65,6 +65,12 @@ public final class CaptureService extends AccessibilityService {
     static String captureDiagnostic(Context c) {
         return c.getSharedPreferences("capture_health",MODE_PRIVATE).getString("capture","no capture attempt yet");
     }
+    static String messengerDiagnostic(Context c) {
+        return c.getSharedPreferences("capture_health",MODE_PRIVATE).getString("messenger_structure","စစ်ဆေးမှု မရှိသေးပါ။");
+    }
+    private void recordMessenger(String report){
+        getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("messenger_structure",report).apply();
+    }
     private void recordTarget(String reason) {
         getSharedPreferences("capture_health",MODE_PRIVATE).edit().putString("target",reason).apply();
     }
@@ -86,6 +92,7 @@ public final class CaptureService extends AccessibilityService {
         instance.record("session started; open authorized test chat");
         instance.recordTarget("checked only on explicit capture");
         instance.recordCapture("no capture attempt yet");
+        instance.recordMessenger("စစ်ဆေးမှု မရှိသေးပါ။");
         instance.recordOverlay("creating session overlay");
         instance.show();
         if(instance.overlay==null) {
@@ -377,8 +384,11 @@ public final class CaptureService extends AccessibilityService {
             JSONArray nodes=new JSONArray();
             if(MessengerStructure.PKG.equals(pkg)){
                 Rect viewport=new Rect();root.getBoundsInScreen(viewport);
-                collectMessenger(root,nodes,new int[]{0,0},0,"0");
+                MessengerDiagnostics evidence=new MessengerDiagnostics();
+                recordMessenger("Messenger structure: attempt started");
+                collectMessenger(root,nodes,new int[]{0,0},0,"0",evidence);
                 MessengerStructure.Result result=MessengerStructure.filter(nodes,viewport.left,viewport.top,viewport.right,viewport.bottom);
+                recordMessenger(evidence.report(result.reason,result.messages.length(),viewport.width(),viewport.height()));
                 recordCapture(source+": messenger "+result.reason+"; candidates="+result.messages.length());
                 if(result.messages.length()==0){toast("Chat စာစောင် အတည်မပြုနိုင်ပါ — မူရင်း Chat ကို ပြန်စစ်ပါ");return;}
                 if(!observedTitle.isEmpty()&&!observedTitle.equals(result.title)){
@@ -424,19 +434,21 @@ public final class CaptureService extends AccessibilityService {
     }
     // Messenger: only retain matching message/header labels and composer geometry in memory.
     // Do not persist raw accessibility trees or inbox text.
-    private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,int[] budget,int depth,String path)throws Exception{
+    private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,int[] budget,int depth,String path,MessengerDiagnostics evidence)throws Exception{
         if(depth>100||++budget[0]>5000)throw new IllegalStateException("Tree limit");
         if(!node.isVisibleToUser()||node.isPassword()||node.getPackageName()==null||
             !MessengerStructure.PKG.contentEquals(node.getPackageName()))return;
         Rect b=new Rect();node.getBoundsInScreen(b);
         if(b.width()>0&&b.height()>0){
             if(node.isEditable()){
+                evidence.observe("","",true,path,node.getViewIdResourceName(),String.valueOf(node.getClassName()),b.left,b.top,b.right,b.bottom);
                 out.put(new JSONObject().put("composer",true).put("path",path)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
                 return;
             }
             String text=node.getText()==null?"":node.getText().toString();
             String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
+            evidence.observe(text,desc,false,path,node.getViewIdResourceName(),String.valueOf(node.getClassName()),b.left,b.top,b.right,b.bottom);
             String label=MessengerStructure.relevantLabel(text,desc);
             if(!label.isEmpty()){
                 budget[1]+=label.length();
@@ -447,7 +459,7 @@ public final class CaptureService extends AccessibilityService {
         }
         for(int i=0;i<node.getChildCount();i++){
             AccessibilityNodeInfo child=node.getChild(i);
-            if(child!=null)try{collectMessenger(child,out,budget,depth+1,path+"/"+i);}finally{child.recycle();}
+            if(child!=null)try{collectMessenger(child,out,budget,depth+1,path+"/"+i,evidence);}finally{child.recycle();}
         }
     }
     // No content is read on an accessibility event. Only this explicit click traverses the tree.
