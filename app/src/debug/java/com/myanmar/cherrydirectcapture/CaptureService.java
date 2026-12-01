@@ -374,9 +374,6 @@ public final class CaptureService extends AccessibilityService {
                 toast("ရွေးထားသော Chat ကို ဖွင့်ပါ"); return;
             }
             if(!MessengerStructure.previewSupported(pkg))return;
-            if(MessengerStructure.PKG.equals(pkg)&&sessionSaved()>0){
-                toast("Messenger စမ်းသပ်မှု — Stop နှိပ်၍ စာစောင်များ တိုက်စစ်ပါ");return;
-            }
             JSONArray nodes=new JSONArray();
             if(MessengerStructure.PKG.equals(pkg)){
                 Rect viewport=new Rect();root.getBoundsInScreen(viewport);
@@ -384,6 +381,9 @@ public final class CaptureService extends AccessibilityService {
                 MessengerStructure.Result result=MessengerStructure.filter(nodes,viewport.left,viewport.top,viewport.right,viewport.bottom);
                 recordCapture(source+": messenger "+result.reason+"; candidates="+result.messages.length());
                 if(result.messages.length()==0){toast("Chat စာစောင် အတည်မပြုနိုင်ပါ — မူရင်း Chat ကို ပြန်စစ်ပါ");return;}
+                if(!observedTitle.isEmpty()&&!observedTitle.equals(result.title)){
+                    toast("Chat အမည် မတူပါ။ ယခု Chat မှ မဖမ်းပါ");return;
+                }
                 nodes=result.messages;
             }else scan(root,pkg,nodes,new int[]{0,0},0,"0","","");
             if(nodes.length()==0) { recordCapture(source+": no visible text nodes"); toast("မြင်ရသောစာသား မရရှိပါ"); return; }
@@ -412,6 +412,7 @@ public final class CaptureService extends AccessibilityService {
             }else{
                 if(!store.canAppendCapture(sessionId,nodes)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
                 long savedId=store.saveBatchCapture(sessionId,pkg,nodes);
+                if(MessengerStructure.PKG.equals(pkg))observedTitle=MessengerStructure.titleFromNodes(nodes);
                 recordCapture(source+": saved "+pkg+"; id="+savedId+"; nodes="+nodes.length());
             }
             refresh();

@@ -18,10 +18,10 @@ final class MessengerStructure {
     }
     private static boolean recognized(String s){return s!=null&&(s.endsWith(HEADER)||s.endsWith(TAIL));}
     static final class Result{
-        final String reason;final JSONArray messages;
-        Result(String reason,JSONArray messages){this.reason=reason;this.messages=messages;}
+        final String reason,title;final JSONArray messages;
+        Result(String reason,String title,JSONArray messages){this.reason=reason;this.title=title;this.messages=messages;}
     }
-    private static Result fail(String reason){return new Result(reason,new JSONArray());}
+    private static Result fail(String reason){return new Result(reason,"",new JSONArray());}
     private static int[] rect(JSONObject node){
         JSONArray a=node.optJSONArray("bounds");
         if(a==null||a.length()!=4)return null;
@@ -79,32 +79,40 @@ final class MessengerStructure {
             }
             result.put(a);
         }
-        return new Result(result.length()==0?"no supported message labels":"scoped candidates",result);
+        return new Result(result.length()==0?"no supported message labels":"scoped candidates",title,result);
     }
     static boolean validBatch(JSONArray raw){
-        if(raw.length()!=1)return false;
-        JSONObject snap=raw.optJSONObject(0);
-        if(snap==null||!PKG.equals(snap.optString("package")))return false;
-        JSONArray nodes=snap.optJSONArray("nodes");
-        if(nodes==null||nodes.length()==0)return false;
+        if(raw.length()<1||raw.length()>30)return false;
         String title="";
-        for(int i=0;i<nodes.length();i++){
-            JSONObject n=nodes.optJSONObject(i);
-            if(n==null||!n.optBoolean("messenger_scoped_v1")||n.optString("text").trim().isEmpty()||n.optString("chat_title").isEmpty())return false;
-            if(i==0)title=n.optString("chat_title");else if(!title.equals(n.optString("chat_title")))return false;
+        for(int c=0;c<raw.length();c++){
+            JSONObject snap=raw.optJSONObject(c);
+            if(snap==null||!PKG.equals(snap.optString("package")))return false;
+            JSONArray nodes=snap.optJSONArray("nodes");
+            if(nodes==null||nodes.length()==0)return false;
+            for(int i=0;i<nodes.length();i++){
+                JSONObject n=nodes.optJSONObject(i);
+                if(n==null||!n.optBoolean("messenger_scoped_v1")||n.optString("text").trim().isEmpty()||n.optString("chat_title").isEmpty())return false;
+                if(title.isEmpty())title=n.optString("chat_title");
+                else if(!title.equals(n.optString("chat_title")))return false;
+            }
         }
-        return true;
+        return !title.isEmpty();
     }
     static String title(JSONArray raw)throws JSONException{return validBatch(raw)?raw.getJSONObject(0).getJSONArray("nodes").getJSONObject(0).getString("chat_title"):"";}
+    static String titleFromNodes(JSONArray nodes){return nodes.length()==0?"":nodes.optJSONObject(0).optString("chat_title","");}
     static JSONArray review(JSONArray raw)throws JSONException{
-        JSONArray rows=new JSONArray();
-        if(!validBatch(raw))return rows;
-        JSONObject snap=raw.getJSONObject(0);JSONArray nodes=snap.getJSONArray("nodes");
-        for(int i=0;i<nodes.length();i++){
-            JSONObject n=nodes.getJSONObject(i);
-            rows.put(new JSONObject().put("source",snap.getLong("capture")+":"+(i+1))
-                .put("body",n.getString("text")).put("original",n.getString("text"))
-                .put("kind","TEXT").put("include",false).put("manual_candidate",true));
+        JSONArray rows=new JSONArray();if(!validBatch(raw))return rows;
+        Set<String> seen=new HashSet<>();
+        for(int c=0;c<raw.length();c++){
+            JSONObject snap=raw.getJSONObject(c);JSONArray nodes=snap.getJSONArray("nodes");
+            for(int i=0;i<nodes.length();i++){
+                JSONObject n=nodes.getJSONObject(i);String body=n.getString("text");
+                boolean repeat=!seen.add(body);
+                rows.put(new JSONObject().put("source",snap.getLong("capture")+":"+(i+1))
+                    .put("capture",snap.getLong("capture")).put("body",body).put("original",body)
+                    .put("kind","TEXT").put("include",false).put("manual_candidate",true)
+                    .put("repeat",repeat).put("overlap_hint",repeat));
+            }
         }
         return rows;
     }
