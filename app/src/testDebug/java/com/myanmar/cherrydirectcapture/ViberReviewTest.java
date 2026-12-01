@@ -3,8 +3,13 @@ package com.myanmar.cherrydirectcapture;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(application=android.app.Application.class,sdk=33,manifest=Config.NONE)
 public class ViberReviewTest {
     private static JSONObject node(String id,String parent,String path,String text,String desc,String cls,int y) throws Exception {
         return new JSONObject().put("view_id",ViberStructure.ID+id).put("parent_id",parent)
