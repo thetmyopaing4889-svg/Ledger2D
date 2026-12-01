@@ -76,6 +76,14 @@ public class MessengerStructureTest{
         assertEquals(1,x.messages.length());assertEquals(1,x.excludedMedia);
         assertEquals("Plain number 12/34",x.messages.getJSONObject(0).getString("text"));
     }
+    @Test public void mediaMarkerOnHigherChatAncestorDoesNotSuppressUnrelatedPlainMessage()throws Exception{
+        JSONArray a=base()
+            .put(n("Sender, plain number 12/34"+MessengerStructure.TAIL,"0/1/1/0/1",100,180))
+            .put(new JSONObject().put("media_node",true).put("path","0/1/1")
+                .put("bounds",new JSONArray().put(10).put(100).put(100).put(180)));
+        MessengerStructure.Result x=MessengerStructure.filter(a,0,0,500,800);
+        assertEquals(1,x.messages.length());assertEquals("plain number 12/34",x.messages.getJSONObject(0).getString("text"));
+    }
     @Test public void excludesSiblingMediaNodeEvenWhenPartiallyClippedButKeepsPlainVideoWord()throws Exception{
         String parent="com.facebook.orca:id/message_item";
         JSONArray a=base()

@@ -83,7 +83,8 @@ final class ViberReview {
         r.put("original",body);r.put("body",body);r.put("path",node.optString("path",""));r.put("bounds",node.optString("bounds",""));
         r.put("view_id",node.optString("view_id",""));r.put("class",node.optString("class",""));
         r.put("description",node.optString("description",""));r.put("parent_id",node.optString("parent_id",""));
-        r.put("parent_class",node.optString("parent_class",""));r.put("captured_ms",snap.optLong("captured_ms",0));return r;
+        r.put("parent_class",node.optString("parent_class",""));r.put("media_node",node.optBoolean("media_node"));
+        r.put("captured_ms",snap.optLong("captured_ms",0));return r;
     }
     private ViberReview(){}
 }

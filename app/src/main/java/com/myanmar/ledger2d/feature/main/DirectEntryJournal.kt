@@ -85,7 +85,7 @@ object DirectEntryJournal {
             else {
                 val body=row.getString("body")
                 // Final handoff guard: enforce both the review lock and structural media evidence.
-                val structuralMedia=DirectEntryTextPolicy.isMediaNode(
+                val structuralMedia=row.optBoolean("media_node")||DirectEntryTextPolicy.isMediaNode(
                     row.optString("view_id",""),row.optString("class",""),body,
                     row.optString("description",""),row.optString("parent_id",""),row.optString("parent_class",""))
                 if(row.optBoolean("locked_excluded")||row.optString("kind")=="MEDIA_EXCLUDED"||

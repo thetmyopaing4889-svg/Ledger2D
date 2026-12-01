@@ -43,7 +43,10 @@ final class MessengerStructure {
     }
     private static boolean sameMessageWrapper(JSONObject message,JSONObject media,String pane){
         String messagePath=message.optString("path"),mediaPath=media.optString("path");
-        if(messagePath.equals(mediaPath)||descendant(mediaPath,messagePath)||descendant(messagePath,mediaPath))return true;
+        if(messagePath.equals(mediaPath)||descendant(mediaPath,messagePath))return true;
+        // An attachment may be the immediate wrapper around its caption, but a
+        // media marker higher up the chat tree must not suppress unrelated rows.
+        if(parentPath(messagePath).equals(mediaPath))return true;
         String messageParent=parentPath(messagePath),mediaParent=parentPath(mediaPath);
         if(messageParent.isEmpty()||!messageParent.equals(mediaParent)||!descendant(messageParent,pane))return false;
         String a=message.optString("parent_id"),b=media.optString("parent_id");
