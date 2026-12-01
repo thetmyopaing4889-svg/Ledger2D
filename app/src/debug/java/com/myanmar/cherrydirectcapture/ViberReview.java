@@ -1,6 +1,7 @@
 package com.myanmar.cherrydirectcapture;
 import org.json.*;
 import java.util.*;
+import com.myanmar.ledger2d.feature.main.DirectEntryTextPolicy;
 final class ViberReview {
     static boolean supported(JSONArray captures){
         if(captures.length()==0)return false;
