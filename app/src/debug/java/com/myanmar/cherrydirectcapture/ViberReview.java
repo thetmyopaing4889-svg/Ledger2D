@@ -79,9 +79,16 @@ final class ViberReview {
         // review here; persisted choices and manual edits remain untouched.
         JSONArray out=new JSONArray();
         for(JSONObject r:active){
-            if(!NumberReviewFilter.containsNumber(r.getString("body"))){
+            String body=r.getString("body");
+            if(!NumberReviewFilter.containsNumber(body)){
                 r.put("include",false);
                 r.put("number_filter_excluded",true);
+            }else{
+                ReviewFormatFilter.Reason reason=ReviewFormatFilter.classify(body);
+                if(reason!=ReviewFormatFilter.Reason.KEEP){
+                    r.put("include",false);
+                    r.put("review_filter_reason",reason.name());
+                }
             }
             out.put(r);
         }

@@ -58,7 +58,7 @@ public class ViberReviewTest {
     @Test public void numberFilterLeavesOrdinaryTextUncheckedAndPreservesOriginals() throws Exception {
         JSONArray nodes=new JSONArray();
         nodes.put(node("title",ViberStructure.ID+"toolbar","0/0/1","Test Chat","","android.widget.TextView",10));
-        String[] bodies={"Hello","မင်္ဂလာပါ","Sample 42","နမူနာ ၄၂","Date 2026-12-01"};
+        String[] bodies={"Hello","မင်္ဂလာပါ","Sample 42","နမူနာ ၄၂","Sample date 2026-12-01"};
         for(int i=0;i<bodies.length;i++){
             int y=100+i*120;
             nodes.put(message(i,bodies[i],y));nodes.put(time(i,y));
@@ -88,5 +88,32 @@ public class ViberReviewTest {
         assertTrue(NumberReviewFilter.containsNumber("၀"));
         assertTrue(NumberReviewFilter.containsNumber("၉"));
         assertTrue(NumberReviewFilter.containsNumber("Example\n42"));
+    }
+    @Test public void formatAndBlacklistAreRecoverableReviewDefaults() throws Exception {
+        JSONArray nodes=new JSONArray();
+        nodes.put(node("title",ViberStructure.ID+"toolbar","0/0/1","Test Chat","","android.widget.TextView",10));
+        String[] bodies={"Hello","2026-12-01","အချိန်: ၃:၁၀ PM","OTP: ၁၂၃၄၅၆","Phone: +1 202 555 0100","Sample ၄၂","OTP: 123456\nSample 42","123456789012"};
+        String[] reasons={"","","FORMAT","BLACKLIST","BLACKLIST","","",""};
+        reasons[1]="FORMAT";
+        for(int i=0;i<bodies.length;i++){
+            int y=100+i*120;
+            nodes.put(message(i,bodies[i],y));nodes.put(time(i,y));
+        }
+        JSONObject capture=new JSONObject().put("package",ViberStructure.PKG).put("capture",1)
+            .put("captured_ms",1000).put("nodes",nodes);
+        JSONArray result=ViberReview.build(new JSONArray().put(capture));
+        int count=0;
+        for(int i=0;i<result.length();i++){
+            JSONObject row=result.getJSONObject(i);
+            if(!"VIBER_MESSAGE".equals(row.optString("kind")))continue;
+            assertEquals(bodies[count],row.getString("body"));
+            assertEquals(bodies[count],row.getString("original"));
+            assertEquals("3:10 PM",row.getString("sent_time"));
+            assertEquals(count>=5,row.optBoolean("include"));
+            assertEquals(reasons[count],row.optString("review_filter_reason",""));
+            assertFalse(row.optBoolean("locked_excluded"));
+            count++;
+        }
+        assertEquals(bodies.length,count);
     }
 }
