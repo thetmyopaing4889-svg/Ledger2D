@@ -11,10 +11,14 @@ object DirectEntryTextPolicy {
         """(?iu)^(?:(?:sent|shared|forwarded)(?: you)?\s+(?:a |an )?(?:voice message|audio message|audio file|video|photo|image|sticker|gif|file|link|reel|post|attachment)[.!]?|(?:voice message|audio message|audio file|video message|photo attachment|video attachment|shared post|forwarded post|forward post|shared link|link preview|facebook post|facebook reel)(?:[ :]+[0-9]{1,2}:[0-9]{2})?)$"""
     )
     private val mediaIdTokens = setOf(
-        "image", "photo", "video", "audio", "voice", "sticker", "gif",
+        "image", "photo", "video", "audio", "voice", "sticker", "gif", "link",
         "attachment", "preview", "thumbnail", "reel", "document", "file"
     )
-    private val mediaClasses = setOf("ImageView", "ImageButton", "VideoView", "SurfaceView", "WebView")
+    private val attachmentDescriptor = Regex(
+        """(?iu)^(?:photo|image|video|audio|voice message|sticker|gif|file|shared post|forward post|link preview)(?:[ :]+[0-9]{1,2}:[0-9]{2})?$"""
+    )
+    private val imageClasses = setOf("ImageView", "ImageButton")
+    private val mediaClasses = setOf("VideoView", "SurfaceView", "WebView")
 
     @JvmStatic
     fun exclude(sender: String?, body: String?): Boolean {
@@ -28,11 +32,12 @@ object DirectEntryTextPolicy {
 
     @JvmStatic
     fun isMediaNode(viewId: String?, className: String?, text: String?, description: String?): Boolean {
-        val id = viewId.orEmpty().substringAfterLast('/').substringAfterLast(':').lowercase(Locale.ROOT)
+        val rawId = viewId.orEmpty().substringAfterLast('/').substringAfterLast(':')
+        val id = rawId.replace(Regex("([a-z])([A-Z])"), "$1_$2").lowercase(Locale.ROOT)
         val tokens = id.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
         if (tokens.any { it in mediaIdTokens }) return true
         val classLeaf = className.orEmpty().substringAfterLast('.')
         if (classLeaf in mediaClasses) return true
-        return attachment.matches(description.orEmpty().trim())
+        return classLeaf in imageClasses && attachmentDescriptor.matches(description.orEmpty().trim())
     }
 }

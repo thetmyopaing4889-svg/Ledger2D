@@ -51,6 +51,11 @@ final class MessengerStructure {
         if(pane.isEmpty()||pane.equals("0")||hr[3]>=cr[1])return fail("unverified conversation scope");
         String label=h.getString("label"),title=label.substring(0,label.length()-HEADER.length());
         if(title.trim().isEmpty()||title.length()>200||title.contains("\n"))return fail("invalid thread title");
+        List<JSONObject> mediaNodes=new ArrayList<>();
+        for(int i=0;i<nodes.length();i++){
+            JSONObject n=nodes.getJSONObject(i);
+            if(n.optBoolean("media_node")&&inside(rect(n),l,hr[3],r,cr[1])&&descendant(n.optString("path"),pane))mediaNodes.add(n);
+        }
         List<JSONObject> candidates=new ArrayList<>();int excludedMedia=0;
         for(int i=0;i<nodes.length();i++){
             JSONObject n=nodes.getJSONObject(i);
@@ -62,8 +67,13 @@ final class MessengerStructure {
             if(comma<=0||comma>100)continue;
             String sender=raw.substring(0,comma),body=raw.substring(comma+2);
             if(sender.contains("\n")||sender.contains("\r")||body.trim().isEmpty()||body.length()>20000)continue;
-            // Do not treat shared attachments or URL-bearing messages as plain text.
-            if(MessengerContentPolicy.exclude(sender,body)){excludedMedia++;continue;}
+            // Exclude a caption when its same message wrapper contains an attachment node.
+            String messagePath=n.optString("path");
+            boolean attachedMedia=mediaNodes.stream().anyMatch(m->{
+                String mp=m.optString("path");
+                return descendant(mp,messagePath)||(descendant(messagePath,mp)&&messagePath.length()-mp.length()<=4);
+            });
+            if(attachedMedia||MessengerContentPolicy.exclude(sender,body)){excludedMedia++;continue;}
             JSONObject clean=new JSONObject().put("messenger_scoped_v1",true).put("text",body)
                 .put("chat_title",title).put("bounds",n.getJSONArray("bounds")).put("path",n.getString("path"));
             candidates.add(clean);

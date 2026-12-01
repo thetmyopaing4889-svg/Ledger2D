@@ -5,9 +5,10 @@ import com.myanmar.ledger2d.feature.main.DirectEntryTextPolicy;
 final class ViberStructure {
     static final String PKG="com.viber.voip", ID=PKG+":id/";
     static final class Node {
-        final int index;final String id,parent,path,text,desc;final int[] bounds;
-        Node(int index,String id,String parent,String path,String text,String desc,int[] bounds){
-            this.index=index;this.id=id;this.parent=parent;this.path=path;this.text=text;this.desc=desc;this.bounds=bounds;
+        final int index;final String id,parent,path,text,desc,className;final int[] bounds;
+        Node(int index,String id,String parent,String path,String text,String desc,int[] bounds){this(index,id,parent,path,text,desc,"",bounds);}
+        Node(int index,String id,String parent,String path,String text,String desc,String className,int[] bounds){
+            this.index=index;this.id=id;this.parent=parent;this.path=path;this.text=text;this.desc=desc;this.className=className;this.bounds=bounds;
         }
         boolean is(String name){return (ID+name).equals(id);}
     }
@@ -36,7 +37,11 @@ final class ViberStructure {
         }
         for(Node n:nodes)if(n.is("textMessageView")&&(!n.text.trim().isEmpty()||!n.desc.trim().isEmpty())){
             String body=n.text.trim().isEmpty()?n.desc:n.text;
-            if(DirectEntryTextPolicy.exclude("",body)){excludedMedia.add(n.index);continue;}
+            String rowPath=CaptureEvidence.parentPath(n.path);
+            boolean attachedMedia=false;
+            for(Node other:nodes)if(other.index!=n.index&&sameMessageSubtree(rowPath,other.path)&&
+                DirectEntryTextPolicy.isMediaNode(other.id,other.className,other.text,other.desc)){attachedMedia=true;break;}
+            if(DirectEntryTextPolicy.exclude("",body)||attachedMedia){excludedMedia.add(n.index);continue;}
             String parent=CaptureEvidence.parentPath(n.path);List<Node> t=times.get(parent);
             String time=!parent.isEmpty()&&bodies.getOrDefault(parent,0)==1&&t!=null&&t.size()==1&&
                 CaptureTextReview.kind(t.get(0).text,"")==CaptureTextReview.Kind.POSSIBLE_TIME?t.get(0).text:"";
@@ -45,6 +50,11 @@ final class ViberStructure {
         // Top-to-bottom within a snapshot; traversal order breaks exact ties.
         messages.sort(Comparator.comparingInt((Message m)->m.node.bounds.length==4?m.node.bounds[1]:Integer.MAX_VALUE).thenComparingInt(m->m.node.index));
         return new Screen(titles==1?title:"",messages,knownUi,excludedMedia);
+    }
+    private static boolean sameMessageSubtree(String rowPath,String candidatePath){
+        if(rowPath.isEmpty()||candidatePath.isEmpty())return false;
+        if(candidatePath.equals(rowPath)||candidatePath.startsWith(rowPath+"/"))return true;
+        return rowPath.startsWith(candidatePath+"/")&&rowPath.length()-candidatePath.length()<=4;
     }
     static final class Match {
         final int oldStart,newStart,count;

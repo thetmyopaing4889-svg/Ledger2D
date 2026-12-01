@@ -448,7 +448,12 @@ public final class CaptureService extends AccessibilityService {
             }
             String text=node.getText()==null?"":node.getText().toString();
             String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
-            evidence.observe(text,desc,false,path,node.getViewIdResourceName(),String.valueOf(node.getClassName()),b.left,b.top,b.right,b.bottom);
+            String className=String.valueOf(node.getClassName()),viewId=node.getViewIdResourceName();
+            evidence.observe(text,desc,false,path,viewId,className,b.left,b.top,b.right,b.bottom);
+            if(DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc)){
+                out.put(new JSONObject().put("media_node",true).put("path",path)
+                    .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
+            }
             String label=MessengerStructure.relevantLabel(text,desc);
             if(!label.isEmpty()){
                 budget[1]+=label.length();

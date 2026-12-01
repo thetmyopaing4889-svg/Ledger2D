@@ -27,8 +27,9 @@ public class ViberReviewTest {
         nodes.put(message(2,"https://facebook.com/example",340));nodes.put(time(2,340));
         nodes.put(message(3,"Sent a video",460));nodes.put(time(3,460));
         nodes.put(message(4,"Voice message 0:05",580));nodes.put(time(4,580));
-        nodes.put(node("message_image_preview","0/1/1/5","0/1/1/5/1","","Photo","android.widget.ImageView",700));
-        nodes.put(node("message_video_preview","0/1/1/6","0/1/1/6/1","Shared a video","","android.widget.TextView",820));
+        nodes.put(message(5,"Caption attached to a photo",700));nodes.put(time(5,700));
+        nodes.put(node("message_image_preview","0/1/1/5","0/1/1/5/1","","Photo","android.widget.ImageView",780));
+        nodes.put(node("message_video_preview","0/1/1/6","0/1/1/6/1","Shared a video","","android.widget.TextView",900));
         JSONObject capture=new JSONObject().put("package",ViberStructure.PKG).put("capture",1)
             .put("captured_ms",1000).put("nodes",nodes);
         JSONArray result=ViberReview.build(new JSONArray().put(capture));
@@ -45,6 +46,6 @@ public class ViberReviewTest {
             }
         }
         assertEquals(2,included);
-        assertEquals(5,locked);
+        assertEquals(6,locked);
     }
 }

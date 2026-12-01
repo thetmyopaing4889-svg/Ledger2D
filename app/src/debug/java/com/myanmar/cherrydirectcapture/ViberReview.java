@@ -12,7 +12,7 @@ final class ViberReview {
         for(int i=0;i<nodes.length();i++){
             JSONObject n=nodes.getJSONObject(i);JSONArray b=n.optJSONArray("bounds");int[] bounds=new int[b==null?0:b.length()];
             for(int k=0;k<bounds.length;k++)bounds[k]=b.optInt(k);
-            list.add(new ViberStructure.Node(i,n.optString("view_id",""),n.optString("parent_id",""),n.optString("path",""),n.optString("text",""),n.optString("description",""),bounds));
+            list.add(new ViberStructure.Node(i,n.optString("view_id",""),n.optString("parent_id",""),n.optString("path",""),n.optString("text",""),n.optString("description",""),n.optString("class",""),bounds));
         }return ViberStructure.parse(list);
     }
     static String suggestedChat(JSONArray captures)throws JSONException{

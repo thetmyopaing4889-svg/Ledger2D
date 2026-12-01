@@ -67,6 +67,15 @@ public class MessengerStructureTest{
         assertEquals("12/34\nနမူနာ",x.messages.getJSONObject(0).getString("text"));
         assertEquals("Example video review tomorrow",x.messages.getJSONObject(1).getString("text"));
     }
+    @Test public void excludesCaptionWhenSameMessageWrapperContainsMediaNode()throws Exception{
+        JSONArray a=base().put(n("Sender, Caption with a photo"+MessengerStructure.TAIL,"0/1/1/0",100,180))
+            .put(new JSONObject().put("media_node",true).put("path","0/1/1/0/1")
+                .put("bounds",new JSONArray().put(20).put(110).put(90).put(160)))
+            .put(n("Sender, Plain number 12/34"+MessengerStructure.TAIL,"0/1/1/2",220,280));
+        MessengerStructure.Result x=MessengerStructure.filter(a,0,0,500,800);
+        assertEquals(1,x.messages.length());assertEquals(1,x.excludedMedia);
+        assertEquals("Plain number 12/34",x.messages.getJSONObject(0).getString("text"));
+    }
     @Test public void rejectsAmbiguousAndOldGenericData()throws Exception{
         JSONArray a=base().put(n("Sender, sample"+MessengerStructure.TAIL,"0/1/1/0",100,200))
             .put(n("Sender, sample"+MessengerStructure.TAIL,"0/1/1/0/1",100,200));
