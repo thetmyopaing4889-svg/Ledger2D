@@ -75,7 +75,18 @@ final class ViberReview {
             }
             previous=screen;prevRows=next;
         }
-        JSONArray out=new JSONArray();for(JSONObject r:active)out.put(r);for(JSONObject r:hidden)out.put(r);return out;
+        // Keep overlap resolution independent of preview selection. Only filter a fresh
+        // review here; persisted choices and manual edits remain untouched.
+        JSONArray out=new JSONArray();
+        for(JSONObject r:active){
+            if(!NumberReviewFilter.containsNumber(r.getString("body"))){
+                r.put("include",false);
+                r.put("number_filter_excluded",true);
+            }
+            out.put(r);
+        }
+        for(JSONObject r:hidden)out.put(r);
+        return out;
     }
     private static JSONObject row(JSONObject snap,JSONObject node,int index)throws JSONException{
         String t=node.optString("text",""),body=t.trim().isEmpty()?node.optString("description",""):t;

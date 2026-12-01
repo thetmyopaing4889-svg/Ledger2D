@@ -55,4 +55,38 @@ public class ViberReviewTest {
         assertEquals(2,included);
         assertEquals(6,locked);
     }
+    @Test public void numberFilterLeavesOrdinaryTextUncheckedAndPreservesOriginals() throws Exception {
+        JSONArray nodes=new JSONArray();
+        nodes.put(node("title",ViberStructure.ID+"toolbar","0/0/1","Test Chat","","android.widget.TextView",10));
+        String[] bodies={"Hello","မင်္ဂလာပါ","Sample 42","နမူနာ ၄၂","Date 2026-12-01"};
+        for(int i=0;i<bodies.length;i++){
+            int y=100+i*120;
+            nodes.put(message(i,bodies[i],y));nodes.put(time(i,y));
+        }
+        JSONObject capture=new JSONObject().put("package",ViberStructure.PKG).put("capture",1)
+            .put("captured_ms",1000).put("nodes",nodes);
+        JSONArray result=ViberReview.build(new JSONArray().put(capture));
+        int count=0;
+        for(int i=0;i<result.length();i++){
+            JSONObject row=result.getJSONObject(i);
+            if(!"VIBER_MESSAGE".equals(row.optString("kind")))continue;
+            assertEquals(bodies[count],row.getString("body"));
+            assertEquals(bodies[count],row.getString("original"));
+            assertEquals("3:10 PM",row.getString("sent_time"));
+            assertEquals(count>=2,row.optBoolean("include"));
+            assertEquals(count<2,row.optBoolean("number_filter_excluded"));
+            count++;
+        }
+        assertEquals(bodies.length,count);
+    }
+    @Test public void numberPresenceHandlesBothDigitSets() {
+        assertFalse(NumberReviewFilter.containsNumber(null));
+        assertFalse(NumberReviewFilter.containsNumber(""));
+        assertFalse(NumberReviewFilter.containsNumber("Hello မင်္ဂလာပါ"));
+        assertTrue(NumberReviewFilter.containsNumber("0"));
+        assertTrue(NumberReviewFilter.containsNumber("9"));
+        assertTrue(NumberReviewFilter.containsNumber("၀"));
+        assertTrue(NumberReviewFilter.containsNumber("၉"));
+        assertTrue(NumberReviewFilter.containsNumber("Example\n42"));
+    }
 }
