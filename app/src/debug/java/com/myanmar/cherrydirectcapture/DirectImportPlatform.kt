@@ -29,11 +29,12 @@ internal object DirectImportPlatform {
             CapturePermission.status(c)==PermissionState.Status.DISABLED&&CapturePermission.restoreOwn(c)
     }.getOrDefault(false)
 
+    fun supported(pkg:String):Boolean=MessengerStructure.previewSupported(pkg)
     fun installed(c:Context,pkg:String):Boolean=CapturePolicy.target(pkg)&&runCatching{c.packageManager.getLaunchIntentForPackage(pkg)!=null}.getOrDefault(false)
     /** Explicit source selection; capture itself still requires the overlay tap. */
     fun startSource(c:Context,pkg:String):Boolean {
         val token=DirectEntryJournal.captureToken(c)
-        if(token.isEmpty()||CaptureService.armed()||!snapshot(c).canReveal||!CapturePolicy.target(pkg))return false
+        if(token.isEmpty()||CaptureService.armed()||!snapshot(c).canReveal||!supported(pkg))return false
         val launch=c.packageManager.getLaunchIntentForPackage(pkg)?:return false
         return runCatching{
             val scope=c.getSharedPreferences("direct_capture_scope",Context.MODE_PRIVATE)

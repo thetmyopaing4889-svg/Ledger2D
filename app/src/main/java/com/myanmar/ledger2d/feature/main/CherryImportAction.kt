@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
     }
     fun launch(pkg:String){
         val now=refresh()
-        if(allowed&&now.canReveal&&DirectImportPlatform.installed(c,pkg))callback(pkg) else unavailable()
+        if(allowed&&now.canReveal&&DirectImportPlatform.supported(pkg)&&DirectImportPlatform.installed(c,pkg))callback(pkg) else unavailable()
     }
     fun check(){
         if(busy||!allowed)return
@@ -178,12 +178,12 @@ import kotlinx.coroutines.launch
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                     group.forEach{source->
                         val installed=DirectImportPlatform.installed(c,source.pkg)
-                        Column(Modifier.weight(1f).clickable(enabled=installed&&snapshot.canReveal,role=Role.Button){
+                        Column(Modifier.weight(1f).clickable(enabled=installed&&snapshot.canReveal&&DirectImportPlatform.supported(source.pkg),role=Role.Button){
                             more=false;launch(source.pkg)
                         }.padding(3.dp),horizontalAlignment=Alignment.CenterHorizontally){
                             SourceOrb(source.name,source.pkg,source.color,48.dp)
                             Text(source.name,fontSize=10.sp,maxLines=2,color=AppColors.PrimaryDeep,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                            Text(if(installed)"စမ်းသပ်" else "မရှိပါ",fontSize=9.sp,color=Color(0xFF806B76))
+                            Text(if(!installed)"မရှိပါ" else if(!DirectImportPlatform.supported(source.pkg))"စမ်းသပ်ရန်ကျန်" else "စမ်းသပ်",fontSize=9.sp,color=Color(0xFF806B76))
                         }
                     }
                     repeat(3-group.size){Spacer(Modifier.weight(1f))}

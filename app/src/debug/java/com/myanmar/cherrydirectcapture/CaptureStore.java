@@ -92,11 +92,14 @@ final class CaptureStore extends SQLiteOpenHelper {
     String suggestedChat(String id) throws JSONException {return ViberReview.suggestedChat(batchRaw(id));}
     boolean mixedChats(String id) throws JSONException {return ViberReview.mixedChats(batchRaw(id));}
     JSONArray review(String id) throws JSONException {
+        String pkg=batchPackage(id);
+        if(!ViberStructure.PKG.equals(pkg)&&!MessengerStructure.validBatch(batchRaw(id)))return new JSONArray();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT review FROM capture_batches WHERE id=?",new String[]{id})){
             if(!c.moveToFirst()) throw new IllegalStateException("Unknown batch");
             if(!c.isNull(0)) return new JSONArray(c.getString(0));
         }
-        JSONArray rows=BatchCandidates.build(batchRaw(id));
+        JSONArray raw=batchRaw(id);
+        JSONArray rows=MessengerStructure.PKG.equals(pkg)?MessengerStructure.review(raw):BatchCandidates.build(raw);
         saveReview(id,rows);return rows;
     }
     void saveReview(String id,JSONArray rows) {

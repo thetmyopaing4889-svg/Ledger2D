@@ -76,7 +76,7 @@ public final class CaptureService extends AccessibilityService {
     static boolean armed() { return connected() && session; }
     static boolean beginSession() { return beginSession(""); }
     static boolean beginSession(String pkg) {
-        if(!connected() || instance.locked() || !DirectEntryJournal.hasPendingCapture(instance) || !CapturePolicy.target(pkg) || CapturePermission.status(instance)!=PermissionState.Status.READY) return false;
+        if(!connected() || instance.locked() || !DirectEntryJournal.hasPendingCapture(instance) || !MessengerStructure.previewSupported(pkg) || CapturePermission.status(instance)!=PermissionState.Status.READY) return false;
         endSession();
         if(!pkg.isEmpty() && !CapturePolicy.target(pkg)) return false;
         instance.targetPackage=pkg;instance.observedTitle="";
@@ -373,10 +373,19 @@ public final class CaptureService extends AccessibilityService {
                 recordCapture(source+": active root not target: "+category(pkg));
                 toast("ရွေးထားသော Chat ကို ဖွင့်ပါ"); return;
             }
-            // Like Viber, allow repeated explicit snapshots in the same selected source app.
-            // The review stage keeps overlaps visible and requires manual selection.
+            if(!MessengerStructure.previewSupported(pkg))return;
+            if(MessengerStructure.PKG.equals(pkg)&&sessionSaved()>0){
+                toast("Messenger စမ်းသပ်မှု — Stop နှိပ်၍ စာစောင်များ တိုက်စစ်ပါ");return;
+            }
             JSONArray nodes=new JSONArray();
-            scan(root,pkg,nodes,new int[]{0,0},0,"0","","");
+            if(MessengerStructure.PKG.equals(pkg)){
+                Rect viewport=new Rect();root.getBoundsInScreen(viewport);
+                collectMessenger(root,nodes,new int[]{0,0},0,"0");
+                MessengerStructure.Result result=MessengerStructure.filter(nodes,viewport.left,viewport.top,viewport.right,viewport.bottom);
+                recordCapture(source+": messenger "+result.reason+"; candidates="+result.messages.length());
+                if(result.messages.length()==0){toast("Chat စာစောင် အတည်မပြုနိုင်ပါ — မူရင်း Chat ကို ပြန်စစ်ပါ");return;}
+                nodes=result.messages;
+            }else scan(root,pkg,nodes,new int[]{0,0},0,"0","","");
             if(nodes.length()==0) { recordCapture(source+": no visible text nodes"); toast("မြင်ရသောစာသား မရရှိပါ"); return; }
             if(!CapturePolicy.allowExplicit(armed(),locked(),ownActivityVisible,selfTest,pkg)) {
                 recordCapture(source+": cancelled"); return;
@@ -411,6 +420,34 @@ public final class CaptureService extends AccessibilityService {
             toast("သိမ်းပြီး — ယခုအကြိမ် "+sessionSaved()+" ကြိမ်");
         } catch(Exception e) { recordCapture(source+": failed "+e.getClass().getSimpleName()); toast("မသိမ်းနိုင်ပါ — ထပ်စမ်းပါ"); }
         finally { root.recycle(); }
+    }
+    // Messenger: only retain matching message/header labels and composer geometry in memory.
+    // Do not persist raw accessibility trees or inbox text.
+    private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,int[] budget,int depth,String path)throws Exception{
+        if(depth>100||++budget[0]>5000)throw new IllegalStateException("Tree limit");
+        if(!node.isVisibleToUser()||node.isPassword()||node.getPackageName()==null||
+            !MessengerStructure.PKG.contentEquals(node.getPackageName()))return;
+        Rect b=new Rect();node.getBoundsInScreen(b);
+        if(b.width()>0&&b.height()>0){
+            if(node.isEditable()){
+                out.put(new JSONObject().put("composer",true).put("path",path)
+                    .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
+                return;
+            }
+            String text=node.getText()==null?"":node.getText().toString();
+            String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
+            String label=MessengerStructure.relevantLabel(text,desc);
+            if(!label.isEmpty()){
+                budget[1]+=label.length();
+                if(budget[1]>100000)throw new IllegalStateException("Text limit");
+                out.put(new JSONObject().put("label",label).put("path",path)
+                    .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
+            }
+        }
+        for(int i=0;i<node.getChildCount();i++){
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child!=null)try{collectMessenger(child,out,budget,depth+1,path+"/"+i);}finally{child.recycle();}
+        }
     }
     // No content is read on an accessibility event. Only this explicit click traverses the tree.
     // Preserve raw parent/child candidates and duplicates for feasibility review, not message counts.

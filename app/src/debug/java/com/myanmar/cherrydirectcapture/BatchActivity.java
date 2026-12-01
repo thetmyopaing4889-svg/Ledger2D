@@ -259,6 +259,16 @@ public final class BatchActivity extends Activity {
             String pkg=store.batchPackage(batch);
             CaptureApps.App style=CaptureApps.find(pkg);boolean viber=CaptureApps.observed(pkg),mixed=store.mixedChats(batch);
             String suggested=store.suggestedChat(batch),confirmed=store.batchChat(batch);
+            boolean usable=viber||MessengerStructure.validBatch(store.batchRaw(batch));
+            if(!usable){
+                label("Chat စာစောင် အတည်မပြုနိုင်ပါ။ ယခင်ဖမ်းယူမှုကို ပယ်ဖျက်ပြီး စမ်းသပ် Chat ဖြင့် ပြန်စပါ။",16);
+                button("မပို့ဘဲ ပယ်ဖျက်မည်",v->onBackPressed());
+                return;
+            }
+            if(!viber){
+                String hint=MessengerStructure.title(store.batchRaw(batch));
+                if(confirmed.isEmpty())label("Chat အမည်: "+hint,16);
+            }
             for(int i=0;i<rows.length();i++){
                 JSONObject r=rows.getJSONObject(i);
                 if(r.optBoolean("include"))count++;else hidden++;
@@ -272,7 +282,7 @@ public final class BatchActivity extends Activity {
             header.setBackground(rounded(CHERRY,16));
             header.addView(text("စာသားတိုက်စစ်ရန်",21,Color.WHITE));
             header.addView(text(CaptureApps.name(pkg)+"  •  "+(viber?count+" စောင်":candidates+" စာသား • ရွေးထား "+count),14,Color.WHITE));
-            if(!viber)header.addView(text("ဖမ်းယူမှု "+store.batchRaw(batch).length()+" ကြိမ်",12,Color.WHITE));
+            if(!viber)header.addView(text("ဖမ်းယူမှု "+store.batchRaw(batch).length()+" ကြိမ် • စမ်းသပ်",12,Color.WHITE));
             panel.addView(header);
             LinearLayout source=new LinearLayout(this);source.setGravity(Gravity.CENTER_VERTICAL);source.setPadding(0,dp(12),0,dp(10));
             TextView name=text(confirmed.isEmpty()?(suggested.isEmpty()?"Chat အမည် အတည်ပြုရန်":suggested):confirmed,19,0xfff2f2f7);
@@ -382,6 +392,7 @@ public final class BatchActivity extends Activity {
     }
     private void confirmChat(){
         EditText name=new EditText(uiContext());name.setSingleLine(true);name.setText(store.batchChat(batch));
+        try{if(name.getText().length()==0&&MessengerStructure.PKG.equals(store.batchPackage(batch)))name.setText(MessengerStructure.title(store.batchRaw(batch)));}catch(Exception ignored){}
         name.setHint("မူရင်း စမ်းသပ် Chat အမည်");
         dialog().setTitle("Chat အမည် ကိုယ်တိုင် အတည်ပြုရန်").setMessage("ဖမ်းယူမှုအားလုံး Chat တစ်ခုတည်းမှ ဖြစ်ကြောင်း မူရင်းနှင့် တိုက်စစ်ပါ။ အမည်တူရုံဖြင့် Chat identity အတည်မပြုနိုင်ပါ။")
             .setView(name).setNegativeButton("မပြင်ပါ",null).setPositiveButton("အတည်ပြုမည်",(di,w)->{

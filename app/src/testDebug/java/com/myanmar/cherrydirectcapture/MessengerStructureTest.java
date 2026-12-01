@@ -1,0 +1,44 @@
+package com.myanmar.cherrydirectcapture;
+import org.json.*;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import static org.junit.Assert.*;
+@RunWith(RobolectricTestRunner.class)
+@Config(application=android.app.Application.class,sdk=33,manifest=Config.NONE)
+public class MessengerStructureTest{
+    private JSONObject n(String label,String path,int top,int bottom)throws Exception{
+        return new JSONObject().put("label",label).put("path",path).put("bounds",new JSONArray().put(10).put(top).put(100).put(bottom));
+    }
+    private JSONArray base()throws Exception{
+        return new JSONArray().put(n("Demo"+MessengerStructure.HEADER,"0/1/0",10,50))
+            .put(n("","0/1/2",700,750).put("composer",true));
+    }
+    @Test public void extractsOnlyScopedWrapperAndPreservesMultiline()throws Exception{
+        String body="Sample, one\n\nSample two";
+        JSONArray a=base().put(n("Sender, "+body+MessengerStructure.TAIL,"0/1/1/0",100,200))
+            .put(n("Search","0/1/1/1",201,220))
+            .put(n("Other, unrelated"+MessengerStructure.TAIL,"0/2/1",100,200))
+            .put(n("Back","0/1/1/2",250,260))
+            .put(n("Sender, "+body+MessengerStructure.TAIL,"0/1/1/3",300,400));
+        MessengerStructure.Result x=MessengerStructure.filter(a,0,0,500,800);
+        assertEquals("scoped candidates",x.reason);assertEquals(2,x.messages.length());
+        assertEquals(body,x.messages.getJSONObject(0).getString("text"));
+        assertEquals("Demo",x.messages.getJSONObject(0).getString("chat_title"));
+        JSONArray raw=new JSONArray().put(new JSONObject().put("package",MessengerStructure.PKG).put("capture",1).put("nodes",x.messages));
+        JSONArray review=MessengerStructure.review(raw);assertEquals(2,review.length());
+        assertFalse(review.getJSONObject(0).getBoolean("include"));
+        assertEquals(body,review.getJSONObject(1).getString("body"));
+    }
+    @Test public void rejectsAmbiguousAndOldGenericData()throws Exception{
+        JSONArray a=base().put(n("Sender, sample"+MessengerStructure.TAIL,"0/1/1/0",100,200))
+            .put(n("Sender, sample"+MessengerStructure.TAIL,"0/1/1/0/1",100,200));
+        assertEquals(0,MessengerStructure.filter(a,0,0,500,800).messages.length());
+        assertEquals(0,MessengerStructure.filter(new JSONArray().put(n("Sender, sample"+MessengerStructure.TAIL,"0/1/1",100,200)),0,0,500,800).messages.length());
+        JSONArray raw=new JSONArray().put(new JSONObject().put("package",MessengerStructure.PKG).put("capture",1).put("nodes",a));
+        assertFalse(MessengerStructure.validBatch(raw));
+        assertEquals(0,MessengerStructure.review(raw).length());
+        assertFalse(MessengerStructure.previewSupported("com.whatsapp"));
+    }
+}
