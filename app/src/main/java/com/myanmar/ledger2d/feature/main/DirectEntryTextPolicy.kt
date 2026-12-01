@@ -65,8 +65,7 @@ object DirectEntryTextPolicy {
         if (avatarNode && !hardMedia) return false
         if (ids.any { it in mediaIdTokens }) return true
         if (ids.any { it in imageIdTokens } &&
-            (ids.any { it in messageContextTokens } ||
-                classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || ids.size == 1))) return true
+            (ids.any { it in messageContextTokens } || classLeaf in imageClasses)) return true
         val isTextNode = classLeaf.endsWith("TextView") || classLeaf in textNodeClasses
         val describedAttachment = attachmentDescriptor.matches(accessible) || attachment.matches(accessible)
         // A TextView with the same text and description is ordinary message text;
