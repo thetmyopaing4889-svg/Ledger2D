@@ -21,6 +21,16 @@ object DirectEntryTextPolicy {
     )
     private val imageClasses = setOf("ImageView", "ImageButton")
     private val mediaClasses = setOf("VideoView", "SurfaceView", "WebView", "AudioView", "MediaView")
+    private val avatarTokens = setOf("avatar", "profile", "contact", "user")
+    private val hardMediaTokens = setOf("video", "audio", "voice", "sticker", "gif", "attachment", "reel", "document", "file", "link")
+    private val parentMediaTokens = setOf("media", "attachment", "image", "photo", "preview", "video", "audio", "voice")
+    private val textNodeClasses = setOf("EditText", "Button")
+    private val camelBoundary = Regex("([a-z])([A-Z])")
+    private val tokenSeparator = Regex("[^a-z0-9]+")
+
+    private fun tokens(value: String): List<String> = value.substringAfterLast('/').substringAfterLast(':')
+        .replace(camelBoundary, "$1_$2").lowercase(Locale.ROOT)
+        .split(tokenSeparator).filter { it.isNotEmpty() }
 
     @JvmStatic
     fun exclude(sender: String?, body: String?): Boolean {
@@ -42,25 +52,22 @@ object DirectEntryTextPolicy {
 
     @JvmStatic
     fun isMediaNode(viewId: String?, className: String?, text: String?, description: String?, parentId: String?, parentClass: String?): Boolean {
-        fun tokens(value: String) = value.substringAfterLast('/').substringAfterLast(':')
-            .replace(Regex("([a-z])([A-Z])"), "$1_$2").lowercase(Locale.ROOT)
-            .split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
         val ids = tokens(viewId.orEmpty())
         val parent = tokens(parentId.orEmpty())
         val classLeaf = className.orEmpty().substringAfterLast('.')
         val parentClassLeaf = parentClass.orEmpty().substringAfterLast('.')
         val accessible = description.orEmpty().trim()
-        val parentHasMedia = parent.any { it in setOf("media", "attachment", "image", "photo", "preview", "video", "audio", "voice") } ||
+        val parentHasMedia = parent.any { it in parentMediaTokens } ||
             parentClassLeaf in mediaClasses || parentClassLeaf in imageClasses
-        val avatarNode = ids.any { it in setOf("avatar", "profile", "contact", "user") } ||
-            parent.any { it in setOf("avatar", "profile", "contact") }
-        val hardMedia = ids.any { it in setOf("video", "audio", "voice", "sticker", "gif", "attachment", "reel", "document", "file", "link") }
+        val avatarNode = ids.any { it in avatarTokens } ||
+            parent.any { it in avatarTokens }
+        val hardMedia = ids.any { it in hardMediaTokens }
         if (avatarNode && !hardMedia) return false
         if (ids.any { it in mediaIdTokens }) return true
         if (ids.any { it in imageIdTokens } &&
             (ids.any { it in messageContextTokens } ||
                 classLeaf in imageClasses && (attachmentDescriptor.matches(accessible) || ids.size == 1))) return true
-        val isTextNode = classLeaf.endsWith("TextView") || classLeaf in setOf("EditText", "Button")
+        val isTextNode = classLeaf.endsWith("TextView") || classLeaf in textNodeClasses
         if (attachmentDescriptor.matches(accessible) && !isTextNode) return true
         if (classLeaf in mediaClasses) return true
         if (classLeaf in imageClasses && parentHasMedia) return true

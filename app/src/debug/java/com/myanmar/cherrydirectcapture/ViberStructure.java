@@ -27,8 +27,14 @@ final class ViberStructure {
     static Screen parse(List<Node> nodes){
         String title="";int titles=0;
         Map<String,List<Node>> times=new HashMap<>();Map<String,Integer> bodies=new HashMap<>();
-        Set<Integer> knownUi=new HashSet<>(),excludedMedia=new HashSet<>();List<Message> messages=new ArrayList<>();
+        Set<Integer> knownUi=new HashSet<>(),excludedMedia=new HashSet<>(),mediaIndices=new HashSet<>();
+        List<Node> mediaNodes=new ArrayList<>();List<Message> messages=new ArrayList<>();
+        // Classify each accessibility node once. The capture can contain thousands of
+        // nodes, so avoid rescanning the full tree and recompiling token rules per message.
         for(Node n:nodes){
+            if(DirectEntryTextPolicy.isMediaNode(n.id,n.className,n.text,n.desc,n.parent,n.parentClass)){
+                mediaNodes.add(n);mediaIndices.add(n.index);
+            }
             if(n.is("title")&&(ID+"toolbar").equals(n.parent)){title=n.text;titles++;}
             if(n.is("timestampView"))times.computeIfAbsent(CaptureEvidence.parentPath(n.path),k->new ArrayList<>()).add(n);
             if(n.is("textMessageView")){String parent=CaptureEvidence.parentPath(n.path);bodies.put(parent,bodies.getOrDefault(parent,0)+1);}
@@ -40,9 +46,8 @@ final class ViberStructure {
             String body=n.text.trim().isEmpty()?n.desc:n.text;
             String rowPath=CaptureEvidence.parentPath(n.path);
             boolean attachedMedia=false;
-            for(Node other:nodes)if(other.index!=n.index&&sameMessageSubtree(rowPath,other.path)&&
-                DirectEntryTextPolicy.isMediaNode(other.id,other.className,other.text,other.desc,other.parent,other.parentClass)){attachedMedia=true;break;}
-            boolean ownMedia=DirectEntryTextPolicy.isMediaNode(n.id,n.className,n.text,n.desc,n.parent,n.parentClass);
+            for(Node other:mediaNodes)if(other.index!=n.index&&sameMessageSubtree(rowPath,other.path)){attachedMedia=true;break;}
+            boolean ownMedia=mediaIndices.contains(n.index);
             if(DirectEntryTextPolicy.exclude("",body)||ownMedia||attachedMedia){excludedMedia.add(n.index);continue;}
             String parent=CaptureEvidence.parentPath(n.path);List<Node> t=times.get(parent);
             String time=!parent.isEmpty()&&bodies.getOrDefault(parent,0)==1&&t!=null&&t.size()==1&&
