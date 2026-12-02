@@ -318,7 +318,7 @@ public final class BatchActivity extends Activity {
                 }
                 boolean lockedMedia=r.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(r.optString("kind"));
                 if(lockedMedia)bubble.addView(text("Link / Media — ထည့်သွင်းခြင်းမှ ဖယ်ထားသည်",12,0xfff3c775));
-                if(!included||(viber&&(r.optBoolean("unlinked_capture")||r.optBoolean("repeat")||r.optBoolean("overlap_hint")||r.optBoolean("alias_hint")))){
+                if(!included||(viber&&DirectEntryJournal.requiresViberReview(r))){
                     String note=!included?(viber?"ချန်ထားသောစာ":"မရွေးရသေးပါ"):r.optBoolean("unlinked_capture")?"အစီအစဉ် တိုက်စစ်ရန်":"ထပ်နေမှု တိုက်စစ်ရန်";
                     bubble.addView(text(note,12,0xfff3c775));
                 }
@@ -348,19 +348,36 @@ public final class BatchActivity extends Activity {
             footer.setVisibility(View.VISIBLE);
             footer.addView(make("မူရင်း Chat ပြန်ကြည့်ရန်",v->reopenChat()));
             final int total=count,skipped=hidden;
+            final boolean needsReview=viber&&DirectEntryJournal.hasUncertainViberSelection(rows);
+            final boolean eligible=count>0&&!mixed&&(!confirmed.isEmpty()||!suggested.isEmpty());
+            final String reviewedSnapshot=rows.toString();
+            final String reviewedBatch=batch;
+            final CheckBox acknowledge=new CheckBox(uiContext());
+            acknowledge.setText("မသေချာသော ရွေးထားသည့်စာများကို မူရင်းနှင့် တိုက်စစ်ပြီးပါပြီ။");
+            acknowledge.setTextColor(0xfff3c775);
+            acknowledge.setChecked(false);
+            if(needsReview)footer.addView(acknowledge,new LinearLayout.LayoutParams(-1,-2));
             Button confirm=make("အတည်ပြုမည်",v->dialog()
                 .setTitle("မူရင်း Chat နှင့် တိုက်စစ်ပြီးပြီလား?")
                 .setMessage("စာ "+total+" စောင်နှင့် ချန်ထားသောစာ "+skipped+" ခုကို တိုက်စစ်ပါ။ Chat တစ်ခုတည်းမှ စာစောင်များ ဖြစ်ကြောင်း အတည်ပြုပါ။")
                 .setNegativeButton("ပြန်စစ်မည်",null).setPositiveButton("အတည်ပြုမည်",(di,w)->{
-                    try{if(store.batchChat(batch).isEmpty()&&!suggested.isEmpty())store.saveBatchChat(batch,suggested);
-                        if(!DirectEntryJournal.acceptSourceReview(this,batch,store.batchChat(batch),store.review(batch),pkg))throw new IllegalStateException("Handoff unavailable");
+                    try{
+                        JSONArray current=store.review(batch);
+                        if(viber&&(!reviewedBatch.equals(batch)||!reviewedSnapshot.equals(current.toString())||
+                            (needsReview&&!acknowledge.isChecked()))){draw();return;}
+                        if(store.batchChat(batch).isEmpty()&&!suggested.isEmpty())store.saveBatchChat(batch,suggested);
+                        if(!DirectEntryJournal.acceptSourceReview(this,batch,store.batchChat(batch),current,pkg,viber&&needsReview&&acknowledge.isChecked()))throw new IllegalStateException("Handoff unavailable");
                         try{store.clear();}finally{finish();}}catch(Exception e){error(e);}
                 }).show());
             android.graphics.drawable.GradientDrawable glossy=new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffec6185,0xffb51b46,0xff801132});
             glossy.setCornerRadius(dp(16));confirm.setBackground(glossy);confirm.setTextColor(Color.WHITE);confirm.setElevation(dp(3));
-            confirm.setEnabled(count>0&&!mixed&&(!confirmed.isEmpty()||!suggested.isEmpty()));
+            confirm.setEnabled(eligible&&!needsReview);
             confirm.setAlpha(confirm.isEnabled()?1f:.45f);
+            if(needsReview)acknowledge.setOnCheckedChangeListener((box,checked)->{
+                confirm.setEnabled(eligible&&checked);
+                confirm.setAlpha(confirm.isEnabled()?1f:.45f);
+            });
             footer.addView(confirm,new LinearLayout.LayoutParams(-1,dp(54)));
         }catch(Exception e){error(e);button("ပြန်သွားရန်",v->{page=0;draw();});}
     }

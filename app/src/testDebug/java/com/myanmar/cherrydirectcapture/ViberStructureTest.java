@@ -45,6 +45,18 @@ public class ViberStructureTest {
         ViberStructure.Screen repeated=new ViberStructure.Screen("Demo",Arrays.asList(m,m),Collections.emptySet());
         assertNull(ViberStructure.overlap(repeated,repeated));
     }
+    @Test public void descriptionOnlyRowsNeverProvideAutomaticOverlapEvidence(){
+        List<ViberStructure.Message> a=Arrays.asList(
+            new ViberStructure.Message(new ViberStructure.Node(1,ViberStructure.ID+"textMessageView","","0/1/1/0/1","","First description",new int[]{10,100,50,150}),"12:07 PM"),
+            new ViberStructure.Message(new ViberStructure.Node(2,ViberStructure.ID+"textMessageView","","0/1/1/1/1","","Second description",new int[]{10,200,50,250}),"12:08 PM"));
+        List<ViberStructure.Message> b=Arrays.asList(
+            new ViberStructure.Message(new ViberStructure.Node(1,ViberStructure.ID+"textMessageView","","0/1/1/0/1","","Different description",new int[]{10,100,50,150}),"12:07 PM"),
+            new ViberStructure.Message(new ViberStructure.Node(2,ViberStructure.ID+"textMessageView","","0/1/1/1/1","","Another description",new int[]{10,200,50,250}),"12:08 PM"));
+        assertFalse(a.get(0).same(b.get(0)));
+        assertFalse(a.get(0).same(a.get(0)));
+        assertNull(ViberStructure.overlap(new ViberStructure.Screen("Demo",a,Collections.emptySet()),
+            new ViberStructure.Screen("Demo",b,Collections.emptySet())));
+    }
     @Test public void messageNamedTranslateRemainsMessage(){
         List<ViberStructure.Node> nodes=Arrays.asList(node(0,"textMessageView","","0/1/1/0/1","Translate",new int[]{1,1,2,2}),node(1,"timestampView","","0/1/1/0/2","3:10 PM",new int[]{1,1,2,2}));
         assertEquals("Translate",ViberStructure.parse(nodes).messages.get(0).node.text);

@@ -16,7 +16,10 @@ final class ViberStructure {
     static final class Message {
         final Node node;final String time;
         Message(Node node,String time){this.node=node;this.time=time;}
-        boolean same(Message m){return !time.isEmpty()&&time.equals(m.time)&&node.text.equals(m.node.text);}
+        // An empty native text field cannot establish identity for a description-only row.
+        // Keep these rows for review rather than merging them on time and geometry alone.
+        boolean same(Message m){return !node.text.trim().isEmpty()&&!m.node.text.trim().isEmpty()&&
+            !time.isEmpty()&&time.equals(m.time)&&node.text.equals(m.node.text);}
         String key(){return time+"\u0000"+node.text;}
     }
     static final class Screen {

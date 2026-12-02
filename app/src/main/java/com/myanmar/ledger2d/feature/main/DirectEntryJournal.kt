@@ -74,7 +74,16 @@ object DirectEntryJournal {
         if(f.captureToken!=null)save(c,f.copy(captureToken=null,reviewed=emptyList(),reviewedChat=""))
     }
     @JvmStatic fun acceptReview(c:Context,batch:String,chat:String,rows:JSONArray):Boolean = acceptSourceReview(c,batch,chat,rows,"com.viber.voip")
-    @JvmStatic @Synchronized fun acceptSourceReview(c:Context,batch:String,chat:String,rows:JSONArray,pkg:String):Boolean {
+    @JvmStatic fun requiresViberReview(row:JSONObject):Boolean =
+        row.optBoolean("include") && (row.optBoolean("unlinked_capture") ||
+            row.optString("kind")=="UNRECOGNIZED_NODE" || row.optBoolean("repeat") ||
+            row.optBoolean("overlap_hint") || row.optBoolean("alias_hint"))
+    @JvmStatic fun hasUncertainViberSelection(rows:JSONArray):Boolean =
+        (0 until rows.length()).any{requiresViberReview(rows.getJSONObject(it))}
+    @JvmStatic fun acceptSourceReview(c:Context,batch:String,chat:String,rows:JSONArray,pkg:String):Boolean =
+        acceptSourceReview(c,batch,chat,rows,pkg,false)
+    @JvmStatic @Synchronized fun acceptSourceReview(c:Context,batch:String,chat:String,rows:JSONArray,pkg:String,explicitUncertainReview:Boolean):Boolean {
+        if(pkg=="com.viber.voip" && hasUncertainViberSelection(rows) && !explicitUncertainReview)return false
         val f=load(c)?:return false
         val token=f.captureToken?:return false
         if(f.reviewed.isNotEmpty()||f.saveToken!=null||!batch.matches(Regex("[A-Za-z0-9_-]{1,100}"))||

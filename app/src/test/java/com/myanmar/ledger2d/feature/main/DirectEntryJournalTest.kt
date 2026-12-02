@@ -53,6 +53,32 @@ class DirectEntryJournalTest {
         assertTrue(DirectEntryJournal.acceptSourceReview(c,"batch1","Dummy Chat",clean,"com.viber.voip"))
         assertEquals(listOf("၁၂/၃၄/၅၆","1000 + 2000"),DirectEntryJournal.load(c)!!.reviewed.map{it.body})
     }
+    @Test fun uncertainViberSelectionRequiresExplicitReviewAndCannotOverrideMediaLock(){
+        val c=RuntimeEnvironment.getApplication()
+        val form=DirectForm(11L,22L,"2026-12-02",DrawSession.MORNING,captureToken="review1")
+        DirectEntryJournal.save(c,form)
+        val uncertain=JSONObject().put("include",true).put("body","Example text").put("unlinked_capture",true)
+        val hidden=JSONObject().put("include",false).put("body","Unrecognized").put("kind","UNRECOGNIZED_NODE")
+        val rows=JSONArray().put(uncertain).put(hidden)
+        assertTrue(DirectEntryJournal.hasUncertainViberSelection(rows))
+        assertFalse(DirectEntryJournal.acceptReview(c,"batch1","Synthetic Review",rows))
+        assertTrue(DirectEntryJournal.hasPendingCapture(c))
+        assertTrue(DirectEntryJournal.load(c)!!.reviewed.isEmpty())
+        uncertain.put("locked_excluded",true)
+        assertFalse(DirectEntryJournal.acceptSourceReview(c,"batch1","Synthetic Review",rows,"com.viber.voip",true))
+        uncertain.remove("locked_excluded")
+        assertTrue(DirectEntryJournal.acceptSourceReview(c,"batch1","Synthetic Review",rows,"com.viber.voip",true))
+        assertEquals(listOf("Example text"),DirectEntryJournal.load(c)!!.reviewed.map{it.body})
+    }
+    @Test fun excludedUncertainRowsDoNotBlockManualReview(){
+        val c=RuntimeEnvironment.getApplication()
+        DirectEntryJournal.save(c,DirectForm(11L,22L,"2026-12-02",DrawSession.MORNING,captureToken="review2"))
+        val hidden=JSONObject().put("include",false).put("body","Unrecognized").put("kind","UNRECOGNIZED_NODE")
+        val rows=JSONArray().put(hidden).put(JSONObject().put("include",true).put("body","Selected example"))
+        assertFalse(DirectEntryJournal.hasUncertainViberSelection(rows))
+        assertTrue(DirectEntryJournal.acceptReview(c,"batch2","Synthetic Review",rows))
+        assertEquals(listOf("Selected example"),DirectEntryJournal.load(c)!!.reviewed.map{it.body})
+    }
     @Test fun explicitReviewPreservesScopeAndManualDraftAndCannotPublishTwice(){
         val c=RuntimeEnvironment.getApplication()
         val manual=DirectEntryDraft("manual1","12 1000")
