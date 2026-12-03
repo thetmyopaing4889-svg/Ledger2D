@@ -279,6 +279,8 @@ public final class BatchActivity extends Activity {
                 if(r.optBoolean("unlinked_capture")||"UNRECOGNIZED_NODE".equals(r.optString("kind")))uncertain++;
                 if(r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed"))possibleOverlaps++;
             }
+            // A possible one-row overlap must be visible before the user can hand off the batch.
+            if(viber&&possibleOverlaps>0)excluded=true;
             int canvas=style==null?0xff14141b:style.darkBackground();
             root.setBackgroundColor(canvas);panel.setBackgroundColor(canvas);footer.setBackgroundColor(0xff191920);
             LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.VERTICAL);header.setPadding(dp(14),dp(12),dp(14),dp(12));
@@ -360,12 +362,15 @@ public final class BatchActivity extends Activity {
             footer.setVisibility(View.VISIBLE);
             footer.addView(make("မူရင်း Chat ပြန်ကြည့်ရန်",v->reopenChat()));
             final int total=count,skipped=hidden;
-            final boolean needsReview=viber&&DirectEntryJournal.hasUncertainViberSelection(rows);
+            final boolean needsReview=viber&&(DirectEntryJournal.hasUncertainViberSelection(rows)||
+                BatchLogic.hasUnreviewedPossibleOverlap(rows));
             final boolean eligible=count>0&&!mixed&&(!confirmed.isEmpty()||!suggested.isEmpty());
             final String reviewedSnapshot=rows.toString();
             final String reviewedBatch=batch;
             final CheckBox acknowledge=new CheckBox(uiContext());
-            acknowledge.setText("မသေချာသော ရွေးထားသည့်စာများကို မူရင်းနှင့် တိုက်စစ်ပြီးပါပြီ။");
+            acknowledge.setText(possibleOverlaps>0?
+                "မသေချာသော ရွေးထားသည့်စာများနှင့် ထပ်နေနိုင်၍ ချန်ထားသည့်စာများကို မူရင်း Chat နှင့် တိုက်စစ်ပြီးပါပြီ။":
+                "မသေချာသော ရွေးထားသည့်စာများကို မူရင်း Chat နှင့် တိုက်စစ်ပြီးပါပြီ။");
             acknowledge.setTextColor(0xfff3c775);
             acknowledge.setChecked(false);
             if(needsReview)footer.addView(acknowledge,new LinearLayout.LayoutParams(-1,-2));

@@ -96,6 +96,23 @@ public class ViberReviewOverlapPipelineTest {
         assertTrue(rows.get(3).optBoolean("unlinked_capture"));
         assertFalse(rows.get(3).optBoolean("possible_overlap"));
     }
+    @Test public void tc6PossibleOverlapMustBeExplicitlyReviewedEvenWhenKeptExcluded()throws Exception{
+        JSONArray a=header(),b=header();
+        add(a,0,"A 11","12:01 PM",100,false);add(a,1,"B 22","12:02 PM",200,false);add(a,2,"C 33","12:03 PM",300,false);
+        add(b,0,"C 33","12:03 PM",110,false);add(b,1,"D 44","12:04 PM",210,false);add(b,2,"E 55","12:05 PM",310,false);
+        JSONArray result=build(snapshot(1,a),snapshot(2,b));
+        JSONObject candidate=null;
+        for(int i=0;i<result.length();i++){
+            JSONObject row=result.getJSONObject(i);
+            if(row.optBoolean("possible_overlap"))candidate=row;
+        }
+        assertNotNull(candidate);
+        assertTrue(BatchLogic.hasUnreviewedPossibleOverlap(result));
+        BatchLogic.setManualReviewIncluded(candidate,false);
+        assertFalse(candidate.optBoolean("include"));
+        assertTrue(candidate.optBoolean("possible_overlap_reviewed"));
+        assertFalse(BatchLogic.hasUnreviewedPossibleOverlap(result));
+    }
     @Test public void tc5RepeatedIdenticalRowsAreNeverAutoDeleted()throws Exception{
         JSONArray a=header(),b=header();
         add(a,0,"A 11","12:01 PM",100,false);add(a,1,"X 99","12:02 PM",200,false);add(a,2,"X 99","12:02 PM",300,false);

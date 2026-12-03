@@ -18,5 +18,12 @@ final class BatchLogic {
         row.put("include",include);
         if(row.optBoolean("possible_overlap"))row.put("possible_overlap_reviewed",true);
     }
+    static boolean hasUnreviewedPossibleOverlap(org.json.JSONArray rows) throws org.json.JSONException {
+        for(int i=0;i<rows.length();i++){
+            org.json.JSONObject row=rows.getJSONObject(i);
+            if(row.optBoolean("possible_overlap")&&!row.optBoolean("possible_overlap_reviewed"))return true;
+        }
+        return false;
+    }
     private BatchLogic(){}
 }
