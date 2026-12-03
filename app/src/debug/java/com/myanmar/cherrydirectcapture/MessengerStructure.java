@@ -12,12 +12,27 @@ final class MessengerStructure {
     static final String HEADER=", Thread details";
     static final String TAIL=", double tap to see sent/receive date and time, double tap and hold to react on message";
     static boolean previewSupported(String pkg){return PKG.equals(pkg)||ViberStructure.PKG.equals(pkg);}
+    private static String cleanLabel(String value){
+        return value==null?null:value.replace('\u00a0',' ').replace('\u200e',' ').replace('\u200f',' ').trim();
+    }
+    private static String stripSuffix(String value,String suffix){
+        String s=cleanLabel(value);
+        if(s==null)return null;
+        if(s.endsWith("."))s=s.substring(0,s.length()-1).trim();
+        return s.endsWith(suffix)?s.substring(0,s.length()-suffix.length()):null;
+    }
+    private static String comparableLabel(String value){
+        String s=cleanLabel(value);
+        return s==null?"":s.replaceAll("\\s+"," ");
+    }
+    static boolean isHeaderLabel(String value){return stripSuffix(value,HEADER)!=null;}
+    static boolean isMessageLabel(String value){return stripSuffix(value,TAIL)!=null;}
     static String relevantLabel(String text,String desc){
         boolean a=recognized(text),b=recognized(desc);
-        if(a&&b&&!text.equals(desc))return "";
-        return a?text:b?desc:"";
+        if(a&&b&&!comparableLabel(text).equals(comparableLabel(desc)))return "";
+        return a?cleanLabel(text):b?cleanLabel(desc):"";
     }
-    private static boolean recognized(String s){return s!=null&&(s.endsWith(HEADER)||s.endsWith(TAIL));}
+    private static boolean recognized(String s){return isHeaderLabel(s)||isMessageLabel(s);}
     static final class Result{
         final String reason,title;final JSONArray messages;final int excludedMedia;
         Result(String reason,String title,JSONArray messages){this(reason,title,messages,0);}
@@ -65,14 +80,14 @@ final class MessengerStructure {
             JSONObject n=nodes.getJSONObject(i);
             if(!inside(rect(n),l,t,r,b))continue;
             if(n.optBoolean("composer"))composers.add(n);
-            else if(n.optString("label").endsWith(HEADER))headers.add(n);
+            else if(isHeaderLabel(n.optString("label")))headers.add(n);
         }
         if(headers.size()!=1||composers.size()!=1)return fail("ambiguous thread or composer");
         JSONObject h=headers.get(0),c=composers.get(0);
         int[] hr=rect(h),cr=rect(c);
         String pane=ancestor(h.optString("path"),c.optString("path"));
         if(pane.isEmpty()||pane.equals("0")||hr[3]>=cr[1])return fail("unverified conversation scope");
-        String label=h.getString("label"),title=label.substring(0,label.length()-HEADER.length());
+        String title=stripSuffix(h.optString("label"),HEADER);if(title==null)return fail("invalid thread title");title=title.trim();
         if(title.trim().isEmpty()||title.length()>200||title.contains("\n"))return fail("invalid thread title");
         List<JSONObject> mediaNodes=new ArrayList<>();
         for(int i=0;i<nodes.length();i++){
@@ -83,9 +98,8 @@ final class MessengerStructure {
         for(int i=0;i<nodes.length();i++){
             JSONObject n=nodes.getJSONObject(i);
             if(!descendant(n.optString("path"),pane)||!inside(rect(n),l,hr[3],r,cr[1]))continue;
-            String a=n.optString("label");
-            if(!a.endsWith(TAIL))continue;
-            String raw=a.substring(0,a.length()-TAIL.length());
+            String raw=stripSuffix(n.optString("label"),TAIL);
+            if(raw==null)continue;
             int comma=raw.indexOf(", ");
             if(comma<=0||comma>100)continue;
             String sender=raw.substring(0,comma),body=raw.substring(comma+2);
@@ -159,6 +173,34 @@ final class MessengerStructure {
         }
         return found;
     }
+    /**
+     * A single shared row is a safe overlap anchor only when it is unique in both
+     * snapshots and retains the same accessibility path, view identity and bounds.
+     * Matching text alone is never enough: distinct repeated messages are retained.
+     */
+    private static int[] singleOffset(JSONArray prev,JSONArray next){
+        int[] found=null;
+        for(int i=0;i<prev.length();i++){
+            JSONObject p=prev.optJSONObject(i);
+            if(p==null)continue;
+            String k=key(p),path=p.optString("path");
+            if(p.optString("sender").isEmpty()||path.isEmpty()||frequency(prev,k)!=1||frequency(next,k)!=1)continue;
+            int[] x=rect(p);if(x==null)continue;
+            for(int j=0;j<next.length();j++){
+                JSONObject q=next.optJSONObject(j);
+                if(q==null||!k.equals(key(q))||!path.equals(q.optString("path"))||
+                    !p.optString("view_id").equals(q.optString("view_id"))||
+                    !p.optString("parent_id").equals(q.optString("parent_id")))continue;
+                int[] y=rect(q);if(y==null)continue;
+                boolean same=true;
+                for(int kIndex=0;kIndex<4;kIndex++)if(Math.abs(x[kIndex]-y[kIndex])>4){same=false;break;}
+                if(!same)continue;
+                if(found!=null)return null;
+                found=new int[]{i,j};
+            }
+        }
+        return found;
+    }
     private static JSONObject reviewRow(JSONObject snap,JSONObject n,int i,int c,boolean uncertain,boolean repeat)throws JSONException{
         String body=n.getString("text");
         return new JSONObject().put("source",snap.getLong("capture")+":"+(i+1))
@@ -175,6 +217,10 @@ final class MessengerStructure {
         for(int c=0;c<raw.length();c++){
             JSONObject snap=raw.getJSONObject(c);JSONArray nodes=snap.getJSONArray("nodes");
             Integer d=prev==null?null:offset(prev,nodes);
+            if(prev!=null&&d==null){
+                int[] single=singleOffset(prev,nodes);
+                if(single!=null)d=single[0]-single[1];
+            }
             int start=d==null?timeline.size():prevStart+d;
             // Check any intersection with an earlier part of the assembled timeline.
             // Do not collapse ambiguous same-text occurrences outside the anchored screen.
@@ -220,7 +266,8 @@ final class MessengerStructure {
         if(raw==null)return true;
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);
-            if(row!=null&&(row.optBoolean("repeat")||row.optBoolean("unlinked_capture")))return true;
+            if(row!=null&&(row.optBoolean("repeat")||row.optBoolean("unlinked_capture")||
+                (row.optBoolean("possible_overlap")&&!row.optBoolean("possible_overlap_reviewed"))))return true;
         }
         return false;
     }

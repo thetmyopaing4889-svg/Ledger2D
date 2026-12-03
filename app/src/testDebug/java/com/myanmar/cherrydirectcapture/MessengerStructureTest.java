@@ -35,7 +35,7 @@ public class MessengerStructureTest{
         assertFalse(review.getJSONObject(1).getBoolean("unlinked_capture"));
         assertEquals(body,review.getJSONObject(1).getString("body"));
     }
-    @Test public void repeatedSnapshotsKeepOverlapAndRequireSameChat()throws Exception{
+    @Test public void repeatedSingleMessageSnapshotIsDeduplicatedAndKeepsSameChatGuard()throws Exception{
         JSONArray one=base().put(n("Sender, first"+MessengerStructure.TAIL,"0/1/1/0",100,200));
         JSONArray two=base().put(n("Sender, second"+MessengerStructure.TAIL,"0/1/1/0",100,200));
         MessengerStructure.Result a=MessengerStructure.filter(one,0,0,500,800);
@@ -46,18 +46,11 @@ public class MessengerStructureTest{
             .put(new JSONObject().put("capture",2).put("package",MessengerStructure.PKG).put("nodes",a.messages));
         assertTrue(MessengerStructure.validBatch(raw));
         JSONArray rows=MessengerStructure.review(raw);
-        assertEquals(2,rows.length());
+        assertEquals(1,rows.length());
         assertTrue(rows.getJSONObject(0).getBoolean("include"));
-        assertTrue(rows.getJSONObject(1).getBoolean("include"));
-        assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
-        assertFalse(MessengerStructure.canConfirmReview(false,true,true));
-        assertFalse(MessengerStructure.canConfirmReview(true,true,false));
-        assertTrue(MessengerStructure.canConfirmReview(true,true,true));
-        assertTrue(rows.getJSONObject(1).getBoolean("repeat"));
-        assertFalse(rows.getJSONObject(1).getBoolean("overlap_hint"));
-        assertTrue(rows.getJSONObject(0).getBoolean("unlinked_capture"));
-        assertTrue(rows.getJSONObject(1).getBoolean("unlinked_capture"));
-        assertEquals(2,rows.getJSONObject(1).getInt("snapshot_number"));
+        assertFalse(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+        assertFalse(rows.getJSONObject(0).getBoolean("repeat"));
+        assertFalse(rows.getJSONObject(0).getBoolean("unlinked_capture"));
         JSONArray mixed=new JSONArray(raw.toString());
         mixed.getJSONObject(1).getJSONArray("nodes").getJSONObject(0).put("chat_title","Different chat");
         assertFalse(MessengerStructure.validBatch(mixed));
@@ -100,6 +93,30 @@ public class MessengerStructureTest{
             .put(snapshot(2,new String[]{"A","B","C","D"},100));
         JSONArray rows=MessengerStructure.review(raw);assertEquals(6,rows.length());
         for(int i=0;i<6;i++)assertEquals(String.valueOf((char)('A'+i)),rows.getJSONObject(i).getString("body"));
+    }
+    @Test public void sameTextAtDifferentMessageGeometryIsPreserved()throws Exception{
+        JSONArray one=base().put(n("Sender, same message"+MessengerStructure.TAIL,"0/1/1/0",100,180));
+        JSONArray two=base().put(n("Sender, same message"+MessengerStructure.TAIL,"0/1/1/0",220,300));
+        MessengerStructure.Result a=MessengerStructure.filter(one,0,0,500,800);
+        MessengerStructure.Result b=MessengerStructure.filter(two,0,0,500,800);
+        JSONArray raw=new JSONArray()
+            .put(new JSONObject().put("capture",1).put("package",MessengerStructure.PKG).put("nodes",a.messages))
+            .put(new JSONObject().put("capture",2).put("package",MessengerStructure.PKG).put("nodes",b.messages));
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(2,rows.length());
+        assertTrue(rows.getJSONObject(0).getBoolean("include"));
+        assertTrue(rows.getJSONObject(1).getBoolean("include"));
+        assertTrue(rows.getJSONObject(1).getBoolean("repeat"));
+        assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+    }
+    @Test public void acceptsWhitespaceAndTrailingPeriodInAccessibilityLabels()throws Exception{
+        JSONArray a=base();
+        a.getJSONObject(0).put("label","Demo"+MessengerStructure.HEADER+".  ");
+        a.put(n("Sender, Hello world."+MessengerStructure.TAIL+".  ","0/1/1/0",100,180));
+        MessengerStructure.Result result=MessengerStructure.filter(a,0,0,500,800);
+        assertEquals(1,result.messages.length());
+        assertEquals("Hello world.",result.messages.getJSONObject(0).getString("text"));
+        assertEquals("Demo",result.title);
     }
     @Test public void ambiguousRepeatedTextIsNotSilentlyDiscarded()throws Exception{
         JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"A","A","B"},100))

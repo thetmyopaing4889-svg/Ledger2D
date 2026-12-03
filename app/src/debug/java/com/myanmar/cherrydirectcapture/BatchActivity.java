@@ -256,7 +256,7 @@ public final class BatchActivity extends Activity {
     }
     private void review(){
         try{
-            JSONArray rows=store.review(batch);int count=0,hidden=0,uncertain=0,candidates=0,secondary=0,possibleOverlaps=0;
+            JSONArray rows=store.review(batch);int count=0,hidden=0,uncertain=0,candidates=0,secondary=0;
             String pkg=store.batchPackage(batch);
             CaptureApps.App style=CaptureApps.find(pkg);boolean viber=CaptureApps.observed(pkg),mixed=store.mixedChats(batch);
             String suggested=store.suggestedChat(batch),confirmed=store.batchChat(batch);
@@ -272,7 +272,6 @@ public final class BatchActivity extends Activity {
                 if(CommonReview.primary(r.optString("kind")))candidates++;
                 else if(!r.optBoolean("include"))secondary++;
                 if(r.optBoolean("unlinked_capture")||"UNRECOGNIZED_NODE".equals(r.optString("kind")))uncertain++;
-                if(r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed"))possibleOverlaps++;
             }
             // Excluded content is visible only after an explicit user request.
             int canvas=style==null?0xff14141b:style.darkBackground();
@@ -282,7 +281,6 @@ public final class BatchActivity extends Activity {
             header.addView(text("စာသားတိုက်စစ်ရန်",21,Color.WHITE));
             header.addView(text(CaptureApps.name(pkg)+"  •  "+count+" စောင်",14,Color.WHITE));
             panel.addView(header);
-            if(possibleOverlaps>0)label("ထပ်နေသောစာ ဖြစ်နိုင်၍ "+possibleOverlaps+" စောင်ကို ယာယီချန်ထားသည်။ ချန်ထားသောစာများတွင် ပြန်စစ်နိုင်သည်။",14);
             LinearLayout source=new LinearLayout(this);source.setGravity(Gravity.CENTER_VERTICAL);source.setPadding(0,dp(12),0,dp(10));
             TextView name=text(confirmed.isEmpty()?(suggested.isEmpty()?"Chat အမည် အတည်ပြုရန်":suggested):confirmed,19,0xfff2f2f7);
             source.addView(name,new LinearLayout.LayoutParams(0,-2,1f));
@@ -307,14 +305,14 @@ public final class BatchActivity extends Activity {
                 if(viber&&(!included||DirectEntryJournal.requiresViberReview(r))){
                     String reason=r.optString("review_filter_reason");
                     String note=r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed")?
-                        "ယခင်ဖမ်းယူမှုနှင့် ထပ်နေသောစာ ဖြစ်နိုင်၍ ယာယီချန်ထားသည်":
-                        !included?(viber?("POSSIBLE_SENSITIVE_ID".equals(reason)?"ကိုယ်ရေးနံပါတ် ဖြစ်နိုင်၍ ချန်ထားသည်":"BLACKLIST".equals(reason)?"ကိုယ်ရေးအချက်အလက် ဖြစ်နိုင်၍ ချန်ထားသည်":"ချန်ထားသောစာ"):"မရွေးရသေးပါ"):
+                        "ယခင်ဖမ်းယူမှုနှင့် ထပ်နေမှု ဖြစ်နိုင်သည်":
+                        !included?(viber?("POSSIBLE_SENSITIVE_ID".equals(reason)?"ကိုယ်ရေးနံပါတ် ဖြစ်နိုင်သည်":"BLACKLIST".equals(reason)?"ကိုယ်ရေးအချက်အလက် ဖြစ်နိုင်သည်":"ပြန်စစ်ရန်"):"မရွေးရသေးပါ"):
                         r.optBoolean("unlinked_capture")?"အစီအစဉ် မသေချာပါ — မူရင်းနှင့် တိုက်စစ်ပါ။":"ထပ်နေမှု တိုက်စစ်ရန်";
                     bubble.addView(text(note,12,0xffb9bac7));
                 }
                 if(viber&&included&&!lockedMedia&&DirectEntryJournal.requiresViberReview(r)){
-                    Button leaveOut=make("ချန်ထားမည်",v->setReviewIncluded(rows,r,false));
-                    leaveOut.setContentDescription("ဤစာစောင်ကို ယာယီချန်ထားရန်");
+                    Button leaveOut=make("မထည့်ပါ",v->setReviewIncluded(rows,r,false));
+                    leaveOut.setContentDescription("ဤစာစောင်ကို မထည့်ရန်");
                     bubble.addView(leaveOut,new LinearLayout.LayoutParams(-2,-2));
                 }
                 LinearLayout.LayoutParams bubbleParams=new LinearLayout.LayoutParams(0,-2,1f);
@@ -327,12 +325,12 @@ public final class BatchActivity extends Activity {
                 }
                 panel.addView(line);
             }
-            if(hidden>0)button(excluded?"ချန်ထားသောစာ ပိတ်ရန်":"ချန်ထားသောစာများ ပြန်စစ်ရန်",v->{excluded=!excluded;draw();});
+            if(hidden>0)button(excluded?"ပြန်ပိတ်ရန်":"ပြန်စစ်ရန်",v->{excluded=!excluded;draw();});
             if(uncertain>0||excluded)button("စာစောင် ထပ်ထည့်ရန်",v->editReview(rows,-1));
             if(confirmed.isEmpty()&&suggested.isEmpty())button("Chat အမည် ပြင်ဆင်ရန်",v->confirmChat());
             footer.setVisibility(View.VISIBLE);
             footer.addView(make("မူရင်း Chat ပြန်ကြည့်ရန်",v->reopenChat()));
-            final int total=count,skipped=hidden;
+            final int total=count;
             final boolean needsReview=viber&&(DirectEntryJournal.hasUncertainViberSelection(rows)||
                 BatchLogic.hasUnreviewedPossibleOverlap(rows));
             final boolean messengerNeedsReview=!viber&&MessengerStructure.requiresManualAcknowledgement(store.batchRaw(batch),rows);

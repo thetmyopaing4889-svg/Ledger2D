@@ -10,20 +10,20 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class CaptureStore extends SQLiteOpenHelper {
-    CaptureStore(Context c) { super(c.getApplicationContext(), "direct_import_preview.db", null, 5); }
+    CaptureStore(Context c) { super(c.getApplicationContext(), "direct_import_preview.db", null, 6); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE captures(id INTEGER PRIMARY KEY AUTOINCREMENT, pkg TEXT NOT NULL, captured INTEGER NOT NULL, payload TEXT NOT NULL)");
         createReviewTables(db);
         createBatchTables(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) {
-        if(oldVersion<1 || oldVersion>4 || newVersion!=5) throw new IllegalStateException("Unexpected database version");
+        if(oldVersion<1 || oldVersion>5 || newVersion!=6) throw new IllegalStateException("Unexpected database version");
         if(oldVersion==1) createReviewTables(db);
         if(oldVersion<3) createBatchTables(db);
         if(oldVersion==3) db.execSQL("ALTER TABLE capture_batches ADD COLUMN chat TEXT NOT NULL DEFAULT ''");
         // Review JSON is derived from the raw accessibility snapshot. Rebuild it
         // after the text-only policy changes so old cached rows cannot bypass it.
-        if(oldVersion<5) db.execSQL("UPDATE capture_batches SET review=NULL");
+        if(oldVersion<6) db.execSQL("UPDATE capture_batches SET review=NULL");
     }
     private void createBatchTables(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE capture_batches(id TEXT PRIMARY KEY, pkg TEXT NOT NULL, state INTEGER NOT NULL, review TEXT, chat TEXT NOT NULL DEFAULT '' )");
