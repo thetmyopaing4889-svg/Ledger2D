@@ -257,6 +257,7 @@ public final class BatchActivity extends Activity {
     private void review(){
         try{
             JSONArray rows=store.review(batch);int count=0,hidden=0,uncertain=0,candidates=0,secondary=0;
+            final int pending=BatchLogic.pendingOverlapCount(rows);
             String pkg=store.batchPackage(batch);
             CaptureApps.App style=CaptureApps.find(pkg);boolean viber=CaptureApps.observed(pkg),mixed=store.mixedChats(batch);
             String suggested=store.suggestedChat(batch),confirmed=store.batchChat(batch);
@@ -287,7 +288,7 @@ public final class BatchActivity extends Activity {
             Button menu=make("⋮",v->reviewMenu());menu.setContentDescription("Review options");source.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(44)));panel.addView(source);
             if(mixed)label("Chat အမည်မတူပါ။ Chat တစ်ခုချင်း ပြန်ဖမ်းပါ။",16);
             if(!viber&&rows.length()==0)label("ဖမ်းမိသောစာသား မရှိပါ။ မူရင်း Chat ကို ပြန်စစ်ပါ။",15);
-            if(uncertain>0)label("မူရင်း Chat နှင့် စာစောင်အစီအစဉ်ကို တိုက်စစ်ပါ။",14);
+            if(pending>0)button("ထပ်နိုင်သောစာ "+pending+" စောင် ပြန်စစ်ရန်",v->{excluded=true;draw();});
             for(int i=0;i<rows.length();i++){
                 JSONObject r=rows.getJSONObject(i);boolean included=r.optBoolean("include");
                 if(!BatchLogic.visiblePreviewRow(included,excluded))continue;
@@ -302,22 +303,8 @@ public final class BatchActivity extends Activity {
                 if(!time.isEmpty()){TextView stamp=text(time,12,0xffb9bac7);stamp.setGravity(Gravity.END);bubble.addView(stamp);}
                 boolean lockedMedia=r.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(r.optString("kind"));
                 if(lockedMedia)bubble.addView(text("Link / Media — ထည့်သွင်းခြင်းမှ ဖယ်ထားသည်",12,0xffb9bac7));
-                if(!viber&&r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed")){
-                    bubble.addView(text("ထပ်နေမှု ဖြစ်နိုင်သည် — မူရင်းနှင့် တိုက်စစ်ပါ။",12,0xffb9bac7));
-                }
-                if(viber&&(!included||DirectEntryJournal.requiresViberReview(r))){
-                    String reason=r.optString("review_filter_reason");
-                    String note=r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed")?
-                        "ယခင်ဖမ်းယူမှုနှင့် ထပ်နေမှု ဖြစ်နိုင်သည်":
-                        !included?(viber?("POSSIBLE_SENSITIVE_ID".equals(reason)?"ကိုယ်ရေးနံပါတ် ဖြစ်နိုင်သည်":"BLACKLIST".equals(reason)?"ကိုယ်ရေးအချက်အလက် ဖြစ်နိုင်သည်":"ပြန်စစ်ရန်"):"မရွေးရသေးပါ"):
-                        r.optBoolean("unlinked_capture")?"အစီအစဉ် မသေချာပါ — မူရင်းနှင့် တိုက်စစ်ပါ။":"ထပ်နေမှု တိုက်စစ်ရန်";
-                    bubble.addView(text(note,12,0xffb9bac7));
-                }
-                if(viber&&included&&!lockedMedia&&DirectEntryJournal.requiresViberReview(r)){
-                    Button leaveOut=make("မထည့်ပါ",v->setReviewIncluded(rows,r,false));
-                    leaveOut.setContentDescription("ဤစာစောင်ကို မထည့်ရန်");
-                    bubble.addView(leaveOut,new LinearLayout.LayoutParams(-2,-2));
-                }
+                if(excluded&&!included&&r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed"))
+                    bubble.addView(text("ထပ်နေမှု ဖြစ်နိုင်သည်",12,0xffb9bac7));
                 LinearLayout.LayoutParams bubbleParams=new LinearLayout.LayoutParams(0,-2,1f);
                 bubbleParams.setMargins(0,0,dp(6),dp(8));line.addView(bubble,bubbleParams);
                 if(!lockedMedia){
@@ -356,8 +343,9 @@ public final class BatchActivity extends Activity {
             Button confirm=make("အတည်ပြုမည်",v->{
                 if(needsAcknowledgement)dialog()
                     .setTitle("မူရင်း Chat နှင့် တိုက်စစ်ပြီးပြီလား?")
-                    .setMessage("စာ "+total+" စောင်၏ အစီအစဉ်နှင့် ထပ်နေမှုကို တိုက်စစ်ပါ။")
-                    .setNegativeButton("ပြန်စစ်မည်",null).setPositiveButton("အတည်ပြုမည်",(di,w)->submit.run()).show();
+                    .setMessage(pending>0?"စာ "+total+" စောင် ထည့်မည်။ ထပ်နိုင်သောစာ "+pending+" စောင် မထည့်သေးပါ။ မူရင်းတွင် သီးခြားစာဖြစ်ပါက ပြန်ထည့်ပါ။":"စာ "+total+" စောင်၏ အစီအစဉ်နှင့် ထပ်နေမှုကို တိုက်စစ်ပါ။")
+                    .setNegativeButton("ပြန်စစ်မည်",(di,w)->{if(pending>0){excluded=true;draw();}})
+                    .setPositiveButton("အတည်ပြုမည်",(di,w)->submit.run()).show();
                 else submit.run();
             });
             android.graphics.drawable.GradientDrawable glossy=new android.graphics.drawable.GradientDrawable(

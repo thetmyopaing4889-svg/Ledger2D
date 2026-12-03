@@ -121,6 +121,30 @@ public class MessengerStructureTest{
         String plain="Sender, Hello world."+MessengerStructure.TAIL;
         assertEquals(plain,MessengerStructure.relevantLabel(plain,plain+".  "));
     }
+    @Test public void scrolledSingleBoundaryMatchesDeviceDuplicateWithoutLosingSource()throws Exception{
+        String body="CHERRY_TEST_C\n78.90\n1000 + 2000";
+        JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"CHERRY_TEST_A","CHERRY_TEST_B",body},100))
+            .put(snapshot(2,new String[]{body,"D"},100));
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(5,rows.length());
+        assertEquals(body,rows.getJSONObject(2).getString("body"));
+        assertEquals(body,rows.getJSONObject(3).getString("body"));
+        assertFalse(rows.getJSONObject(3).getBoolean("include"));
+        assertEquals(1,BatchLogic.pendingOverlapCount(rows));
+        assertTrue(rows.getJSONObject(4).getBoolean("include"));
+        BatchLogic.setManualReviewIncluded(rows.getJSONObject(3),true);
+        assertTrue(rows.getJSONObject(3).getBoolean("include"));
+        assertEquals(0,BatchLogic.pendingOverlapCount(rows));
+    }
+    @Test public void reverseSingleBoundaryKeepsCorrectPreviewOrder()throws Exception{
+        JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"C","D"},100))
+            .put(snapshot(2,new String[]{"A","B","C"},100));
+        JSONArray rows=MessengerStructure.review(raw);
+        java.util.List<String> included=new java.util.ArrayList<>();
+        for(int i=0;i<rows.length();i++)if(rows.getJSONObject(i).getBoolean("include"))included.add(rows.getJSONObject(i).getString("body"));
+        assertEquals(java.util.Arrays.asList("A","B","C","D"),included);
+        assertEquals(1,BatchLogic.pendingOverlapCount(rows));
+    }
     @Test public void ambiguousRepeatedTextIsNotSilentlyDiscarded()throws Exception{
         JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"A","A","B"},100))
             .put(snapshot(2,new String[]{"A","B","C"},100));

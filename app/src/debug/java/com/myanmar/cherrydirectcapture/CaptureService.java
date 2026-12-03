@@ -435,6 +435,13 @@ public final class CaptureService extends AccessibilityService {
     }
     // Messenger: only retain matching message/header labels and composer geometry in memory.
     // Do not persist raw accessibility trees or inbox text.
+    // Optional source node ID, only on explicit user capture; never used alone
+    // as a message identity and never written into diagnostic logs.
+    private static String sourceNodeId(AccessibilityNodeInfo node){
+        if(Build.VERSION.SDK_INT<33)return "";
+        String id=node.getUniqueId();
+        return id==null||id.length()>256?"":id;
+    }
     private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,int[] budget,int depth,String path,MessengerDiagnostics evidence,String parentId,String parentClass)throws Exception{
         if(depth>100||++budget[0]>5000)throw new IllegalStateException("Tree limit");
         if(!node.isVisibleToUser()||node.isPassword()||node.getPackageName()==null||
@@ -462,6 +469,7 @@ public final class CaptureService extends AccessibilityService {
                 budget[1]+=label.length();
                 if(budget[1]>100000)throw new IllegalStateException("Text limit");
                 out.put(new JSONObject().put("label",label).put("path",path)
+                    .put("node_unique_id",sourceNodeId(node))
                     .put("view_id",viewId).put("class",className)
                     .put("parent_id",parentId).put("parent_class",parentClass)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
@@ -494,6 +502,8 @@ public final class CaptureService extends AccessibilityService {
                 JSONObject n=new JSONObject();
                 n.put("text",text); n.put("description",desc);
                 n.put("view_id",viewId);
+                if(ViberStructure.PKG.equals(pkg)&& (ViberStructure.ID+"textMessageView").equals(viewId))
+                    n.put("node_unique_id",sourceNodeId(node));
                 n.put("class",className);
                 n.put("media_node",mediaNode);
                 n.put("depth",depth);

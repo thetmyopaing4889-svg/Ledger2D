@@ -25,6 +25,14 @@ final class BatchLogic {
         }
         return false;
     }
+    static int pendingOverlapCount(org.json.JSONArray rows){
+        int count=0;
+        for(int i=0;i<rows.length();i++){
+            org.json.JSONObject r=rows.optJSONObject(i);
+            if(r!=null&&!r.optBoolean("include")&&r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed"))count++;
+        }
+        return count;
+    }
     /** Visibility only. Never modifies inclusion or the original record. */
     static boolean visiblePreviewRow(boolean included,boolean explicitlyShowExcluded){
         return included||explicitlyShowExcluded;

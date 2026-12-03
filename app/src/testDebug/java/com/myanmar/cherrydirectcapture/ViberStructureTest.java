@@ -57,6 +57,15 @@ public class ViberStructureTest {
         assertNull(ViberStructure.overlap(new ViberStructure.Screen("Demo",a,Collections.emptySet()),
             new ViberStructure.Screen("Demo",b,Collections.emptySet())));
     }
+    @Test public void nestedTimestampOnlyWithinUniqueMessageRow(){
+        List<ViberStructure.Node> nodes=Arrays.asList(
+            node(0,"textMessageView","","0/1/1/0/1/0","Example 42",new int[]{10,100,50,150}),
+            node(1,"timestampView","","0/1/1/0/2/0","12:07 PM",new int[]{10,160,50,180}));
+        assertEquals("12:07 PM",ViberStructure.parse(nodes).messages.get(0).time);
+        List<ViberStructure.Node> ambiguous=new ArrayList<>(nodes);
+        ambiguous.add(node(2,"textMessageView","","0/1/1/0/3/0","Example 43",new int[]{10,200,50,250}));
+        assertEquals("",ViberStructure.parse(ambiguous).messages.get(0).time);
+    }
     @Test public void messageNamedTranslateRemainsMessage(){
         List<ViberStructure.Node> nodes=Arrays.asList(node(0,"textMessageView","","0/1/1/0/1","Translate",new int[]{1,1,2,2}),node(1,"timestampView","","0/1/1/0/2","3:10 PM",new int[]{1,1,2,2}));
         assertEquals("Translate",ViberStructure.parse(nodes).messages.get(0).node.text);

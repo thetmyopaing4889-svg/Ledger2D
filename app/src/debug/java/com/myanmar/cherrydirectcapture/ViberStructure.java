@@ -33,7 +33,6 @@ final class ViberStructure {
     }
     static Screen parse(List<Node> nodes){
         String title="";int titles=0;
-        Map<String,List<Node>> times=new HashMap<>();Map<String,Integer> bodies=new HashMap<>();
         Set<Integer> knownUi=new HashSet<>(),excludedMedia=new HashSet<>(),mediaIndices=new HashSet<>();
         List<Node> mediaNodes=new ArrayList<>();List<Message> timeline=new ArrayList<>();
         // Keep every message row in timeline so media/link rows can still anchor cross-capture
@@ -43,8 +42,6 @@ final class ViberStructure {
                 mediaNodes.add(n);mediaIndices.add(n.index);
             }
             if(n.is("title")&&(ID+"toolbar").equals(n.parent)){title=n.text;titles++;}
-            if(n.is("timestampView"))times.computeIfAbsent(CaptureEvidence.parentPath(n.path),k->new ArrayList<>()).add(n);
-            if(n.is("textMessageView")){String parent=CaptureEvidence.parentPath(n.path);bodies.put(parent,bodies.getOrDefault(parent,0)+1);}
             if((ID+"toolbar").equals(n.parent)||n.is("timestampView")||n.is("reactionView")||n.is("translateButtonText")||
                 n.is("options_menu_open_stickers")||n.is("options_menu_open_gallery")||n.is("btn_send")||
                 (n.id.isEmpty()&&n.text.equals("Suggest replies"))||(n.id.isEmpty()&&n.desc.equals("Polish message")))knownUi.add(n.index);
@@ -57,14 +54,31 @@ final class ViberStructure {
             boolean ownMedia=mediaIndices.contains(n.index);
             boolean excluded=DirectEntryTextPolicy.exclude("",body)||ownMedia||attachedMedia;
             if(excluded)excludedMedia.add(n.index);
-            String parent=CaptureEvidence.parentPath(n.path);List<Node> t=times.get(parent);
-            String time=!parent.isEmpty()&&bodies.getOrDefault(parent,0)==1&&t!=null&&t.size()==1&&
-                CaptureTextReview.kind(t.get(0).text,"")==CaptureTextReview.Kind.POSSIBLE_TIME?t.get(0).text:"";
+            String time=associatedTime(n,nodes);
             timeline.add(new Message(n,time,!excluded));
         }
         timeline.sort(Comparator.comparingInt((Message m)->m.node.bounds.length==4?m.node.bounds[1]:Integer.MAX_VALUE).thenComparingInt(m->m.node.index));
         List<Message> messages=new ArrayList<>();for(Message m:timeline)if(m.eligible)messages.add(m);
         return new Screen(titles==1?title:"",messages,timeline,knownUi,excludedMedia);
+    }
+    // Try the immediate row, then at most one enclosing row. Never use a
+    // whole chat/list ancestor or choose between multiple messages or timestamps.
+    private static String associatedTime(Node body,List<Node> nodes){
+        String scope=CaptureEvidence.parentPath(body.path);
+        for(int level=0;level<2;level++,scope=CaptureEvidence.parentPath(scope)){
+            if(scope.isEmpty()||scope.split("/").length<4)return "";
+            int messageCount=0,timeCount=0;String value="";
+            for(Node n:nodes)if(n.path.startsWith(scope+"/")){
+                if(n.is("textMessageView"))messageCount++;
+                if(n.is("timestampView")){
+                    timeCount++;
+                    if(CaptureTextReview.kind(n.text,"")==CaptureTextReview.Kind.POSSIBLE_TIME)value=n.text;
+                }
+            }
+            if(messageCount!=1||timeCount>1)return "";
+            if(timeCount==1)return value;
+        }
+        return "";
     }
     private static boolean sameMessageSubtree(String rowPath,String candidatePath){
         if(rowPath.isEmpty()||candidatePath.isEmpty())return false;
@@ -100,8 +114,8 @@ final class ViberStructure {
             if(sequenceSame(x,x.size()-n,y,0,n)||sequenceSame(x,0,y,y.size()-n,n))return null;
         }
         List<Match> candidates=new ArrayList<>();
-        if(singleEvidence(x,x.size()-1,y,0))candidates.add(new Match(x.size()-1,0,1));
-        if(singleEvidence(x,0,y,y.size()-1))candidates.add(new Match(0,y.size()-1,1));
+        if(singleEvidence(x,x.size()-1,y,0,true))candidates.add(new Match(x.size()-1,0,1));
+        if(!(x.size()==1&&y.size()==1)&&singleEvidence(x,0,y,y.size()-1,false))candidates.add(new Match(0,y.size()-1,1));
         return candidates.size()==1?candidates.get(0):null;
     }
     private static boolean sequenceSame(List<Message> x,int i,List<Message> y,int j,int n){
@@ -109,13 +123,16 @@ final class ViberStructure {
         for(int k=0;k<n;k++){Message a=x.get(i+k),b=y.get(j+k);if(!a.same(b)||!keys.add(a.key()))return false;}
         return true;
     }
-    private static boolean singleEvidence(List<Message> x,int i,List<Message> y,int j){
+    private static boolean singleEvidence(List<Message> x,int i,List<Message> y,int j,boolean forward){
         Message a=x.get(i),b=y.get(j);
-        if(!a.same(b)||frequency(x,a)!=1||frequency(y,b)!=1)return false;
-        int[] p=a.node.bounds,q=b.node.bounds;
-        if(!valid(p)||!valid(q))return false;
-        return Math.abs(p[0]-q[0])<=4&&Math.abs(p[2]-q[2])<=4&&
-            Math.abs((p[3]-p[1])-(q[3]-q[1]))<=4;
+        if(!a.eligible||!b.eligible||a.node.text.trim().isEmpty()||!a.node.text.equals(b.node.text)||
+            !OverlapEvidence.compatibleTime(a.time,b.time))return false;
+        // Count exact bodies, not timestamp keys: a missing timestamp must not
+        // cause two genuine equal-body messages to be treated as unique.
+        int ax=0,by=0;
+        for(Message m:x)if(m.node.text.equals(a.node.text))ax++;
+        for(Message m:y)if(m.node.text.equals(b.node.text))by++;
+        return ax==1&&by==1&&OverlapEvidence.edgeGeometry(a.node.bounds,b.node.bounds,forward,x.size()==1&&y.size()==1);
     }
     private static boolean evidence(List<Message> x,int i,List<Message> y,int j,int n){
         Set<String> keys=new HashSet<>();Integer shift=null;

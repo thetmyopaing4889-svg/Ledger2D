@@ -57,7 +57,11 @@ public class ViberReviewSafetyRegressionTest {
         assertEquals("",rows.getJSONObject(0).getString("sent_time"));
         assertEquals("12:07 PM",rows.getJSONObject(1).getString("sent_time"));
         assertTrue(rows.getJSONObject(1).optBoolean("unlinked_capture"));
+        assertTrue(rows.getJSONObject(1).optBoolean("possible_overlap"));
+        assertFalse(rows.getJSONObject(1).optBoolean("include"));
         assertFalse(rows.getJSONObject(1).optBoolean("locked_excluded"));
+        BatchLogic.setManualReviewIncluded(rows.getJSONObject(1),true);
+        assertTrue(rows.getJSONObject(1).optBoolean("include"));
     }
     @Test public void sensitiveIdentifierIsUnselectedButPreserved() throws Exception {
         JSONArray nodes=header();

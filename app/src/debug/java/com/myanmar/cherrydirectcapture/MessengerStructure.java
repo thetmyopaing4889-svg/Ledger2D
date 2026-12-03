@@ -113,6 +113,7 @@ final class MessengerStructure {
             if(attachedMedia||ownMedia||MessengerContentPolicy.exclude(sender,body)){excludedMedia++;continue;}
             JSONObject clean=new JSONObject().put("messenger_scoped_v1",true).put("text",body)
                 .put("chat_title",title).put("sender",sender).put("bounds",n.getJSONArray("bounds")).put("path",n.getString("path"))
+                .put("node_unique_id",n.optString("node_unique_id",""))
                 .put("view_id",n.optString("view_id","")).put("class",n.optString("class",""))
                 .put("parent_id",n.optString("parent_id","")).put("parent_class",n.optString("parent_class",""));
             candidates.add(clean);
@@ -175,33 +176,32 @@ final class MessengerStructure {
         }
         return found;
     }
-    /**
-     * Identify a possible one-row overlap. It is not proof of duplication, so the
-     * candidate remains in review and is excluded only until the user checks it.
-     * Matching text alone is never enough: path, view identity and bounds must agree.
-     */
+    /** A unique boundary candidate, not proof. Child path and absolute Y can change on scroll. */
     private static int[] singleOffset(JSONArray prev,JSONArray next){
-        int[] found=null;
-        for(int i=0;i<prev.length();i++){
-            JSONObject p=prev.optJSONObject(i);
-            if(p==null)continue;
-            String k=key(p),path=p.optString("path");
-            if(p.optString("sender").isEmpty()||path.isEmpty()||frequency(prev,k)!=1||frequency(next,k)!=1)continue;
-            int[] x=rect(p);if(x==null)continue;
-            for(int j=0;j<next.length();j++){
-                JSONObject q=next.optJSONObject(j);
-                if(q==null||!k.equals(key(q))||!path.equals(q.optString("path"))||
-                    !p.optString("view_id").equals(q.optString("view_id"))||
-                    !p.optString("parent_id").equals(q.optString("parent_id")))continue;
-                int[] y=rect(q);if(y==null)continue;
-                boolean same=true;
-                for(int kIndex=0;kIndex<4;kIndex++)if(Math.abs(x[kIndex]-y[kIndex])>4){same=false;break;}
-                if(!same)continue;
-                if(found!=null)return null;
-                found=new int[]{i,j};
+        if(prev.length()==0||next.length()==0)return null;
+        // Never turn a rejected multi-row sequence into a weaker single match.
+        for(int n=2;n<=Math.min(prev.length(),next.length());n++){
+            boolean f=true,r=true;
+            for(int k=0;k<n;k++){
+                f&=key(prev.optJSONObject(prev.length()-n+k)).equals(key(next.optJSONObject(k)));
+                r&=key(prev.optJSONObject(k)).equals(key(next.optJSONObject(next.length()-n+k)));
             }
+            if(f||r)return null;
         }
-        return found;
+        boolean isolated=prev.length()==1&&next.length()==1;
+        boolean f=singleEdge(prev,prev.length()-1,next,0,true,isolated);
+        boolean r=!isolated&&singleEdge(prev,0,next,next.length()-1,false,false);
+        if(f==r)return null;
+        return f?new int[]{prev.length()-1,0}:new int[]{0,next.length()-1};
+    }
+    private static boolean singleEdge(JSONArray prev,int i,JSONArray next,int j,boolean forward,boolean isolated){
+        JSONObject p=prev.optJSONObject(i),q=next.optJSONObject(j);
+        String k=key(p);
+        if(p.optString("sender").isEmpty()||!k.equals(key(q))||frequency(prev,k)!=1||frequency(next,k)!=1)return false;
+        String pi=p.optString("node_unique_id"),qi=q.optString("node_unique_id");
+        if(!pi.isEmpty()&&!qi.isEmpty()&&!pi.equals(qi))return false;
+        if(!OverlapEvidence.compatibleTime(p.optString("time_hint"),q.optString("time_hint")))return false;
+        return OverlapEvidence.edgeGeometry(rect(p),rect(q),forward,isolated);
     }
     private static JSONObject reviewRow(JSONObject snap,JSONObject n,int i,int c,boolean uncertain,boolean repeat)throws JSONException{
         String body=n.getString("text");
@@ -220,6 +220,9 @@ final class MessengerStructure {
             JSONObject snap=raw.getJSONObject(c);JSONArray nodes=snap.getJSONArray("nodes");
             Integer d=prev==null?null:offset(prev,nodes);
             int[] single=prev!=null&&d==null?singleOffset(prev,nodes):null;
+            // A forward weak candidate may only join the current end, not
+            // jump across already assembled later rows.
+            if(single!=null&&single[1]==0&&prevStart+prev.length()!=timeline.size())single=null;
             int start=d==null?timeline.size():prevStart+d;
             // Check any intersection with an earlier part of the assembled timeline.
             // Do not collapse ambiguous same-text occurrences outside the anchored screen.
@@ -235,6 +238,24 @@ final class MessengerStructure {
                 }
             }
             boolean uncertain=prev!=null&&d==null;
+            // A reverse boundary candidate must appear before the older first
+            // screen, not at the end. Only prepend when that screen is the
+            // current beginning of the assembled timeline.
+            if(uncertain&&single!=null&&single[0]==0&&single[1]>0&&single[1]==nodes.length()-1){
+                if(prevStart==0){
+                    String anchor=out.get(0).getString("source");
+                    for(int i=0;i<nodes.length();i++){
+                        JSONObject n=nodes.getJSONObject(i);
+                        JSONObject row=reviewRow(snap,n,i,c,true,i==single[1]);
+                        if(i==single[1])row.put("include",false).put("possible_overlap",true)
+                            .put("possible_overlap_reviewed",false).put("overlap_of",anchor);
+                        timeline.add(i,n);out.add(i,row);
+                    }
+                    for(int i=0;i<nodes.length();i++)previousBodies.add(nodes.getJSONObject(i).getString("text"));
+                    prev=nodes;prevStart=0;continue;
+                }
+                single=null; // ambiguous relation to the earlier timeline
+            }
             if(uncertain){
                 start=timeline.size();
                 // Keep every unresolved candidate. The normal review menu can remove it.
@@ -258,6 +279,7 @@ final class MessengerStructure {
                     row.put("possible_overlap",true);
                     row.put("possible_overlap_reviewed",false);
                     row.put("repeat",true);
+                    row.put("overlap_of",out.get(prevStart+single[0]).getString("source"));
                 }
                 timeline.add(n);out.add(row);
             }

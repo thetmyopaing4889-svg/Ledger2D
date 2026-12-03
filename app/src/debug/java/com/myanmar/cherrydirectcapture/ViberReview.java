@@ -64,7 +64,12 @@ final class ViberReview {
                         ReviewFormatFilter.classify(candidateBody)==ReviewFormatFilter.Reason.KEEP;
                     // A single-row match is ambiguous: hold it aside, preserve it, and let the
                     // user restore it from the existing excluded-review list if it is distinct.
-                    if(reviewable){candidate.put("include",false);candidate.put("possible_overlap",true);}
+                    if(reviewable){
+                        candidate.put("include",false);candidate.put("possible_overlap",true);
+                        candidate.put("possible_overlap_reviewed",false);
+                        candidate.put("unlinked_capture",true);
+                        candidate.put("overlap_of",prevRows.get(single.oldStart).getString("source"));
+                    }
                     if(single.newStart==0)active.addAll(next);else active.addAll(0,next);
                 }else{
                     for(JSONObject r:next){r.put("unlinked_capture",c>0);active.add(r);}

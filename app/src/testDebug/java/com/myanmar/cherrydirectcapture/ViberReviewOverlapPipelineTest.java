@@ -87,14 +87,19 @@ public class ViberReviewOverlapPipelineTest {
         assertEquals(1,countKind(result,"MEDIA_EXCLUDED"));
         assertEquals(2,countKind(result,"SCROLL_OVERLAP"));
     }
-    @Test public void tc4MissingTimestampDoesNotCreateFalseSingleMatch()throws Exception{
+    @Test public void tc4MissingTimestampBoundaryIsReversibleCandidate()throws Exception{
         JSONArray a=header(),b=header();
         add(a,0,"A 11","10:00 AM",100,false);add(a,1,"B 22","10:01 AM",200,false);add(a,2,"C 33","10:02 AM",300,false);
         add(b,0,"C 33",null,110,false);add(b,1,"D 44","10:03 AM",210,false);add(b,2,"E 55","10:04 AM",310,false);
         JSONArray result=build(snapshot(1,a),snapshot(2,b));List<JSONObject> rows=messages(result);
         assertEquals(6,rows.size());assertEquals(2,rows.stream().filter(r->"C 33".equals(r.optString("body"))).count());
         assertTrue(rows.get(3).optBoolean("unlinked_capture"));
-        assertFalse(rows.get(3).optBoolean("possible_overlap"));
+        assertTrue(rows.get(3).optBoolean("possible_overlap"));
+        assertFalse(rows.get(3).optBoolean("include"));
+        assertEquals(5,rows.stream().filter(r->r.optBoolean("include")).count());
+        assertEquals(1,BatchLogic.pendingOverlapCount(result));
+        BatchLogic.setManualReviewIncluded(rows.get(3),true);
+        assertEquals(6,rows.stream().filter(r->r.optBoolean("include")).count());
     }
     @Test public void tc6PossibleOverlapMustBeExplicitlyReviewedEvenWhenKeptExcluded()throws Exception{
         JSONArray a=header(),b=header();
