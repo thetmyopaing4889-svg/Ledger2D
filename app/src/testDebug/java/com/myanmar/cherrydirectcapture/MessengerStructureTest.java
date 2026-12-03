@@ -117,6 +117,8 @@ public class MessengerStructureTest{
         assertEquals(1,result.messages.length());
         assertEquals("Hello world.",result.messages.getJSONObject(0).getString("text"));
         assertEquals("Demo",result.title);
+        String plain="Sender, Hello world."+MessengerStructure.TAIL;
+        assertEquals(plain,MessengerStructure.relevantLabel(plain,plain+".  "));
     }
     @Test public void ambiguousRepeatedTextIsNotSilentlyDiscarded()throws Exception{
         JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"A","A","B"},100))

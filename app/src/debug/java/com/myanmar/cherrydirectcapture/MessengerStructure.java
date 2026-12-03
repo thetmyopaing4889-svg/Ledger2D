@@ -23,7 +23,9 @@ final class MessengerStructure {
     }
     private static String comparableLabel(String value){
         String s=cleanLabel(value);
-        return s==null?"":s.replaceAll("\\s+"," ");
+        if(s==null)return "";
+        if(s.endsWith("."))s=s.substring(0,s.length()-1).trim();
+        return s.replaceAll("\\s+"," ");
     }
     static boolean isHeaderLabel(String value){return stripSuffix(value,HEADER)!=null;}
     static boolean isMessageLabel(String value){return stripSuffix(value,TAIL)!=null;}

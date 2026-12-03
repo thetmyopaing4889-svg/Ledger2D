@@ -11,11 +11,10 @@ final class MessengerDiagnostics {
     private static boolean hasMarker(String value,String marker){
         return value!=null&&Pattern.compile("(?<![A-Za-z0-9_])"+marker+"(?![A-Za-z0-9_])").matcher(value).find();
     }
-    private static boolean ends(String value,String suffix){return value!=null&&value.endsWith(suffix);}
     void observe(String text,String desc,boolean editable,String path,String id,String cls,int l,int t,int r,int b){
         visited++;
-        boolean header=ends(text,MessengerStructure.HEADER)||ends(desc,MessengerStructure.HEADER);
-        boolean wrapper=ends(text,MessengerStructure.TAIL)||ends(desc,MessengerStructure.TAIL);
+        boolean header=MessengerStructure.isHeaderLabel(text)||MessengerStructure.isHeaderLabel(desc);
+        boolean wrapper=MessengerStructure.isMessageLabel(text)||MessengerStructure.isMessageLabel(desc);
         if(header)headers++;if(editable)composers++;if(wrapper)wrappers++;
         StringBuilder flags=new StringBuilder();
         for(int i=0;i<MARKERS.length;i++){
