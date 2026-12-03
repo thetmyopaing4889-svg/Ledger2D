@@ -319,7 +319,9 @@ public final class BatchActivity extends Activity {
                 boolean lockedMedia=r.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(r.optString("kind"));
                 if(lockedMedia)bubble.addView(text("Link / Media — ထည့်သွင်းခြင်းမှ ဖယ်ထားသည်",12,0xfff3c775));
                 if(!included||(viber&&DirectEntryJournal.requiresViberReview(r))){
-                    String note=!included?(viber?"ချန်ထားသောစာ":"မရွေးရသေးပါ"):r.optBoolean("unlinked_capture")?"အစီအစဉ် တိုက်စစ်ရန်":"ထပ်နေမှု တိုက်စစ်ရန်";
+                    String reason=r.optString("review_filter_reason");
+                    String note=!included?(viber?("POSSIBLE_SENSITIVE_ID".equals(reason)?"ကိုယ်ရေးနံပါတ် ဖြစ်နိုင်၍ ချန်ထားသည်":"BLACKLIST".equals(reason)?"ကိုယ်ရေးအချက်အလက် ဖြစ်နိုင်၍ ချန်ထားသည်":"ချန်ထားသောစာ"):"မရွေးရသေးပါ"):
+                        r.optBoolean("unlinked_capture")?"အစီအစဉ် မသေချာပါ — မူရင်းနှင့် တိုက်စစ်၍ ထပ်နေပါက ⋮ မှ ဖယ်ရှားပါ။":"ထပ်နေမှု တိုက်စစ်ရန်";
                     bubble.addView(text(note,12,0xfff3c775));
                 }
                 LinearLayout.LayoutParams bubbleParams=new LinearLayout.LayoutParams(0,-2,1f);

@@ -59,6 +59,19 @@ public class ViberReviewSafetyRegressionTest {
         assertTrue(rows.getJSONObject(1).optBoolean("unlinked_capture"));
         assertFalse(rows.getJSONObject(1).optBoolean("locked_excluded"));
     }
+    @Test public void sensitiveIdentifierIsUnselectedButPreserved() throws Exception {
+        JSONArray nodes=header();
+        String body="၀၀၀၀၀၀၀၀၀၀၀၀၀၀၀၀၀";
+        message(nodes,0,body,"12:07 PM",100);
+        JSONArray rows=messages(ViberReview.build(new JSONArray().put(snapshot(1,nodes))));
+        assertEquals(1,rows.length());
+        JSONObject row=rows.getJSONObject(0);
+        assertEquals(body,row.getString("original"));
+        assertEquals(body,row.getString("body"));
+        assertEquals("POSSIBLE_SENSITIVE_ID",row.getString("review_filter_reason"));
+        assertFalse(row.optBoolean("include"));
+        assertFalse(row.optBoolean("locked_excluded"));
+    }
     @Test public void neighboringMediaAndReviewDefaultsDoNotAlterOriginalText() throws Exception {
         JSONArray nodes=header();
         message(nodes,0,"Example 42\nAnother line","12:07 PM",100);

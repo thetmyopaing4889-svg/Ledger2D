@@ -13,6 +13,16 @@ public class ReviewFormatFilterTest {
         for(String s:KEEP)assertEquals(s,ReviewFormatFilter.Reason.KEEP,ReviewFormatFilter.classify(s));
         assertEquals(ReviewFormatFilter.Reason.KEEP,ReviewFormatFilter.classify(null));
     }
+    @Test public void privacyDefaultsRecognizePossibleIdentifiersWithoutClaimingBankIdentity(){
+        assertEquals(ReviewFormatFilter.Reason.POSSIBLE_SENSITIVE_ID,ReviewFormatFilter.classify("0000000000000000"));
+        assertEquals(ReviewFormatFilter.Reason.POSSIBLE_SENSITIVE_ID,ReviewFormatFilter.classify("၀၀၀၀၀၀၀၀၀၀၀၀၀၀၀၀၀"));
+        assertEquals(ReviewFormatFilter.Reason.KEEP,ReviewFormatFilter.classify("000000000000000"));
+        assertEquals(ReviewFormatFilter.Reason.BLACKLIST,ReviewFormatFilter.classify("Transaction ID: TEST-000001"));
+        assertEquals(ReviewFormatFilter.Reason.BLACKLIST,ReviewFormatFilter.classify("Amount: 25\nFee: 0\nReference ID: TEST-000001"));
+        assertEquals(ReviewFormatFilter.Reason.KEEP,ReviewFormatFilter.classify("Amount: 25\nReference ID: TEST-000001"));
+        assertEquals(ReviewFormatFilter.Reason.KEEP,ReviewFormatFilter.classify("Amount: 25\nFee: 0\nReference ID: TEST-000001\nOrdinary note"));
+        assertEquals(ReviewFormatFilter.Reason.KEEP,ReviewFormatFilter.classify("Example reference 0000000000000000"));
+    }
     @Test public void hostBenchmarkReportsTimingWithoutFlakyDeviceThreshold(){
         String[][] groups={FORMAT,BLACKLIST,KEEP};
         int checksum=0;
