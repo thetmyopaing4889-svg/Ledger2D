@@ -389,7 +389,7 @@ public final class BatchActivity extends Activity {
                         if((viber||messengerNeedsReview)&&(!reviewedBatch.equals(batch)||!reviewedSnapshot.equals(current.toString())||
                             (needsAcknowledgement&&!acknowledge.isChecked()))){draw();return;}
                         if(store.batchChat(batch).isEmpty()&&!suggested.isEmpty())store.saveBatchChat(batch,suggested);
-                        if(!DirectEntryJournal.acceptSourceReview(this,batch,store.batchChat(batch),current,pkg,viber&&needsReview&&acknowledge.isChecked()))throw new IllegalStateException("Handoff unavailable");
+                        if(!DirectEntryJournal.acceptSourceReview(this,batch,store.batchChat(batch),current,pkg,needsAcknowledgement&&acknowledge.isChecked()))throw new IllegalStateException("Handoff unavailable");
                         try{store.clear();}finally{finish();}}catch(Exception e){error(e);}
                 }).show());
             android.graphics.drawable.GradientDrawable glossy=new android.graphics.drawable.GradientDrawable(
