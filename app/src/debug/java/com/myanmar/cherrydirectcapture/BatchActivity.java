@@ -377,8 +377,9 @@ public final class BatchActivity extends Activity {
             acknowledge.setTextColor(0xfff3c775);
             acknowledge.setChecked(false);
             if(needsAcknowledgement)footer.addView(acknowledge,new LinearLayout.LayoutParams(-1,-2));
-            final String confirmMessage="စာ "+total+" စောင်နှင့် ချန်ထားသောစာ "+skipped+" ခုကို တိုက်စစ်ပါ။ Chat တစ်ခုတည်းမှ စာစောင်များ ဖြစ်ကြောင်း အတည်ပြုပါ။"+
-                (messengerNeedsReview?"\nMessenger ဖမ်းယူမှုအစီအစဉ်နှင့် စာသားတူများကို မူရင်း Chat နှင့် တိုက်စစ်ပါ။":"");
+            final String confirmMessage=messengerNeedsReview?
+                "Messenger မှ ရွေးထားသောစာ "+total+" စောင်ကို မူရင်း Chat နှင့် တိုက်စစ်ပါ။ ဖမ်းယူမှုအစီအစဉ်နှင့် စာသားတူများကို အတည်ပြုပါ။":
+                "စာ "+total+" စောင်နှင့် ချန်ထားသောစာ "+skipped+" ခုကို တိုက်စစ်ပါ။ Chat တစ်ခုတည်းမှ စာစောင်များ ဖြစ်ကြောင်း အတည်ပြုပါ။";
             Button confirm=make("အတည်ပြုမည်",v->dialog()
                 .setTitle("မူရင်း Chat နှင့် တိုက်စစ်ပြီးပြီလား?")
                 .setMessage(confirmMessage)

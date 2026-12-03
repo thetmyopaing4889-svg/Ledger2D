@@ -63,7 +63,7 @@ class RoomDirectEntryBatchTest {
             val drafts=listOf(
                 DirectEntryDraft("messenger_1","၄၅၆ခွေပူး၁၀၀၀",origin="com.facebook.orca/batch/1"),
                 DirectEntryDraft("messenger_2","၉ပါ၂၀၀၀",origin="com.facebook.orca/batch/2"),
-                DirectEntryDraft("messenger_3","12 1000\\n34 2000",origin="com.facebook.orca/batch/3")
+                DirectEntryDraft("messenger_3","12 1000\n34 2000",origin="com.facebook.orca/batch/3")
             )
             assertTrue(writer.preview(scope,drafts).canConfirm)
             val receipt=writer.confirm("messenger_request",scope,drafts)

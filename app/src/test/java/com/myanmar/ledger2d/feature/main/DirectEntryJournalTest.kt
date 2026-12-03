@@ -58,15 +58,15 @@ class DirectEntryJournalTest {
         DirectEntryJournal.save(c,DirectForm(11L,22L,"2026-11-30",DrawSession.MORNING,captureToken="messenger1"))
         val clean=JSONArray()
             .put(JSONObject().put("include",true).put("body","၄၅၆ခွေပူး၁၀၀၀"))
-            .put(JSONObject().put("include",true).put("body","12 1000\\n34 2000"))
+            .put(JSONObject().put("include",true).put("body","12 1000\n34 2000"))
         assertTrue(DirectEntryJournal.acceptSourceReview(c,"messenger_batch_1","Demo Messenger",clean,"com.facebook.orca"))
         val accepted=DirectEntryJournal.load(c)!!.reviewed
-        assertEquals(listOf("၄၅၆ခွေပူး၁၀၀၀","12 1000\\n34 2000"),accepted.map{it.body})
+        assertEquals(listOf("၄၅၆ခွေပူး၁၀၀၀","12 1000\n34 2000"),accepted.map{it.body})
         assertTrue(accepted.all{it.origin.startsWith("com.facebook.orca/")})
 
         DirectEntryJournal.save(c,DirectForm(11L,22L,"2026-11-30",DrawSession.MORNING,captureToken="messenger2"))
         val blocked=JSONArray()
-            .put(JSONObject().put("include",true).put("body","Caption with a photo\\nhttps://facebook.com/example"))
+            .put(JSONObject().put("include",true).put("body","Caption with a photo\nhttps://facebook.com/example"))
             .put(JSONObject().put("include",true).put("body","Voice message 0:05"))
             .put(JSONObject().put("include",true).put("body","Photo").put("media_node",true))
         assertFalse(DirectEntryJournal.acceptSourceReview(c,"messenger_batch_2","Demo Messenger",blocked,"com.facebook.orca"))
