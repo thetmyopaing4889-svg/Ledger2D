@@ -36,7 +36,7 @@ public final class BatchActivity extends Activity {
         panel.setPadding(dp(12),dp(12),dp(12),dp(12));scroll.addView(panel);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
         footer=new LinearLayout(this);footer.setOrientation(LinearLayout.VERTICAL);footer.setPadding(dp(12),dp(6),dp(12),dp(10));root.addView(footer);
-        footer.setVisibility(View.GONE);setContentView(root);
+        footer.setVisibility(View.GONE);PreviewInsets.install(this,root);setContentView(root);
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("page",page);}
     @Override protected void onResume(){super.onResume();
@@ -74,7 +74,7 @@ public final class BatchActivity extends Activity {
     private void drawSetupOnly(){
         permissionHandler.removeCallbacks(permissionTick);permissionLabel=null;permissionButton=null;
         panel.removeAllViews();footer.removeAllViews();footer.setVisibility(View.GONE);
-        root.setBackgroundColor(0xfffff3f7);panel.setBackgroundColor(0xfffff3f7);
+        root.setBackgroundColor(0xfffff3f7);panel.setBackgroundColor(0xfffff3f7);PreviewInsets.setDarkSurface(this,false);
         label("🍒 Cherry Smart Setup",24);
         if(CapturePermission.status(this)==PermissionState.Status.READY){
             label("စာဖမ်းယူခွင့် အဆင်ပြေပါပြီ။",16);
@@ -91,7 +91,8 @@ public final class BatchActivity extends Activity {
         if(setupOnly()){drawSetupOnly();return;}
         permissionHandler.removeCallbacks(permissionTick);permissionLabel=null;permissionButton=null;
         panel.removeAllViews();footer.removeAllViews();footer.setVisibility(View.GONE);panel.setBackgroundColor(Color.WHITE);root.setBackgroundColor(Color.WHITE);footer.setBackgroundColor(Color.WHITE);
-        if(page==1&&!CaptureService.armed()&&store.batchState(batch)==1){review();return;}
+        boolean reviewing=darkReview();PreviewInsets.setDarkSurface(this,reviewing);
+        if(reviewing){review();return;}
         label("🍒 Import",24);
         label("စမ်းသပ် Chat ကိုသာ ဖမ်းယူပါ။",15);
         permissionLabel=new TextView(this);permissionLabel.setTextSize(14);
