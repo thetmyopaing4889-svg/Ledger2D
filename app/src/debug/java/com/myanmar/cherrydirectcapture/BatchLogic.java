@@ -25,5 +25,9 @@ final class BatchLogic {
         }
         return false;
     }
+    /** Visibility only. Never modifies inclusion or the original record. */
+    static boolean visiblePreviewRow(boolean included,boolean explicitlyShowExcluded){
+        return included||explicitlyShowExcluded;
+    }
     private BatchLogic(){}
 }

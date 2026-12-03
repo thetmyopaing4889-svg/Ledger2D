@@ -39,7 +39,7 @@ public final class BatchActivity extends Activity {
         footer.setVisibility(View.GONE);PreviewInsets.install(this,root);setContentView(root);
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("page",page);}
-    @Override protected void onResume(){super.onResume();
+    @Override protected void onResume(){super.onResume();excluded=false;
         if(setupOnly()){
             if(DirectEntryJournal.hasPendingCapture(this)){finish();return;}
             foreground=true;drawSetupOnly();return;
@@ -59,7 +59,7 @@ public final class BatchActivity extends Activity {
         }
         if(page==0&&store.batchState(batch)==1&&!CaptureService.armed())page=1;
         draw();}
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);page=0;}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);page=0;excluded=false;}
     @Override protected void onPause(){foreground=false;permissionHandler.removeCallbacksAndMessages(null);if(connectionDialog!=null){connectionDialog.dismiss();connectionDialog=null;}CaptureService.activityVisible(false);super.onPause();}
     @Override public void onBackPressed(){if(setupOnly()){stopService(new Intent(this,SmartSetupService.class));finish();return;}dialog().setMessage("Import ကို ပယ်ဖျက်မလား?").setNegativeButton("ဆက်လုပ်မည်",null).setPositiveButton("ပယ်ဖျက်မည်",(d,w)->cancelImport()).show();}
     private void cancelImport(){try{CaptureService.endSession();store.clear();DirectEntryJournal.cancelCapture(this);finish();}catch(Exception e){error(e);}}
@@ -279,8 +279,7 @@ public final class BatchActivity extends Activity {
                 if(r.optBoolean("unlinked_capture")||"UNRECOGNIZED_NODE".equals(r.optString("kind")))uncertain++;
                 if(r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed"))possibleOverlaps++;
             }
-            // A possible one-row overlap must be visible before the user can hand off the batch.
-            if(viber&&possibleOverlaps>0)excluded=true;
+            // Excluded content is visible only after an explicit user request.
             int canvas=style==null?0xff14141b:style.darkBackground();
             root.setBackgroundColor(canvas);panel.setBackgroundColor(canvas);footer.setBackgroundColor(0xff191920);
             LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.VERTICAL);header.setPadding(dp(14),dp(12),dp(14),dp(12));
@@ -305,7 +304,7 @@ public final class BatchActivity extends Activity {
             if(uncertain>0)label("မသေချာသောစာများကို တိုက်စစ်ပါ။",14);
             for(int i=0;i<rows.length();i++){
                 JSONObject r=rows.getJSONObject(i);boolean included=r.optBoolean("include");
-                if(viber?!included&&!excluded:!CommonReview.visible(r.optString("kind"),included,excluded))continue;
+                if(viber?!BatchLogic.visiblePreviewRow(included,excluded):!CommonReview.visible(r.optString("kind"),included,excluded))continue;
                 final int index=i;
                 LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.TOP);
                 LinearLayout bubble=new LinearLayout(this);bubble.setOrientation(LinearLayout.VERTICAL);
