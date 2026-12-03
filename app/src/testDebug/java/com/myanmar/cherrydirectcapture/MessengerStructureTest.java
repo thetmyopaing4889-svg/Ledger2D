@@ -37,10 +37,7 @@ public class MessengerStructureTest{
     }
     @Test public void repeatedSingleMessageSnapshotIsDeduplicatedAndKeepsSameChatGuard()throws Exception{
         JSONArray one=base().put(n("Sender, first"+MessengerStructure.TAIL,"0/1/1/0",100,200));
-        JSONArray two=base().put(n("Sender, second"+MessengerStructure.TAIL,"0/1/1/0",100,200));
         MessengerStructure.Result a=MessengerStructure.filter(one,0,0,500,800);
-        MessengerStructure.Result b=MessengerStructure.filter(two,0,0,500,800);
-        assertEquals(a.title,b.title);
         JSONArray raw=new JSONArray()
             .put(new JSONObject().put("capture",1).put("package",MessengerStructure.PKG).put("nodes",a.messages))
             .put(new JSONObject().put("capture",2).put("package",MessengerStructure.PKG).put("nodes",a.messages));

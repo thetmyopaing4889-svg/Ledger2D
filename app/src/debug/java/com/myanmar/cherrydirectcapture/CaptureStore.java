@@ -23,7 +23,8 @@ final class CaptureStore extends SQLiteOpenHelper {
         if(oldVersion==3) db.execSQL("ALTER TABLE capture_batches ADD COLUMN chat TEXT NOT NULL DEFAULT ''");
         // Review JSON is derived from the raw accessibility snapshot. Rebuild it
         // after the text-only policy changes so old cached rows cannot bypass it.
-        if(oldVersion<6) db.execSQL("UPDATE capture_batches SET review=NULL");
+        if(oldVersion<5) db.execSQL("UPDATE capture_batches SET review=NULL");
+        else if(oldVersion<6) db.execSQL("UPDATE capture_batches SET review=NULL WHERE pkg='com.facebook.orca'");
     }
     private void createBatchTables(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE capture_batches(id TEXT PRIMARY KEY, pkg TEXT NOT NULL, state INTEGER NOT NULL, review TEXT, chat TEXT NOT NULL DEFAULT '' )");
