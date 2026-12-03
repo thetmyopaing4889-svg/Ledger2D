@@ -88,6 +88,10 @@ object DirectEntryJournal {
             val row=rows.getJSONObject(i)
             row.optBoolean("unlinked_capture")||row.optBoolean("repeat")
         } && !explicitUncertainReview)return false
+        if(pkg=="com.facebook.orca" && (0 until rows.length()).any{i->
+            val row=rows.getJSONObject(i)
+            row.optBoolean("unlinked_capture")||row.optBoolean("repeat")
+        } && !explicitUncertainReview)return false
         val f=load(c)?:return false
         val token=f.captureToken?:return false
         if(f.reviewed.isNotEmpty()||f.saveToken!=null||!batch.matches(Regex("[A-Za-z0-9_-]{1,100}"))||
