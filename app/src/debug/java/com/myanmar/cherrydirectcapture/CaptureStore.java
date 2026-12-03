@@ -10,24 +10,24 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class CaptureStore extends SQLiteOpenHelper {
-    CaptureStore(Context c) { super(c.getApplicationContext(), "direct_import_preview.db", null, 6); }
+    private static final int REVIEW_ENGINE=7;
+    CaptureStore(Context c) { super(c.getApplicationContext(), "direct_import_preview.db", null, 7); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE captures(id INTEGER PRIMARY KEY AUTOINCREMENT, pkg TEXT NOT NULL, captured INTEGER NOT NULL, payload TEXT NOT NULL)");
         createReviewTables(db);
         createBatchTables(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) {
-        if(oldVersion<1 || oldVersion>5 || newVersion!=6) throw new IllegalStateException("Unexpected database version");
+        if(oldVersion<1 || oldVersion>6 || newVersion!=7) throw new IllegalStateException("Unexpected database version");
         if(oldVersion==1) createReviewTables(db);
         if(oldVersion<3) createBatchTables(db);
         if(oldVersion==3) db.execSQL("ALTER TABLE capture_batches ADD COLUMN chat TEXT NOT NULL DEFAULT ''");
-        // Review JSON is derived from the raw accessibility snapshot. Rebuild it
-        // after the text-only policy changes so old cached rows cannot bypass it.
-        if(oldVersion<5) db.execSQL("UPDATE capture_batches SET review=NULL");
-        else if(oldVersion<6) db.execSQL("UPDATE capture_batches SET review=NULL WHERE pkg='com.facebook.orca'");
+        // Never overwrite a legacy review: it can contain manual edits, split
+        // messages or explicit include decisions. Mark it for explicit review.
+        if(oldVersion>=3)db.execSQL("ALTER TABLE capture_batches ADD COLUMN review_engine INTEGER NOT NULL DEFAULT 0");
     }
     private void createBatchTables(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE capture_batches(id TEXT PRIMARY KEY, pkg TEXT NOT NULL, state INTEGER NOT NULL, review TEXT, chat TEXT NOT NULL DEFAULT '' )");
+        db.execSQL("CREATE TABLE capture_batches(id TEXT PRIMARY KEY, pkg TEXT NOT NULL, state INTEGER NOT NULL, review TEXT, chat TEXT NOT NULL DEFAULT '', review_engine INTEGER NOT NULL DEFAULT 0 )");
         db.execSQL("CREATE TABLE batch_captures(batch_id TEXT NOT NULL, capture_id INTEGER PRIMARY KEY)");
         db.execSQL("CREATE TABLE structured_drafts(id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL, batch_id TEXT, provenance TEXT NOT NULL)");
     }
@@ -104,11 +104,18 @@ final class CaptureStore extends SQLiteOpenHelper {
         }
         JSONArray raw=batchRaw(id);
         JSONArray rows=MessengerStructure.PKG.equals(pkg)?MessengerStructure.review(raw):BatchCandidates.build(raw);
-        saveReview(id,rows);return rows;
+        saveReview(id,rows,true);return rows;
     }
-    void saveReview(String id,JSONArray rows) {
+    boolean legacyReview(String id){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT review_engine FROM capture_batches WHERE id=? AND review IS NOT NULL",new String[]{id})){
+            return c.moveToFirst()&&c.getInt(0)!=REVIEW_ENGINE;
+        }
+    }
+    void saveReview(String id,JSONArray rows){saveReview(id,rows,false);}
+    private void saveReview(String id,JSONArray rows,boolean freshlyDerived) {
         if(rows.toString().length()>1000000) throw new IllegalArgumentException("Review size");
         ContentValues v=new ContentValues();v.put("review",rows.toString());
+        if(freshlyDerived)v.put("review_engine",REVIEW_ENGINE);
         if(getWritableDatabase().update("capture_batches",v,"id=? AND state=1",new String[]{id})!=1) throw new IllegalStateException("Review unavailable");
     }
     void discardBatch(String id) {

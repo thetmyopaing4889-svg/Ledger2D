@@ -145,6 +145,16 @@ public class MessengerStructureTest{
         assertEquals(java.util.Arrays.asList("A","B","C","D"),included);
         assertEquals(1,BatchLogic.pendingOverlapCount(rows));
     }
+    @Test public void returningToEarlierScreenAfterSingleBoundaryDoesNotMultiplyRows()throws Exception{
+        JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"A","B","C"},100))
+            .put(snapshot(2,new String[]{"C","D"},100))
+            .put(snapshot(3,new String[]{"A","B","C"},100));
+        JSONArray rows=MessengerStructure.review(raw);
+        java.util.List<String> included=new java.util.ArrayList<>();
+        for(int i=0;i<rows.length();i++)if(rows.getJSONObject(i).getBoolean("include"))included.add(rows.getJSONObject(i).getString("body"));
+        assertEquals(java.util.Arrays.asList("A","B","C","D"),included);
+        assertEquals(1,BatchLogic.pendingOverlapCount(rows));
+    }
     @Test public void ambiguousRepeatedTextIsNotSilentlyDiscarded()throws Exception{
         JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"A","A","B"},100))
             .put(snapshot(2,new String[]{"A","B","C"},100));

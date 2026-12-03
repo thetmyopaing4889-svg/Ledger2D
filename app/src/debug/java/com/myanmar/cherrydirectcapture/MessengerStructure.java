@@ -211,82 +211,93 @@ final class MessengerStructure {
             .put("repeat",repeat).put("overlap_hint",false)
             .put("snapshot_number",c+1).put("unlinked_capture",uncertain);
     }
+    private static boolean placement(JSONArray nodes,List<JSONObject> timeline,int start,int priorStart,int priorLength){
+        int lo=Math.max(0,start),hi=Math.min(timeline.size(),start+nodes.length());
+        if(hi<=lo)return false;
+        for(int pos=lo;pos<hi;pos++){
+            JSONObject a=timeline.get(pos),q=nodes.optJSONObject(pos-start);
+            String k=key(q);
+            if(!key(a).equals(k))return false;
+            String ai=a.optString("node_unique_id"),qi=q.optString("node_unique_id");
+            if(!ai.isEmpty()&&!qi.isEmpty()&&!ai.equals(qi))return false;
+            if(pos<priorStart||pos>=priorStart+priorLength){
+                int count=0;for(JSONObject n:timeline)if(key(n).equals(k))count++;
+                if(count!=1||frequency(nodes,k)!=1)return false;
+            }
+        }
+        return true;
+    }
     static JSONArray review(JSONArray raw)throws JSONException{
         JSONArray rows=new JSONArray();if(!validBatch(raw))return rows;
         List<JSONObject> timeline=new ArrayList<>(),out=new ArrayList<>();
-        JSONArray prev=null;int prevStart=0;
+        BatchLogic.PendingRows pending=new BatchLogic.PendingRows();
+        List<JSONArray> history=new ArrayList<>();
+        List<JSONObject> historyFirst=new ArrayList<>();
+        JSONArray prev=null;JSONObject prevFirst=null;
         Set<String> previousBodies=new HashSet<>();
         for(int c=0;c<raw.length();c++){
             JSONObject snap=raw.getJSONObject(c);JSONArray nodes=snap.getJSONArray("nodes");
+            int prevStart=prevFirst==null?0:out.indexOf(prevFirst);
             Integer d=prev==null?null:offset(prev,nodes);
-            int[] single=prev!=null&&d==null?singleOffset(prev,nodes):null;
-            // A forward weak candidate may only join the current end, not
-            // jump across already assembled later rows.
-            if(single!=null&&single[1]==0&&prevStart+prev.length()!=timeline.size())single=null;
-            int start=d==null?timeline.size():prevStart+d;
-            // Check any intersection with an earlier part of the assembled timeline.
-            // Do not collapse ambiguous same-text occurrences outside the anchored screen.
-            if(d!=null){
-                for(int i=0;i<nodes.length();i++){
-                    int pos=start+i;if(pos<0||pos>=timeline.size())continue;
-                    String k=key(nodes.getJSONObject(i));
-                    if(!k.equals(key(timeline.get(pos)))){d=null;break;}
-                    if(pos<prevStart||pos>=prevStart+prev.length()){
-                        int count=0;for(JSONObject n:timeline)if(key(n).equals(k))count++;
-                        if(count!=1||frequency(nodes,k)!=1){d=null;break;}
+            Integer start=d==null?null:prevStart+d;
+            if(start!=null&&!placement(nodes,timeline,start,prevStart,prev.length()))start=null;
+            int[] single=prev!=null&&start==null?singleOffset(prev,nodes):null;
+            boolean weak=false;
+            if(single!=null){
+                int candidate=prevStart+single[0]-single[1];
+                int overlap=Math.min(timeline.size(),candidate+nodes.length())-Math.max(0,candidate);
+                if(overlap==1&&placement(nodes,timeline,candidate,prevStart,prev.length())){
+                    start=candidate;weak=true;
+                }else if(overlap>=2){
+                    // A return scroll can revisit an earlier screen. Require an
+                    // independent strong ordered match to the same placement.
+                    boolean agrees=false,conflict=false;
+                    for(int h=0;h<history.size();h++){
+                        int hs=out.indexOf(historyFirst.get(h));
+                        Integer hd=offset(history.get(h),nodes);
+                        if(hs<0||hd==null||!placement(nodes,timeline,hs+hd,hs,history.get(h).length()))continue;
+                        if(hs+hd==candidate)agrees=true;else conflict=true;
                     }
+                    if(agrees&&!conflict&&placement(nodes,timeline,candidate,prevStart,prev.length()))start=candidate;
                 }
             }
-            boolean uncertain=prev!=null&&d==null;
-            // A reverse boundary candidate must appear before the older first
-            // screen, not at the end. Only prepend when that screen is the
-            // current beginning of the assembled timeline.
-            if(uncertain&&single!=null&&single[0]==0&&single[1]>0&&single[1]==nodes.length()-1){
-                if(prevStart==0){
-                    String anchor=out.get(0).getString("source");
-                    for(int i=0;i<nodes.length();i++){
-                        JSONObject n=nodes.getJSONObject(i);
-                        JSONObject row=reviewRow(snap,n,i,c,true,i==single[1]);
-                        if(i==single[1])row.put("include",false).put("possible_overlap",true)
-                            .put("possible_overlap_reviewed",false).put("overlap_of",anchor);
-                        timeline.add(i,n);out.add(i,row);
-                    }
-                    for(int i=0;i<nodes.length();i++)previousBodies.add(nodes.getJSONObject(i).getString("text"));
-                    prev=nodes;prevStart=0;continue;
-                }
-                single=null; // ambiguous relation to the earlier timeline
-            }
+            boolean uncertain=prev!=null&&start==null;
             if(uncertain){
-                start=timeline.size();
-                // Keep every unresolved candidate. The normal review menu can remove it.
                 for(JSONObject row:out)row.put("unlinked_capture",true);
+                history.clear();historyFirst.clear(); // do not link across disconnected captures
             }
+            if(start==null)start=timeline.size();
             int prepend=Math.max(0,-start);
-            if(prepend>0){
-                for(int i=0;i<prepend;i++){
-                    JSONObject n=nodes.getJSONObject(i);
-                    timeline.add(i,n);out.add(i,reviewRow(snap,n,i,c,false,false));
-                }
-                start=0;
-            }
-            for(int i=prepend;i<nodes.length();i++){
-                int pos=start+i;
-                if(pos<timeline.size())continue;
+            JSONObject weakAnchor=weak?out.get(start+single[1]):null;
+            for(int i=0;i<prepend;i++){
                 JSONObject n=nodes.getJSONObject(i);
-                JSONObject row=reviewRow(snap,n,i,c,uncertain,uncertain&&previousBodies.contains(n.getString("text")));
-                if(single!=null&&i==single[1]){
-                    row.put("include",false);
-                    row.put("possible_overlap",true);
-                    row.put("possible_overlap_reviewed",false);
-                    row.put("repeat",true);
-                    row.put("overlap_of",out.get(prevStart+single[0]).getString("source"));
+                timeline.add(i,n);out.add(i,reviewRow(snap,n,i,c,false,false));
+            }
+            start+=prepend;
+            for(int i=prepend;i<nodes.length();i++){
+                int pos=start+i;JSONObject n=nodes.getJSONObject(i);
+                if(pos<timeline.size()){
+                    if(weak&&i==single[1]){
+                        JSONObject alt=reviewRow(snap,n,i,c,true,true);
+                        alt.put("include",false).put("possible_overlap",true)
+                            .put("possible_overlap_reviewed",false).put("overlap_of",weakAnchor.getString("source"));
+                        pending.add(weakAnchor,alt,single[1]>0);
+                    }else{
+                        JSONObject original=out.get(pos);
+                        JSONArray provenance=original.optJSONArray("overlap_sources");
+                        if(provenance==null){provenance=new JSONArray();original.put("overlap_sources",provenance);}
+                        provenance.put(snap.getLong("capture")+":"+(i+1));
+                    }
+                    continue;
                 }
+                JSONObject row=reviewRow(snap,n,i,c,uncertain,uncertain&&previousBodies.contains(n.getString("text")));
                 timeline.add(n);out.add(row);
             }
             for(int i=0;i<nodes.length();i++)previousBodies.add(nodes.getJSONObject(i).getString("text"));
-            prev=nodes;prevStart=start;
+            prev=nodes;prevFirst=out.get(start);
+            history.add(nodes);historyFirst.add(prevFirst);
         }
-        for(JSONObject row:out)rows.put(row);
+        for(JSONObject row:pending.expand(out))rows.put(row);
         return rows;
     }
     /** Multi-snapshot capture order and text-only repeats require explicit user review. */

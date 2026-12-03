@@ -25,6 +25,21 @@ final class BatchLogic {
         }
         return false;
     }
+    static final class PendingRows {
+        private final java.util.Map<org.json.JSONObject,java.util.List<org.json.JSONObject>> before=new java.util.IdentityHashMap<>(),after=new java.util.IdentityHashMap<>();
+        void add(org.json.JSONObject anchor,org.json.JSONObject candidate,boolean isBefore){
+            (isBefore?before:after).computeIfAbsent(anchor,k->new java.util.ArrayList<>()).add(candidate);
+        }
+        java.util.List<org.json.JSONObject> expand(java.util.List<org.json.JSONObject> canonical){
+            java.util.List<org.json.JSONObject> result=new java.util.ArrayList<>();
+            for(org.json.JSONObject row:canonical){
+                if(before.containsKey(row))result.addAll(before.get(row));
+                result.add(row);
+                if(after.containsKey(row))result.addAll(after.get(row));
+            }
+            return result;
+        }
+    }
     static int pendingOverlapCount(org.json.JSONArray rows){
         int count=0;
         for(int i=0;i<rows.length();i++){

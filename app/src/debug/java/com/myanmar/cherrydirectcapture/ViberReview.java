@@ -30,6 +30,7 @@ final class ViberReview {
     }
     static JSONArray build(JSONArray captures)throws JSONException{
         List<JSONObject> active=new ArrayList<>(),hidden=new ArrayList<>();
+        BatchLogic.PendingRows pending=new BatchLogic.PendingRows();
         ViberStructure.Screen previous=null;List<JSONObject> prevRows=new ArrayList<>();
         for(int c=0;c<captures.length();c++){
             JSONObject snap=captures.getJSONObject(c);ViberStructure.Screen screen=screen(snap);
@@ -56,24 +57,28 @@ final class ViberReview {
             }
             if(match==null){
                 ViberStructure.Match single=!hadStrongMatch&&previous!=null?ViberStructure.singleOverlapCandidate(previous,screen):null;
+                boolean linked=false;
                 if(single!=null){
-                    JSONObject candidate=next.get(single.newStart);
+                    JSONObject candidate=next.get(single.newStart),original=prevRows.get(single.oldStart);
+                    int pos=active.indexOf(original),start=pos-single.newStart;
                     String candidateBody=candidate.getString("body");
                     boolean reviewable="VIBER_MESSAGE".equals(candidate.optString("kind"))&&
                         NumberReviewFilter.containsNumber(candidateBody)&&
                         ReviewFormatFilter.classify(candidateBody)==ReviewFormatFilter.Reason.KEEP;
-                    // A single-row match is ambiguous: hold it aside, preserve it, and let the
-                    // user restore it from the existing excluded-review list if it is distinct.
-                    if(reviewable){
-                        candidate.put("include",false);candidate.put("possible_overlap",true);
-                        candidate.put("possible_overlap_reviewed",false);
-                        candidate.put("unlinked_capture",true);
-                        candidate.put("overlap_of",prevRows.get(single.oldStart).getString("source"));
+                    // Require exactly one intersecting canonical row at an edge.
+                    // A weak candidate is reversible, and must never shift future alignment.
+                    if(reviewable&&pos>=0&&Math.min(active.size(),start+next.size())-Math.max(0,start)==1){
+                        candidate.put("include",false).put("possible_overlap",true)
+                            .put("possible_overlap_reviewed",false).put("unlinked_capture",true)
+                            .put("overlap_of",original.getString("source"));
+                        pending.add(original,candidate,single.newStart>0);
+                        next.set(single.newStart,original);
+                        if(single.newStart>0)active.addAll(0,next.subList(0,single.newStart));
+                        if(single.newStart+1<next.size())active.addAll(next.subList(single.newStart+1,next.size()));
+                        linked=true;
                     }
-                    if(single.newStart==0)active.addAll(next);else active.addAll(0,next);
-                }else{
-                    for(JSONObject r:next){r.put("unlinked_capture",c>0);active.add(r);}
                 }
+                if(!linked)for(JSONObject r:next){r.put("unlinked_capture",c>0);active.add(r);}
             }else{
                 for(int k=0;k<match.count;k++){
                     int n=match.newStart+k;JSONObject duplicate=next.get(n),original=prevRows.get(match.oldStart+k);
@@ -106,7 +111,7 @@ final class ViberReview {
         // Keep overlap resolution independent of preview selection. Only filter a fresh
         // review here; persisted choices and manual edits remain untouched.
         JSONArray out=new JSONArray();
-        for(JSONObject r:active){
+        for(JSONObject r:pending.expand(active)){
             if("MEDIA_EXCLUDED".equals(r.optString("kind"))||r.optBoolean("locked_excluded")){
                 hidden.add(r);continue;
             }

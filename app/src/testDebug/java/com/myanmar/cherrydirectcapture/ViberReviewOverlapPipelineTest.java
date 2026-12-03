@@ -62,6 +62,17 @@ public class ViberReviewOverlapPipelineTest {
         assertTrue(candidate.optBoolean("include"));assertTrue(candidate.optBoolean("possible_overlap_reviewed"));
         assertEquals("C 33",candidate.getString("original"));
     }
+    @Test public void thirdCaptureDoesNotReuseHiddenCandidateAsCanonicalRow()throws Exception{
+        JSONArray a=header(),b=header(),c=header();
+        add(a,0,"A 11","12:01 PM",100,false);add(a,1,"B 22","12:02 PM",200,false);
+        add(b,0,"B 22","12:02 PM",100,false);add(b,1,"C 33","12:03 PM",200,false);
+        add(c,0,"B 22","12:02 PM",100,false);add(c,1,"C 33","12:03 PM",200,false);add(c,2,"D 44","12:04 PM",300,false);
+        JSONArray result=build(snapshot(1,a),snapshot(2,b),snapshot(3,c));
+        List<String> included=new ArrayList<>();
+        for(JSONObject r:messages(result))if(r.optBoolean("include"))included.add(r.getString("body"));
+        assertEquals(Arrays.asList("A 11","B 22","C 33","D 44"),included);
+        assertEquals(1,BatchLogic.pendingOverlapCount(result));
+    }
     @Test public void tc2TwoMessageOverlapMergesAndKeepsOrder()throws Exception{
         JSONArray a=header(),b=header();
         add(a,0,"A 11","12:01 PM",100,false);add(a,1,"B 22","12:02 PM",200,false);add(a,2,"C 33","12:03 PM",300,false);

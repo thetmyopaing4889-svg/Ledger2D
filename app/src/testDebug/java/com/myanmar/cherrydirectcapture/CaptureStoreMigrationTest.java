@@ -15,7 +15,7 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(application=Application.class,sdk=33,manifest=Config.NONE)
 public class CaptureStoreMigrationTest {
-    private void verifyUpgrade(int oldVersion,String packageName,boolean expectInvalidated) {
+    private void verifyUpgrade(int oldVersion,String packageName) {
         Application app=RuntimeEnvironment.getApplication();
         File file=app.getDatabasePath("direct_import_preview.db");
         if(file.exists())assertTrue(file.delete());
@@ -32,15 +32,17 @@ public class CaptureStoreMigrationTest {
         SQLiteDatabase db=upgraded.getWritableDatabase();
         try(Cursor c=db.rawQuery("SELECT review,chat,state FROM capture_batches WHERE id=?",new String[]{"old-batch"})) {
             assertTrue(c.moveToFirst());
-            assertEquals(expectInvalidated,c.isNull(0));
+            assertFalse(c.isNull(0));
+            assertTrue(c.getString(0).contains("manually reviewed row"));
+            assertTrue(upgraded.legacyReview("old-batch"));
             assertEquals("Demo Chat",c.getString(1));
             assertEquals(1,c.getInt(2));
-            assertEquals(6,db.getVersion());
+            assertEquals(7,db.getVersion());
         } finally {
             upgraded.close();
         }
     }
-    @Test public void versionFourInvalidatesLegacyReviewCache(){verifyUpgrade(4,ViberStructure.PKG,true);}
-    @Test public void versionFiveInvalidatesMessengerReviewCache(){verifyUpgrade(5,MessengerStructure.PKG,true);}
-    @Test public void versionFivePreservesViberManualReview(){verifyUpgrade(5,ViberStructure.PKG,false);}
+    @Test public void versionFourPreservesLegacyReview(){verifyUpgrade(4,ViberStructure.PKG);}
+    @Test public void versionFivePreservesMessengerReview(){verifyUpgrade(5,MessengerStructure.PKG);}
+    @Test public void versionSixPreservesViberManualReview(){verifyUpgrade(6,ViberStructure.PKG);}
 }

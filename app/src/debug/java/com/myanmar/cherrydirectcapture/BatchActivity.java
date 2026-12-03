@@ -258,6 +258,7 @@ public final class BatchActivity extends Activity {
         try{
             JSONArray rows=store.review(batch);int count=0,hidden=0,uncertain=0,candidates=0,secondary=0;
             final int pending=BatchLogic.pendingOverlapCount(rows);
+            final boolean legacy=store.legacyReview(batch);
             String pkg=store.batchPackage(batch);
             CaptureApps.App style=CaptureApps.find(pkg);boolean viber=CaptureApps.observed(pkg),mixed=store.mixedChats(batch);
             String suggested=store.suggestedChat(batch),confirmed=store.batchChat(batch);
@@ -288,7 +289,8 @@ public final class BatchActivity extends Activity {
             Button menu=make("⋮",v->reviewMenu());menu.setContentDescription("Review options");source.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(44)));panel.addView(source);
             if(mixed)label("Chat အမည်မတူပါ။ Chat တစ်ခုချင်း ပြန်ဖမ်းပါ။",16);
             if(!viber&&rows.length()==0)label("ဖမ်းမိသောစာသား မရှိပါ။ မူရင်း Chat ကို ပြန်စစ်ပါ။",15);
-            if(pending>0)button("ထပ်နိုင်သောစာ "+pending+" စောင် ပြန်စစ်ရန်",v->{excluded=true;draw();});
+            if(legacy)label("ယခင် Review — မူရင်း Chat နှင့် တိုက်စစ်ပါ။",14);
+            if(pending>0&&!excluded)button("ထပ်နိုင်သောစာ "+pending+" စောင် ပြန်စစ်ရန်",v->{excluded=true;draw();});
             for(int i=0;i<rows.length();i++){
                 JSONObject r=rows.getJSONObject(i);boolean included=r.optBoolean("include");
                 if(!BatchLogic.visiblePreviewRow(included,excluded))continue;
@@ -315,7 +317,7 @@ public final class BatchActivity extends Activity {
                 }
                 panel.addView(line);
             }
-            if(hidden>0)button(excluded?"ပြန်ပိတ်ရန်":"ပြန်စစ်ရန်",v->{excluded=!excluded;draw();});
+            if(hidden>0&&(pending==0||excluded))button(excluded?"ပြန်ပိတ်ရန်":"ပြန်စစ်ရန်",v->{excluded=!excluded;draw();});
             if(uncertain>0||excluded)button("စာစောင် ထပ်ထည့်ရန်",v->editReview(rows,-1));
             if(confirmed.isEmpty()&&suggested.isEmpty())button("Chat အမည် ပြင်ဆင်ရန်",v->confirmChat());
             footer.setVisibility(View.VISIBLE);
@@ -324,7 +326,7 @@ public final class BatchActivity extends Activity {
             final boolean needsReview=viber&&(DirectEntryJournal.hasUncertainViberSelection(rows)||
                 BatchLogic.hasUnreviewedPossibleOverlap(rows));
             final boolean messengerNeedsReview=!viber&&MessengerStructure.requiresManualAcknowledgement(store.batchRaw(batch),rows);
-            final boolean needsAcknowledgement=needsReview||messengerNeedsReview;
+            final boolean needsAcknowledgement=legacy||needsReview||messengerNeedsReview;
             final boolean eligible=count>0&&!mixed&&(!confirmed.isEmpty()||!suggested.isEmpty());
             final String reviewedSnapshot=rows.toString();
             final String reviewedBatch=batch;
@@ -343,7 +345,7 @@ public final class BatchActivity extends Activity {
             Button confirm=make("အတည်ပြုမည်",v->{
                 if(needsAcknowledgement)dialog()
                     .setTitle("မူရင်း Chat နှင့် တိုက်စစ်ပြီးပြီလား?")
-                    .setMessage(pending>0?"စာ "+total+" စောင် ထည့်မည်။ ထပ်နိုင်သောစာ "+pending+" စောင် မထည့်သေးပါ။ မူရင်းတွင် သီးခြားစာဖြစ်ပါက ပြန်ထည့်ပါ။":"စာ "+total+" စောင်၏ အစီအစဉ်နှင့် ထပ်နေမှုကို တိုက်စစ်ပါ။")
+                    .setMessage(pending>0?"စာ "+total+" စောင် ထည့်မည်။ ထပ်နိုင်သောစာ "+pending+" စောင် မထည့်သေးပါ။ မူရင်းတွင် သီးခြားစာဖြစ်ပါက ပြန်ထည့်ပါ။":legacy?"ယခင် Review ကို မဖျက်ဘဲ ထိန်းထားသည်။ မူရင်းနှင့် တိုက်စစ်ပြီးမှ စာ "+total+" စောင် ထည့်ပါ။":"စာ "+total+" စောင်၏ အစီအစဉ်နှင့် ထပ်နေမှုကို တိုက်စစ်ပါ။")
                     .setNegativeButton("ပြန်စစ်မည်",(di,w)->{if(pending>0){excluded=true;draw();}})
                     .setPositiveButton("အတည်ပြုမည်",(di,w)->submit.run()).show();
                 else submit.run();
