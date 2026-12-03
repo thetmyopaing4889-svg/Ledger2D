@@ -16,6 +16,7 @@ final class BatchLogic {
         if(row.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(row.optString("kind")))
             throw new IllegalArgumentException("Locked review row");
         row.put("include",include);
+        if(row.optBoolean("possible_overlap"))row.put("possible_overlap_reviewed",true);
     }
     private BatchLogic(){}
 }

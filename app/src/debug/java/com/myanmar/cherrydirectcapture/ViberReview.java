@@ -34,14 +34,17 @@ final class ViberReview {
         for(int c=0;c<captures.length();c++){
             JSONObject snap=captures.getJSONObject(c);ViberStructure.Screen screen=screen(snap);
             JSONArray nodes=snap.getJSONArray("nodes");List<JSONObject> next=new ArrayList<>();Set<Integer> used=new HashSet<>();
-            for(ViberStructure.Message m:screen.messages){
+            for(ViberStructure.Message m:screen.timeline){
                 JSONObject row=row(snap,nodes.getJSONObject(m.node.index),m.node.index);
-                row.put("kind","VIBER_MESSAGE");row.put("include",true);row.put("sent_time",m.time);
-                row.put("chat_hint",screen.title);next.add(row);used.add(m.node.index);
+                row.put("kind",m.eligible?"VIBER_MESSAGE":"MEDIA_EXCLUDED");
+                row.put("include",m.eligible);row.put("sent_time",m.time);
+                row.put("chat_hint",screen.title);
+                if(!m.eligible)row.put("locked_excluded",true);
+                next.add(row);used.add(m.node.index);
             }
             ViberStructure.Match match=previous==null?null:ViberStructure.overlap(previous,screen);
-            // Only merge at a contiguous edge of the accumulated ordered list. If the scroll
-            // jumps into an interior or the structure is uncertain, retain all for source review.
+            boolean hadStrongMatch=match!=null;
+            // Align the raw message timeline first. Filtered media rows remain anchors only.
             int anchor=-1;
             if(match!=null){
                 anchor=active.indexOf(prevRows.get(match.oldStart));
@@ -52,10 +55,30 @@ final class ViberReview {
                 if(match!=null&&((match.newStart>0&&anchor!=0)||(match.newStart+match.count<next.size()&&anchor+match.count!=active.size())))match=null;
             }
             if(match==null){
-                for(JSONObject r:next){r.put("unlinked_capture",c>0);active.add(r);}
+                ViberStructure.Match single=!hadStrongMatch&&previous!=null?ViberStructure.singleOverlapCandidate(previous,screen):null;
+                if(single!=null){
+                    JSONObject candidate=next.get(single.newStart);
+                    String candidateBody=candidate.getString("body");
+                    boolean reviewable="VIBER_MESSAGE".equals(candidate.optString("kind"))&&
+                        NumberReviewFilter.containsNumber(candidateBody)&&
+                        ReviewFormatFilter.classify(candidateBody)==ReviewFormatFilter.Reason.KEEP;
+                    // A single-row match is ambiguous: hold it aside, preserve it, and let the
+                    // user restore it from the existing excluded-review list if it is distinct.
+                    if(reviewable){candidate.put("include",false);candidate.put("possible_overlap",true);}
+                    if(single.newStart==0)active.addAll(next);else active.addAll(0,next);
+                }else{
+                    for(JSONObject r:next){r.put("unlinked_capture",c>0);active.add(r);}
+                }
             }else{
                 for(int k=0;k<match.count;k++){
                     int n=match.newStart+k;JSONObject duplicate=next.get(n),original=prevRows.get(match.oldStart+k);
+                    boolean media="MEDIA_EXCLUDED".equals(duplicate.optString("kind"))||
+                        "MEDIA_EXCLUDED".equals(original.optString("kind"))||
+                        duplicate.optBoolean("locked_excluded")||original.optBoolean("locked_excluded");
+                    if(media){
+                        original.put("include",false);original.put("kind","MEDIA_EXCLUDED");original.put("locked_excluded",true);
+                        duplicate.put("locked_excluded",true);
+                    }
                     duplicate.put("include",false);duplicate.put("kind","SCROLL_OVERLAP");duplicate.put("overlap_of",original.getString("source"));
                     hidden.add(duplicate);next.set(n,original);
                 }
@@ -79,6 +102,9 @@ final class ViberReview {
         // review here; persisted choices and manual edits remain untouched.
         JSONArray out=new JSONArray();
         for(JSONObject r:active){
+            if("MEDIA_EXCLUDED".equals(r.optString("kind"))||r.optBoolean("locked_excluded")){
+                hidden.add(r);continue;
+            }
             String body=r.getString("body");
             if(!NumberReviewFilter.containsNumber(body)){
                 r.put("include",false);

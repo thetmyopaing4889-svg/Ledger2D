@@ -14,26 +14,30 @@ final class ViberStructure {
         boolean is(String name){return (ID+name).equals(id);}
     }
     static final class Message {
-        final Node node;final String time;
-        Message(Node node,String time){this.node=node;this.time=time;}
-        // An empty native text field cannot establish identity for a description-only row.
-        // Keep these rows for review rather than merging them on time and geometry alone.
+        final Node node;final String time;final boolean eligible;
+        Message(Node node,String time){this(node,time,true);}
+        Message(Node node,String time,boolean eligible){this.node=node;this.time=time;this.eligible=eligible;}
+        // Only native message text plus a stable displayed time can establish overlap evidence.
+        // Description-only rows remain in the raw timeline but never prove identity.
         boolean same(Message m){return !node.text.trim().isEmpty()&&!m.node.text.trim().isEmpty()&&
             !time.isEmpty()&&time.equals(m.time)&&node.text.equals(m.node.text);}
         String key(){return time+"\u0000"+node.text;}
     }
     static final class Screen {
-        final String title;final List<Message> messages;final Set<Integer> knownUi,excludedMedia;
-        Screen(String title,List<Message> messages,Set<Integer> knownUi){this(title,messages,knownUi,Collections.emptySet());}
-        Screen(String title,List<Message> messages,Set<Integer> knownUi,Set<Integer> excludedMedia){this.title=title;this.messages=messages;this.knownUi=knownUi;this.excludedMedia=excludedMedia;}
+        final String title;final List<Message> messages,timeline;final Set<Integer> knownUi,excludedMedia;
+        Screen(String title,List<Message> messages,Set<Integer> knownUi){this(title,messages,messages,knownUi,Collections.emptySet());}
+        Screen(String title,List<Message> messages,Set<Integer> knownUi,Set<Integer> excludedMedia){this(title,messages,messages,knownUi,excludedMedia);}
+        Screen(String title,List<Message> messages,List<Message> timeline,Set<Integer> knownUi,Set<Integer> excludedMedia){
+            this.title=title;this.messages=messages;this.timeline=timeline;this.knownUi=knownUi;this.excludedMedia=excludedMedia;
+        }
     }
     static Screen parse(List<Node> nodes){
         String title="";int titles=0;
         Map<String,List<Node>> times=new HashMap<>();Map<String,Integer> bodies=new HashMap<>();
         Set<Integer> knownUi=new HashSet<>(),excludedMedia=new HashSet<>(),mediaIndices=new HashSet<>();
-        List<Node> mediaNodes=new ArrayList<>();List<Message> messages=new ArrayList<>();
-        // Classify each accessibility node once. The capture can contain thousands of
-        // nodes, so avoid rescanning the full tree and recompiling token rules per message.
+        List<Node> mediaNodes=new ArrayList<>();List<Message> timeline=new ArrayList<>();
+        // Keep every message row in timeline so media/link rows can still anchor cross-capture
+        // alignment before output filtering. Only eligible rows are exposed as ordinary messages.
         for(Node n:nodes){
             if(DirectEntryTextPolicy.isMediaNode(n.id,n.className,n.text,n.desc,n.parent,n.parentClass)){
                 mediaNodes.add(n);mediaIndices.add(n.index);
@@ -51,15 +55,16 @@ final class ViberStructure {
             boolean attachedMedia=false;
             for(Node other:mediaNodes)if(other.index!=n.index&&sameMessageSubtree(rowPath,other.path)){attachedMedia=true;break;}
             boolean ownMedia=mediaIndices.contains(n.index);
-            if(DirectEntryTextPolicy.exclude("",body)||ownMedia||attachedMedia){excludedMedia.add(n.index);continue;}
+            boolean excluded=DirectEntryTextPolicy.exclude("",body)||ownMedia||attachedMedia;
+            if(excluded)excludedMedia.add(n.index);
             String parent=CaptureEvidence.parentPath(n.path);List<Node> t=times.get(parent);
             String time=!parent.isEmpty()&&bodies.getOrDefault(parent,0)==1&&t!=null&&t.size()==1&&
                 CaptureTextReview.kind(t.get(0).text,"")==CaptureTextReview.Kind.POSSIBLE_TIME?t.get(0).text:"";
-            messages.add(new Message(n,time));
+            timeline.add(new Message(n,time,!excluded));
         }
-        // Top-to-bottom within a snapshot; traversal order breaks exact ties.
-        messages.sort(Comparator.comparingInt((Message m)->m.node.bounds.length==4?m.node.bounds[1]:Integer.MAX_VALUE).thenComparingInt(m->m.node.index));
-        return new Screen(titles==1?title:"",messages,knownUi,excludedMedia);
+        timeline.sort(Comparator.comparingInt((Message m)->m.node.bounds.length==4?m.node.bounds[1]:Integer.MAX_VALUE).thenComparingInt(m->m.node.index));
+        List<Message> messages=new ArrayList<>();for(Message m:timeline)if(m.eligible)messages.add(m);
+        return new Screen(titles==1?title:"",messages,timeline,knownUi,excludedMedia);
     }
     private static boolean sameMessageSubtree(String rowPath,String candidatePath){
         if(rowPath.isEmpty()||candidatePath.isEmpty())return false;
@@ -72,7 +77,7 @@ final class ViberStructure {
     }
     static Match overlap(Screen a,Screen b){
         if(a.title.isEmpty()||!a.title.equals(b.title))return null;
-        List<Message> x=a.messages,y=b.messages;
+        List<Message> x=a.timeline,y=b.timeline;
         List<Match> candidates=new ArrayList<>();
         int max=Math.min(200,Math.min(x.size(),y.size()));
         for(int n=2;n<=max;n++){
@@ -84,21 +89,49 @@ final class ViberStructure {
         }
         return candidates.size()==1?candidates.get(0):null;
     }
+    /** A single edge match is only a review hint, never an automatic merge. */
+    static Match singleOverlapCandidate(Screen a,Screen b){
+        if(a.title.isEmpty()||!a.title.equals(b.title))return null;
+        List<Message> x=a.timeline,y=b.timeline;
+        if(x.isEmpty()||y.isEmpty())return null;
+        int max=Math.min(200,Math.min(x.size(),y.size()));
+        // Do not downgrade an ambiguous or geometrically inconsistent multi-row overlap to one row.
+        for(int n=2;n<=max;n++){
+            if(sequenceSame(x,x.size()-n,y,0,n)||sequenceSame(x,0,y,y.size()-n,n))return null;
+        }
+        List<Match> candidates=new ArrayList<>();
+        if(singleEvidence(x,x.size()-1,y,0))candidates.add(new Match(x.size()-1,0,1));
+        if(singleEvidence(x,0,y,y.size()-1))candidates.add(new Match(0,y.size()-1,1));
+        return candidates.size()==1?candidates.get(0):null;
+    }
+    private static boolean sequenceSame(List<Message> x,int i,List<Message> y,int j,int n){
+        Set<String> keys=new HashSet<>();
+        for(int k=0;k<n;k++){Message a=x.get(i+k),b=y.get(j+k);if(!a.same(b)||!keys.add(a.key()))return false;}
+        return true;
+    }
+    private static boolean singleEvidence(List<Message> x,int i,List<Message> y,int j){
+        Message a=x.get(i),b=y.get(j);
+        if(!a.same(b)||frequency(x,a)!=1||frequency(y,b)!=1)return false;
+        int[] p=a.node.bounds,q=b.node.bounds;
+        if(!valid(p)||!valid(q))return false;
+        return Math.abs(p[0]-q[0])<=4&&Math.abs(p[2]-q[2])<=4&&
+            Math.abs((p[3]-p[1])-(q[3]-q[1]))<=4;
+    }
     private static boolean evidence(List<Message> x,int i,List<Message> y,int j,int n){
         Set<String> keys=new HashSet<>();Integer shift=null;
         for(int k=0;k<n;k++){
             Message a=x.get(i+k),b=y.get(j+k);
             if(!a.same(b)||!keys.add(a.key()))return false;
-            // Repeated identical body+time anywhere in either screen makes identity ambiguous.
             if(frequency(x,a)!=1||frequency(y,b)!=1)return false;
             int[] p=a.node.bounds,q=b.node.bounds;
-            if(p.length!=4||q.length!=4||p[2]<=p[0]||p[3]<=p[1]||q[2]<=q[0]||q[3]<=q[1])return false;
+            if(!valid(p)||!valid(q))return false;
             if(Math.abs(p[0]-q[0])>4||Math.abs(p[2]-q[2])>4||Math.abs((p[3]-p[1])-(q[3]-q[1]))>4)return false;
             int dy=q[1]-p[1];
             if(shift==null)shift=dy;else if(Math.abs(shift-dy)>4)return false;
         }
         return true;
     }
+    private static boolean valid(int[] b){return b.length==4&&b[2]>b[0]&&b[3]>b[1];}
     private static int frequency(List<Message> list,Message target){int n=0;for(Message m:list)if(m.same(target))n++;return n;}
     private ViberStructure(){}
 }

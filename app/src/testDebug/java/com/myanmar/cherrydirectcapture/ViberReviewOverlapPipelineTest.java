@@ -1,0 +1,108 @@
+package com.myanmar.cherrydirectcapture;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import static org.junit.Assert.*;
+
+/** Synthetic regression cases for raw-first Viber overlap and conservative single-row review. */
+@RunWith(RobolectricTestRunner.class)
+@Config(application=android.app.Application.class,sdk=33,manifest=Config.NONE)
+public class ViberReviewOverlapPipelineTest {
+    private static JSONObject node(String id,String parent,String path,String text,String cls,int y)throws Exception{
+        return new JSONObject().put("view_id",ViberStructure.ID+id).put("parent_id",parent)
+            .put("path",path).put("text",text).put("description","").put("class",cls)
+            .put("bounds",new JSONArray().put(20).put(y).put(500).put(y+80));
+    }
+    private static JSONArray header()throws Exception{
+        return new JSONArray().put(node("title",ViberStructure.ID+"toolbar","0/0/1","Synthetic Review","android.widget.TextView",10));
+    }
+    private static void add(JSONArray nodes,int index,String body,String time,int y,boolean media)throws Exception{
+        String parent="0/1/1/"+index;
+        nodes.put(node("textMessageView","",parent+"/1",body,"android.widget.TextView",y));
+        if(time!=null)nodes.put(node("timestampView","",parent+"/4",time,"android.widget.TextView",y+82));
+        if(media)nodes.put(node("message_image_preview",parent,parent+"/2","","android.widget.ImageView",y+12));
+    }
+    private static JSONObject snapshot(int id,JSONArray nodes)throws Exception{
+        return new JSONObject().put("package",ViberStructure.PKG).put("capture",id)
+            .put("captured_ms",1000L*id).put("nodes",nodes);
+    }
+    private static JSONArray build(JSONObject...captures)throws Exception{
+        JSONArray all=new JSONArray();for(JSONObject s:captures)all.put(s);return ViberReview.build(all);
+    }
+    private static List<JSONObject> messages(JSONArray rows)throws Exception{
+        List<JSONObject> out=new ArrayList<>();
+        for(int i=0;i<rows.length();i++)if("VIBER_MESSAGE".equals(rows.getJSONObject(i).optString("kind")))out.add(rows.getJSONObject(i));
+        return out;
+    }
+    private static List<String> bodies(List<JSONObject> rows)throws Exception{
+        List<String> out=new ArrayList<>();for(JSONObject r:rows)out.add(r.getString("body"));return out;
+    }
+    private static int countKind(JSONArray rows,String kind)throws Exception{
+        int n=0;for(int i=0;i<rows.length();i++)if(kind.equals(rows.getJSONObject(i).optString("kind")))n++;return n;
+    }
+    @Test public void tc1SingleBoundaryOverlapIsHeldAsideAndRestorable()throws Exception{
+        JSONArray a=header(),b=header();
+        add(a,0,"A 11","12:01 PM",100,false);add(a,1,"B 22","12:02 PM",200,false);add(a,2,"C 33","12:03 PM",300,false);
+        add(b,0,"C 33","12:03 PM",110,false);add(b,1,"D 44","12:04 PM",210,false);add(b,2,"E 55","12:05 PM",310,false);
+        JSONArray result=build(snapshot(1,a),snapshot(2,b));List<JSONObject> rows=messages(result);
+        assertEquals(Arrays.asList("A 11","B 22","C 33","C 33","D 44","E 55"),bodies(rows));
+        JSONObject candidate=null;int possible=0;
+        for(JSONObject r:rows)if(r.optBoolean("possible_overlap")){possible++;candidate=r;}
+        assertEquals(1,possible);assertFalse(candidate.optBoolean("include"));assertEquals(2,candidate.getInt("capture"));
+        assertFalse(candidate.optBoolean("locked_excluded"));
+        assertTrue(rows.get(4).optBoolean("include"));assertTrue(rows.get(5).optBoolean("include"));
+        BatchLogic.setManualReviewIncluded(candidate,true);
+        assertTrue(candidate.optBoolean("include"));assertTrue(candidate.optBoolean("possible_overlap_reviewed"));
+        assertEquals("C 33",candidate.getString("original"));
+    }
+    @Test public void tc2TwoMessageOverlapMergesAndKeepsOrder()throws Exception{
+        JSONArray a=header(),b=header();
+        add(a,0,"A 11","12:01 PM",100,false);add(a,1,"B 22","12:02 PM",200,false);add(a,2,"C 33","12:03 PM",300,false);
+        add(b,0,"B 22","12:02 PM",110,false);add(b,1,"C 33","12:03 PM",210,false);add(b,2,"D 44","12:04 PM",310,false);
+        JSONArray result=build(snapshot(1,a),snapshot(2,b));List<JSONObject> rows=messages(result);
+        assertEquals(Arrays.asList("A 11","B 22","C 33","D 44"),bodies(rows));
+        assertEquals(2,countKind(result,"SCROLL_OVERLAP"));
+        assertEquals(0,countKind(result,"MEDIA_EXCLUDED"));
+    }
+    @Test public void tc3MediaRowsRemainRawAlignmentAnchorsButStayExcludedFromPreview()throws Exception{
+        JSONArray a=header(),b=header();
+        add(a,0,"A 11","12:01 PM",100,false);add(a,1,"B 22","12:02 PM",200,false);
+        add(a,2,"Media 44","12:03 PM",300,true);add(a,3,"C 33","12:04 PM",400,false);
+        add(b,0,"Media 44","12:03 PM",110,true);add(b,1,"C 33","12:04 PM",210,false);
+        add(b,2,"D 55","12:05 PM",310,false);add(b,3,"E 66","12:06 PM",410,false);
+        ViberStructure.Screen first=ViberReview.screen(snapshot(1,a)),second=ViberReview.screen(snapshot(2,b));
+        assertEquals(4,first.timeline.size());assertEquals(3,first.messages.size());
+        assertEquals(4,second.timeline.size());assertEquals(3,second.messages.size());
+        ViberStructure.Match match=ViberStructure.overlap(first,second);
+        assertNotNull(match);assertEquals(2,match.count);
+        JSONArray result=build(snapshot(1,a),snapshot(2,b));List<JSONObject> rows=messages(result);
+        assertEquals(Arrays.asList("A 11","B 22","C 33","D 55","E 66"),bodies(rows));
+        assertEquals(1,countKind(result,"MEDIA_EXCLUDED"));
+        assertEquals(2,countKind(result,"SCROLL_OVERLAP"));
+    }
+    @Test public void tc4MissingTimestampDoesNotCreateFalseSingleMatch()throws Exception{
+        JSONArray a=header(),b=header();
+        add(a,0,"A 11","10:00 AM",100,false);add(a,1,"B 22","10:01 AM",200,false);add(a,2,"C 33","10:02 AM",300,false);
+        add(b,0,"C 33",null,110,false);add(b,1,"D 44","10:03 AM",210,false);add(b,2,"E 55","10:04 AM",310,false);
+        JSONArray result=build(snapshot(1,a),snapshot(2,b));List<JSONObject> rows=messages(result);
+        assertEquals(6,rows.size());assertEquals(2,rows.stream().filter(r->"C 33".equals(r.optString("body"))).count());
+        assertTrue(rows.get(3).optBoolean("unlinked_capture"));
+        assertFalse(rows.get(3).optBoolean("possible_overlap"));
+    }
+    @Test public void tc5RepeatedIdenticalRowsAreNeverAutoDeleted()throws Exception{
+        JSONArray a=header(),b=header();
+        add(a,0,"A 11","12:01 PM",100,false);add(a,1,"X 99","12:02 PM",200,false);add(a,2,"X 99","12:02 PM",300,false);
+        add(b,0,"X 99","12:02 PM",110,false);add(b,1,"D 44","12:03 PM",210,false);
+        JSONArray result=build(snapshot(1,a),snapshot(2,b));List<JSONObject> rows=messages(result);
+        assertEquals(5,rows.size());assertEquals(3,rows.stream().filter(r->"X 99".equals(r.optString("body"))).count());
+        assertEquals(0,rows.stream().filter(r->r.optBoolean("possible_overlap")).count());
+        assertTrue(rows.get(3).optBoolean("unlinked_capture"));
+    }
+}

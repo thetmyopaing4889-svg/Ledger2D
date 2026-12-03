@@ -256,7 +256,7 @@ public final class BatchActivity extends Activity {
     }
     private void review(){
         try{
-            JSONArray rows=store.review(batch);int count=0,hidden=0,uncertain=0,candidates=0,secondary=0;
+            JSONArray rows=store.review(batch);int count=0,hidden=0,uncertain=0,candidates=0,secondary=0,possibleOverlaps=0;
             String pkg=store.batchPackage(batch);
             CaptureApps.App style=CaptureApps.find(pkg);boolean viber=CaptureApps.observed(pkg),mixed=store.mixedChats(batch);
             String suggested=store.suggestedChat(batch),confirmed=store.batchChat(batch);
@@ -277,6 +277,7 @@ public final class BatchActivity extends Activity {
                 if(CommonReview.primary(r.optString("kind")))candidates++;
                 else if(!r.optBoolean("include"))secondary++;
                 if(r.optBoolean("unlinked_capture")||"UNRECOGNIZED_NODE".equals(r.optString("kind")))uncertain++;
+                if(r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed"))possibleOverlaps++;
             }
             int canvas=style==null?0xff14141b:style.darkBackground();
             root.setBackgroundColor(canvas);panel.setBackgroundColor(canvas);footer.setBackgroundColor(0xff191920);
@@ -286,6 +287,7 @@ public final class BatchActivity extends Activity {
             header.addView(text(CaptureApps.name(pkg)+"  •  "+(viber?count+" စောင်":candidates+" စာသား • ရွေးထား "+count),14,Color.WHITE));
             if(!viber)header.addView(text("ဖမ်းယူမှု "+store.batchRaw(batch).length()+" ကြိမ် • စမ်းသပ်",12,Color.WHITE));
             panel.addView(header);
+            if(possibleOverlaps>0)label("ထပ်နေသောစာ ဖြစ်နိုင်၍ "+possibleOverlaps+" စောင်ကို ယာယီချန်ထားသည်။ ချန်ထားသောစာများတွင် ပြန်စစ်နိုင်သည်။",14);
             LinearLayout source=new LinearLayout(this);source.setGravity(Gravity.CENTER_VERTICAL);source.setPadding(0,dp(12),0,dp(10));
             TextView name=text(confirmed.isEmpty()?(suggested.isEmpty()?"Chat အမည် အတည်ပြုရန်":suggested):confirmed,19,0xfff2f2f7);
             source.addView(name,new LinearLayout.LayoutParams(0,-2,1f));
@@ -321,7 +323,9 @@ public final class BatchActivity extends Activity {
                 if(lockedMedia)bubble.addView(text("Link / Media — ထည့်သွင်းခြင်းမှ ဖယ်ထားသည်",12,0xfff3c775));
                 if(!included||(viber&&DirectEntryJournal.requiresViberReview(r))){
                     String reason=r.optString("review_filter_reason");
-                    String note=!included?(viber?("POSSIBLE_SENSITIVE_ID".equals(reason)?"ကိုယ်ရေးနံပါတ် ဖြစ်နိုင်၍ ချန်ထားသည်":"BLACKLIST".equals(reason)?"ကိုယ်ရေးအချက်အလက် ဖြစ်နိုင်၍ ချန်ထားသည်":"ချန်ထားသောစာ"):"မရွေးရသေးပါ"):
+                    String note=r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed")?
+                        "ယခင်ဖမ်းယူမှုနှင့် ထပ်နေသောစာ ဖြစ်နိုင်၍ ယာယီချန်ထားသည်":
+                        !included?(viber?("POSSIBLE_SENSITIVE_ID".equals(reason)?"ကိုယ်ရေးနံပါတ် ဖြစ်နိုင်၍ ချန်ထားသည်":"BLACKLIST".equals(reason)?"ကိုယ်ရေးအချက်အလက် ဖြစ်နိုင်၍ ချန်ထားသည်":"ချန်ထားသောစာ"):"မရွေးရသေးပါ"):
                         r.optBoolean("unlinked_capture")?"အစီအစဉ် မသေချာပါ — မူရင်းနှင့် တိုက်စစ်ပါ။":"ထပ်နေမှု တိုက်စစ်ရန်";
                     bubble.addView(text(note,12,0xfff3c775));
                 }
