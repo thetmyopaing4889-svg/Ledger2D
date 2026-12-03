@@ -397,12 +397,8 @@ public final class BatchActivity extends Activity {
                     case 1:editReview(rows,index);break;
                     case 2:
                         if(included)dialog().setMessage("ဒီစာကို ဖယ်ရှားမလား?").setNegativeButton("မဖယ်ပါ",null)
-                            .setPositiveButton("ဖယ်မည်",(di,w)->{
-                                if(ViberStructure.PKG.equals(store.batchPackage(batch)))setReviewIncluded(rows,r,false);
-                                else mutate(rows,()->r.put("include",false));
-                            }).show();
-                        else if(ViberStructure.PKG.equals(store.batchPackage(batch)))setReviewIncluded(rows,r,true);
-                        else mutate(rows,()->r.put("include",true));
+                            .setPositiveButton("ဖယ်မည်",(di,w)->setReviewIncluded(rows,r,false)).show();
+                        else setReviewIncluded(rows,r,true);
                         break;
                     case 3:splitReview(rows,index);break;
                     case 4:mergeReview(rows,index,nextIncluded(rows,index,1));break;
