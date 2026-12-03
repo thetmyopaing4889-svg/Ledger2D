@@ -28,8 +28,10 @@ public class MessengerStructureTest{
         assertEquals("Demo",x.messages.getJSONObject(0).getString("chat_title"));
         JSONArray raw=new JSONArray().put(new JSONObject().put("package",MessengerStructure.PKG).put("capture",1).put("nodes",x.messages));
         JSONArray review=MessengerStructure.review(raw);assertEquals(2,review.length());
-        assertFalse(review.getJSONObject(0).getBoolean("include"));
+        assertTrue(review.getJSONObject(0).getBoolean("include"));
+        assertTrue(review.getJSONObject(1).getBoolean("include"));
         assertFalse(review.getJSONObject(1).getBoolean("repeat"));
+        assertFalse(MessengerStructure.requiresManualAcknowledgement(raw,review));
         assertFalse(review.getJSONObject(1).getBoolean("unlinked_capture"));
         assertEquals(body,review.getJSONObject(1).getString("body"));
     }
@@ -45,6 +47,12 @@ public class MessengerStructureTest{
         assertTrue(MessengerStructure.validBatch(raw));
         JSONArray rows=MessengerStructure.review(raw);
         assertEquals(2,rows.length());
+        assertFalse(rows.getJSONObject(0).getBoolean("include"));
+        assertFalse(rows.getJSONObject(1).getBoolean("include"));
+        assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+        assertFalse(MessengerStructure.canConfirmReview(false,true,true));
+        assertFalse(MessengerStructure.canConfirmReview(true,true,false));
+        assertTrue(MessengerStructure.canConfirmReview(true,true,true));
         assertTrue(rows.getJSONObject(1).getBoolean("repeat"));
         assertFalse(rows.getJSONObject(1).getBoolean("overlap_hint"));
         assertTrue(rows.getJSONObject(0).getBoolean("unlinked_capture"));
@@ -53,6 +61,23 @@ public class MessengerStructureTest{
         JSONArray mixed=new JSONArray(raw.toString());
         mixed.getJSONObject(1).getJSONArray("nodes").getJSONObject(0).put("chat_title","Different chat");
         assertFalse(MessengerStructure.validBatch(mixed));
+    }
+    @Test public void distinctMessagesAcrossSnapshotsStillRequireOrderAcknowledgement()throws Exception{
+        JSONArray one=base().put(n("Sender, first"+MessengerStructure.TAIL,"0/1/1/0",100,200));
+        JSONArray two=base().put(n("Sender, second"+MessengerStructure.TAIL,"0/1/1/0",100,200));
+        MessengerStructure.Result a=MessengerStructure.filter(one,0,0,500,800);
+        MessengerStructure.Result b=MessengerStructure.filter(two,0,0,500,800);
+        JSONArray raw=new JSONArray()
+            .put(new JSONObject().put("capture",1).put("package",MessengerStructure.PKG).put("nodes",a.messages))
+            .put(new JSONObject().put("capture",2).put("package",MessengerStructure.PKG).put("nodes",b.messages));
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(2,rows.length());
+        assertFalse(rows.getJSONObject(0).getBoolean("include"));
+        assertFalse(rows.getJSONObject(1).getBoolean("include"));
+        assertFalse(rows.getJSONObject(1).getBoolean("repeat"));
+        assertTrue(rows.getJSONObject(0).getBoolean("unlinked_capture"));
+        assertTrue(rows.getJSONObject(1).getBoolean("unlinked_capture"));
+        assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
     }
     @Test public void excludesMediaAndLinksButPreservesPlainMessages()throws Exception{
         JSONArray a=base().put(n("Sender, 12/34\nနမူနာ"+MessengerStructure.TAIL,"0/1/1/0",100,130))

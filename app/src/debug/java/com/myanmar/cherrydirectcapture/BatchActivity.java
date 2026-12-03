@@ -363,24 +363,30 @@ public final class BatchActivity extends Activity {
             final int total=count,skipped=hidden;
             final boolean needsReview=viber&&(DirectEntryJournal.hasUncertainViberSelection(rows)||
                 BatchLogic.hasUnreviewedPossibleOverlap(rows));
+            final boolean messengerNeedsReview=!viber&&MessengerStructure.requiresManualAcknowledgement(store.batchRaw(batch),rows);
+            final boolean needsAcknowledgement=needsReview||messengerNeedsReview;
             final boolean eligible=count>0&&!mixed&&(!confirmed.isEmpty()||!suggested.isEmpty());
             final String reviewedSnapshot=rows.toString();
             final String reviewedBatch=batch;
             final CheckBox acknowledge=new CheckBox(uiContext());
-            acknowledge.setText(possibleOverlaps>0?
-                "မသေချာသော ရွေးထားသည့်စာများနှင့် ထပ်နေနိုင်၍ ချန်ထားသည့်စာများကို မူရင်း Chat နှင့် တိုက်စစ်ပြီးပါပြီ။":
-                "မသေချာသော ရွေးထားသည့်စာများကို မူရင်း Chat နှင့် တိုက်စစ်ပြီးပါပြီ။");
+            acknowledge.setText(messengerNeedsReview?
+                "မူရင်း Messenger Chat တစ်ခုတည်းမှ ဖြစ်ကြောင်း၊ ဖမ်းယူမှုအစီအစဉ်နှင့် စာသားတူများကို တိုက်စစ်ပြီးပါပြီ။":
+                possibleOverlaps>0?
+                    "မသေချာသော ရွေးထားသည့်စာများနှင့် ထပ်နေနိုင်၍ ချန်ထားသည့်စာများကို မူရင်း Chat နှင့် တိုက်စစ်ပြီးပါပြီ။":
+                    "မသေချာသော ရွေးထားသည့်စာများကို မူရင်း Chat နှင့် တိုက်စစ်ပြီးပါပြီ။");
             acknowledge.setTextColor(0xfff3c775);
             acknowledge.setChecked(false);
-            if(needsReview)footer.addView(acknowledge,new LinearLayout.LayoutParams(-1,-2));
+            if(needsAcknowledgement)footer.addView(acknowledge,new LinearLayout.LayoutParams(-1,-2));
+            final String confirmMessage="စာ "+total+" စောင်နှင့် ချန်ထားသောစာ "+skipped+" ခုကို တိုက်စစ်ပါ။ Chat တစ်ခုတည်းမှ စာစောင်များ ဖြစ်ကြောင်း အတည်ပြုပါ။"+
+                (messengerNeedsReview?"\nMessenger ဖမ်းယူမှုအစီအစဉ်နှင့် စာသားတူများကို မူရင်း Chat နှင့် တိုက်စစ်ပါ။":"");
             Button confirm=make("အတည်ပြုမည်",v->dialog()
                 .setTitle("မူရင်း Chat နှင့် တိုက်စစ်ပြီးပြီလား?")
-                .setMessage("စာ "+total+" စောင်နှင့် ချန်ထားသောစာ "+skipped+" ခုကို တိုက်စစ်ပါ။ Chat တစ်ခုတည်းမှ စာစောင်များ ဖြစ်ကြောင်း အတည်ပြုပါ။")
+                .setMessage(confirmMessage)
                 .setNegativeButton("ပြန်စစ်မည်",null).setPositiveButton("အတည်ပြုမည်",(di,w)->{
                     try{
                         JSONArray current=store.review(batch);
-                        if(viber&&(!reviewedBatch.equals(batch)||!reviewedSnapshot.equals(current.toString())||
-                            (needsReview&&!acknowledge.isChecked()))){draw();return;}
+                        if((viber||messengerNeedsReview)&&(!reviewedBatch.equals(batch)||!reviewedSnapshot.equals(current.toString())||
+                            (needsAcknowledgement&&!acknowledge.isChecked()))){draw();return;}
                         if(store.batchChat(batch).isEmpty()&&!suggested.isEmpty())store.saveBatchChat(batch,suggested);
                         if(!DirectEntryJournal.acceptSourceReview(this,batch,store.batchChat(batch),current,pkg,viber&&needsReview&&acknowledge.isChecked()))throw new IllegalStateException("Handoff unavailable");
                         try{store.clear();}finally{finish();}}catch(Exception e){error(e);}
@@ -388,10 +394,10 @@ public final class BatchActivity extends Activity {
             android.graphics.drawable.GradientDrawable glossy=new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffec6185,0xffb51b46,0xff801132});
             glossy.setCornerRadius(dp(16));confirm.setBackground(glossy);confirm.setTextColor(Color.WHITE);confirm.setElevation(dp(3));
-            confirm.setEnabled(eligible&&!needsReview);
+            confirm.setEnabled(MessengerStructure.canConfirmReview(eligible,needsAcknowledgement,acknowledge.isChecked()));
             confirm.setAlpha(confirm.isEnabled()?1f:.45f);
-            if(needsReview)acknowledge.setOnCheckedChangeListener((box,checked)->{
-                confirm.setEnabled(eligible&&checked);
+            if(needsAcknowledgement)acknowledge.setOnCheckedChangeListener((box,checked)->{
+                confirm.setEnabled(MessengerStructure.canConfirmReview(eligible,needsAcknowledgement,checked));
                 confirm.setAlpha(confirm.isEnabled()?1f:.45f);
             });
             footer.addView(confirm,new LinearLayout.LayoutParams(-1,dp(54)));

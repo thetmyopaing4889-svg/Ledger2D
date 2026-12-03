@@ -56,6 +56,37 @@ class RoomDirectEntryBatchTest {
             assertNull(db.auditDao().directBatchReceipt("CREATE:request_2"))
         }finally{db.close()}
     }
+    @Test fun messengerOriginDraftsUseSmartFormatsAndRemainSeparate()=runBlocking{
+        val (db,scope)=dbAndScope()
+        try{
+            val c=AppContainer(db);val writer=DirectEntryBatchWriter(c)
+            val drafts=listOf(
+                DirectEntryDraft("messenger_1","၄၅၆ခွေပူး၁၀၀၀",origin="com.facebook.orca/batch/1"),
+                DirectEntryDraft("messenger_2","၉ပါ၂၀၀၀",origin="com.facebook.orca/batch/2"),
+                DirectEntryDraft("messenger_3","12 1000\\n34 2000",origin="com.facebook.orca/batch/3")
+            )
+            assertTrue(writer.preview(scope,drafts).canConfirm)
+            val receipt=writer.confirm("messenger_request",scope,drafts)
+            assertEquals(3,receipt.ids.size)
+            assertEquals(drafts.map{it.body},receipt.ids.map{c.bets.getEntry(it)!!.entry.sourceText})
+        }finally{db.close()}
+    }
+    @Test fun messengerClosedNumberBlocksTheWholeImportedBatch()=runBlocking{
+        val (db,scope)=dbAndScope()
+        try{
+            val c=AppContainer(db);val writer=DirectEntryBatchWriter(c)
+            c.closedNumbers.add(scope.agentId,scope.date,scope.session,"45")
+            val drafts=listOf(
+                DirectEntryDraft("messenger_closed","456ခွေပူး1000",origin="com.facebook.orca/batch/1"),
+                DirectEntryDraft("messenger_other","9ပါ2000",origin="com.facebook.orca/batch/2")
+            )
+            val preview=writer.preview(scope,drafts)
+            assertFalse(preview.canConfirm)
+            assertEquals(DirectDraftState.CLOSED,preview.states["messenger_closed"])
+            assertTrue(runCatching{writer.confirm("messenger_closed_request",scope,drafts)}.isFailure)
+            assertTrue(c.bets.getCustomerTotals(scope.customerId,scope.date,scope.session).isEmpty())
+        }finally{db.close()}
+    }
     @Test fun closedAndInvalidAndWrongScopeNeverSave()=runBlocking{
         val (db,scope)=dbAndScope()
         try{

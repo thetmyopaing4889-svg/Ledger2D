@@ -146,13 +146,25 @@ final class MessengerStructure {
                 thisSnapshot.add(body);
                 rows.put(new JSONObject().put("source",snap.getLong("capture")+":"+(i+1))
                     .put("capture",snap.getLong("capture")).put("body",body).put("original",body)
-                    .put("kind","TEXT").put("include",false).put("manual_candidate",true)
+                    .put("kind","TEXT").put("include",raw.length()==1).put("manual_candidate",true)
                     .put("repeat",repeat).put("overlap_hint",false)
                     .put("snapshot_number",c+1).put("unlinked_capture",raw.length()>1));
             }
             previousBodies.addAll(thisSnapshot);
         }
         return rows;
+    }
+    /** Multi-snapshot capture order and text-only repeats require explicit user review. */
+    static boolean requiresManualAcknowledgement(JSONArray raw,JSONArray rows){
+        if(raw==null||raw.length()>1)return true;
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.optJSONObject(i);
+            if(row!=null&&(row.optBoolean("repeat")||row.optBoolean("unlinked_capture")))return true;
+        }
+        return false;
+    }
+    static boolean canConfirmReview(boolean eligible,boolean needsAcknowledgement,boolean acknowledged){
+        return eligible&&(!needsAcknowledgement||acknowledged);
     }
     private MessengerStructure(){}
 }
