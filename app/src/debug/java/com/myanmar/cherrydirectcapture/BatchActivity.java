@@ -321,8 +321,13 @@ public final class BatchActivity extends Activity {
                 if(!included||(viber&&DirectEntryJournal.requiresViberReview(r))){
                     String reason=r.optString("review_filter_reason");
                     String note=!included?(viber?("POSSIBLE_SENSITIVE_ID".equals(reason)?"ကိုယ်ရေးနံပါတ် ဖြစ်နိုင်၍ ချန်ထားသည်":"BLACKLIST".equals(reason)?"ကိုယ်ရေးအချက်အလက် ဖြစ်နိုင်၍ ချန်ထားသည်":"ချန်ထားသောစာ"):"မရွေးရသေးပါ"):
-                        r.optBoolean("unlinked_capture")?"အစီအစဉ် မသေချာပါ — မူရင်းနှင့် တိုက်စစ်၍ ထပ်နေပါက ⋮ မှ ဖယ်ရှားပါ။":"ထပ်နေမှု တိုက်စစ်ရန်";
+                        r.optBoolean("unlinked_capture")?"အစီအစဉ် မသေချာပါ — မူရင်းနှင့် တိုက်စစ်ပါ။":"ထပ်နေမှု တိုက်စစ်ရန်";
                     bubble.addView(text(note,12,0xfff3c775));
+                }
+                if(viber&&included&&!lockedMedia&&DirectEntryJournal.requiresViberReview(r)){
+                    Button leaveOut=make("ချန်ထားမည်",v->setReviewIncluded(rows,r,false));
+                    leaveOut.setContentDescription("ဤစာစောင်ကို ယာယီချန်ထားရန်");
+                    bubble.addView(leaveOut,new LinearLayout.LayoutParams(-2,-2));
                 }
                 LinearLayout.LayoutParams bubbleParams=new LinearLayout.LayoutParams(0,-2,1f);
                 bubbleParams.setMargins(0,0,dp(6),dp(8));line.addView(bubble,bubbleParams);
@@ -412,8 +417,13 @@ public final class BatchActivity extends Activity {
                     case 1:editReview(rows,index);break;
                     case 2:
                         if(included)dialog().setMessage("ဒီစာကို ဖယ်ရှားမလား?").setNegativeButton("မဖယ်ပါ",null)
-                            .setPositiveButton("ဖယ်မည်",(di,w)->mutate(rows,()->r.put("include",false))).show();
-                        else mutate(rows,()->r.put("include",true));break;
+                            .setPositiveButton("ဖယ်မည်",(di,w)->{
+                                if(ViberStructure.PKG.equals(store.batchPackage(batch)))setReviewIncluded(rows,r,false);
+                                else mutate(rows,()->r.put("include",false));
+                            }).show();
+                        else if(ViberStructure.PKG.equals(store.batchPackage(batch)))setReviewIncluded(rows,r,true);
+                        else mutate(rows,()->r.put("include",true));
+                        break;
                     case 3:splitReview(rows,index);break;
                     case 4:mergeReview(rows,index,nextIncluded(rows,index,1));break;
                     case 5:moveReview(rows,index,-1);break;
@@ -445,6 +455,11 @@ public final class BatchActivity extends Activity {
             Intent launch=getPackageManager().getLaunchIntentForPackage(store.batchPackage(batch));
             if(launch==null)throw new IllegalStateException("App unavailable");startActivity(launch);
         }catch(Exception e){error(e);}
+    }
+    private void setReviewIncluded(JSONArray rows,JSONObject row,boolean include){
+        int position=scroll.getScrollY();
+        mutate(rows,()->BatchLogic.setManualReviewIncluded(row,include));
+        scroll.post(()->scroll.scrollTo(0,position));
     }
     private interface Change {void run() throws Exception;}
     private void mutate(JSONArray rows,Change change){try{change.run();store.saveReview(batch,rows);draw();}catch(Exception e){error(e);}}

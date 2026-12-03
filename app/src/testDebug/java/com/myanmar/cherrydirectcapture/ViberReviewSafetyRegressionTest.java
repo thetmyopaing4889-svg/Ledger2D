@@ -72,6 +72,32 @@ public class ViberReviewSafetyRegressionTest {
         assertFalse(row.optBoolean("include"));
         assertFalse(row.optBoolean("locked_excluded"));
     }
+    @Test public void manualExclusionIsReversibleAndAffectsOnlyTheChosenRow() throws Exception {
+        JSONArray nodes=header();
+        message(nodes,0,"Example 42","12:07 PM",100);
+        message(nodes,1,"Example 42","12:07 PM",220);
+        JSONArray rows=messages(ViberReview.build(new JSONArray().put(snapshot(1,nodes))));
+        JSONObject first=rows.getJSONObject(0),second=rows.getJSONObject(1);
+        String firstBefore=first.toString();
+        String secondBefore=second.toString();
+        BatchLogic.setManualReviewIncluded(second,false);
+        assertFalse(second.optBoolean("include"));
+        assertEquals(firstBefore,first.toString());
+        assertEquals("Example 42",second.getString("original"));
+        assertEquals("Example 42",second.getString("body"));
+        BatchLogic.setManualReviewIncluded(second,true);
+        assertEquals(secondBefore,second.toString());
+    }
+    @Test public void manualSelectionCannotRestoreLockedMedia() throws Exception {
+        JSONObject locked=new JSONObject().put("kind","MEDIA_EXCLUDED").put("include",false).put("original","Synthetic media");
+        try{
+            BatchLogic.setManualReviewIncluded(locked,true);
+            fail("Locked row must not be restored");
+        }catch(IllegalArgumentException expected){
+            assertFalse(locked.optBoolean("include"));
+            assertEquals("Synthetic media",locked.getString("original"));
+        }
+    }
     @Test public void neighboringMediaAndReviewDefaultsDoNotAlterOriginalText() throws Exception {
         JSONArray nodes=header();
         message(nodes,0,"Example 42\nAnother line","12:07 PM",100);

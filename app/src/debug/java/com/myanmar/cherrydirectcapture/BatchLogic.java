@@ -11,5 +11,11 @@ final class BatchLogic {
         if(size>250000)throw new IllegalArgumentException("Batch too large");
     }
     static boolean relatedPath(String a,String b){return !a.isEmpty()&&!b.isEmpty()&&(a.startsWith(b+"/")||b.startsWith(a+"/"));}
+    /** A direct user choice for one existing review row; never changes its content or identity. */
+    static void setManualReviewIncluded(org.json.JSONObject row,boolean include) throws org.json.JSONException {
+        if(row.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(row.optString("kind")))
+            throw new IllegalArgumentException("Locked review row");
+        row.put("include",include);
+    }
     private BatchLogic(){}
 }
