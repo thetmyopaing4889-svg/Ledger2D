@@ -302,6 +302,9 @@ public final class BatchActivity extends Activity {
                 if(!time.isEmpty()){TextView stamp=text(time,12,0xffb9bac7);stamp.setGravity(Gravity.END);bubble.addView(stamp);}
                 boolean lockedMedia=r.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(r.optString("kind"));
                 if(lockedMedia)bubble.addView(text("Link / Media — ထည့်သွင်းခြင်းမှ ဖယ်ထားသည်",12,0xffb9bac7));
+                if(!viber&&r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed")){
+                    bubble.addView(text("ထပ်နေမှု ဖြစ်နိုင်သည် — မူရင်းနှင့် တိုက်စစ်ပါ။",12,0xffb9bac7));
+                }
                 if(viber&&(!included||DirectEntryJournal.requiresViberReview(r))){
                     String reason=r.optString("review_filter_reason");
                     String note=r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed")?

@@ -176,9 +176,9 @@ final class MessengerStructure {
         return found;
     }
     /**
-     * A single shared row is a safe overlap anchor only when it is unique in both
-     * snapshots and retains the same accessibility path, view identity and bounds.
-     * Matching text alone is never enough: distinct repeated messages are retained.
+     * Identify a possible one-row overlap. It is not proof of duplication, so the
+     * candidate remains in review and is excluded only until the user checks it.
+     * Matching text alone is never enough: path, view identity and bounds must agree.
      */
     private static int[] singleOffset(JSONArray prev,JSONArray next){
         int[] found=null;
@@ -219,10 +219,7 @@ final class MessengerStructure {
         for(int c=0;c<raw.length();c++){
             JSONObject snap=raw.getJSONObject(c);JSONArray nodes=snap.getJSONArray("nodes");
             Integer d=prev==null?null:offset(prev,nodes);
-            if(prev!=null&&d==null){
-                int[] single=singleOffset(prev,nodes);
-                if(single!=null)d=single[0]-single[1];
-            }
+            int[] single=prev!=null&&d==null?singleOffset(prev,nodes):null;
             int start=d==null?timeline.size():prevStart+d;
             // Check any intersection with an earlier part of the assembled timeline.
             // Do not collapse ambiguous same-text occurrences outside the anchored screen.
@@ -255,7 +252,14 @@ final class MessengerStructure {
                 int pos=start+i;
                 if(pos<timeline.size())continue;
                 JSONObject n=nodes.getJSONObject(i);
-                timeline.add(n);out.add(reviewRow(snap,n,i,c,uncertain,uncertain&&previousBodies.contains(n.getString("text"))));
+                JSONObject row=reviewRow(snap,n,i,c,uncertain,uncertain&&previousBodies.contains(n.getString("text")));
+                if(single!=null&&i==single[1]){
+                    row.put("include",false);
+                    row.put("possible_overlap",true);
+                    row.put("possible_overlap_reviewed",false);
+                    row.put("repeat",true);
+                }
+                timeline.add(n);out.add(row);
             }
             for(int i=0;i<nodes.length();i++)previousBodies.add(nodes.getJSONObject(i).getString("text"));
             prev=nodes;prevStart=start;

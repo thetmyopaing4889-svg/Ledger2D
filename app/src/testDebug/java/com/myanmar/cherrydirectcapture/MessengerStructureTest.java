@@ -35,7 +35,7 @@ public class MessengerStructureTest{
         assertFalse(review.getJSONObject(1).getBoolean("unlinked_capture"));
         assertEquals(body,review.getJSONObject(1).getString("body"));
     }
-    @Test public void repeatedSingleMessageSnapshotIsDeduplicatedAndKeepsSameChatGuard()throws Exception{
+    @Test public void singleRowOverlapIsHiddenAndRestorableWithoutLosingSource()throws Exception{
         JSONArray one=base().put(n("Sender, first"+MessengerStructure.TAIL,"0/1/1/0",100,200));
         MessengerStructure.Result a=MessengerStructure.filter(one,0,0,500,800);
         JSONArray raw=new JSONArray()
@@ -43,11 +43,15 @@ public class MessengerStructureTest{
             .put(new JSONObject().put("capture",2).put("package",MessengerStructure.PKG).put("nodes",a.messages));
         assertTrue(MessengerStructure.validBatch(raw));
         JSONArray rows=MessengerStructure.review(raw);
-        assertEquals(1,rows.length());
+        assertEquals(2,rows.length());
         assertTrue(rows.getJSONObject(0).getBoolean("include"));
-        assertFalse(MessengerStructure.requiresManualAcknowledgement(raw,rows));
-        assertFalse(rows.getJSONObject(0).getBoolean("repeat"));
-        assertFalse(rows.getJSONObject(0).getBoolean("unlinked_capture"));
+        JSONObject possible=rows.getJSONObject(1);
+        assertFalse(possible.getBoolean("include"));
+        assertTrue(possible.getBoolean("possible_overlap"));
+        assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+        BatchLogic.setManualReviewIncluded(possible,true);
+        assertTrue(possible.getBoolean("include"));
+        assertTrue(possible.getBoolean("possible_overlap_reviewed"));
         JSONArray mixed=new JSONArray(raw.toString());
         mixed.getJSONObject(1).getJSONArray("nodes").getJSONObject(0).put("chat_title","Different chat");
         assertFalse(MessengerStructure.validBatch(mixed));
