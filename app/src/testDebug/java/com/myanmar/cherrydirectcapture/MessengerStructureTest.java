@@ -47,8 +47,8 @@ public class MessengerStructureTest{
         assertTrue(MessengerStructure.validBatch(raw));
         JSONArray rows=MessengerStructure.review(raw);
         assertEquals(2,rows.length());
-        assertFalse(rows.getJSONObject(0).getBoolean("include"));
-        assertFalse(rows.getJSONObject(1).getBoolean("include"));
+        assertTrue(rows.getJSONObject(0).getBoolean("include"));
+        assertTrue(rows.getJSONObject(1).getBoolean("include"));
         assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
         assertFalse(MessengerStructure.canConfirmReview(false,true,true));
         assertFalse(MessengerStructure.canConfirmReview(true,true,false));
@@ -72,12 +72,40 @@ public class MessengerStructureTest{
             .put(new JSONObject().put("capture",2).put("package",MessengerStructure.PKG).put("nodes",b.messages));
         JSONArray rows=MessengerStructure.review(raw);
         assertEquals(2,rows.length());
-        assertFalse(rows.getJSONObject(0).getBoolean("include"));
-        assertFalse(rows.getJSONObject(1).getBoolean("include"));
+        assertTrue(rows.getJSONObject(0).getBoolean("include"));
+        assertTrue(rows.getJSONObject(1).getBoolean("include"));
         assertFalse(rows.getJSONObject(1).getBoolean("repeat"));
         assertTrue(rows.getJSONObject(0).getBoolean("unlinked_capture"));
         assertTrue(rows.getJSONObject(1).getBoolean("unlinked_capture"));
         assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+    }
+    private JSONObject snapshot(int capture,String[] bodies,int top)throws Exception{
+        JSONArray screen=base();
+        for(int i=0;i<bodies.length;i++)screen.put(n("Sender, "+bodies[i]+MessengerStructure.TAIL,"0/1/1/"+i,top+i*50,top+i*50+40));
+        return new JSONObject().put("capture",capture).put("package",MessengerStructure.PKG)
+            .put("nodes",MessengerStructure.filter(screen,0,0,500,800).messages);
+    }
+    @Test public void joinsForwardBackwardAndRepeatedScreensWithoutDuplicating()throws Exception{
+        JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"A","B","C","D"},100))
+            .put(snapshot(2,new String[]{"C","D","E","F"},100))
+            .put(snapshot(3,new String[]{"A","B","C","D"},100))
+            .put(snapshot(4,new String[]{"A","B","C","D"},100));
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(6,rows.length());
+        for(int i=0;i<6;i++){assertEquals(String.valueOf((char)('A'+i)),rows.getJSONObject(i).getString("body"));assertTrue(rows.getJSONObject(i).getBoolean("include"));}
+        assertFalse(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+    }
+    @Test public void prependsOlderScreenInChatOrder()throws Exception{
+        JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"C","D","E","F"},100))
+            .put(snapshot(2,new String[]{"A","B","C","D"},100));
+        JSONArray rows=MessengerStructure.review(raw);assertEquals(6,rows.length());
+        for(int i=0;i<6;i++)assertEquals(String.valueOf((char)('A'+i)),rows.getJSONObject(i).getString("body"));
+    }
+    @Test public void ambiguousRepeatedTextIsNotSilentlyDiscarded()throws Exception{
+        JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"A","A","B"},100))
+            .put(snapshot(2,new String[]{"A","B","C"},100));
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(6,rows.length());assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
     }
     @Test public void excludesMediaAndLinksButPreservesPlainMessages()throws Exception{
         JSONArray a=base().put(n("Sender, 12/34\nနမူနာ"+MessengerStructure.TAIL,"0/1/1/0",100,130))

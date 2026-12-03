@@ -92,7 +92,7 @@ final class CaptureStore extends SQLiteOpenHelper {
         }
         return out;
     }
-    String suggestedChat(String id) throws JSONException {return ViberReview.suggestedChat(batchRaw(id));}
+    String suggestedChat(String id) throws JSONException {return MessengerStructure.PKG.equals(batchPackage(id))?MessengerStructure.title(batchRaw(id)):ViberReview.suggestedChat(batchRaw(id));}
     boolean mixedChats(String id) throws JSONException {return ViberReview.mixedChats(batchRaw(id));}
     JSONArray review(String id) throws JSONException {
         String pkg=batchPackage(id);

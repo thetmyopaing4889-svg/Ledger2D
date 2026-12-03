@@ -96,7 +96,7 @@ final class MessengerStructure {
                 body,n.optString("description",""),n.optString("parent_id",""),n.optString("parent_class",""));
             if(attachedMedia||ownMedia||MessengerContentPolicy.exclude(sender,body)){excludedMedia++;continue;}
             JSONObject clean=new JSONObject().put("messenger_scoped_v1",true).put("text",body)
-                .put("chat_title",title).put("bounds",n.getJSONArray("bounds")).put("path",n.getString("path"))
+                .put("chat_title",title).put("sender",sender).put("bounds",n.getJSONArray("bounds")).put("path",n.getString("path"))
                 .put("view_id",n.optString("view_id","")).put("class",n.optString("class",""))
                 .put("parent_id",n.optString("parent_id","")).put("parent_class",n.optString("parent_class",""));
             candidates.add(clean);
@@ -134,29 +134,90 @@ final class MessengerStructure {
     }
     static String title(JSONArray raw)throws JSONException{return validBatch(raw)?raw.getJSONObject(0).getJSONArray("nodes").getJSONObject(0).getString("chat_title"):"";}
     static String titleFromNodes(JSONArray nodes){return nodes.length()==0?"":nodes.optJSONObject(0).optString("chat_title","");}
+    // A sender + exact body is an anchor, not a message ID. Require at least two
+    // unique anchors and consistent screen translation before joining snapshots.
+    private static String key(JSONObject n){return n.optString("sender")+"\u0000"+n.optString("text");}
+    private static int frequency(JSONArray a,String k){
+        int count=0;for(int i=0;i<a.length();i++)if(key(a.optJSONObject(i)).equals(k))count++;return count;
+    }
+    private static Integer offset(JSONArray prev,JSONArray next){
+        Integer found=null;
+        for(int d=2-next.length();d<=prev.length()-2;d++){
+            int lo=Math.max(0,d),hi=Math.min(prev.length(),d+next.length());
+            if(hi-lo<2)continue;
+            Integer shift=null;boolean ok=true;
+            for(int i=lo;i<hi;i++){
+                JSONObject p=prev.optJSONObject(i),q=next.optJSONObject(i-d);
+                String k=key(p);
+                int[] x=rect(p),y=rect(q);
+                if(p.optString("sender").isEmpty()||!k.equals(key(q))||frequency(prev,k)!=1||frequency(next,k)!=1||
+                    x==null||y==null||Math.abs(x[0]-y[0])>4||Math.abs(x[2]-y[2])>4||
+                    Math.abs((x[3]-x[1])-(y[3]-y[1]))>4){ok=false;break;}
+                int dy=y[1]-x[1];if(shift==null)shift=dy;else if(Math.abs(shift-dy)>4){ok=false;break;}
+            }
+            if(ok){if(found!=null)return null;found=d;}
+        }
+        return found;
+    }
+    private static JSONObject reviewRow(JSONObject snap,JSONObject n,int i,int c,boolean uncertain,boolean repeat)throws JSONException{
+        String body=n.getString("text");
+        return new JSONObject().put("source",snap.getLong("capture")+":"+(i+1))
+            .put("capture",snap.getLong("capture")).put("body",body).put("original",body)
+            .put("kind","TEXT").put("include",true).put("manual_candidate",true)
+            .put("repeat",repeat).put("overlap_hint",false)
+            .put("snapshot_number",c+1).put("unlinked_capture",uncertain);
+    }
     static JSONArray review(JSONArray raw)throws JSONException{
         JSONArray rows=new JSONArray();if(!validBatch(raw))return rows;
+        List<JSONObject> timeline=new ArrayList<>(),out=new ArrayList<>();
+        JSONArray prev=null;int prevStart=0;
         Set<String> previousBodies=new HashSet<>();
         for(int c=0;c<raw.length();c++){
             JSONObject snap=raw.getJSONObject(c);JSONArray nodes=snap.getJSONArray("nodes");
-            Set<String> thisSnapshot=new HashSet<>();
-            for(int i=0;i<nodes.length();i++){
-                JSONObject n=nodes.getJSONObject(i);String body=n.getString("text");
-                boolean repeat=previousBodies.contains(body);
-                thisSnapshot.add(body);
-                rows.put(new JSONObject().put("source",snap.getLong("capture")+":"+(i+1))
-                    .put("capture",snap.getLong("capture")).put("body",body).put("original",body)
-                    .put("kind","TEXT").put("include",raw.length()==1).put("manual_candidate",true)
-                    .put("repeat",repeat).put("overlap_hint",false)
-                    .put("snapshot_number",c+1).put("unlinked_capture",raw.length()>1));
+            Integer d=prev==null?null:offset(prev,nodes);
+            int start=d==null?timeline.size():prevStart+d;
+            // Check any intersection with an earlier part of the assembled timeline.
+            // Do not collapse ambiguous same-text occurrences outside the anchored screen.
+            if(d!=null){
+                for(int i=0;i<nodes.length();i++){
+                    int pos=start+i;if(pos<0||pos>=timeline.size())continue;
+                    String k=key(nodes.getJSONObject(i));
+                    if(!k.equals(key(timeline.get(pos)))){d=null;break;}
+                    if(pos<prevStart||pos>=prevStart+prev.length()){
+                        int count=0;for(JSONObject n:timeline)if(key(n).equals(k))count++;
+                        if(count!=1||frequency(nodes,k)!=1){d=null;break;}
+                    }
+                }
             }
-            previousBodies.addAll(thisSnapshot);
+            boolean uncertain=prev!=null&&d==null;
+            if(uncertain){
+                start=timeline.size();
+                // Keep every unresolved candidate. The normal review menu can remove it.
+                for(JSONObject row:out)row.put("unlinked_capture",true);
+            }
+            int prepend=Math.max(0,-start);
+            if(prepend>0){
+                for(int i=0;i<prepend;i++){
+                    JSONObject n=nodes.getJSONObject(i);
+                    timeline.add(i,n);out.add(i,reviewRow(snap,n,i,c,false,false));
+                }
+                start=0;
+            }
+            for(int i=prepend;i<nodes.length();i++){
+                int pos=start+i;
+                if(pos<timeline.size())continue;
+                JSONObject n=nodes.getJSONObject(i);
+                timeline.add(n);out.add(reviewRow(snap,n,i,c,uncertain,uncertain&&previousBodies.contains(n.getString("text"))));
+            }
+            for(int i=0;i<nodes.length();i++)previousBodies.add(nodes.getJSONObject(i).getString("text"));
+            prev=nodes;prevStart=start;
         }
+        for(JSONObject row:out)rows.put(row);
         return rows;
     }
     /** Multi-snapshot capture order and text-only repeats require explicit user review. */
     static boolean requiresManualAcknowledgement(JSONArray raw,JSONArray rows){
-        if(raw==null||raw.length()>1)return true;
+        if(raw==null)return true;
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);
             if(row!=null&&(row.optBoolean("repeat")||row.optBoolean("unlinked_capture")))return true;
