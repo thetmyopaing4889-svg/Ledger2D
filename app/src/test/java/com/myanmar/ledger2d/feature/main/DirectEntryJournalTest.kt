@@ -81,15 +81,6 @@ class DirectEntryJournalTest {
         assertTrue(DirectEntryJournal.acceptSourceReview(c,"messenger_batch_3","Demo Messenger",rows,"com.facebook.orca",true))
         assertEquals(listOf("12 1000"),DirectEntryJournal.load(c)!!.reviewed.map{it.body})
     }
-    @Test fun messengerMultiSnapshotHandoffCannotBypassAcknowledgement(){
-        val c=RuntimeEnvironment.getApplication()
-        DirectEntryJournal.save(c,DirectForm(11L,22L,"2026-11-30",DrawSession.MORNING,captureToken="messenger3"))
-        val rows=JSONArray().put(JSONObject().put("include",true).put("body","12 1000").put("unlinked_capture",true))
-        assertFalse(DirectEntryJournal.acceptSourceReview(c,"messenger_batch_3","Demo Messenger",rows,"com.facebook.orca"))
-        assertTrue(DirectEntryJournal.hasPendingCapture(c))
-        assertTrue(DirectEntryJournal.acceptSourceReview(c,"messenger_batch_3","Demo Messenger",rows,"com.facebook.orca",true))
-        assertEquals(listOf("12 1000"),DirectEntryJournal.load(c)!!.reviewed.map{it.body})
-    }
     @Test fun uncertainViberSelectionRequiresExplicitReviewAndCannotOverrideMediaLock(){
         val c=RuntimeEnvironment.getApplication()
         val form=DirectForm(11L,22L,"2026-12-02",DrawSession.MORNING,captureToken="review1")
