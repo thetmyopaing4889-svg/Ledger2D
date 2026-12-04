@@ -256,7 +256,7 @@ public final class BatchActivity extends Activity {
     }
     private void review(){
         try{
-            JSONArray rows=store.review(batch);int count=0,hidden=0,uncertain=0,candidates=0,secondary=0;
+            JSONArray rows=store.review(batch);int count=0,uncertain=0;
             final boolean legacy=store.legacyReview(batch);
             String pkg=store.batchPackage(batch);
             CaptureApps.App style=CaptureApps.find(pkg);boolean viber=CaptureApps.observed(pkg),mixed=store.mixedChats(batch);
@@ -269,9 +269,7 @@ public final class BatchActivity extends Activity {
             }
             for(int i=0;i<rows.length();i++){
                 JSONObject r=rows.getJSONObject(i);
-                if(r.optBoolean("include"))count++;else hidden++;
-                if(CommonReview.primary(r.optString("kind")))candidates++;
-                else if(!r.optBoolean("include"))secondary++;
+                if(r.optBoolean("include"))count++;
                 if(r.optBoolean("unlinked_capture")||"UNRECOGNIZED_NODE".equals(r.optString("kind")))uncertain++;
             }
             // Excluded content is visible only after an explicit user request.
@@ -314,8 +312,6 @@ public final class BatchActivity extends Activity {
                 if(!time.isEmpty()){TextView stamp=text(time,12,0xffb9bac7);stamp.setGravity(Gravity.END);bubble.addView(stamp);}
                 boolean lockedMedia=r.optBoolean("locked_excluded")||"MEDIA_EXCLUDED".equals(r.optString("kind"));
                 if(lockedMedia)bubble.addView(text("Link / Media — ထည့်သွင်းခြင်းမှ ဖယ်ထားသည်",12,0xffb9bac7));
-                if(excluded&&!included&&r.optBoolean("possible_overlap")&&!r.optBoolean("possible_overlap_reviewed"))
-                    bubble.addView(text("ထပ်နေမှု ဖြစ်နိုင်သည်",12,0xffb9bac7));
                 LinearLayout.LayoutParams bubbleParams=new LinearLayout.LayoutParams(0,-2,1f);
                 bubbleParams.setMargins(0,0,dp(6),dp(8));line.addView(bubble,bubbleParams);
                 if(!lockedMedia){
