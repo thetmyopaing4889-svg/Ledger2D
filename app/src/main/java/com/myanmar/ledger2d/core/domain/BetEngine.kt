@@ -17,7 +17,7 @@ sealed interface ParseResult {
     data class Error(val message: String) : ParseResult
 }
 
-data class SmartLine(val source: String, val format: QuickFormat, val result: ParseResult)
+data class SmartLine(val source: String, val format: QuickFormat, val result: ParseResult, val sourceLine: Int = 1)
 data class SmartParseResult(val lines: List<SmartLine>, val bets: List<ExpandedBet>, val total: Long) {
     val hasErrors get() = lines.any { it.result is ParseResult.Error }
 }
@@ -26,9 +26,20 @@ data class SmartParseResult(val lines: List<SmartLine>, val bets: List<ExpandedB
 private fun normalDigits(raw: String): String = buildString(raw.length) {
     raw.forEach { ch ->
         when (ch) {
-            in '၀'..'၉' -> append(('0'.code + (ch.code - '၀'.code)).toChar())
-            '\u200b', '\u200c', '\ufeff' -> Unit
-            else -> append(ch)
+            '\u200b', '\u200c', '\u200d', '\ufeff', '\u200e', '\u200f' -> Unit
+            '\n', '\r' -> append(ch)
+            '，' -> append(',')
+            '．' -> append('.')
+            '／' -> append('/')
+            '：' -> append(':')
+            '＝' -> append('=')
+            '－', '–', '—' -> append('-')
+            '＋' -> append('+')
+            else -> when {
+                ch.isDigit() && Character.digit(ch, 10) >= 0 -> append(('0'.code + Character.digit(ch, 10)).toChar())
+                ch.isWhitespace() || Character.isSpaceChar(ch) -> append(' ')
+                else -> append(ch)
+            }
         }
     }
 }
@@ -80,15 +91,29 @@ private fun hasExplicitNegativeAmount(raw: String): Boolean =
         // "--" is a malformed/possibly negative amount, never a harmless separator.
         Regex("""-\s*-""").containsMatchIn(raw)
 
+// Decimal notation is allowed only with an explicit thousands unit, and
+// the resulting amount must be an exact positive whole kyat.
+private const val MONEY_ATOM = """(?:[0-9]+(?:\.[0-9]+)?\s*(?:[kK]|ထောင်)|[0-9]+|တစ်ထောင်)(?:\s*ကျပ်)?"""
+private val amountTail = Regex("""(?<![0-9])$MONEY_ATOM(?:\s*\+\s*$MONEY_ATOM)*$""")
 private fun positiveAmount(raw: String): Long? {
-    val cleaned = raw.trim().removeSuffix("ကျပ်").trim()
-    val match = Regex("""^([0-9]+)\s*([kK]|ထောင်)?$""").matchEntire(cleaned) ?: return null
-    val amount = match.groupValues[1].toLongOrNull() ?: return null
-    if (amount <= 0L) return null
-    return try {
-        val resolved = if (match.groupValues[2].isEmpty()) amount else Math.multiplyExact(amount, 1000L)
-        resolved.takeIf { it <= MoneyMath.MaxSafeAmount }
-    } catch (_: ArithmeticException) { null }
+    val normalized = normalDigits(raw).trim()
+    if (normalized.length > 160) return null
+    var total = 0L
+    for (part in normalized.split('+')) {
+        val cleaned = part.trim().removeSuffix("ကျပ်").trim()
+        val amount = if (cleaned == "တစ်ထောင်") 1000L else {
+            val m = Regex("""^([0-9]+(?:\.[0-9]+)?)\s*([kK]|ထောင်)?$""").matchEntire(cleaned) ?: return null
+            if (m.groupValues[2].isEmpty() && '.' in m.groupValues[1]) return null
+            try {
+                val number = java.math.BigDecimal(m.groupValues[1])
+                (if (m.groupValues[2].isEmpty()) number else number.movePointRight(3)).longValueExact()
+            } catch (_: ArithmeticException) { return null }
+            catch (_: NumberFormatException) { return null }
+        }
+        if (amount <= 0L || amount > MoneyMath.MaxSafeAmount - total) return null
+        total += amount
+    }
+    return total.takeIf { it > 0L }
 }
 
 class BetParser {
@@ -188,10 +213,13 @@ class BetExpansionEngine(private val parser: BetParser = BetParser()) {
         "ပတ်" to QuickFormat.ROUND, "ပါ" to QuickFormat.ROUND,
         "ပါဝါ" to QuickFormat.POWER, "Power" to QuickFormat.POWER,
         "နက္ခတ်" to QuickFormat.ASTROLOGY, "နက်ခတ်" to QuickFormat.ASTROLOGY,
+        "အပူးစုံ" to QuickFormat.DOUBLES, "ပူးစုံ" to QuickFormat.DOUBLES,
+        "စုံအပူး" to QuickFormat.DOUBLES, "စုံပူး" to QuickFormat.DOUBLES,
+        "မအပူး" to QuickFormat.DOUBLES, "မပူး" to QuickFormat.DOUBLES,
         "အပူး" to QuickFormat.DOUBLES, "ပူး" to QuickFormat.DOUBLES,
-        "ညီအကို" to QuickFormat.SIBLINGS, "ညီကို" to QuickFormat.SIBLINGS,
-        "ထိပ်စည်း" to QuickFormat.HEAD, "ထိပ်" to QuickFormat.HEAD,
-        "နောက်ပိတ်" to QuickFormat.TAIL, "နောက်" to QuickFormat.TAIL,
+        "ညီအကို" to QuickFormat.SIBLINGS, "ညီကို" to QuickFormat.SIBLINGS, "ညီအစ်ကို" to QuickFormat.SIBLINGS,
+        "ထိပ်စည်း" to QuickFormat.HEAD, "ထိပ်စီး" to QuickFormat.HEAD, "ထိပ်" to QuickFormat.HEAD,
+        "နောက်ပိတ်" to QuickFormat.TAIL, "နောက်" to QuickFormat.TAIL, "ပိတ်" to QuickFormat.TAIL,
         "စုံမ" to QuickFormat.EVEN_ODD, "မစုံ" to QuickFormat.ODD_EVEN,
         "စုံစုံ" to QuickFormat.EVEN_EVEN, "မမ" to QuickFormat.ODD_ODD,
     ).sortedByDescending { it.first.length }
@@ -199,59 +227,193 @@ class BetExpansionEngine(private val parser: BetParser = BetParser()) {
     fun expand(raw: String, format: QuickFormat = QuickFormat.MANUAL): ParseResult =
         if (format == QuickFormat.MANUAL) parser.parse(raw) else expandParts(raw, format)
 
+    private val aliasPattern = aliases.joinToString("|") { Regex.escape(it.first) }
+    private val selector = Regex("""([0-9]+)?\s*($aliasPattern)""", RegexOption.IGNORE_CASE)
+    private val separator = Regex("""[.\-/=:,၊×\s]+""")
+    private val manualList = Regex("""[0-9]{2}(?:[.\-/=:,၊×\s]+[0-9]{2})*""")
+    private val reverseSuffix = Regex("""(?:[Rr]|ပြောင်းပြန်|ပြန်)$""")
+    private val groupedMoney = Regex("""(?<!\d)[0-9]{1,3}(?:,[0-9]{3})+(?=$|[\s,၊]|ကျပ်)""")
+    private val totalHeader = Regex("""^(စုစုပေါင်းငွေ|စုစုပေါင်း|total)(?:\s*[:=]\s*|\s+|(?=[0-9]))(.*)$""", RegexOption.IGNORE_CASE)
+    private fun isSeparator(ch: Char) = ch.isWhitespace() || ch in "./-=:,၊×"
+    private fun formatFor(alias: String) = aliases.first { it.first.equals(alias, ignoreCase = true) }.second
+
     /**
-     * Messenger paste: independently detect each line's label (or use the chip
-     * as fallback). Unknown numeric lines always fail; no partial confirmations.
+     * Parse a complete priced clause. No substring replacement: selectors must
+     * consume the whole prefix, and the longest alias wins at each position.
+     * A shared price is additive across explicitly written groups.
      */
-    fun smartExpand(raw: String, fallback: QuickFormat = QuickFormat.MANUAL): SmartParseResult {
-        if (raw.isBlank()) return SmartParseResult(
-            listOf(SmartLine(raw, fallback, ParseResult.Error("Enter digit and amount"))),
-            emptyList(), 0L,
-        )
-        val sources = entrySegments(raw).filterNot(::isMetadata)
-        val lines = sources.map { source ->
-            val matched = findAlias(source)
-            // An explicit two-digit R command takes priority over a chip fallback.
-            // "9r1000" under the ROUND chip is still a round separator.
-            val format = if (matched == null && parser.isExplicitReverse(source)) {
-                QuickFormat.MANUAL
-            } else matched?.second ?: fallback
-            val cleaned = if (matched == null) source else
-                source.replace(matched.first, " ", ignoreCase = true)
-                    .trim()
-                    // Fixed formats can be written as "စုံမ=1000" or "ပူး:500".
-                    .trimStart { it.isWhitespace() || it in "=:/.-" }
-            val result = if (hasExplicitNegativeAmount(source)) {
-                ParseResult.Error("Amount must be a positive MMK integer")
-            } else expand(cleaned, format)
-            SmartLine(source, format, result)
+    private fun clause(source: String, fallback: QuickFormat, physicalLine: Int): SmartLine? {
+        val raw = source.trim()
+        if (raw.isEmpty() || hasExplicitNegativeAmount(raw) || raw.first() in "-=:/.,၊×+" ||
+            Regex("""\d+\s+\d+\.\d+$""").containsMatchIn(raw)) return null
+        val money = amountTail.find(raw) ?: return null
+        val amount = positiveAmount(money.value) ?: return null
+        val prefixRaw = raw.substring(0, money.range.first)
+        val prefix = prefixRaw.trimEnd(::isSeparator)
+        if (prefix.isEmpty()) {
+            if (prefixRaw.isNotBlank()) return null
+            val parsed = expandSingle(amount.toString(), fallback)
+            return (parsed as? ParseResult.Success)?.let { SmartLine(source, fallback, it, physicalLine) }
         }
-        if (lines.isEmpty()) return SmartParseResult(
-            listOf(SmartLine(raw, fallback, ParseResult.Error("Enter digit and amount"))),
-            emptyList(), 0L,
-        )
-        val valid = lines.flatMap { (it.result as? ParseResult.Success)?.bets.orEmpty() }
-        val combined = parser.aggregate(valid)
-        return when (combined) {
-            is ParseResult.Success -> SmartParseResult(lines, combined.bets, combined.total)
-            is ParseResult.Error -> SmartParseResult(
-                lines + SmartLine(raw, fallback, combined), emptyList(), 0L,
-            )
+        // Numeric lists and explicit R use the existing manual expansion and
+        // aggregation, including leading zeroes and doubled double-number R.
+        val reverse = reverseSuffix.find(prefix)
+        if (reverse != null) {
+            val numbers = prefix.substring(0, reverse.range.first).trimEnd(::isSeparator)
+            if (manualList.matches(numbers)) {
+                val canonical = numbers.split(separator).joinToString(".") + "R" + amount
+                val parsed = parser.parse(canonical)
+                return (parsed as? ParseResult.Success)?.let { SmartLine(source, QuickFormat.MANUAL, it, physicalLine) }
+            }
         }
+        if (prefixRaw.length > prefix.length && manualList.matches(prefix)) {
+            val canonical = prefix.split(separator).joinToString(".") + " " + amount
+            if (fallback == QuickFormat.MANUAL) {
+                val parsed = parser.parse(canonical)
+                return (parsed as? ParseResult.Success)?.let { SmartLine(source, fallback, it, physicalLine) }
+            }
+        }
+        val groups = mutableListOf<ExpandedBet>()
+        var position = 0
+        var firstFormat: QuickFormat? = null
+        while (position < prefix.length) {
+            val match = selector.find(prefix, position) ?: break
+            if (match.range.first != position) break
+            val digits = match.groupValues[1]
+            val alias = match.groupValues[2]
+            val format = formatFor(alias)
+            val needsDigits = format in setOf(QuickFormat.COMBINATION, QuickFormat.COMBINATION_DOUBLES,
+                QuickFormat.ROUND, QuickFormat.HEAD, QuickFormat.TAIL)
+            if (needsDigits != digits.isNotEmpty()) return null
+            val input = if (needsDigits) "$digits $amount" else amount.toString()
+            val expanded = expandSingle(input, format) as? ParseResult.Success ?: return null
+            val selected = when (alias) {
+                "စုံပူး", "စုံအပူး" -> expanded.bets.filter { (it.digit[0] - '0') % 2 == 0 }
+                "မပူး", "မအပူး" -> expanded.bets.filter { (it.digit[0] - '0') % 2 == 1 }
+                else -> expanded.bets
+            }
+            groups += selected
+            if (firstFormat == null) firstFormat = format
+            position = match.range.last + 1
+            if (position < prefix.length) {
+                if (!isSeparator(prefix[position])) return null
+                while (position < prefix.length && isSeparator(prefix[position])) position++
+            }
+        }
+        if (position == prefix.length && groups.isNotEmpty()) {
+            val combined = parser.aggregate(groups) as? ParseResult.Success ?: return null
+            return SmartLine(source, firstFormat ?: fallback, combined, physicalLine)
+        }
+        // Numeric shorthand under an explicitly selected format, e.g. 9r1000
+        // or 123.1000. Explicit two-digit reverse took precedence above.
+        if (fallback != QuickFormat.MANUAL) {
+            val digits = prefix.removeSuffix("r").removeSuffix("R").trimEnd(::isSeparator)
+            if (digits.all { it in '0'..'9' } && digits.isNotEmpty() &&
+                (prefixRaw.length > prefix.length || reverse != null)) {
+                val expanded = expandSingle("$digits $amount", fallback) as? ParseResult.Success
+                if (expanded != null) return SmartLine(source, fallback, expanded, physicalLine)
+            }
+        }
+        return null
     }
 
-    private fun findAlias(source: String): Pair<String, QuickFormat>? =
-        aliases.firstOrNull { (alias, _) -> source.contains(alias, ignoreCase = true) }
+    private fun invalid(source: String, fallback: QuickFormat, line: Int): SmartLine {
+        // Retain the specific repeated-combination-digit diagnosis.
+        val matched = selector.find(source)
+        if (matched != null && matched.range.first == 0) {
+            val digits = matched.groupValues[1]
+            val format = formatFor(matched.groupValues[2])
+            if (format in setOf(QuickFormat.COMBINATION, QuickFormat.COMBINATION_DOUBLES) &&
+                digits.toSet().size != digits.length) {
+                return SmartLine(source, format, ParseResult.Error("အခွေဂဏန်းတွင် ဂဏန်းထပ်နေပါသည်"), line)
+            }
+        }
+        return SmartLine(source, fallback, ParseResult.Error("စာရင်းပုံစံ သို့မဟုတ် ငွေပမာဏ ပြန်စစ်ပါ။"), line)
+    }
+
+    private fun parsePhysicalLine(raw: String, fallback: QuickFormat, line: Int): List<SmartLine> {
+        val source = groupedMoney.replace(raw.trim()) { it.value.replace(",", "") }
+        val oldSegments = entrySegments(source)
+        val prior = oldSegments.map { clause(it, fallback, line) }
+        // Preserve established explicit boundaries, e.g. 12=20 30=50 and
+        // separate comma-priced entries. A comma digit list with one common
+        // price does not satisfy this test and proceeds to whole-clause parsing.
+        if (prior.isNotEmpty() && prior.all { it != null }) return prior.filterNotNull()
+        if (Regex("""(?:^|[,၊])\s*[,၊]""").containsMatchIn(source) || source.startsWith(',') || source.startsWith('၊')) {
+            return oldSegments.map { clause(it, fallback, line) ?: invalid(it, fallback, line) }
+        }
+        val trimmed = source.trimEnd(',', '၊').trimEnd()
+        clause(trimmed, fallback, line)?.let { return listOf(it) }
+        // Search only bounded whitespace/comma boundaries. Do not invent a
+        // split inside digits or aliases. Multiple complete splits are errors.
+        val boundaries = Regex("""[\s,၊]+""").findAll(trimmed).toList()
+        if (trimmed.length <= 8192 && boundaries.size <= 128) {
+            val starts = listOf(0) + boundaries.map { it.range.last + 1 }
+            val ends = boundaries.map { it.range.first } + trimmed.length
+            val memo = mutableMapOf<Int, List<List<SmartLine>>>()
+            var budget = 4096
+            fun paths(index: Int): List<List<SmartLine>> {
+                if (index == starts.size) return listOf(emptyList())
+                memo[index]?.let { return it }
+                val found = mutableListOf<List<SmartLine>>()
+                for (j in index until ends.size) {
+                    if (--budget < 0) break
+                    val part = trimmed.substring(starts[index], ends[j])
+                    val parsed = clause(part, fallback, line) ?: continue
+                    for (tail in paths(j + 1)) {
+                        found += listOf(parsed) + tail
+                        if (found.size >= 2) break
+                    }
+                    if (found.size >= 2) break
+                }
+                memo[index] = found
+                return found
+            }
+            val result = paths(0)
+            if (budget >= 0 && result.size == 1) return result.single()
+            if (result.size > 1 || budget < 0) return listOf(invalid(source, fallback, line))
+        }
+        // Keep successful explicit parts for diagnostic compatibility, but any
+        // unknown segment blocks the whole draft and all database writes.
+        return if (oldSegments.isEmpty()) listOf(invalid(source, fallback, line))
+        else oldSegments.map { clause(it, fallback, line) ?: invalid(it, fallback, line) }
+    }
+
+    fun smartExpand(raw: String, fallback: QuickFormat = QuickFormat.MANUAL): SmartParseResult {
+        val lines = mutableListOf<SmartLine>()
+        val declared = mutableListOf<Triple<Int, String, Long?>>()
+        normalDigits(raw).lines().forEachIndexed { index, physical ->
+            val source = physical.trim()
+            if (source.isBlank()) return@forEachIndexed
+            val header = totalHeader.matchEntire(source)
+            if (header != null) {
+                val value = groupedMoney.replace(header.groupValues[2].trim()) { it.value.replace(",", "") }
+                declared += Triple(index + 1, source, positiveAmount(value))
+            } else if (!isMetadata(source)) {
+                lines += parsePhysicalLine(source, fallback, index + 1)
+            }
+        }
+        if (lines.isEmpty()) lines += invalid(raw, fallback, 1)
+        val valid = lines.flatMap { (it.result as? ParseResult.Success)?.bets.orEmpty() }
+        val combined = parser.aggregate(valid)
+        if (combined is ParseResult.Error) {
+            lines += SmartLine(raw, fallback, combined, 1)
+            return SmartParseResult(lines, emptyList(), 0L)
+        }
+        combined as ParseResult.Success
+        if (lines.none { it.result is ParseResult.Error }) {
+            declared.forEach { (line, source, expected) ->
+                if (expected != combined.total) lines += SmartLine(source, fallback,
+                    ParseResult.Error("စုစုပေါင်းငွေ မကိုက်ပါ။ ရေးထားသောငွေ ${expected ?: "?"} / တွက်ထားသောငွေ ${combined.total}"), line)
+            }
+        }
+        return SmartParseResult(lines, combined.bets, combined.total)
+    }
 
     private fun isMetadata(source: String): Boolean {
         val s = source.trim()
         if (s.matches(Regex("""^(မနက်|ညနေ|နံနက်|မနက်ပိုင်း|ညနေပိုင်း)$"""))) return true
-        if (s.matches(Regex("""^(စုစုပေါင်း|စုစုပေါင်းငွေ|total)\s*[:=]?\s*\d+\s*(?:ကျပ်)?$""", RegexOption.IGNORE_CASE))) {
-            return true
-        }
-        // Explicitly labelled Messenger headers are not stakes.
-        if (s.matches(Regex("""^(အမည်|နာမည်|name)\s*[:：].+$""", RegexOption.IGNORE_CASE))) return true
-        return false
+        return s.matches(Regex("""^(အမည်|နာမည်|name)\s*[:：].+$""", RegexOption.IGNORE_CASE))
     }
 
     private fun expandParts(raw: String, format: QuickFormat): ParseResult {
