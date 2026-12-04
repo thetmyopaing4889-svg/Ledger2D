@@ -257,7 +257,6 @@ public final class BatchActivity extends Activity {
     private void review(){
         try{
             JSONArray rows=store.review(batch);int count=0,hidden=0,uncertain=0,candidates=0,secondary=0;
-            final int pending=BatchLogic.pendingOverlapCount(rows);
             final boolean legacy=store.legacyReview(batch);
             String pkg=store.batchPackage(batch);
             CaptureApps.App style=CaptureApps.find(pkg);boolean viber=CaptureApps.observed(pkg),mixed=store.mixedChats(batch);
@@ -283,14 +282,24 @@ public final class BatchActivity extends Activity {
             header.addView(text("စာသားတိုက်စစ်ရန်",21,Color.WHITE));
             header.addView(text(CaptureApps.name(pkg)+"  •  "+count+" စောင်",14,Color.WHITE));
             panel.addView(header);
-            LinearLayout source=new LinearLayout(this);source.setGravity(Gravity.CENTER_VERTICAL);source.setPadding(0,dp(12),0,dp(10));
-            TextView name=text(confirmed.isEmpty()?(suggested.isEmpty()?"Chat အမည် အတည်ပြုရန်":suggested):confirmed,19,0xfff2f2f7);
-            source.addView(name,new LinearLayout.LayoutParams(0,-2,1f));
-            Button menu=make("⋮",v->reviewMenu());menu.setContentDescription("Review options");source.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(44)));panel.addView(source);
+            // Shared source identity card: identical visual treatment for Viber and Messenger.
+            LinearLayout source=new LinearLayout(this);source.setGravity(Gravity.CENTER_VERTICAL);
+            source.setPadding(dp(14),dp(10),dp(8),dp(10));
+            android.graphics.drawable.GradientDrawable sourceCard=new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff61233d,0xff3b192d});
+            sourceCard.setCornerRadius(dp(16));sourceCard.setStroke(dp(1),0xffa83b60);source.setBackground(sourceCard);
+            LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);
+            identity.addView(text("မူရင်း Chat",12,0xffffb6ca));
+            TextView name=text(confirmed.isEmpty()?(suggested.isEmpty()?"Chat အမည် အတည်ပြုရန်":suggested):confirmed,19,0xfff8edf2);
+            name.setMaxLines(2);name.setTextIsSelectable(true);identity.addView(name);
+            source.addView(identity,new LinearLayout.LayoutParams(0,-2,1f));
+            Button menu=make("⋮",v->reviewMenu());menu.setContentDescription("Review options");
+            source.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(44)));
+            LinearLayout.LayoutParams sourceParams=new LinearLayout.LayoutParams(-1,-2);
+            sourceParams.setMargins(0,dp(10),0,dp(10));panel.addView(source,sourceParams);
             if(mixed)label("Chat အမည်မတူပါ။ Chat တစ်ခုချင်း ပြန်ဖမ်းပါ။",16);
             if(!viber&&rows.length()==0)label("ဖမ်းမိသောစာသား မရှိပါ။ မူရင်း Chat ကို ပြန်စစ်ပါ။",15);
             if(legacy)label("ယခင် Review — မူရင်း Chat နှင့် တိုက်စစ်ပါ။",14);
-            if(pending>0&&!excluded)button("ထပ်နိုင်သောစာ "+pending+" စောင် ပြန်စစ်ရန်",v->{excluded=true;draw();});
             for(int i=0;i<rows.length();i++){
                 JSONObject r=rows.getJSONObject(i);boolean included=r.optBoolean("include");
                 if(!BatchLogic.visiblePreviewRow(included,excluded))continue;
@@ -317,14 +326,12 @@ public final class BatchActivity extends Activity {
                 }
                 panel.addView(line);
             }
-            if(hidden>0&&(pending==0||excluded))button(excluded?"ပြန်ပိတ်ရန်":"ပြန်စစ်ရန်",v->{excluded=!excluded;draw();});
             if(uncertain>0||excluded)button("စာစောင် ထပ်ထည့်ရန်",v->editReview(rows,-1));
             if(confirmed.isEmpty()&&suggested.isEmpty())button("Chat အမည် ပြင်ဆင်ရန်",v->confirmChat());
             footer.setVisibility(View.VISIBLE);
             footer.addView(make("မူရင်း Chat ပြန်ကြည့်ရန်",v->reopenChat()));
             final int total=count;
-            final boolean needsReview=viber&&(DirectEntryJournal.hasUncertainViberSelection(rows)||
-                BatchLogic.hasUnreviewedPossibleOverlap(rows));
+            final boolean needsReview=viber&&DirectEntryJournal.hasUncertainViberSelection(rows);
             final boolean messengerNeedsReview=!viber&&MessengerStructure.requiresManualAcknowledgement(store.batchRaw(batch),rows);
             final boolean needsAcknowledgement=legacy||needsReview||messengerNeedsReview;
             final boolean eligible=count>0&&!mixed&&(!confirmed.isEmpty()||!suggested.isEmpty());
@@ -345,8 +352,8 @@ public final class BatchActivity extends Activity {
             Button confirm=make("အတည်ပြုမည်",v->{
                 if(needsAcknowledgement)dialog()
                     .setTitle("မူရင်း Chat နှင့် တိုက်စစ်ပြီးပြီလား?")
-                    .setMessage(pending>0?"စာ "+total+" စောင် ထည့်မည်။ ထပ်နိုင်သောစာ "+pending+" စောင် မထည့်သေးပါ။ မူရင်းတွင် သီးခြားစာဖြစ်ပါက ပြန်ထည့်ပါ။":legacy?"ယခင် Review ကို မဖျက်ဘဲ ထိန်းထားသည်။ မူရင်းနှင့် တိုက်စစ်ပြီးမှ စာ "+total+" စောင် ထည့်ပါ။":"စာ "+total+" စောင်၏ အစီအစဉ်နှင့် ထပ်နေမှုကို တိုက်စစ်ပါ။")
-                    .setNegativeButton("ပြန်စစ်မည်",(di,w)->{if(pending>0){excluded=true;draw();}})
+                    .setMessage(legacy?"ယခင် Review ကို မဖျက်ဘဲ ထိန်းထားသည်။ မူရင်းနှင့် တိုက်စစ်ပြီးမှ စာ "+total+" စောင် ထည့်ပါ။":"မူရင်း Chat နှင့် စာစောင်အစီအစဉ်ကို တိုက်စစ်ပြီး စာ "+total+" စောင် ထည့်ရန် အတည်ပြုပါ။")
+                    .setNegativeButton("မလုပ်သေးပါ",null)
                     .setPositiveButton("အတည်ပြုမည်",(di,w)->submit.run()).show();
                 else submit.run();
             });
@@ -366,9 +373,21 @@ public final class BatchActivity extends Activity {
             .setPositiveButton("ပိတ်မည်",null).show();
     }
     private void reviewMenu(){
-        dialog().setTitle("စာသားတိုက်စစ်ရန်").setItems(new String[]{"Chat အမည် ပြင်ဆင်ရန်","စာစောင် ထပ်ထည့်ရန်","မပို့ဘဲ ပယ်ဖျက်မည်"},(di,i)->{
-            try{if(i==0)confirmChat();else if(i==1)editReview(store.review(batch),-1);else onBackPressed();}catch(Exception e){error(e);}
-        }).show();
+        try{
+            JSONArray rows=store.review(batch);boolean hasHidden=false;
+            for(int i=0;i<rows.length();i++)if(!rows.optJSONObject(i).optBoolean("include")){hasHidden=true;break;}
+            java.util.ArrayList<String> items=new java.util.ArrayList<>();
+            java.util.ArrayList<Integer> actions=new java.util.ArrayList<>();
+            items.add("Chat အမည် ပြင်ဆင်ရန်");actions.add(0);
+            items.add("စာစောင် ထပ်ထည့်ရန်");actions.add(1);
+            if(hasHidden){items.add(excluded?"ဖယ်ထားသောစာများ ဖျောက်ရန်":"ဖယ်ထားသောစာများ ကြည့်ရန်");actions.add(3);}
+            items.add("မပို့ဘဲ ပယ်ဖျက်မည်");actions.add(2);
+            dialog().setTitle("စာသားတိုက်စစ်ရန်").setItems(items.toArray(new String[0]),(di,i)->{
+                try{int action=actions.get(i);if(action==0)confirmChat();else if(action==1)editReview(rows,-1);
+                    else if(action==2)onBackPressed();else{excluded=!excluded;draw();}}
+                catch(Exception e){error(e);}
+            }).show();
+        }catch(Exception e){error(e);}
     }
     private void messageMenu(View anchor,JSONArray rows,int index){
         try{
