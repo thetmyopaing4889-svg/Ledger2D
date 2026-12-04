@@ -149,3 +149,27 @@ For every merged overlap, retain provenance linking the hidden source row to the
 ## Stop/go limitation
 
 A third-party app may expose neither a stable message ID nor a timestamp for a message. In that case, no external AccessibilityService can prove that two identical single-row observations are the same message from text alone. The safe fallback is a reversible ambiguous decision, not a false claim of perfect automatic deduplication.
+
+
+## 2026-12-04 addendum — Messenger multi-row overlap failure
+
+### New device evidence
+- The latest Build 2060 Messenger review screenshot shows seven rows where the source chat shows the sequence `A, B, C, D, E` but the review contains `A, B, C, B, C, D, E`. The two-row `B, C` overlap is not being linked.
+- Re-reading `MessengerStructure.offset()` identifies a concrete failure gate: even when two ordered, unique sender/body anchors match, the resolver rejects the overlap if either row's left/right bounds or height differ by more than 4 px, or if the two rows' vertical translations differ by more than 4 px. Screen bounds are layout geometry and can change with scrolling, viewport changes, text wrapping, and row re-layout; they are not message identity.
+- When this strong multi-row match is rejected, `singleOffset()` intentionally refuses to downgrade an already-detected multi-row sequence, so the batch falls through to `start == null` and appends the entire next snapshot. This explains the observed duplicate pair as a concrete code path, though the precise pixel delta on the user's device is not recorded.
+
+### Revised implementation decision (Messenger multi-row only)
+- For a multi-row overlap, use an ordered contiguous sequence of at least two unique shared anchors. Each anchor must match exact sender + body, be unique in each snapshot, and have compatible optional identity evidence: if both non-empty source unique IDs exist they must agree; if both normalized time hints exist they must agree.
+- Keep candidate-offset uniqueness and `placement()` validation against the canonical timeline. If more than one offset fits, an anchor repeats within either snapshot, or optional stable identity evidence conflicts, do not auto-merge; preserve all source rows for reversible review.
+- Remove absolute screen-bound, row-height, and per-row translation thresholds as hard rejection gates for this multi-row sequence match. Bounds may remain available as supporting diagnostics, but must not veto two or more otherwise unique ordered anchors.
+- Keep the stricter single-row rule unchanged: one matching body without a shared non-empty unique ID or other strong identity evidence remains ambiguous and reversible, never silently deleted.
+- Do not change `CaptureService`, Viber capture/review, the database schema/cache, permissions, overlay lifecycle, normal UI, or other workspaces in this focused Messenger patch.
+
+### Required regression tests for this patch
+1. Two-row `B,C` overlap joins `A,B,C` + `B,C,D,E` into five rows when screen positions shift by more than 4 px and row heights/relative translations change.
+2. The same ordered two-row overlap still joins on backward scroll and on a return to an earlier screen with changed bounds.
+3. If both captures provide non-empty but different unique IDs for a candidate anchor, preserve both snapshots and mark the later capture unlinked.
+4. Existing repeated-body, same-snapshot duplicate, ambiguous alignment, single-row reversible overlap, media/link, chat-scope, and review-cache tests continue to pass.
+5. Run `testDebugUnitTest lintDebug assembleDebug assembleRelease` on this feature branch. CI success is not physical-device acceptance; re-test the user's exact Messenger dummy chat before calling it fixed.
+
+This addendum narrows and supersedes the previous geometry-translation requirement only for multi-row Messenger overlap. All safety and reversible-review rules above remain in force.
