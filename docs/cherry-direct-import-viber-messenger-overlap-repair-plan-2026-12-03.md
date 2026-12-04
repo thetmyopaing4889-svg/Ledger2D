@@ -173,3 +173,20 @@ A third-party app may expose neither a stable message ID nor a timestamp for a m
 5. Run `testDebugUnitTest lintDebug assembleDebug assembleRelease` on this feature branch. CI success is not physical-device acceptance; re-test the user's exact Messenger dummy chat before calling it fixed.
 
 This addendum narrows and supersedes the previous geometry-translation requirement only for multi-row Messenger overlap. All safety and reversible-review rules above remain in force.
+
+
+## 2026-12-04 UI addendum — shared source-chat identity card and quiet review
+
+### User-confirmed requirements
+- Remove the first-view `ထပ်နိုင်သောစာ ... ပြန်စစ်ရန်` warning/button. It makes users suspect the imported messages are duplicated even when the user will compare the visible review with the source chat themselves.
+- Do not show duplicate-warning wording in the confirmation dialog either. Use neutral source-chat/order confirmation wording only when an acknowledgement is genuinely required for another safety reason.
+- Display the source chat name inside a clearly highlighted cherry-coloured background card, not as plain text.
+- Use exactly the same chat-name card design for Viber and Messenger. Both sources share `BatchActivity.review()`, so keep one shared implementation.
+- Preserve the ability to inspect excluded rows without a warning banner: expose a neutral optional action in the overflow menu when excluded rows exist. Do not silently change row inclusion or delete source data as part of this UI-only adjustment.
+
+### Scope / safety
+- UI-only changes in `BatchActivity.java`.
+- Do not alter Messenger overlap matching, Viber parsing/capture, message inclusion rules, database schema, permission flow, overlay, Main, Research, or Better Data.
+- Keep Messenger's manual acknowledgement gate for genuinely unlinked captures and Viber's other non-overlap safety acknowledgement where applicable.
+- Remove `BatchLogic.hasUnreviewedPossibleOverlap(rows)` as a reason to show the extra Viber duplicate acknowledgement; the neutral review remains user-verifiable.
+- Regression-check that included rows and excluded rows remain unchanged, and both app sources render the same source-chat card.
