@@ -27,6 +27,7 @@ data class DirectBatchPreview(
     val validation:ValidationResult?=null,
     val states:Map<String,DirectDraftState> = emptyMap(),
     val issues:List<String> = emptyList(),
+    val errorLines:Map<String,Set<Int>> = emptyMap(),
 ) {
     val canConfirm get()=parse is ParseResult.Success&&validation?.canConfirm==true&&
         issues.isEmpty()&&states.isNotEmpty()&&states.values.all{it==DirectDraftState.VALID}
@@ -62,18 +63,23 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
             return failure(drafts,"နောက်ကြောင်းပြန်စာရင်းသွင်းခြင်း အတည်ပြုရန် လိုပါသည်။")
         val states=drafts.associate{it.id to DirectDraftState.UNCHECKED}.toMutableMap()
         val issues=mutableListOf<String>()
+        val errorLines=mutableMapOf<String,Set<Int>>()
         val individual=mutableListOf<ParseResult.Success>()
         drafts.forEachIndexed{index,draft->
             val smart=engine.smartExpand(draft.body,draft.format)
             if(smart.hasErrors||smart.bets.isEmpty()){
                 states[draft.id]=DirectDraftState.INVALID
-                val message=smart.lines.mapNotNull{(it.result as? ParseResult.Error)?.message}.distinct().joinToString(" • ")
-                issues+="စာ ${index+1} • "+message.ifEmpty{"စာရင်းအမှား"}
+                val errors=smart.lines.filter{it.result is ParseResult.Error}
+                errorLines[draft.id]=errors.map{it.sourceLine}.toSet()
+                if(errors.isEmpty())issues+="စာ ${index+1} • စာရင်းအမှား"
+                else errors.distinctBy{it.sourceLine to (it.result as ParseResult.Error).message}.forEach{line->
+                    issues+="စာ ${index+1} • စာကြောင်း ${line.sourceLine} • "+(line.result as ParseResult.Error).message
+                }
             }else{
                 individual+=ParseResult.Success(smart.bets,smart.total)
             }
         }
-        if(issues.isNotEmpty())return Prepared(DirectBatchPreview(ParseResult.Error("စာရင်းအမှား ပြင်ပါ။"),states=states,issues=issues),emptyList())
+        if(issues.isNotEmpty())return Prepared(DirectBatchPreview(ParseResult.Error("စာရင်းအမှား ပြင်ပါ။"),states=states,issues=issues,errorLines=errorLines),emptyList())
         val combined=BetParser().aggregate(individual.flatMap{it.bets})
         if(combined !is ParseResult.Success)return failure(drafts,(combined as ParseResult.Error).message)
         val check=SessionScopedLimitValidator().validate(combined.bets,

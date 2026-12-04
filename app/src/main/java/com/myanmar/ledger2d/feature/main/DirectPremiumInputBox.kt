@@ -45,6 +45,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -79,12 +84,27 @@ private fun palette(state:DirectDraftState)=when(state){
     }
 }
 
+/** Original UTF-16 offsets, including CRLF; the text itself never changes. */
+internal fun directErrorRanges(body:String,lines:Set<Int>):List<IntRange>{
+    val ranges=mutableListOf<IntRange>()
+    var start=0
+    var line=1
+    Regex("\r\n|\r|\n").findAll(body).forEach{breakAt->
+        if(line in lines&&start<breakAt.range.first)ranges+=start until breakAt.range.first
+        start=breakAt.range.last+1
+        line++
+    }
+    if(line in lines&&start<body.length)ranges+=start until body.length
+    return ranges
+}
+
 /** Compact, fixed-height navigator; horizontal fling never changes the selected draft.
  * Uses stable draft keys and the existing caller's persisted selection.
  */
 @Composable
 internal fun DirectPremiumInputBox(
     drafts:List<DirectEntryDraft>,activeId:String,states:Map<String,DirectDraftState>,
+    errorLines:Map<String,Set<Int>>,
     editable:Boolean,importEnabled:Boolean,resuming:Boolean,onImport:(String?)->Unit,
     onSelect:(String)->Unit,onAdd:()->Unit,onDelete:()->Unit,onClear:()->Unit,onEdit:(String)->Unit,
 ){
@@ -179,6 +199,19 @@ internal fun DirectPremiumInputBox(
                         modifier=Modifier.weight(1f).padding(vertical=5.dp),
                         textStyle=MaterialTheme.typography.bodyMedium.copy(color=Color(0xFF30252B)),
                         cursorBrush=SolidColor(AppColors.PrimaryDeep),minLines=3,maxLines=4,
+                        visualTransformation=remember(errorLines[active.id]){
+                            val marked=errorLines[active.id].orEmpty()
+                            VisualTransformation { original ->
+                                val highlighted=buildAnnotatedString {
+                                    append(original)
+                                    directErrorRanges(original.text,marked).forEach{range->
+                                        addStyle(SpanStyle(color=Color(0xFFB42335),background=Color(0x22DC3545)),
+                                            range.first,range.last+1)
+                                    }
+                                }
+                                TransformedText(highlighted,OffsetMapping.Identity)
+                            }
+                        },
                         decorationBox={inner->
                             Box{
                                 if(active.body.isEmpty())Text(language.translate("စာရင်းထည့်ရန်"),

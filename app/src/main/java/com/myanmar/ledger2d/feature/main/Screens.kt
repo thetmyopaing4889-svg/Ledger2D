@@ -1567,6 +1567,7 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
                 item{
                     DirectPremiumInputBox(
                         drafts=form.drafts, activeId=form.active, states=preview?.states.orEmpty(),
+                        errorLines=preview?.errorLines.orEmpty(),
                         editable=!locked,
                         importEnabled=scopeReady&&date!=null&&DrawSchedule.isWeekday(date)&&!saving&&!readError&&receipt.isEmpty()&&form.saveToken==null&&form.reviewed.isEmpty(),
                         resuming=form.captureToken!=null, onImport={launchImport(it)},
