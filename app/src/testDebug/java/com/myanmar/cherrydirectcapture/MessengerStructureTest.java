@@ -132,6 +132,34 @@ public class MessengerStructureTest{
         assertTrue(rows.getJSONObject(4).getBoolean("unlinked_capture"));
         assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
     }
+    @Test public void joinsBackwardTwoRowOverlapWhenScreenBoundsChange()throws Exception{
+        JSONObject first=snapshotWithBounds(1,new String[]{"C","D","E"},new int[]{220,300,380},new int[]{270,350,430});
+        JSONObject second=snapshotWithBounds(2,new String[]{"A","B","C","D"},new int[]{100,160,245,330},new int[]{140,210,300,370});
+        JSONArray raw=new JSONArray().put(first).put(second);
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(5,rows.length());
+        for(int i=0;i<5;i++){
+            assertEquals(String.valueOf((char)('A'+i)),rows.getJSONObject(i).getString("body"));
+            assertTrue(rows.getJSONObject(i).getBoolean("include"));
+            assertFalse(rows.getJSONObject(i).getBoolean("unlinked_capture"));
+        }
+        assertFalse(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+    }
+    @Test public void returningToEarlierScreenWithChangedBoundsDoesNotDuplicateRows()throws Exception{
+        JSONArray raw=new JSONArray()
+            .put(snapshotWithBounds(1,new String[]{"A","B","C"},new int[]{100,170,245},new int[]{140,220,285}))
+            .put(snapshotWithBounds(2,new String[]{"B","C","D"},new int[]{80,140,230},new int[]{130,215,280}))
+            .put(snapshotWithBounds(3,new String[]{"A","B","C"},new int[]{130,210,295},new int[]{170,260,335}));
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(4,rows.length());
+        String[] expected={"A","B","C","D"};
+        for(int i=0;i<expected.length;i++){
+            assertEquals(expected[i],rows.getJSONObject(i).getString("body"));
+            assertTrue(rows.getJSONObject(i).getBoolean("include"));
+            assertFalse(rows.getJSONObject(i).getBoolean("unlinked_capture"));
+        }
+        assertFalse(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+    }
     @Test public void prependsOlderScreenInChatOrder()throws Exception{
         JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"C","D","E","F"},100))
             .put(snapshot(2,new String[]{"A","B","C","D"},100));
