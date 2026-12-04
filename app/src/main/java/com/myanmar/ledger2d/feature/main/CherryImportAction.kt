@@ -9,20 +9,14 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -70,8 +64,7 @@ import kotlinx.coroutines.launch
     var popup by remember{mutableStateOf(false)}
     var expanded by remember{mutableStateOf(false)}
     var dialog by remember{mutableStateOf("")}
-    var more by remember{mutableStateOf(false)}
-    val diameter=((LocalConfiguration.current.screenWidthDp-104)/3).coerceIn(28,46).dp
+    val diameter=((LocalConfiguration.current.screenWidthDp-104)/2).coerceIn(28,46).dp
     var pending by remember{mutableStateOf<Job?>(null)}
     val ring=remember{Animatable(-1f)}
     fun close(){
@@ -116,7 +109,7 @@ import kotlinx.coroutines.launch
         val observer=LifecycleEventObserver{_,event->
             when(event){
                 Lifecycle.Event.ON_RESUME->{refresh()}
-                Lifecycle.Event.ON_PAUSE->{pending?.cancel();busy=false;expanded=false;popup=false;more=false;dialog=""}
+                Lifecycle.Event.ON_PAUSE->{pending?.cancel();busy=false;expanded=false;popup=false;dialog=""}
                 else->Unit
             }
         }
@@ -129,7 +122,7 @@ import kotlinx.coroutines.launch
         }
     }
     LaunchedEffect(enabled,resuming){
-        if(!enabled||resuming){pending?.cancel();busy=false;expanded=false;popup=false;more=false;dialog=""}
+        if(!enabled||resuming){pending?.cancel();busy=false;expanded=false;popup=false;dialog=""}
     }
     LaunchedEffect(expanded){
         if(!expanded&&popup){if(ValueAnimator.areAnimatorsEnabled())delay(280);popup=false}
@@ -155,14 +148,11 @@ import kotlinx.coroutines.launch
                 // popup remains confined to the existing header band and does not reflow the editor.
                 Row(Modifier.height(52.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                    SourceBubble("Viber","com.viber.voip",Color(0xFF7360F2),snapshot.viberInstalled&&snapshot.canReveal,expanded,0,diameter,(diameter+2.dp)*3+(62.dp-diameter)/2){
+                    SourceBubble("Viber","com.viber.voip",Color(0xFF7360F2),snapshot.viberInstalled&&snapshot.canReveal,expanded,0,diameter,(diameter+2.dp)*2+(62.dp-diameter)/2){
                         close();launch("com.viber.voip")
                     }
-                    SourceBubble("Messenger","com.facebook.orca",Color(0xFF0866FF),DirectImportPlatform.installed(c,"com.facebook.orca")&&snapshot.canReveal,expanded,65,diameter,(diameter+2.dp)*2+(62.dp-diameter)/2){
+                    SourceBubble("Messenger","com.facebook.orca",Color(0xFF0866FF),DirectImportPlatform.installed(c,"com.facebook.orca")&&snapshot.canReveal,expanded,65,diameter,diameter+2.dp+(62.dp-diameter)/2){
                         close();launch("com.facebook.orca")
-                    }
-                    SourceBubble("More",null,Color(0xFFB75A80),true,expanded,130,diameter,diameter+2.dp+(62.dp-diameter)/2){
-                        expanded=false;popup=false;more=true
                     }
                     Box(Modifier.width(62.dp).fillMaxHeight().clickable(role=Role.Button){close()}
                         .semantics{contentDescription="Import ပိတ်ရန်"})
@@ -170,26 +160,6 @@ import kotlinx.coroutines.launch
             }
         }
     }
-    if(more)AlertDialog(onDismissRequest={more=false},shape=RoundedCornerShape(22.dp),containerColor=Color(0xFFFFF5F8),
-        title={Text("အခြား App များ",color=AppColors.PrimaryDeep,fontWeight=FontWeight.Bold)},
-        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Text("စမ်းသပ် Import • စာသားကို ကိုယ်တိုင်တိုက်စစ်ပါ",fontSize=12.sp,color=AppColors.PrimaryDeep)
-            extraImportSources.chunked(3).forEach{group->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                    group.forEach{source->
-                        val installed=DirectImportPlatform.installed(c,source.pkg)
-                        Column(Modifier.weight(1f).clickable(enabled=installed&&snapshot.canReveal&&DirectImportPlatform.supported(source.pkg),role=Role.Button){
-                            more=false;launch(source.pkg)
-                        }.padding(3.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                            SourceOrb(source.name,source.pkg,source.color,48.dp)
-                            Text(source.name,fontSize=10.sp,maxLines=2,color=AppColors.PrimaryDeep,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                            Text(if(!installed)"မရှိပါ" else if(!DirectImportPlatform.supported(source.pkg))"စမ်းသပ်ရန်ကျန်" else "စမ်းသပ်",fontSize=9.sp,color=Color(0xFF806B76))
-                        }
-                    }
-                    repeat(3-group.size){Spacer(Modifier.weight(1f))}
-                }
-            }
-        }},confirmButton={TextButton(onClick={more=false}){Text("ပိတ်မည်")}})
     if(dialog=="setup")AlertDialog(onDismissRequest={dialog=""},shape=RoundedCornerShape(24.dp),
         title={Text("🍒 Import ဖွင့်ရန်",color=AppColors.PrimaryDeep,fontWeight=FontWeight.Bold)},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -216,8 +186,7 @@ import kotlinx.coroutines.launch
     }
     val description=when{
         enabled->""
-        name=="Viber"->"App သို့မဟုတ် Permission မရနိုင်သေးပါ"
-        else->"စမ်းသပ်ရန် ကျန်"
+        else->"App သို့မဟုတ် Permission မရနိုင်သေးပါ"
     }
     Box(Modifier.size(diameter).graphicsLayer{
         val p=motion.value
@@ -231,19 +200,6 @@ import kotlinx.coroutines.launch
     }
 }
 
-private data class ExtraImportSource(val name:String,val pkg:String,val color:Color)
-private val extraImportSources=listOf(
-    ExtraImportSource("Messages","com.google.android.apps.messaging",Color(0xFF1967D2)),
-    ExtraImportSource("SMS","com.android.mms",Color(0xFF1967D2)),
-    ExtraImportSource("Samsung Messages","com.samsung.android.messaging",Color(0xFF1967D2)),
-    ExtraImportSource("Telegram","org.telegram.messenger",Color(0xFF279ED9)),
-    ExtraImportSource("Telegram","org.telegram.messenger.web",Color(0xFF279ED9)),
-    ExtraImportSource("WhatsApp","com.whatsapp",Color(0xFF25B568)),
-    ExtraImportSource("WhatsApp Business","com.whatsapp.w4b",Color(0xFF25B568)),
-    ExtraImportSource("LINE","jp.naver.line.android",Color(0xFF06C755)),
-    ExtraImportSource("WeChat","com.tencent.mm",Color(0xFF07A85A))
-)
-
 /** One circular face, not a launcher tile inside a second ring. */
 @Composable private fun SourceOrb(name:String,pkg:String?,color:Color,diameter:Dp){
     val context=LocalContext.current
@@ -253,7 +209,6 @@ private val extraImportSources=listOf(
     Box(Modifier.size(diameter).shadow(3.dp,CircleShape).clip(CircleShape)
         .background(Brush.radialGradient(listOf(color.copy(alpha=.55f),color,Color(0xFF40253D)))),contentAlignment=Alignment.Center){
         if(image!=null)Image(image,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-        else if(pkg==null)Icon(Icons.Default.MoreHoriz,contentDescription=null,tint=Color.White,modifier=Modifier.size(diameter*.56f))
         else Text(name.take(3),color=Color.White,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
         Canvas(Modifier.matchParentSize()){
             drawCircle(Brush.radialGradient(listOf(Color.Transparent,Color.Transparent,Color.Black.copy(alpha=.25f)),center=Offset(size.width*.36f,size.height*.26f),radius=size.width*.80f))
