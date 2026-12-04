@@ -79,6 +79,13 @@ public class MessengerStructureTest{
         return new JSONObject().put("capture",capture).put("package",MessengerStructure.PKG)
             .put("nodes",MessengerStructure.filter(screen,0,0,500,800).messages);
     }
+    private JSONObject snapshotWithBounds(int capture,String[] bodies,int[] tops,int[] bottoms)throws Exception{
+        if(bodies.length!=tops.length||bodies.length!=bottoms.length)throw new IllegalArgumentException("bounds length");
+        JSONArray screen=base();
+        for(int i=0;i<bodies.length;i++)screen.put(n("Sender, "+bodies[i]+MessengerStructure.TAIL,"0/1/1/"+i,tops[i],bottoms[i]));
+        return new JSONObject().put("capture",capture).put("package",MessengerStructure.PKG)
+            .put("nodes",MessengerStructure.filter(screen,0,0,500,800).messages);
+    }
     @Test public void joinsForwardBackwardAndRepeatedScreensWithoutDuplicating()throws Exception{
         JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"A","B","C","D"},100))
             .put(snapshot(2,new String[]{"C","D","E","F"},100))
@@ -88,6 +95,42 @@ public class MessengerStructureTest{
         assertEquals(6,rows.length());
         for(int i=0;i<6;i++){assertEquals(String.valueOf((char)('A'+i)),rows.getJSONObject(i).getString("body"));assertTrue(rows.getJSONObject(i).getBoolean("include"));}
         assertFalse(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+    }
+    @Test public void joinsTwoRowOverlapWhenScreenBoundsAndRowHeightsChange()throws Exception{
+        JSONObject first=snapshotWithBounds(1,new String[]{"A","B","C"},new int[]{100,170,245},new int[]{140,220,285});
+        JSONObject second=snapshotWithBounds(2,new String[]{"B","C","D","E"},new int[]{80,140,230,310},new int[]{130,215,280,360});
+        JSONArray a=first.getJSONArray("nodes"),b=second.getJSONArray("nodes");
+        // Stable source IDs strengthen the B/C anchors, while geometry deliberately differs.
+        a.getJSONObject(1).put("node_unique_id","message-B");
+        a.getJSONObject(2).put("node_unique_id","message-C");
+        b.getJSONObject(0).put("node_unique_id","message-B");
+        b.getJSONObject(1).put("node_unique_id","message-C");
+        JSONArray raw=new JSONArray().put(first).put(second);
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(5,rows.length());
+        for(int i=0;i<5;i++){
+            assertEquals(String.valueOf((char)('A'+i)),rows.getJSONObject(i).getString("body"));
+            assertTrue(rows.getJSONObject(i).getBoolean("include"));
+            assertFalse(rows.getJSONObject(i).getBoolean("unlinked_capture"));
+        }
+        assertFalse(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+    }
+    @Test public void preservesSnapshotsWhenSharedUniqueIdsConflict()throws Exception{
+        JSONObject first=snapshot(1,new String[]{"A","B","C"},100);
+        JSONObject second=snapshot(2,new String[]{"B","C","D","E"},100);
+        JSONArray a=first.getJSONArray("nodes"),b=second.getJSONArray("nodes");
+        a.getJSONObject(1).put("node_unique_id","old-B");
+        a.getJSONObject(2).put("node_unique_id","old-C");
+        b.getJSONObject(0).put("node_unique_id","new-B");
+        b.getJSONObject(1).put("node_unique_id","new-C");
+        JSONArray raw=new JSONArray().put(first).put(second);
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(7,rows.length());
+        String[] expected={"A","B","C","B","C","D","E"};
+        for(int i=0;i<expected.length;i++)assertEquals(expected[i],rows.getJSONObject(i).getString("body"));
+        assertTrue(rows.getJSONObject(3).getBoolean("unlinked_capture"));
+        assertTrue(rows.getJSONObject(4).getBoolean("unlinked_capture"));
+        assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
     }
     @Test public void prependsOlderScreenInChatOrder()throws Exception{
         JSONArray raw=new JSONArray().put(snapshot(1,new String[]{"C","D","E","F"},100))
