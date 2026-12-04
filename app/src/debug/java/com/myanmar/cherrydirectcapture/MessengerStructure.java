@@ -157,20 +157,30 @@ final class MessengerStructure {
     private static int frequency(JSONArray a,String k){
         int count=0;for(int i=0;i<a.length();i++)if(key(a.optJSONObject(i)).equals(k))count++;return count;
     }
+    /**
+     * Exact sender/body anchors in a unique ordered sequence are stronger than screen geometry.
+     * Messenger may reflow rows or change viewport/scroll offsets between explicit captures.
+     * Bounds therefore must not veto a multi-row match. A source-supplied unique ID or time hint,
+     * when present on both sides, is a conflict check rather than a required field.
+     */
+    private static boolean compatibleAnchor(JSONObject a,JSONObject b){
+        if(a==null||b==null||a.optString("sender").isEmpty()||!key(a).equals(key(b)))return false;
+        String ai=a.optString("node_unique_id"),bi=b.optString("node_unique_id");
+        if(!ai.isEmpty()&&!bi.isEmpty()&&!ai.equals(bi))return false;
+        return OverlapEvidence.compatibleTime(a.optString("time_hint"),b.optString("time_hint"));
+    }
     private static Integer offset(JSONArray prev,JSONArray next){
         Integer found=null;
         for(int d=2-next.length();d<=prev.length()-2;d++){
             int lo=Math.max(0,d),hi=Math.min(prev.length(),d+next.length());
             if(hi-lo<2)continue;
-            Integer shift=null;boolean ok=true;
+            boolean ok=true;
             for(int i=lo;i<hi;i++){
                 JSONObject p=prev.optJSONObject(i),q=next.optJSONObject(i-d);
                 String k=key(p);
-                int[] x=rect(p),y=rect(q);
-                if(p.optString("sender").isEmpty()||!k.equals(key(q))||frequency(prev,k)!=1||frequency(next,k)!=1||
-                    x==null||y==null||Math.abs(x[0]-y[0])>4||Math.abs(x[2]-y[2])>4||
-                    Math.abs((x[3]-x[1])-(y[3]-y[1]))>4){ok=false;break;}
-                int dy=y[1]-x[1];if(shift==null)shift=dy;else if(Math.abs(shift-dy)>4){ok=false;break;}
+                // Every row in the contiguous overlap must agree, and each anchor must be
+                // unique in both snapshots. This preserves genuine repeated messages.
+                if(!compatibleAnchor(p,q)||frequency(prev,k)!=1||frequency(next,k)!=1){ok=false;break;}
             }
             if(ok){if(found!=null)return null;found=d;}
         }
@@ -197,10 +207,7 @@ final class MessengerStructure {
     private static boolean singleEdge(JSONArray prev,int i,JSONArray next,int j,boolean forward,boolean isolated){
         JSONObject p=prev.optJSONObject(i),q=next.optJSONObject(j);
         String k=key(p);
-        if(p.optString("sender").isEmpty()||!k.equals(key(q))||frequency(prev,k)!=1||frequency(next,k)!=1)return false;
-        String pi=p.optString("node_unique_id"),qi=q.optString("node_unique_id");
-        if(!pi.isEmpty()&&!qi.isEmpty()&&!pi.equals(qi))return false;
-        if(!OverlapEvidence.compatibleTime(p.optString("time_hint"),q.optString("time_hint")))return false;
+        if(!compatibleAnchor(p,q)||frequency(prev,k)!=1||frequency(next,k)!=1)return false;
         return OverlapEvidence.edgeGeometry(rect(p),rect(q),forward,isolated);
     }
     private static JSONObject reviewRow(JSONObject snap,JSONObject n,int i,int c,boolean uncertain,boolean repeat)throws JSONException{
@@ -217,9 +224,7 @@ final class MessengerStructure {
         for(int pos=lo;pos<hi;pos++){
             JSONObject a=timeline.get(pos),q=nodes.optJSONObject(pos-start);
             String k=key(q);
-            if(!key(a).equals(k))return false;
-            String ai=a.optString("node_unique_id"),qi=q.optString("node_unique_id");
-            if(!ai.isEmpty()&&!qi.isEmpty()&&!ai.equals(qi))return false;
+            if(!compatibleAnchor(a,q))return false;
             if(pos<priorStart||pos>=priorStart+priorLength){
                 int count=0;for(JSONObject n:timeline)if(key(n).equals(k))count++;
                 if(count!=1||frequency(nodes,k)!=1)return false;
