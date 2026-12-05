@@ -49,6 +49,10 @@ public final class BatchActivity extends Activity {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=EXPORT_EVIDENCE_REQUEST)return;
         if(resultCode!=RESULT_OK||data==null||data.getData()==null){pendingEvidenceJson="";return;}
+        if(pendingEvidenceJson.isEmpty()){
+            Toast.makeText(this,"စမ်းသပ်ဒေတာကို ပြန်ထုတ်ယူပါ။",Toast.LENGTH_LONG).show();
+            return;
+        }
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){
             if(out==null)throw new IllegalStateException("Output unavailable");
             out.write(pendingEvidenceJson.getBytes(StandardCharsets.UTF_8));out.flush();

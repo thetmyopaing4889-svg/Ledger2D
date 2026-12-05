@@ -489,7 +489,7 @@ public final class CaptureService extends AccessibilityService {
         if(!label.isEmpty()){
             boolean fromText=!MessengerStructure.relevantLabel(text,"").isEmpty();
             boolean fromDescription=!MessengerStructure.relevantLabel("",desc).isEmpty();
-            row.put("label",label).put("raw_text",text).put("raw_content_description",desc)
+            row.put("label",label).put("raw_text",fromText?text:"").put("raw_content_description",fromDescription?desc:"")
                 .put("label_source",fromText&&fromDescription?"text+description":fromText?"text":"content_description")
                 .put("label_kind",MessengerStructure.isHeaderLabel(label)?"HEADER":"MESSAGE");
         }
@@ -503,17 +503,20 @@ public final class CaptureService extends AccessibilityService {
             !MessengerStructure.PKG.contentEquals(node.getPackageName()))return;
         Rect b=new Rect();node.getBoundsInScreen(b);
         if(b.width()>0&&b.height()>0){
-            String text=node.getText()==null?"":node.getText().toString();
-            String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
             String className=String.valueOf(node.getClassName()),viewId=node.getViewIdResourceName();
-            boolean composer=node.isEditable();
-            boolean media=!composer&&DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass);
-            String label=MessengerStructure.relevantLabel(text,desc);
-            evidence.observe(text,desc,composer,path,viewId,className,b.left,b.top,b.right,b.bottom);
-            if(composer){
+            if(node.isEditable()){
+                // Preserve baseline composer handling: never read or export unsent text.
+                evidence.observe("","",true,path,viewId,className,b.left,b.top,b.right,b.bottom);
                 out.put(new JSONObject().put("composer",true).put("path",path)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
+                appendMessengerDiagnostic(dump,node,path,"","","",false,true,parentId,parentClass,b,viewport,budget);
+                return;
             }
+            String text=node.getText()==null?"":node.getText().toString();
+            String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
+            boolean media=DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass);
+            String label=MessengerStructure.relevantLabel(text,desc);
+            evidence.observe(text,desc,false,path,viewId,className,b.left,b.top,b.right,b.bottom);
             if(media){
                 out.put(new JSONObject().put("media_node",true).put("path",path)
                     .put("view_id",viewId).put("class",className)
@@ -529,9 +532,8 @@ public final class CaptureService extends AccessibilityService {
                     .put("parent_id",parentId).put("parent_class",parentClass)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
             }
-            appendMessengerDiagnostic(dump,node,path,text,desc,label,media,composer,
+            appendMessengerDiagnostic(dump,node,path,text,desc,label,media,false,
                 parentId,parentClass,b,viewport,budget);
-            if(composer)return;
         }
         for(int i=0;i<node.getChildCount();i++){
             AccessibilityNodeInfo child=node.getChild(i);

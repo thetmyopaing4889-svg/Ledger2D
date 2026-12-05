@@ -161,6 +161,20 @@ class TwoDReaderCatalogTest {
         val mainStrings = File("src/main/res/values/strings.xml").readText()
         val gradle = File("build.gradle.kts").readText()
         assertTrue(mainStrings.contains("Cherry 2D Ledger"))
+        if (gradle.contains("applicationIdSuffix = \".messengerevidence\"")) {
+            // The phone-only diagnostic APK is a separate install, not the ledger or the prior preview.
+            assertTrue(debugManifest.contains("android:label=\"Cherry Messenger Evidence Test\""))
+            assertTrue(!debugManifest.contains("android.intent.action.MAIN"))
+            assertTrue(debugManifest.contains("android.permission.WRITE_SECURE_SETTINGS"))
+            val mainManifest = File("src/main/AndroidManifest.xml").readText()
+            assertTrue(!mainManifest.contains("WRITE_SECURE_SETTINGS"))
+            assertTrue(!mainManifest.contains("cherrydirectcapture"))
+            val setup = File("src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java").readText()
+            assertTrue(setup.contains("\"com.myanmar.ledger2d.messengerevidence\".equals(getPackageName())"))
+            assertTrue(setup.contains("shell:pm grant com.myanmar.ledger2d.messengerevidence android.permission.WRITE_SECURE_SETTINGS"))
+            assertTrue(!setup.contains("shell:pm grant com.myanmar.ledger2d.directimportpreview "))
+            return
+        }
         if (gradle.contains("applicationIdSuffix = \".directimportpreview\"")) {
             assertTrue(debugManifest.contains("android:label=\"Cherry Direct Import Preview\""))
             assertTrue(!debugManifest.contains("android.intent.action.MAIN"))

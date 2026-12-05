@@ -120,7 +120,7 @@ public final class SmartSetupService extends Service {
                     if(!adb.connect("127.0.0.1",connect)&&!adb.isConnected())
                         throw new java.io.IOException("Connect failed");
                     progress("GRANT_"+attempt);
-                    if(!"com.myanmar.ledger2d.directimportpreview".equals(getPackageName()))throw new SecurityException("Unexpected package");
+                    if(!"com.myanmar.ledger2d.messengerevidence".equals(getPackageName()))throw new SecurityException("Unexpected package");
                     result=grant(adb);
                     if("GRANTED".equals(result)||"GRANT_DENIED".equals(result)||"MANIFEST_ERROR".equals(result)
                         ||"PACKAGE_ERROR".equals(result)||"GRANT_TIMEOUT".equals(result))break;
@@ -145,7 +145,7 @@ public final class SmartSetupService extends Service {
         Future<String> future=reader.submit(()->{
             StringBuilder output=new StringBuilder();
             // Fixed user-authorized local grant only. No user data reaches the shell.
-            try(AdbStream stream=adb.openStream("shell:pm grant com.myanmar.ledger2d.directimportpreview android.permission.WRITE_SECURE_SETTINGS 2>&1; echo CHERRY_EXIT:$?")){
+            try(AdbStream stream=adb.openStream("shell:pm grant com.myanmar.ledger2d.messengerevidence android.permission.WRITE_SECURE_SETTINGS 2>&1; echo CHERRY_EXIT:$?")){
                 byte[] bytes=new byte[512];
                 while(output.length()<8192&&!Thread.currentThread().isInterrupted()){
                     int n;
