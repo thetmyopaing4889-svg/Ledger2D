@@ -44,8 +44,10 @@ android {
             // Never ask testers to uninstall their ledger to compare Rules layouts.
             // Full Cherry LIVE with SET integration in an isolated debug install.
             // Do not overwrite production, rulespreview, 15s or 3s probe APKs.
-            applicationIdSuffix = ".directimportpreview"
-            versionNameSuffix = "-direct-import-preview"
+            // Isolated phone-only evidence APK; keep production and the earlier preview installed.
+            applicationIdSuffix = ".messengerevidence"
+            versionNameSuffix = "-messenger-evidence-test"
+            buildConfigField("String", "SOURCE_REVISION", "\"${System.getenv("GITHUB_SHA") ?: "unknown"}\"")
         }
         release {
             // Keep the distributable release APK complete. R8/resource shrinking

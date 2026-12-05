@@ -1,12 +1,16 @@
 package com.myanmar.cherrydirectcapture;
 import android.app.*;
 import android.os.Bundle;
+import android.os.Build;
 import android.content.Intent;
 import android.provider.Settings;
 import android.graphics.Color;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import com.myanmar.ledger2d.BuildConfig;
 import com.myanmar.ledger2d.feature.main.DirectEntryJournal;
 
 /** Standalone only: compare candidate text with authorized dummy chats before transfer. */
@@ -17,6 +21,8 @@ public final class BatchActivity extends Activity {
     private int page=0;
     private boolean excluded=false;
     private String batch="";
+    private static final int EXPORT_EVIDENCE_REQUEST=8204;
+    private String pendingEvidenceJson="";
     private final android.os.Handler permissionHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private TextView permissionLabel;
     private Button permissionButton;
@@ -39,6 +45,16 @@ public final class BatchActivity extends Activity {
         footer.setVisibility(View.GONE);PreviewInsets.install(this,root);setContentView(root);
     }
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("page",page);}
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=EXPORT_EVIDENCE_REQUEST)return;
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null){pendingEvidenceJson="";return;}
+        try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){
+            if(out==null)throw new IllegalStateException("Output unavailable");
+            out.write(pendingEvidenceJson.getBytes(StandardCharsets.UTF_8));out.flush();
+            Toast.makeText(this,"Messenger စမ်းသပ်ဒေတာ သိမ်းပြီးပါပြီ။",Toast.LENGTH_LONG).show();
+        }catch(Exception e){error(e);}finally{pendingEvidenceJson="";}
+    }
     @Override protected void onResume(){super.onResume();excluded=false;
         if(setupOnly()){
             if(DirectEntryJournal.hasPendingCapture(this)){finish();return;}
@@ -368,6 +384,34 @@ public final class BatchActivity extends Activity {
         dialog().setTitle("Messenger စစ်ဆေးချက် — စာသားမပါ").setView(contents)
             .setPositiveButton("ပိတ်မည်",null).show();
     }
+    private void exportMessengerEvidence(){
+        try{
+            if(!MessengerStructure.PKG.equals(store.batchPackage(batch))||store.batchState(batch)!=1)
+                throw new IllegalStateException("Stopped Messenger test batch required");
+            JSONArray captures=store.batchRaw(batch),review=store.review(batch);
+            JSONObject evidence=new JSONObject()
+                .put("schema","cherry-messenger-evidence-v1")
+                .put("application_id",BuildConfig.APPLICATION_ID)
+                .put("version_name",BuildConfig.VERSION_NAME)
+                .put("source_revision",BuildConfig.SOURCE_REVISION)
+                .put("device_model",Build.MODEL)
+                .put("android_release",Build.VERSION.RELEASE)
+                .put("sdk_int",Build.VERSION.SDK_INT)
+                .put("exported_at_ms",System.currentTimeMillis())
+                .put("batch_id",batch)
+                .put("chat_title",store.suggestedChat(batch))
+                .put("capture_count",captures.length())
+                .put("captures",captures)
+                .put("review",review)
+                .put("service_diagnostic",CaptureService.messengerDiagnostic(this));
+            pendingEvidenceJson=evidence.toString(2);
+            Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            create.addCategory(Intent.CATEGORY_OPENABLE);
+            create.setType("application/json");
+            create.putExtra(Intent.EXTRA_TITLE,"cherry-messenger-evidence-"+System.currentTimeMillis()+".json");
+            startActivityForResult(create,EXPORT_EVIDENCE_REQUEST);
+        }catch(Exception e){pendingEvidenceJson="";error(e);}
+    }
     private void reviewMenu(){
         try{
             JSONArray rows=store.review(batch);boolean hasHidden=false;
@@ -375,12 +419,13 @@ public final class BatchActivity extends Activity {
             java.util.ArrayList<String> items=new java.util.ArrayList<>();
             java.util.ArrayList<Integer> actions=new java.util.ArrayList<>();
             items.add("Chat အမည် ပြင်ဆင်ရန်");actions.add(0);
+            if(MessengerStructure.PKG.equals(store.batchPackage(batch))){items.add("Messenger စမ်းသပ်ဒေတာ JSON ထုတ်ယူရန်");actions.add(4);}
             items.add("စာစောင် ထပ်ထည့်ရန်");actions.add(1);
             if(hasHidden){items.add(excluded?"ဖယ်ထားသောစာများ ဖျောက်ရန်":"ဖယ်ထားသောစာများ ကြည့်ရန်");actions.add(3);}
             items.add("မပို့ဘဲ ပယ်ဖျက်မည်");actions.add(2);
             dialog().setTitle("စာသားတိုက်စစ်ရန်").setItems(items.toArray(new String[0]),(di,i)->{
                 try{int action=actions.get(i);if(action==0)confirmChat();else if(action==1)editReview(rows,-1);
-                    else if(action==2)onBackPressed();else{excluded=!excluded;draw();}}
+                    else if(action==2)onBackPressed();else if(action==4)exportMessengerEvidence();else{excluded=!excluded;draw();}}
                 catch(Exception e){error(e);}
             }).show();
         }catch(Exception e){error(e);}

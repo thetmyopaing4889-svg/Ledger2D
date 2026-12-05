@@ -11,20 +11,25 @@ import org.json.JSONObject;
 
 final class CaptureStore extends SQLiteOpenHelper {
     private static final int REVIEW_ENGINE=7;
-    CaptureStore(Context c) { super(c.getApplicationContext(), "direct_import_preview.db", null, 7); }
+    private static final int DB_VERSION=8;
+    CaptureStore(Context c) { super(c.getApplicationContext(), "direct_import_preview.db", null, DB_VERSION); }
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE captures(id INTEGER PRIMARY KEY AUTOINCREMENT, pkg TEXT NOT NULL, captured INTEGER NOT NULL, payload TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE captures(id INTEGER PRIMARY KEY AUTOINCREMENT, pkg TEXT NOT NULL, captured INTEGER NOT NULL, payload TEXT NOT NULL, diagnostic TEXT NOT NULL DEFAULT '{}' )");
         createReviewTables(db);
         createBatchTables(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) {
-        if(oldVersion<1 || oldVersion>6 || newVersion!=7) throw new IllegalStateException("Unexpected database version");
+        if(oldVersion<1 || oldVersion>7 || newVersion!=DB_VERSION) throw new IllegalStateException("Unexpected database version");
         if(oldVersion==1) createReviewTables(db);
         if(oldVersion<3) createBatchTables(db);
         if(oldVersion==3) db.execSQL("ALTER TABLE capture_batches ADD COLUMN chat TEXT NOT NULL DEFAULT ''");
         // Never overwrite a legacy review: it can contain manual edits, split
         // messages or explicit include decisions. Mark it for explicit review.
-        if(oldVersion>=3)db.execSQL("ALTER TABLE capture_batches ADD COLUMN review_engine INTEGER NOT NULL DEFAULT 0");
+        if(oldVersion>=3 && oldVersion<7)
+            db.execSQL("ALTER TABLE capture_batches ADD COLUMN review_engine INTEGER NOT NULL DEFAULT 0");
+        // Diagnostic node metadata is isolated to the debug preview database.
+        if(oldVersion<8)
+            db.execSQL("ALTER TABLE captures ADD COLUMN diagnostic TEXT NOT NULL DEFAULT '{}'");
     }
     private void createBatchTables(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE capture_batches(id TEXT PRIMARY KEY, pkg TEXT NOT NULL, state INTEGER NOT NULL, review TEXT, chat TEXT NOT NULL DEFAULT '', review_engine INTEGER NOT NULL DEFAULT 0 )");
@@ -68,17 +73,24 @@ final class CaptureStore extends SQLiteOpenHelper {
         ContentValues v=new ContentValues();v.put("chat",value);
         if(getWritableDatabase().update("capture_batches",v,"id=? AND state=1",new String[]{id})!=1)throw new IllegalStateException("Review unavailable");
     }
-    boolean canAppendCapture(String batch,JSONArray nodes){
+    boolean canAppendCapture(String batch,JSONArray nodes){return canAppendCapture(batch,nodes,new JSONObject());}
+    boolean canAppendCapture(String batch,JSONArray nodes,JSONObject diagnostic){
         if(batchState(batch)!=0)return false;
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*),COALESCE(SUM(length(c.payload)),0) FROM captures c JOIN batch_captures b ON b.capture_id=c.id WHERE b.batch_id=?",new String[]{batch})){
-            return c.moveToFirst()&&c.getInt(0)<30&&c.getLong(1)+nodes.toString().length()<=250000;
+        JSONObject extra=diagnostic==null?new JSONObject():diagnostic;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*),COALESCE(SUM(length(c.payload)),0),COALESCE(SUM(length(c.diagnostic)),0) FROM captures c JOIN batch_captures b ON b.capture_id=c.id WHERE b.batch_id=?",new String[]{batch})){
+            return c.moveToFirst()&&c.getInt(0)<30&&
+                c.getLong(1)+nodes.toString().length()<=250000&&
+                c.getLong(2)+extra.toString().length()<=2000000;
         }
     }
     long saveBatchCapture(String batch,String pkg,JSONArray nodes) {
+        return saveBatchCapture(batch,pkg,nodes,new JSONObject());
+    }
+    long saveBatchCapture(String batch,String pkg,JSONArray nodes,JSONObject diagnostic) {
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
         try {
             if(batchState(batch)!=0 || (!batchPackage(batch).isEmpty()&&!batchPackage(batch).equals(pkg))) throw new IllegalStateException("Inactive batch");
-            long id=save(pkg,nodes);
+            long id=save(pkg,nodes,diagnostic==null?new JSONObject():diagnostic);
             ContentValues v=new ContentValues();v.put("batch_id",batch);v.put("capture_id",id);
             db.insertOrThrow("batch_captures",null,v);
             db.setTransactionSuccessful();return id;
@@ -86,9 +98,11 @@ final class CaptureStore extends SQLiteOpenHelper {
     }
     JSONArray batchRaw(String id) throws JSONException {
         JSONArray out=new JSONArray();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT c.id,c.payload,c.captured,c.pkg FROM captures c JOIN batch_captures b ON b.capture_id=c.id WHERE b.batch_id=? ORDER BY c.id",new String[]{id})){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT c.id,c.payload,c.captured,c.pkg,c.diagnostic FROM captures c JOIN batch_captures b ON b.capture_id=c.id WHERE b.batch_id=? ORDER BY c.id",new String[]{id})){
             while(c.moveToNext()) {
-                JSONObject row=new JSONObject();row.put("capture",c.getLong(0));row.put("nodes",new JSONArray(c.getString(1)));row.put("captured_ms",c.getLong(2));row.put("package",c.getString(3));out.put(row);
+                JSONObject row=new JSONObject();row.put("capture",c.getLong(0));row.put("nodes",new JSONArray(c.getString(1)));
+                row.put("captured_ms",c.getLong(2));row.put("package",c.getString(3));
+                row.put("diagnostic",new JSONObject(c.getString(4)));out.put(row);
             }
         }
         return out;
@@ -154,9 +168,11 @@ final class CaptureStore extends SQLiteOpenHelper {
             db.setTransactionSuccessful();return bodies.size();
         } finally {db.endTransaction();}
     }
-    long save(String pkg, JSONArray nodes) {
+    long save(String pkg, JSONArray nodes) {return save(pkg,nodes,new JSONObject());}
+    long save(String pkg, JSONArray nodes,JSONObject diagnostic) {
         ContentValues v=new ContentValues();
         v.put("pkg",pkg); v.put("captured",System.currentTimeMillis()); v.put("payload",nodes.toString());
+        v.put("diagnostic",(diagnostic==null?new JSONObject():diagnostic).toString());
         return getWritableDatabase().insertOrThrow("captures",null,v);
     }
     int count() {

@@ -383,14 +383,23 @@ public final class CaptureService extends AccessibilityService {
             }
             if(!MessengerStructure.previewSupported(pkg))return;
             JSONArray nodes=new JSONArray();
+            JSONObject messengerCaptureDiagnostic=null;
             if(MessengerStructure.PKG.equals(pkg)){
                 Rect viewport=new Rect();root.getBoundsInScreen(viewport);
                 MessengerDiagnostics evidence=new MessengerDiagnostics();
+                JSONArray nodeDump=new JSONArray();
+                int[] budget=new int[]{0,0,0};
                 recordMessenger("Messenger structure: attempt started");
-                collectMessenger(root,nodes,new int[]{0,0},0,"0",evidence,"","");
+                collectMessenger(root,nodes,nodeDump,budget,0,"0",evidence,"","",viewport);
                 MessengerStructure.Result result=MessengerStructure.filter(nodes,viewport.left,viewport.top,viewport.right,viewport.bottom);
                 recordMessenger(evidence.report(result.reason,result.messages.length(),viewport.width(),viewport.height())+"\nexcludedMediaOrLink="+result.excludedMedia);
                 recordCapture(source+": messenger "+result.reason+"; candidates="+result.messages.length());
+                messengerCaptureDiagnostic=new JSONObject()
+                    .put("viewport",new JSONArray().put(viewport.left).put(viewport.top).put(viewport.right).put(viewport.bottom))
+                    .put("node_dump",nodeDump).put("visited_nodes",budget[0])
+                    .put("node_dump_truncated",budget[2]>0)
+                    .put("filter_reason",result.reason).put("filtered_message_count",result.messages.length())
+                    .put("excluded_media_or_link",result.excludedMedia);
                 if(result.messages.length()==0){toast("Chat စာစောင် အတည်မပြုနိုင်ပါ — မူရင်း Chat ကို ပြန်စစ်ပါ");return;}
                 if(!observedTitle.isEmpty()&&!observedTitle.equals(result.title)){
                     toast("Chat အမည် မတူပါ။ ယခု Chat မှ မဖမ်းပါ");return;
@@ -421,8 +430,8 @@ public final class CaptureService extends AccessibilityService {
                 if(!screen.title.isEmpty())observedTitle=screen.title;
                 recordCapture(source+": saved "+pkg+"; id="+savedId+"; nodes="+nodes.length());
             }else{
-                if(!store.canAppendCapture(sessionId,nodes)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
-                long savedId=store.saveBatchCapture(sessionId,pkg,nodes);
+                if(!store.canAppendCapture(sessionId,nodes,messengerCaptureDiagnostic)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
+                long savedId=store.saveBatchCapture(sessionId,pkg,nodes,messengerCaptureDiagnostic);
                 if(MessengerStructure.PKG.equals(pkg))observedTitle=MessengerStructure.titleFromNodes(nodes);
                 recordCapture(source+": saved "+pkg+"; id="+savedId+"; nodes="+nodes.length());
             }
@@ -442,29 +451,74 @@ public final class CaptureService extends AccessibilityService {
         String id=node.getUniqueId();
         return id==null||id.length()>256?"":id;
     }
-    private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,int[] budget,int depth,String path,MessengerDiagnostics evidence,String parentId,String parentClass)throws Exception{
+    private static void appendMessengerDiagnostic(JSONArray dump,AccessibilityNodeInfo node,String path,
+            String text,String desc,String label,boolean media,boolean composer,
+            String parentId,String parentClass,Rect bounds,Rect viewport,int[] budget)throws Exception{
+        String cls=String.valueOf(node.getClassName());
+        String view=node.getViewIdResourceName()==null?"":node.getViewIdResourceName();
+        String lower=view.toLowerCase(java.util.Locale.ROOT);
+        boolean structural=node.getChildCount()>0&&(
+            cls.contains("ViewGroup")||cls.contains("RecyclerView")||
+            lower.contains("message")||lower.contains("thread")||lower.contains("bubble")||
+            lower.contains("chat")||lower.contains("list")||lower.contains("recycler"));
+        AccessibilityNodeInfo.CollectionItemInfo item=node.getCollectionItemInfo();
+        if(!(composer||media||!label.isEmpty()||item!=null||structural))return;
+        if(dump.length()>=800){budget[2]=1;return;}
+        boolean intersects=bounds.right>viewport.left&&bounds.left<viewport.right&&
+            bounds.bottom>viewport.top&&bounds.top<viewport.bottom;
+        JSONObject row=new JSONObject()
+            .put("path",path).put("class",cls).put("view_id",view)
+            .put("parent_id",parentId).put("parent_class",parentClass)
+            .put("bounds",new JSONArray().put(bounds.left).put(bounds.top).put(bounds.right).put(bounds.bottom))
+            .put("intersects_viewport",intersects)
+            .put("clipped_left",bounds.left<viewport.left).put("clipped_top",bounds.top<viewport.top)
+            .put("clipped_right",bounds.right>viewport.right).put("clipped_bottom",bounds.bottom>viewport.bottom)
+            .put("visible",node.isVisibleToUser()).put("clickable",node.isClickable())
+            .put("scrollable",node.isScrollable()).put("selected",node.isSelected())
+            .put("long_clickable",node.isLongClickable()).put("focusable",node.isFocusable())
+            .put("editable",node.isEditable()).put("child_count",node.getChildCount())
+            .put("window_id",node.getWindowId()).put("node_unique_id",sourceNodeId(node));
+        if(item!=null){
+            row.put("collection_row_index",item.getRowIndex()).put("collection_row_span",item.getRowSpan())
+                .put("collection_column_index",item.getColumnIndex()).put("collection_column_span",item.getColumnSpan());
+            if(Build.VERSION.SDK_INT>=28)row.put("collection_heading",item.isHeading()).put("collection_selected",item.isSelected());
+        }
+        if(composer)row.put("composer",true);
+        if(media)row.put("media_node",true);
+        if(!label.isEmpty()){
+            boolean fromText=!MessengerStructure.relevantLabel(text,"").isEmpty();
+            boolean fromDescription=!MessengerStructure.relevantLabel("",desc).isEmpty();
+            row.put("label",label).put("raw_text",text).put("raw_content_description",desc)
+                .put("label_source",fromText&&fromDescription?"text+description":fromText?"text":"content_description")
+                .put("label_kind",MessengerStructure.isHeaderLabel(label)?"HEADER":"MESSAGE");
+        }
+        dump.put(row);
+    }
+    private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,JSONArray dump,
+            int[] budget,int depth,String path,MessengerDiagnostics evidence,String parentId,
+            String parentClass,Rect viewport)throws Exception{
         if(depth>100||++budget[0]>5000)throw new IllegalStateException("Tree limit");
         if(!node.isVisibleToUser()||node.isPassword()||node.getPackageName()==null||
             !MessengerStructure.PKG.contentEquals(node.getPackageName()))return;
         Rect b=new Rect();node.getBoundsInScreen(b);
         if(b.width()>0&&b.height()>0){
-            if(node.isEditable()){
-                evidence.observe("","",true,path,node.getViewIdResourceName(),String.valueOf(node.getClassName()),b.left,b.top,b.right,b.bottom);
-                out.put(new JSONObject().put("composer",true).put("path",path)
-                    .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
-                return;
-            }
             String text=node.getText()==null?"":node.getText().toString();
             String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
             String className=String.valueOf(node.getClassName()),viewId=node.getViewIdResourceName();
-            evidence.observe(text,desc,false,path,viewId,className,b.left,b.top,b.right,b.bottom);
-            if(DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass)){
+            boolean composer=node.isEditable();
+            boolean media=DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass);
+            String label=MessengerStructure.relevantLabel(text,desc);
+            evidence.observe(text,desc,composer,path,viewId,className,b.left,b.top,b.right,b.bottom);
+            if(composer){
+                out.put(new JSONObject().put("composer",true).put("path",path)
+                    .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
+            }
+            if(media){
                 out.put(new JSONObject().put("media_node",true).put("path",path)
                     .put("view_id",viewId).put("class",className)
                     .put("parent_id",parentId).put("parent_class",parentClass)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
             }
-            String label=MessengerStructure.relevantLabel(text,desc);
             if(!label.isEmpty()){
                 budget[1]+=label.length();
                 if(budget[1]>100000)throw new IllegalStateException("Text limit");
@@ -474,11 +528,15 @@ public final class CaptureService extends AccessibilityService {
                     .put("parent_id",parentId).put("parent_class",parentClass)
                     .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
             }
+            appendMessengerDiagnostic(dump,node,path,text,desc,label,media,composer,
+                parentId,parentClass,b,viewport,budget);
+            if(composer)return;
         }
         for(int i=0;i<node.getChildCount();i++){
             AccessibilityNodeInfo child=node.getChild(i);
-            if(child!=null)try{collectMessenger(child,out,budget,depth+1,path+"/"+i,evidence,
-                node.getViewIdResourceName()==null?"":node.getViewIdResourceName(),String.valueOf(node.getClassName()));}finally{child.recycle();}
+            if(child!=null)try{collectMessenger(child,out,dump,budget,depth+1,path+"/"+i,evidence,
+                node.getViewIdResourceName()==null?"":node.getViewIdResourceName(),String.valueOf(node.getClassName()),viewport);}
+            finally{child.recycle();}
         }
     }
     // No content is read on an accessibility event. Only this explicit click traverses the tree.
