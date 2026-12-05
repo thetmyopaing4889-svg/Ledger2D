@@ -481,7 +481,8 @@ public final class CaptureService extends AccessibilityService {
         if(item!=null){
             row.put("collection_row_index",item.getRowIndex()).put("collection_row_span",item.getRowSpan())
                 .put("collection_column_index",item.getColumnIndex()).put("collection_column_span",item.getColumnSpan());
-            if(Build.VERSION.SDK_INT>=28)row.put("collection_heading",item.isHeading()).put("collection_selected",item.isSelected());
+            row.put("collection_heading",item.isHeading());
+            if(Build.VERSION.SDK_INT>=21)row.put("collection_selected",item.isSelected());
         }
         if(composer)row.put("composer",true);
         if(media)row.put("media_node",true);
@@ -506,7 +507,7 @@ public final class CaptureService extends AccessibilityService {
             String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
             String className=String.valueOf(node.getClassName()),viewId=node.getViewIdResourceName();
             boolean composer=node.isEditable();
-            boolean media=DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass);
+            boolean media=!composer&&DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass);
             String label=MessengerStructure.relevantLabel(text,desc);
             evidence.observe(text,desc,composer,path,viewId,className,b.left,b.top,b.right,b.bottom);
             if(composer){
