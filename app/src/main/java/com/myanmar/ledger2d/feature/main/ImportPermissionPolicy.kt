@@ -18,3 +18,9 @@ internal fun importNext(s:ImportPermissionSnapshot):ImportNext=when(s.state){
     ImportPermissionState.DISABLED->ImportNext.SETUP
     ImportPermissionState.UNKNOWN->ImportNext.RETRY
 }
+
+/** Only isolated, authorized debug installs expose the experimental import screen. */
+internal fun useDirectQuickEntry(quickEntry:Boolean, entryId:Long, debug:Boolean, applicationId:String):Boolean =
+    quickEntry && entryId == 0L && debug &&
+        (applicationId == "com.myanmar.ledger2d.directimportpreview" ||
+         applicationId == "com.myanmar.ledger2d.messengerevidence")

@@ -163,7 +163,9 @@ import kotlinx.coroutines.launch
     if(dialog=="setup")AlertDialog(onDismissRequest={dialog=""},shape=RoundedCornerShape(24.dp),
         title={Text("🍒 Import ဖွင့်ရန်",color=AppColors.PrimaryDeep,fontWeight=FontWeight.Bold)},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("Accessibility Settings → Cherry Direct Import Preview → Allow ကို ဖွင့်ပါ။")
+            val serviceLabel = if(c.packageName=="com.myanmar.ledger2d.messengerevidence")
+                "Cherry Messenger Evidence Test" else "Cherry Direct Import Preview"
+            Text("Accessibility Settings → $serviceLabel → Allow ကို ဖွင့်ပါ။")
             Text("ရွေးထားတဲ့ Chat မှာ 🍒 နှိပ်မှသာ မြင်ရတဲ့စာကို ဖုန်းထဲ ရယူမယ်။ Settings မှာ ပြန်ပိတ်နိုင်ပါတယ်။",style=MaterialTheme.typography.bodySmall)
             if(android.os.Build.VERSION.SDK_INT>=30)
                 TextButton(onClick={dialog="";if(!DirectImportPlatform.advanced(c))unavailable()}){

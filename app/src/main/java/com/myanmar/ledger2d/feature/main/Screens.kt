@@ -1237,8 +1237,8 @@ fun CustomerFormScreen(vm:LedgerViewModel,id:Long,agentId:Long,onBack:()->Unit){
 }
 @Composable
 fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: Long, onBack: () -> Unit, entryId: Long = 0L, quickEntry: Boolean = false) {
-    if (quickEntry && entryId == 0L && com.myanmar.ledger2d.BuildConfig.DEBUG &&
-        com.myanmar.ledger2d.BuildConfig.APPLICATION_ID.endsWith(".directimportpreview")) {
+    if (useDirectQuickEntry(quickEntry, entryId, com.myanmar.ledger2d.BuildConfig.DEBUG,
+            com.myanmar.ledger2d.BuildConfig.APPLICATION_ID)) {
         DirectQuickEntryScreen(vm,onBack)
         return
     }

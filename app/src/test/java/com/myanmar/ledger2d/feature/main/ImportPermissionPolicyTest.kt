@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImportPermissionPolicyTest {
+    @Test fun directQuickEntryRoutesOnlyAuthorizedNewDebugPreviews(){
+        val authorized = setOf("com.myanmar.ledger2d.directimportpreview", "com.myanmar.ledger2d.messengerevidence")
+        val packages = authorized + setOf("com.myanmar.ledger2d", "com.myanmar.ledger2d.rulespreview",
+            "com.myanmar.ledger2d.setintegrationtest", "other.messengerevidence", "")
+        for(pkg in packages)for(debug in listOf(false,true))
+            for(quick in listOf(false,true))for(entry in listOf(0L,1L,99L)){
+                assertEquals("$pkg/$debug/$quick/$entry", debug && quick && entry==0L && pkg in authorized,
+                    useDirectQuickEntry(quick,entry,debug,pkg))
+            }
+    }
+    @Test fun actualDebugVariantExposesImportScreen(){
+        val pkg = com.myanmar.ledger2d.BuildConfig.APPLICATION_ID
+        if(com.myanmar.ledger2d.BuildConfig.DEBUG && pkg=="com.myanmar.ledger2d.messengerevidence"){
+            assertTrue(useDirectQuickEntry(true,0L,true,pkg))
+            val screen = java.io.File("src/main/java/com/myanmar/ledger2d/feature/main/Screens.kt").readText()
+            assertTrue(screen.contains("if (useDirectQuickEntry(quickEntry, entryId,"))
+            assertTrue(screen.contains("DirectQuickEntryScreen(vm,onBack)"))
+        }
+    }
     @Test fun onlyLiveReadyCanReveal(){
         for(state in ImportPermissionState.entries)for(special in listOf(false,true)){
             val s=ImportPermissionSnapshot(state,special)
