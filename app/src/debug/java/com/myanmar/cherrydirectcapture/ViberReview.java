@@ -31,7 +31,7 @@ final class ViberReview {
     static JSONArray build(JSONArray captures)throws JSONException{
         List<JSONObject> active=new ArrayList<>(),hidden=new ArrayList<>();
         BatchLogic.PendingRows pending=new BatchLogic.PendingRows();
-        ViberStructure.Screen previous=null;List<JSONObject> prevRows=new ArrayList<>();
+        ViberStructure.Screen previous=null;JSONObject prevSnap=null;List<JSONObject> prevRows=new ArrayList<>();
         for(int c=0;c<captures.length();c++){
             JSONObject snap=captures.getJSONObject(c);ViberStructure.Screen screen=screen(snap);
             JSONArray nodes=snap.getJSONArray("nodes");List<JSONObject> next=new ArrayList<>();Set<Integer> used=new HashSet<>();
@@ -43,7 +43,9 @@ final class ViberReview {
                 if(!m.eligible)row.put("locked_excluded",true);
                 next.add(row);used.add(m.node.index);
             }
-            ViberStructure.Match match=previous==null?null:ViberStructure.overlap(previous,screen);
+            boolean scopeConflict=DeviceOverlapEvidence.windowConflict(prevSnap,snap);
+            ViberStructure.Match match=previous==null||scopeConflict?null:ViberStructure.overlap(previous,screen);
+            if(match==null&&previous!=null&&!scopeConflict)match=DeviceOverlapEvidence.viberMissingTime(prevSnap,previous,snap,screen);
             boolean hadStrongMatch=match!=null;
             // Align the raw message timeline first. Filtered media rows remain anchors only.
             int anchor=-1;
@@ -56,7 +58,7 @@ final class ViberReview {
                 if(match!=null&&((match.newStart>0&&anchor!=0)||(match.newStart+match.count<next.size()&&anchor+match.count!=active.size())))match=null;
             }
             if(match==null){
-                ViberStructure.Match single=!hadStrongMatch&&previous!=null?ViberStructure.singleOverlapCandidate(previous,screen):null;
+                ViberStructure.Match single=!hadStrongMatch&&previous!=null&&!scopeConflict?ViberStructure.singleOverlapCandidate(previous,screen):null;
                 boolean linked=false;
                 if(single!=null){
                     JSONObject candidate=next.get(single.newStart),original=prevRows.get(single.oldStart);
@@ -89,6 +91,8 @@ final class ViberReview {
                         original.put("include",false);original.put("kind","MEDIA_EXCLUDED");original.put("locked_excluded",true);
                         duplicate.put("locked_excluded",true);
                     }
+                    if(original.optString("sent_time").isEmpty()&&!duplicate.optString("sent_time").isEmpty())
+                        original.put("sent_time",duplicate.optString("sent_time"));
                     duplicate.put("include",false);duplicate.put("kind","SCROLL_OVERLAP");duplicate.put("overlap_of",original.getString("source"));
                     hidden.add(duplicate);next.set(n,original);
                 }
@@ -106,7 +110,7 @@ final class ViberReview {
                 else r.put("kind",screen.knownUi.contains(i)?"VIBER_UI":"UNRECOGNIZED_NODE");
                 hidden.add(r);
             }
-            previous=screen;prevRows=next;
+            previous=screen;prevSnap=snap;prevRows=next;
         }
         // Keep overlap resolution independent of preview selection. Only filter a fresh
         // review here; persisted choices and manual edits remain untouched.

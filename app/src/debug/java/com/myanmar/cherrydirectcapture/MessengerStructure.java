@@ -210,6 +210,28 @@ final class MessengerStructure {
         if(!compatibleAnchor(p,q)||frequency(prev,k)!=1||frequency(next,k)!=1)return false;
         return OverlapEvidence.edgeGeometry(rect(p),rect(q),forward,isolated);
     }
+    private static int[] clippedSingleOffset(JSONObject previous,JSONArray prev,JSONObject snap,JSONArray next){
+        if(prev.length()==0||next.length()==0||prev.length()==1&&next.length()==1)return null;
+        for(int n=2;n<=Math.min(prev.length(),next.length());n++){
+            boolean f=true,r=true;
+            for(int k=0;k<n;k++){
+                f&=key(prev.optJSONObject(prev.length()-n+k)).equals(key(next.optJSONObject(k)));
+                r&=key(prev.optJSONObject(k)).equals(key(next.optJSONObject(next.length()-n+k)));
+            }
+            if(f||r)return null;
+        }
+        int[][] candidates={{prev.length()-1,0},{0,next.length()-1}};
+        int[] result=null;
+        for(int d=0;d<2;d++){
+            int i=candidates[d][0],j=candidates[d][1];
+            JSONObject p=prev.optJSONObject(i),q=next.optJSONObject(j);
+            String k=key(p);
+            if(!compatibleAnchor(p,q)||frequency(prev,k)!=1||frequency(next,k)!=1||
+                !DeviceOverlapEvidence.messengerClip(previous,p,snap,q,d==0))continue;
+            if(result!=null)return null;result=candidates[d];
+        }
+        return result;
+    }
     private static JSONObject reviewRow(JSONObject snap,JSONObject n,int i,int c,boolean uncertain,boolean repeat)throws JSONException{
         String body=n.getString("text");
         return new JSONObject().put("source",snap.getLong("capture")+":"+(i+1))
@@ -238,15 +260,17 @@ final class MessengerStructure {
         BatchLogic.PendingRows pending=new BatchLogic.PendingRows();
         List<JSONArray> history=new ArrayList<>();
         List<JSONObject> historyFirst=new ArrayList<>();
-        JSONArray prev=null;JSONObject prevFirst=null;
+        JSONArray prev=null;JSONObject prevFirst=null,prevSnap=null;
+        int segmentHistoryStart=0;
         Set<String> previousBodies=new HashSet<>();
         for(int c=0;c<raw.length();c++){
             JSONObject snap=raw.getJSONObject(c);JSONArray nodes=snap.getJSONArray("nodes");
             int prevStart=prevFirst==null?0:out.indexOf(prevFirst);
-            Integer d=prev==null?null:offset(prev,nodes);
+            boolean scopeConflict=DeviceOverlapEvidence.windowConflict(prevSnap,snap);
+            Integer d=prev==null||scopeConflict?null:offset(prev,nodes);
             Integer start=d==null?null:prevStart+d;
             if(start!=null&&!placement(nodes,timeline,start,prevStart,prev.length()))start=null;
-            int[] single=prev!=null&&start==null?singleOffset(prev,nodes):null;
+            int[] single=prev!=null&&start==null&&!scopeConflict?singleOffset(prev,nodes):null;
             boolean weak=false;
             if(single!=null){
                 int candidate=prevStart+single[0]-single[1];
@@ -257,7 +281,7 @@ final class MessengerStructure {
                     // A return scroll can revisit an earlier screen. Require an
                     // independent strong ordered match to the same placement.
                     boolean agrees=false,conflict=false;
-                    for(int h=0;h<history.size();h++){
+                    for(int h=segmentHistoryStart;h<history.size();h++){
                         int hs=out.indexOf(historyFirst.get(h));
                         Integer hd=offset(history.get(h),nodes);
                         if(hs<0||hd==null||!placement(nodes,timeline,hs+hd,hs,history.get(h).length()))continue;
@@ -266,10 +290,12 @@ final class MessengerStructure {
                     if(agrees&&!conflict&&placement(nodes,timeline,candidate,prevStart,prev.length()))start=candidate;
                 }
             }
+            int[] clip=prev!=null&&start==null&&single==null&&!scopeConflict?clippedSingleOffset(prevSnap,prev,snap,nodes):null;
+            JSONObject clipAnchor=clip==null?null:out.get(prevStart+clip[0]);
             boolean uncertain=prev!=null&&start==null;
             if(uncertain){
                 for(JSONObject row:out)row.put("unlinked_capture",true);
-                history.clear();historyFirst.clear(); // do not link across disconnected captures
+                segmentHistoryStart=history.size(); // retain distinct islands, do not link across unverified scope
             }
             if(start==null)start=timeline.size();
             int prepend=Math.max(0,-start);
@@ -296,10 +322,12 @@ final class MessengerStructure {
                     continue;
                 }
                 JSONObject row=reviewRow(snap,n,i,c,uncertain,uncertain&&previousBodies.contains(n.getString("text")));
+                if(clip!=null&&i==clip[1])row.put("possible_overlap",true).put("possible_overlap_reviewed",false)
+                    .put("clip_overlap_candidate",true).put("overlap_of",clipAnchor.getString("source"));
                 timeline.add(n);out.add(row);
             }
             for(int i=0;i<nodes.length();i++)previousBodies.add(nodes.getJSONObject(i).getString("text"));
-            prev=nodes;prevFirst=out.get(start);
+            prev=nodes;prevSnap=snap;prevFirst=out.get(start);
             history.add(nodes);historyFirst.add(prevFirst);
         }
         for(JSONObject row:pending.expand(out))rows.put(row);

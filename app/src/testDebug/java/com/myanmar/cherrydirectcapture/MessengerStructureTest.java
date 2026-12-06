@@ -166,6 +166,42 @@ public class MessengerStructureTest{
         JSONArray rows=MessengerStructure.review(raw);assertEquals(6,rows.length());
         for(int i=0;i<6;i++)assertEquals(String.valueOf((char)('A'+i)),rows.getJSONObject(i).getString("body"));
     }
+    private JSONObject devicePane(JSONObject snap,int window)throws Exception{
+        JSONArray dump=new JSONArray().put(n("Demo"+MessengerStructure.HEADER,"0/1/0",10,50)
+            .put("label_kind","HEADER").put("window_id",window))
+            .put(n("","0/1/2",700,750).put("composer",true))
+            .put(new JSONObject().put("path","0/1/1").put("bounds",new JSONArray().put(0).put(50).put(500).put(690)));
+        return snap.put("diagnostic",new JSONObject().put("node_dump",dump).put("node_dump_truncated",false));
+    }
+    @Test public void deviceFifteenSixteenSeventeenClippedCandidateIsVisibleAndIndependent()throws Exception{
+        for(int clipHeight:new int[]{153,100}){
+            JSONObject a=devicePane(snapshotWithBounds(15,new String[]{"A"},new int[]{690-clipHeight},new int[]{690}),10);
+            JSONObject b=devicePane(snapshotWithBounds(16,new String[]{"A","B"},new int[]{350,520},new int[]{512,690}),10);
+            JSONObject c=devicePane(snapshotWithBounds(17,new String[]{"A","B","C","D","E"},
+                new int[]{100,270,450,510,570},new int[]{262,440,490,550,610}),10);
+            JSONArray raw=new JSONArray().put(a).put(b).put(c);String before=raw.toString();
+            JSONArray rows=MessengerStructure.review(raw);assertEquals(6,rows.length());
+            JSONObject candidate=rows.getJSONObject(1);
+            assertTrue(candidate.getBoolean("include"));assertTrue(candidate.getBoolean("clip_overlap_candidate"));
+            assertEquals("15:1",candidate.getString("overlap_of"));
+            assertEquals("17:1",candidate.getJSONArray("overlap_sources").getString(0));
+            assertFalse(rows.getJSONObject(0).has("overlap_sources"));
+            assertEquals(before,raw.toString());assertTrue(MessengerStructure.requiresManualAcknowledgement(raw,rows));
+            BatchLogic.setManualReviewIncluded(candidate,false);int included=0;
+            for(int i=0;i<rows.length();i++)if(rows.getJSONObject(i).getBoolean("include"))included++;
+            assertEquals(5,included);BatchLogic.setManualReviewIncluded(candidate,true);
+            assertTrue(candidate.getBoolean("include"));
+        }
+    }
+    @Test public void clippingDoesNotRelaxInteriorOrDifferentWindow()throws Exception{
+        JSONObject a=devicePane(snapshotWithBounds(1,new String[]{"A"},new int[]{490},new int[]{590}),10);
+        JSONObject b=devicePane(snapshotWithBounds(2,new String[]{"A","B"},new int[]{350,520},new int[]{512,690}),10);
+        JSONArray raw=new JSONArray().put(a).put(b);
+        assertFalse(MessengerStructure.review(raw).getJSONObject(1).optBoolean("clip_overlap_candidate"));
+        a=devicePane(snapshotWithBounds(1,new String[]{"A"},new int[]{590},new int[]{690}),11);
+        raw=new JSONArray().put(a).put(b);
+        assertFalse(MessengerStructure.review(raw).getJSONObject(1).optBoolean("clip_overlap_candidate"));
+    }
     @Test public void sameTextAtDifferentMessageGeometryIsPreserved()throws Exception{
         JSONArray one=base().put(n("Sender, same message"+MessengerStructure.TAIL,"0/1/1/0",100,180));
         JSONArray two=base().put(n("Sender, same message"+MessengerStructure.TAIL,"0/1/1/0",220,300));

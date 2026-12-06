@@ -112,6 +112,35 @@ public class ViberReviewOverlapPipelineTest {
         BatchLogic.setManualReviewIncluded(rows.get(3),true);
         assertEquals(6,rows.stream().filter(r->r.optBoolean("include")).count());
     }
+    private static void indexed(JSONObject snap,int first,int count,int window)throws Exception{
+        JSONArray meta=new JSONArray().put(new JSONObject().put("path","0/1/1")
+            .put("view_id",ViberStructure.ID+"conversation_recycler_view").put("window_id",window)
+            .put("collection_column_count",1).put("collection_row_count",count));
+        ViberStructure.Screen screen=ViberReview.screen(snap);
+        for(int i=0;i<screen.timeline.size();i++){
+            ViberStructure.Message m=screen.timeline.get(i);
+            meta.put(new JSONObject().put("path",CaptureEvidence.parentPath(m.node.path))
+                .put("window_id",window).put("collection_row_index",first+i).put("collection_row_span",1)
+                .put("collection_column_index",0).put("bounds",new JSONArray().put(0).put(m.node.bounds[1]-5).put(600).put(m.node.bounds[3]+5)));
+        }
+        snap.put("diagnostic",new JSONObject().put("window_id",window).put("node_metadata_incomplete",false).put("node_metadata",meta));
+    }
+    @Test public void deviceSixSevenMissingTimeUsesCorroboratedIndexAndRetainsKnownTime()throws Exception{
+        JSONArray a=header(),b=header();
+        add(a,0,"11 1000","12:06 PM",100,false);add(a,1,"22 1000","12:07 PM",200,false);add(a,2,"33 1000",null,300,false);
+        add(b,0,"22 1000","12:07 PM",100,false);add(b,1,"33 1000","12:08 PM",200,false);
+        add(b,2,"44 1000","12:08 PM",300,false);add(b,3,"55 1000","12:09 PM",400,false);
+        JSONObject x=snapshot(6,a),y=snapshot(7,b);indexed(x,14,30,10);indexed(y,15,30,10);
+        JSONArray raw=new JSONArray().put(x).put(y);String before=raw.toString();
+        JSONArray rows=ViberReview.build(raw);List<JSONObject> included=new ArrayList<>();
+        for(JSONObject row:messages(rows))if(row.optBoolean("include"))included.add(row);
+        assertEquals(Arrays.asList("11 1000","22 1000","33 1000","44 1000","55 1000"),bodies(included));
+        assertEquals("12:08 PM",included.get(2).getString("sent_time"));
+        assertEquals(2,countKind(rows,"SCROLL_OVERLAP"));assertEquals(before,raw.toString());
+        indexed(y,15,31,10);assertNull(DeviceOverlapEvidence.viberMissingTime(x,ViberReview.screen(x),y,ViberReview.screen(y)));
+        indexed(y,16,30,10);assertNull(DeviceOverlapEvidence.viberMissingTime(x,ViberReview.screen(x),y,ViberReview.screen(y)));
+        indexed(y,15,30,11);assertEquals(0,countKind(ViberReview.build(raw),"SCROLL_OVERLAP"));
+    }
     @Test public void evidenceReportsMissingTimestampAndPreservesReplay()throws Exception{
         JSONArray a=header(),b=header();
         add(a,0,"A 11","10:00 AM",100,false);add(a,1,"B 22","10:01 AM",200,false);add(a,2,"C 33","10:02 AM",300,false);

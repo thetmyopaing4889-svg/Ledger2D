@@ -327,6 +327,8 @@ public final class BatchActivity extends Activity {
                 bubble.setBackground(rounded(style==null?0xff262630:style.darkBubble(),style==null?14:style.radius));
                 bubble.setPadding(dp(12),dp(10),dp(12),dp(8));
                 TextView body=text(r.getString("body"),17,0xfff1f1f6);body.setTextIsSelectable(true);bubble.addView(body);
+                if(r.optBoolean("clip_overlap_candidate")&&!r.optBoolean("possible_overlap_reviewed"))
+                    bubble.addView(text("ထပ်နိုင်ခြေ",11,0xffb9bac7));
                 String time=r.optString("sent_time","");
                 if(!viber&&time.isEmpty())time=r.optString("time_hint","");
                 if(!time.isEmpty()){TextView stamp=text(time,12,0xffb9bac7);stamp.setGravity(Gravity.END);bubble.addView(stamp);}
