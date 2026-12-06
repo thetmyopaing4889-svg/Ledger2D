@@ -384,6 +384,7 @@ public final class CaptureService extends AccessibilityService {
             if(!MessengerStructure.previewSupported(pkg))return;
             JSONArray nodes=new JSONArray();
             JSONObject messengerCaptureDiagnostic=null;
+            JSONObject viberCaptureDiagnostic=null;
             if(MessengerStructure.PKG.equals(pkg)){
                 Rect viewport=new Rect();root.getBoundsInScreen(viewport);
                 MessengerDiagnostics evidence=new MessengerDiagnostics();
@@ -405,7 +406,16 @@ public final class CaptureService extends AccessibilityService {
                     toast("Chat အမည် မတူပါ။ ယခု Chat မှ မဖမ်းပါ");return;
                 }
                 nodes=result.messages;
-            }else scan(root,pkg,nodes,new int[]{0,0},0,"0","","");
+            }else{
+                Rect viewport=new Rect();root.getBoundsInScreen(viewport);
+                JSONArray metadata=new JSONArray();
+                int[] budget=new int[]{0,0,0};
+                scan(root,pkg,nodes,budget,0,"0","","",metadata);
+                viberCaptureDiagnostic=new JSONObject()
+                    .put("viewport",new JSONArray().put(viewport.left).put(viewport.top).put(viewport.right).put(viewport.bottom))
+                    .put("window_id",root.getWindowId()).put("visited_nodes",budget[0])
+                    .put("node_metadata",metadata).put("node_metadata_incomplete",budget[2]>0);
+            }
             if(nodes.length()==0) { recordCapture(source+": no visible text nodes"); toast("မြင်ရသောစာသား မရရှိပါ"); return; }
             if(!CapturePolicy.allowExplicit(armed(),locked(),ownActivityVisible,selfTest,pkg)) {
                 recordCapture(source+": cancelled"); return;
@@ -425,8 +435,8 @@ public final class CaptureService extends AccessibilityService {
                 if(!observedTitle.isEmpty()&&!screen.title.isEmpty()&&!observedTitle.equals(screen.title)){
                     toast("Chat မတူပါ။ Stop နှိပ်ပြီး ပြန်စပါ");return;
                 }
-                if(!store.canAppendCapture(sessionId,nodes)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
-                long savedId=store.saveBatchCapture(sessionId,pkg,nodes);
+                if(!store.canAppendCapture(sessionId,nodes,viberCaptureDiagnostic)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
+                long savedId=store.saveBatchCapture(sessionId,pkg,nodes,viberCaptureDiagnostic);
                 if(!screen.title.isEmpty())observedTitle=screen.title;
                 recordCapture(source+": saved "+pkg+"; id="+savedId+"; nodes="+nodes.length());
             }else{
@@ -544,7 +554,7 @@ public final class CaptureService extends AccessibilityService {
     }
     // No content is read on an accessibility event. Only this explicit click traverses the tree.
     // Preserve raw parent/child candidates and duplicates for feasibility review, not message counts.
-    private static void scan(AccessibilityNodeInfo node,String pkg,JSONArray out,int[] budget,int depth,String path,String parentId,String parentClass) throws Exception {
+    private static void scan(AccessibilityNodeInfo node,String pkg,JSONArray out,int[] budget,int depth,String path,String parentId,String parentClass,JSONArray metadata) throws Exception {
         if(depth>100 || ++budget[0]>5000) throw new IllegalStateException("Tree limit");
         if(!node.isVisibleToUser() || node.isPassword() || node.isEditable()) return;
         if(node.getPackageName()==null || !pkg.contentEquals(node.getPackageName())) return;
@@ -553,6 +563,29 @@ public final class CaptureService extends AccessibilityService {
         String viewId=node.getViewIdResourceName()==null?"":node.getViewIdResourceName();
         String className=String.valueOf(node.getClassName());
         boolean mediaNode=DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass);
+        // Metadata is kept separately from the unchanged engine input. No extra traversal.
+        if(ViberStructure.PKG.equals(pkg))try{
+            AccessibilityNodeInfo.CollectionItemInfo item=node.getCollectionItemInfo();
+            AccessibilityNodeInfo.CollectionInfo collection=node.getCollectionInfo();
+            boolean relevant=(ViberStructure.ID+"textMessageView").equals(viewId)||
+                (ViberStructure.ID+"timestampView").equals(viewId)||mediaNode||item!=null||collection!=null||node.isScrollable();
+            if(relevant){
+                if(metadata.length()>=100)budget[2]=1;
+                else{
+                    Rect b=new Rect();node.getBoundsInScreen(b);
+                    JSONObject m=new JSONObject().put("path",path).put("view_id",viewId)
+                        .put("node_unique_id",sourceNodeId(node)).put("window_id",node.getWindowId())
+                        .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom))
+                        .put("scrollable",node.isScrollable());
+                    if(item!=null)m.put("collection_row_index",item.getRowIndex())
+                        .put("collection_row_span",item.getRowSpan()).put("collection_column_index",item.getColumnIndex())
+                        .put("collection_column_span",item.getColumnSpan());
+                    if(collection!=null)m.put("collection_row_count",collection.getRowCount())
+                        .put("collection_column_count",collection.getColumnCount());
+                    metadata.put(m);
+                }
+            }
+        }catch(Exception diagnosticFailure){budget[2]=1;}
         // Keep a bounded structural marker for an attachment even when Android exposes
         // no text/contentDescription for its image/video node.
         if(!text.isEmpty() || !desc.isEmpty() || mediaNode) {
@@ -580,7 +613,7 @@ public final class CaptureService extends AccessibilityService {
         for(int i=0;i<node.getChildCount();i++) {
             AccessibilityNodeInfo child=node.getChild(i);
             if(child!=null) try { scan(child,pkg,out,budget,depth+1,path+"/"+i,
-                node.getViewIdResourceName()==null?"":node.getViewIdResourceName(),String.valueOf(node.getClassName())); } finally { child.recycle(); }
+                node.getViewIdResourceName()==null?"":node.getViewIdResourceName(),String.valueOf(node.getClassName()),metadata); } finally { child.recycle(); }
         }
     }
     private void toast(String s) { Toast.makeText(this,s,Toast.LENGTH_SHORT).show(); }

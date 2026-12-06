@@ -56,7 +56,7 @@ public final class BatchActivity extends Activity {
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){
             if(out==null)throw new IllegalStateException("Output unavailable");
             out.write(pendingEvidenceJson.getBytes(StandardCharsets.UTF_8));out.flush();
-            Toast.makeText(this,"Messenger စမ်းသပ်ဒေတာ သိမ်းပြီးပါပြီ။",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"စမ်းသပ်ဒေတာ သိမ်းပြီးပါပြီ။",Toast.LENGTH_LONG).show();
         }catch(Exception e){error(e);}finally{pendingEvidenceJson="";}
     }
     @Override protected void onResume(){super.onResume();excluded=false;
@@ -388,13 +388,19 @@ public final class BatchActivity extends Activity {
         dialog().setTitle("Messenger စစ်ဆေးချက် — စာသားမပါ").setView(contents)
             .setPositiveButton("ပိတ်မည်",null).show();
     }
-    private void exportMessengerEvidence(){
+    private void exportCaptureEvidence(){
         try{
-            if(!MessengerStructure.PKG.equals(store.batchPackage(batch))||store.batchState(batch)!=1)
-                throw new IllegalStateException("Stopped Messenger test batch required");
+            String pkg=store.batchPackage(batch);
+            if(!MessengerStructure.previewSupported(pkg)||store.batchState(batch)!=1)
+                throw new IllegalStateException("Stopped supported test batch required");
+            boolean viber=ViberStructure.PKG.equals(pkg);
             JSONArray captures=store.batchRaw(batch),review=store.review(batch);
+            if(captures.length()==0)throw new IllegalStateException("No captures");
+            JSONArray replay=viber?ViberReview.build(captures):MessengerStructure.review(captures);
             JSONObject evidence=new JSONObject()
-                .put("schema","cherry-messenger-evidence-v1")
+                .put("schema","cherry-dual-import-evidence-v2")
+                .put("source_package",pkg)
+                .put("source_app",viber?"Viber":"Messenger")
                 .put("application_id",BuildConfig.APPLICATION_ID)
                 .put("version_name",BuildConfig.VERSION_NAME)
                 .put("source_revision",BuildConfig.SOURCE_REVISION)
@@ -407,12 +413,14 @@ public final class BatchActivity extends Activity {
                 .put("capture_count",captures.length())
                 .put("captures",captures)
                 .put("review",review)
-                .put("service_diagnostic",CaptureService.messengerDiagnostic(this));
+                .put("engine_replay",replay);
+            if(viber)evidence.put("viber_analysis",ViberEvidence.analyze(captures));
+            else evidence.put("service_diagnostic",CaptureService.messengerDiagnostic(this));
             pendingEvidenceJson=evidence.toString(2);
             Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT);
             create.addCategory(Intent.CATEGORY_OPENABLE);
             create.setType("application/json");
-            create.putExtra(Intent.EXTRA_TITLE,"cherry-messenger-evidence-"+System.currentTimeMillis()+".json");
+            create.putExtra(Intent.EXTRA_TITLE,"cherry-"+(viber?"viber":"messenger")+"-evidence-"+System.currentTimeMillis()+".json");
             startActivityForResult(create,EXPORT_EVIDENCE_REQUEST);
         }catch(Exception e){pendingEvidenceJson="";error(e);}
     }
@@ -423,13 +431,13 @@ public final class BatchActivity extends Activity {
             java.util.ArrayList<String> items=new java.util.ArrayList<>();
             java.util.ArrayList<Integer> actions=new java.util.ArrayList<>();
             items.add("Chat အမည် ပြင်ဆင်ရန်");actions.add(0);
-            if(MessengerStructure.PKG.equals(store.batchPackage(batch))){items.add("Messenger စမ်းသပ်ဒေတာ JSON ထုတ်ယူရန်");actions.add(4);}
+            if(MessengerStructure.previewSupported(store.batchPackage(batch))){items.add("စမ်းသပ်ဒေတာ JSON ထုတ်ယူရန်");actions.add(4);}
             items.add("စာစောင် ထပ်ထည့်ရန်");actions.add(1);
             if(hasHidden){items.add(excluded?"ဖယ်ထားသောစာများ ဖျောက်ရန်":"ဖယ်ထားသောစာများ ကြည့်ရန်");actions.add(3);}
             items.add("မပို့ဘဲ ပယ်ဖျက်မည်");actions.add(2);
             dialog().setTitle("စာသားတိုက်စစ်ရန်").setItems(items.toArray(new String[0]),(di,i)->{
                 try{int action=actions.get(i);if(action==0)confirmChat();else if(action==1)editReview(rows,-1);
-                    else if(action==2)onBackPressed();else if(action==4)exportMessengerEvidence();else{excluded=!excluded;draw();}}
+                    else if(action==2)onBackPressed();else if(action==4)exportCaptureEvidence();else{excluded=!excluded;draw();}}
                 catch(Exception e){error(e);}
             }).show();
         }catch(Exception e){error(e);}

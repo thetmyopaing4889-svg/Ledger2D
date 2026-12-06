@@ -112,6 +112,24 @@ public class ViberReviewOverlapPipelineTest {
         BatchLogic.setManualReviewIncluded(rows.get(3),true);
         assertEquals(6,rows.stream().filter(r->r.optBoolean("include")).count());
     }
+    @Test public void evidenceReportsMissingTimestampAndPreservesReplay()throws Exception{
+        JSONArray a=header(),b=header();
+        add(a,0,"A 11","10:00 AM",100,false);add(a,1,"B 22","10:01 AM",200,false);add(a,2,"C 33","10:02 AM",300,false);
+        add(b,0,"B 22",null,110,false);add(b,1,"C 33","10:02 AM",210,false);add(b,2,"D 44","10:03 AM",310,false);
+        JSONArray captures=new JSONArray().put(snapshot(1,a)).put(snapshot(2,b));
+        String before=captures.toString(),review=ViberReview.build(captures).toString();
+        JSONObject evidence=ViberEvidence.analyze(captures);
+        JSONObject screen=evidence.getJSONArray("screens").getJSONObject(1);
+        JSONObject missing=screen.getJSONArray("timeline").getJSONObject(0);
+        assertTrue(missing.getBoolean("timestamp_missing"));
+        assertEquals("",missing.getString("sent_time"));
+        assertEquals(0,missing.getJSONArray("timestamp_scopes").getJSONObject(0).getJSONArray("timestamp_candidates").length());
+        JSONObject pair=evidence.getJSONArray("adjacent_pairs").getJSONObject(0);
+        assertTrue(pair.isNull("strong_match"));
+        assertTrue(pair.getJSONArray("text_boundary_candidates").toString().contains("MISSING_TIMESTAMP"));
+        assertEquals(before,captures.toString());
+        assertEquals(review,ViberReview.build(captures).toString());
+    }
     @Test public void tc6PossibleOverlapMustBeExplicitlyReviewedEvenWhenKeptExcluded()throws Exception{
         JSONArray a=header(),b=header();
         add(a,0,"A 11","12:01 PM",100,false);add(a,1,"B 22","12:02 PM",200,false);add(a,2,"C 33","12:03 PM",300,false);
