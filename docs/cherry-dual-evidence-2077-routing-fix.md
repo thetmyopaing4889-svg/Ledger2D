@@ -1,0 +1,5 @@
+# Build 2077 diagnostic route correction
+
+Device screenshot shows legacy BettingScreen, no Import control. BettingScreen gates DirectQuickEntryScreen on DEBUG and .directimportpreview only; the isolated evidence APK uses com.myanmar.ledger2d.messengerevidence. This is a confirmed routing mismatch, not a permission or agent selection issue.
+
+Keep the evidence application ID and existing isolation. Allow only the two exact authorized preview IDs in debug builds, only new quick entry (entryId=0), and preserve legacy screen for other routes and release. Add explicit route matrix regression tests and ensure current debug variant routes correctly. Use actual app label in the permission instructions. No changes to either overlap algorithm, capture policy, parser, Research, Better Data or main. Device acceptance still requires opening Quick Entry, selecting dummy agent/customer/date/session, explicit permission setup and verifying the export menu for both sources. CI alone cannot establish that device acceptance.
