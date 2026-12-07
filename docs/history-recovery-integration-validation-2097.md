@@ -1,0 +1,5 @@
+# Integration validation on #2097
+Baseline 7b7695d4429064a6ce1b3e22567913ca8820a593. Demo branch only. Tests only initially; no production changes without identified failure.
+Use two independent in-memory Room v12 databases with identical synthetic ledger records: a normal final checkpoint written using existing LiveDailyResultRepository and winner repository, and an interrupted day repaired through HistoryUpdateRecovery with injected raw history rows.
+Compare persisted checkpoints (except provenance/time), Home prior-day projection, Calendar prior-day display, actual customer/agent report and statements via LedgerViewModel, weekly report, historical merged results, frozen success snapshot evaluation, repeat update and preserved original records. Verify historical evidence isn't relabeled as live. Existing full CI remains required.
+Device-only checks: actual settings button tap, live collector hold/cache, SET/UI timing, app upgrade and physical backup/restore. CI does not prove these. No real user data or external network in fixtures. Do not change Research, live collector, financial engines, or schema.
