@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
         // Start the exact existing collector before Compose can access it.
         // Worker-only process startup deliberately does not start this loop.
         (application as LedgerApplication).startLiveCollectorForUi()
+        com.myanmar.ledger2d.core.repository.HistoryRecoveryStart.recordFirstUiUse(this)
         enableEdgeToEdge()
         window.statusBarColor = AndroidColor.TRANSPARENT
         setContent {

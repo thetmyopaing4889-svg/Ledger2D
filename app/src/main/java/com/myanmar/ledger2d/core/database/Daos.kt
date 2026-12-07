@@ -134,6 +134,9 @@ data class AgentStatementCommissionRow(
     @Transaction @Query("SELECT * FROM bet_entries WHERE agentId=:agentId AND drawDate BETWEEN :start AND :end ORDER BY drawDate, drawSession, createdAt, id")
     suspend fun agentSettlementEntriesInRange(agentId:Long,start:LocalDate,end:LocalDate):List<BetEntryWithLines>
     @Query("SELECT COUNT(*) FROM bet_entries WHERE drawDate=:date AND drawSession=:session") suspend fun countEntries(date: LocalDate, session: DrawSession): Int
+    /** Recovery reads draw identities only; no entry or financial data is changed. */
+    @Query("SELECT DISTINCT drawDate AS date, drawSession AS session FROM bet_entries WHERE drawDate <= :through")
+    suspend fun recoveryDrawsThrough(through: LocalDate): List<com.myanmar.ledger2d.core.model.DrawIdentity>
     @Delete suspend fun deleteEntry(value: BetEntryEntity)
 }
 @Dao interface WinningNumberDao {

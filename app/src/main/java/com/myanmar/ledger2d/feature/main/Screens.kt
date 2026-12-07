@@ -532,12 +532,16 @@ fun transactionDisplayText(format: String, raw: String): String {
 @Composable private fun HomeWeeklyResults(vm:LedgerViewModel,modifier:Modifier=Modifier){
     val l=LocalLanguage.current
     val agents by vm.agents.collectAsStateWithLifecycle(); val winners by vm.winners.collectAsStateWithLifecycle(); val history by vm.historyResults.collectAsStateWithLifecycle(); val closedDays by vm.closedDays.collectAsStateWithLifecycle()
+    val recoveredDaily by vm.dailyResults.collectAsStateWithLifecycle()
+    val recoveryLocks by vm.historyManualLocks.collectAsStateWithLifecycle()
+    val priorDaily=priorDailyDisplayDigits(recoveredDaily,recoveryLocks,java.time.LocalDate.now(java.time.ZoneId.of("Asia/Yangon")))
     val currentMonday=DeviceCalendar.today().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)); var weekOffset by remember{mutableIntStateOf(0)}; val monday=currentMonday.plusWeeks(weekOffset.toLong())
     val winnerMap = buildMap<Pair<LocalDate,DrawSession>,String> {
         history.forEach { h ->
             if (BetParser.validDigit(h.morning2d)) put(h.date to DrawSession.MORNING, h.morning2d)
             if (BetParser.validDigit(h.evening2d)) put(h.date to DrawSession.EVENING, h.evening2d)
         }
+        putAll(priorDaily)
         winners.forEach { put(it.date to it.session, it.digit) }
     }; val closedSet=closedDays.map{it.date}.toSet(); val revision by vm.revision.collectAsStateWithLifecycle()
     data class DigitDetail(val date:LocalDate,val session:DrawSession,val digit:String,val stake:Long,val commission:Long); var selectedDigit by remember{mutableStateOf<DigitDetail?>(null)}
@@ -1878,11 +1882,18 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
     var pendingDelete by remember { mutableStateOf<WinningNumberEntity?>(null) }
     var notice by rememberSaveable { mutableStateOf("") }
     val existing = winners.firstOrNull { it.date.toString() == date && it.session == session }
-    val displayWinners = remember(winners, historyResults) {
+    val recoveredDaily by vm.dailyResults.collectAsStateWithLifecycle()
+    val recoveryLocks by vm.historyManualLocks.collectAsStateWithLifecycle()
+    val displayToday=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Yangon"))
+    val displayWinners = remember(winners, historyResults, recoveredDaily, recoveryLocks, displayToday) {
         buildMap<Pair<LocalDate, DrawSession>, WinningNumberEntity> {
             historyResults.forEach { h ->
                 if (BetParser.validDigit(h.morning2d)) put(h.date to DrawSession.MORNING, WinningNumberEntity(-h.date.toEpochDay() * 10, h.date, DrawSession.MORNING, h.morning2d, 0L, 0L))
                 if (BetParser.validDigit(h.evening2d)) put(h.date to DrawSession.EVENING, WinningNumberEntity(-h.date.toEpochDay() * 10 - 1, h.date, DrawSession.EVENING, h.evening2d, 0L, 0L))
+            }
+            priorDailyDisplayDigits(recoveredDaily,recoveryLocks,displayToday).forEach { (key,number) ->
+                val (day,draw)=key
+                put(key, WinningNumberEntity(-day.toEpochDay()*10-draw.ordinal,day,draw,number,0L,0L))
             }
             winners.forEach { put(it.date to it.session, it) }
         }.values.toList()
@@ -2397,8 +2408,8 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 }
                 when (val state = historyUpdate) {
                     HistoryUpdateState.Idle -> Text(
-                        language.text("နှိပ်လိုက်လျှင် မနေ့အထိ ရလဒ်မှတ်တမ်းများကို ဖြည့်စွက်မည်။",
-                            "Tap to update history results through yesterday."),
+                        language.text("မနေ့အထိ လိုအပ်သော ရလဒ်မှတ်တမ်းများကို ဖြည့်စွက်မည်။",
+                            "Fill missing result records through yesterday."),
                         style = helperTypography, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     HistoryUpdateState.Working -> Text(

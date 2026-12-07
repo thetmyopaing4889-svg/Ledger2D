@@ -636,7 +636,13 @@ object HistorySync {
             parse2DHistory(body, start, end)
         }
 
-    internal fun parse2DHistory(
+    /** Recovery needs original duplicate evidence, not the legacy display tie-break. */
+    internal suspend fun fetchRecoveryRows(start: LocalDate, end: LocalDate): List<HistoryResultEntity> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            parseRecoveryRows(httpGet(HISTORY_URL), start, end)
+        }
+
+    internal fun parseRecoveryRows(
         body: String,
         start: LocalDate,
         end: LocalDate
@@ -668,6 +674,11 @@ object HistorySync {
             )
         }
 
+        return out
+    }
+
+    internal fun parse2DHistory(body: String, start: LocalDate, end: LocalDate): List<HistoryResultEntity> {
+        val out = parseRecoveryRows(body, start, end)
         // The public feed sometimes supplies contradictory rows for one day
         // (e.g. 2025-06-10 has both off/off and genuine 55/60). Keep the
         // most complete verified 2D record, not whichever row appears first.

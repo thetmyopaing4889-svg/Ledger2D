@@ -27,6 +27,8 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     val winners=container.winners.observeAll().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5_000),emptyList())
     val historyResults=container.history.observeAll().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5_000),emptyList())
     fun historyResult(date:LocalDate)=container.history.observe(date)
+    val dailyResults=container.liveResults.observeAll().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5_000),emptyList())
+    val historyManualLocks=container.database.manualWinnerLockDao().observeAll().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5_000),emptyList())
     fun winner(date:LocalDate, session:DrawSession)=container.winners.observe(date,session)
     val closedDays=container.closedDays.observeAll().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5_000),emptyList())
     private val engine=BetExpansionEngine(); private val validator=LimitValidator(); private val mutationMutex=Mutex()
@@ -39,7 +41,24 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     private fun changed(){ _revision.update { it + 1 } }
     // LIVE Auto Save bypasses ViewModel mutations; observe Room winner changes.
     init { viewModelScope.launch { container.winners.observeAll().collect { changed() } } }
-    fun updateHistory(){if(_historyUpdate.value is HistoryUpdateState.Working)return;_historyUpdate.value=HistoryUpdateState.Working;viewModelScope.launch{runCatching{container.history.sync()}.onSuccess{_historyUpdate.value=HistoryUpdateState.Success("History "+it.startDate+" → "+it.endDate+" ("+it.updatedRows+" updates)");changed()}.onFailure{_historyUpdate.value=HistoryUpdateState.Error(it.message?:"History update မအောင်မြင်ပါ")}}}
+    fun updateHistory(){
+        if(_historyUpdate.value is HistoryUpdateState.Working)return
+        _historyUpdate.value=HistoryUpdateState.Working
+        viewModelScope.launch {
+            try {
+                val result=com.myanmar.ledger2d.core.repository.HistoryUpdateRecovery(
+                    container.database,com.myanmar.ledger2d.LedgerApplicationContextHolder.context,
+                ).update()
+                _historyUpdate.value=HistoryUpdateState.Success(result.message())
+                changed()
+            } catch (cancelled:kotlinx.coroutines.CancellationException) {
+                _historyUpdate.value=HistoryUpdateState.Idle
+                throw cancelled
+            } catch (error:Exception) {
+                _historyUpdate.value=HistoryUpdateState.Error(error.message?:"History update မအောင်မြင်ပါ")
+            }
+        }
+    }
     private fun expandInput(raw: String, format: QuickFormat): ParseResult {
         val smart = engine.smartExpand(raw, format)
         val error = smart.lines.mapNotNull { it.result as? ParseResult.Error }.firstOrNull()
