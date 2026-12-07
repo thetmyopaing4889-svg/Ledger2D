@@ -138,6 +138,8 @@ private fun LiveDailyResultEntity.toCalendarResult() = CalendarResult(
 fun LiveScreen(
     historyFlow: Flow<List<HistoryResultEntity>>,
     liveResultsFlow: Flow<List<LiveDailyResultEntity>>,
+    winnerFlow: Flow<List<com.myanmar.ledger2d.core.database.WinningNumberEntity>>,
+    lockFlow: Flow<List<com.myanmar.ledger2d.core.database.ManualWinnerLockEntity>>,
     onBack: () -> Unit,
 ) {
     val collector = LiveCollector.instance
@@ -145,6 +147,8 @@ fun LiveScreen(
     val setDisplay by SetMorningUiCoordinator.state.collectAsStateWithLifecycle()
     val history by historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val liveResults by liveResultsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val calendarWinners by winnerFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val calendarLocks by lockFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     var selectedTab by rememberSaveable { mutableStateOf("live") }
     var selectedDateText by rememberSaveable { mutableStateOf("") }
 
@@ -182,7 +186,7 @@ fun LiveScreen(
     // Calendar only: prior-day compatible fields may fall back to history.
     // Leave today's LIVE row and collector/SET state completely unchanged.
     val calendarToday = currentYangonDate()
-    val calendarResults = remember(history, liveResults, calendarToday) {
+    val calendarResults = remember(history, liveResults, calendarWinners, calendarLocks, calendarToday) {
         val byDate = linkedMapOf<LocalDate, CalendarResult>()
         val archive = history.associateBy { it.date }
         history.forEach { byDate[it.date] = it.toCalendarResult() }
@@ -190,7 +194,20 @@ fun LiveScreen(
             val display=priorCalendarDaily(row,archive[row.date],calendarToday)
             byDate[row.date] = display.toCalendarResult()
         }
-        byDate.values.sortedByDescending { it.date }
+        val winnerByDate=calendarWinners.groupBy{it.date}
+        val locksByDate=calendarLocks.groupBy{it.date}
+        byDate.values.map{row->
+            if(!row.date.isBefore(calendarToday))row else {
+                val winners=winnerByDate[row.date].orEmpty()
+                val locks=locksByDate[row.date].orEmpty()
+                val am=calendarSessionOverride(row.morning2d,row.morningSet,row.morningValue,
+                    winners,locks,com.myanmar.ledger2d.core.model.DrawSession.MORNING)
+                val pm=calendarSessionOverride(row.evening2d,row.eveningSet,row.eveningValue,
+                    winners,locks,com.myanmar.ledger2d.core.model.DrawSession.EVENING)
+                row.copy(morning2d=am.digit,morningSet=am.set,morningValue=am.value,
+                    evening2d=pm.digit,eveningSet=pm.set,eveningValue=pm.value)
+            }
+        }.sortedByDescending { it.date }
     }
     val today = DeviceCalendar.today()
     val latestDate = maxOf(today, calendarResults.maxOfOrNull { it.date } ?: today)

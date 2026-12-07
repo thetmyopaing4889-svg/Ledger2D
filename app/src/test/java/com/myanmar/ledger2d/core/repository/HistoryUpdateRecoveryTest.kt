@@ -253,4 +253,25 @@ class HistoryUpdateRecoveryTest {
         }finally{db.close()}
     }
 
+
+    @Test fun calendarManualOverrideCannotResurrectDeletedOrMismatchedMetadata() {
+        val session=DrawSession.EVENING
+        val lock=ManualWinnerLockEntity(date=day,session=session,createdAt=1,updatedAt=1)
+        val winner=WinningNumberEntity(date=day,session=session,digit="79",createdAt=1,updatedAt=1)
+        val deleted=com.myanmar.ledger2d.feature.live.calendarSessionOverride("73","100","200",
+            emptyList(),listOf(lock),session)
+        assertNull(deleted.digit);assertNull(deleted.set);assertNull(deleted.value)
+        val corrected=com.myanmar.ledger2d.feature.live.calendarSessionOverride("73","100","200",
+            listOf(winner),listOf(lock),session)
+        assertEquals("79",corrected.digit);assertNull(corrected.set)
+        val unchanged=com.myanmar.ledger2d.feature.live.calendarSessionOverride("73","100","200",
+            emptyList(),emptyList(),session)
+        assertEquals("73",unchanged.digit);assertEquals("100",unchanged.set)
+    }
+    @Test fun statusDoesNotCallIncompleteMetadataMissingResults() {
+        val message=HistoryRecoverySummary(true,day.minusDays(1),day,history=985,pending=65).message()
+        assertTrue(message.contains("985 updates"))
+        assertTrue(message.contains("ဒေတာမစုံ/စစ်ရန် 65 ရက်"))
+        assertTrue(message.contains(day.toString()))
+    }
 }
