@@ -143,4 +143,31 @@ class VoucherRendererTest {
             assertEquals(1920, page.height)
         } finally { page.recycle() }
     }
+
+    @Test fun panoramicArtKeepsOuterImagesAtNaturalScaleAndFillsWidth() {
+        for (height in listOf(232f, 102f)) {
+            val slices = VoucherArtGeometry.panorama(1440, 480, 1080f, height)
+            assertEquals(3, slices.size)
+            val scale = height / 480f
+            for (edge in listOf(slices.first(), slices.last())) {
+                assertEquals((edge.sourceRight-edge.sourceLeft)*scale, edge.right-edge.left, .01f)
+            }
+            assertEquals(0f, slices.first().left, .01f)
+            assertEquals(1080f, slices.last().right, .01f)
+            slices.zipWithNext().forEach { (a,b) ->
+                assertEquals(a.right,b.left,.01f)
+                assertEquals(a.sourceRight,b.sourceLeft)
+            }
+        }
+        assertTrue(VoucherArtGeometry.panorama(5000, 100, 1080f, 232f).isEmpty())
+    }
+
+    @Test fun watermarkIsAspectFitAndFooterDoesNotCoverDataOrTotals() {
+        val box = VoucherArtGeometry.fit(850,395,610f,304f)
+        assertEquals(850f/395f,(box.right-box.left)/(box.bottom-box.top),.001f)
+        assertTrue(box.left >= 0 && box.top >= 0 && box.right <= 610.01f && box.bottom <= 304.01f)
+        assertTrue(VoucherArtGeometry.TOTAL_TOP > 1664)
+        assertTrue(VoucherArtGeometry.TOTAL_BOTTOM+5 <= VoucherArtGeometry.TABLE_BOTTOM)
+        assertTrue(VoucherArtGeometry.TABLE_BOTTOM < VoucherArtGeometry.FOOTER_TOP)
+    }
 }
