@@ -202,6 +202,65 @@ public class MessengerStructureTest{
         raw=new JSONArray().put(a).put(b);
         assertFalse(MessengerStructure.review(raw).getJSONObject(1).optBoolean("clip_overlap_candidate"));
     }
+    // Measured pane, row bounds and anchor positions. Unlabelled preceding rows
+    // use only sanitized structure; no original chat names or private labels.
+    private JSONObject measuredMessenger(int cap,int firstTop,int contextRows,int[][] rowBounds,int[][] messages,int anchorRow)throws Exception{
+        JSONArray nodes=new JSONArray(),dump=new JSONArray();
+        String parent="0/0/1/1/0/0";
+        dump.put(new JSONObject().put("path","0/0/0/1").put("bounds",new JSONArray("[168,142,610,286]"))
+            .put("label_kind","HEADER").put("window_id",10));
+        dump.put(new JSONObject().put("path","0/0/2/4/0").put("bounds",new JSONArray("[480,2511,980,2637]")).put("composer",true));
+        dump.put(new JSONObject().put("path","0/0/1/1").put("bounds",new JSONArray("[0,395,1220,2484]")));
+        for(int i=0;i<contextRows;i++){
+            int top=i==0?395:firstTop+(i-1)*180,bottom=i==0?firstTop-6:top+174;
+            String p=parent+"/"+i;
+            dump.put(new JSONObject().put("path",p).put("bounds",new JSONArray().put(0).put(top).put(1220).put(bottom))
+                .put("class","android.view.ViewGroup").put("child_count",1).put("window_id",10));
+            dump.put(new JSONObject().put("path",p+"/0").put("bounds",new JSONArray().put(0).put(top).put(1220).put(bottom))
+                .put("class","android.view.ViewGroup").put("child_count",2).put("window_id",10));
+        }
+        for(int j=0;j<rowBounds.length;j++){
+            int[] r=rowBounds[j],b=messages[j];int i=anchorRow+j;String p=parent+"/"+i;
+            dump.put(new JSONObject().put("path",p).put("bounds",new JSONArray().put(0).put(r[0]).put(1220).put(r[1]))
+                .put("class","android.view.ViewGroup").put("child_count",1).put("window_id",10));
+            nodes.put(new JSONObject().put("messenger_scoped_v1",true).put("chat_title","Synthetic").put("sender","Sender")
+                .put("text",String.valueOf((char)('A'+j))).put("path",p+"/0/0/0/0")
+                .put("bounds",new JSONArray().put(b[0]).put(b[1]).put(b[2]).put(b[3])));
+        }
+        return new JSONObject().put("capture",cap).put("package",MessengerStructure.PKG).put("nodes",nodes)
+            .put("diagnostic",new JSONObject().put("node_dump",dump).put("node_dump_truncated",false));
+    }
+    private int includedCount(JSONArray rows)throws Exception{
+        int n=0;for(int i=0;i<rows.length();i++)if(rows.getJSONObject(i).getBoolean("include"))n++;return n;
+    }
+    @Test public void measuredMessengerExportsHoldOnlyCorroboratedClipAndKeepSource()throws Exception{
+        JSONObject a=measuredMessenger(15,495,11,new int[][]{{2295,2484}},
+            new int[][]{{756,2331,1196,2484}},11);
+        JSONObject b=measuredMessenger(16,530,9,new int[][]{{1970,2168},{2174,2484}},
+            new int[][]{{756,2006,1196,2168},{757,2174,1196,2484}},9);
+        JSONObject c=measuredMessenger(17,554,1,new int[][]{{554,752},{758,1073},{1079,1298},{1304,1791},{1797,2160}},
+            new int[][]{{756,590,1196,752},{757,758,1196,1073},{756,1079,1196,1298},{788,1419,1196,1791},{771,1797,1196,2160}},1);
+        JSONArray raw=new JSONArray().put(a).put(b).put(c);String before=raw.toString();
+        JSONArray rows=MessengerStructure.review(raw);
+        assertEquals(5,includedCount(rows));assertEquals(6,rows.length());
+        JSONObject held=rows.getJSONObject(1);assertFalse(held.getBoolean("include"));
+        assertTrue(held.getBoolean("structural_context_corroborated"));assertEquals("15:1",held.getString("overlap_of"));
+        BatchLogic.setManualReviewIncluded(held,true);assertEquals(6,includedCount(rows));assertEquals(before,raw.toString());
+        JSONObject d=measuredMessenger(5,494,11,new int[][]{{2294,2484}},new int[][]{{756,2330,1196,2484}},11);
+        JSONObject e=measuredMessenger(6,567,5,new int[][]{{1287,1485},{1491,1806},{1812,2031},{2037,2484}},
+            new int[][]{{756,1323,1196,1485},{757,1491,1196,1806},{756,1812,1196,2031},{788,2152,1196,2484}},5);
+        raw=new JSONArray().put(d).put(e);rows=MessengerStructure.review(raw);
+        assertEquals(4,includedCount(rows));assertTrue(rows.getJSONObject(1).getBoolean("structural_context_corroborated"));
+        // Contradict an interior structural anchor: preserve both possible occurrences.
+        JSONArray dump=e.getJSONObject("diagnostic").getJSONArray("node_dump");
+        for(int i=0;i<dump.length();i++){JSONObject n=dump.getJSONObject(i);if(n.optString("path").equals("0/0/1/1/0/0/2/0"))n.put("child_count",9);}
+        rows=MessengerStructure.review(raw);assertEquals(5,includedCount(rows));
+        assertTrue(rows.getJSONObject(1).getBoolean("clip_overlap_candidate"));
+        // A true repeated body in the next window invalidates single-edge uniqueness.
+        e.getJSONArray("nodes").getJSONObject(1).put("text","A");
+        rows=MessengerStructure.review(raw);assertEquals(5,includedCount(rows));
+        assertFalse(rows.getJSONObject(1).optBoolean("structural_context_corroborated"));
+    }
     @Test public void sameTextAtDifferentMessageGeometryIsPreserved()throws Exception{
         JSONArray one=base().put(n("Sender, same message"+MessengerStructure.TAIL,"0/1/1/0",100,180));
         JSONArray two=base().put(n("Sender, same message"+MessengerStructure.TAIL,"0/1/1/0",220,300));

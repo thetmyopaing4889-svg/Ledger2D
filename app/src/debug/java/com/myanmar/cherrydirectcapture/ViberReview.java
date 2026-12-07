@@ -53,7 +53,11 @@ final class ViberReview {
                 anchor=active.indexOf(prevRows.get(match.oldStart));
                 if(anchor<0||anchor+match.count>active.size())match=null;
                 else{
-                    for(int k=0;k<match.count;k++)if(active.get(anchor+k)!=prevRows.get(match.oldStart+k)){match=null;break;}
+                    for(int k=0;k<match.count;k++){
+                        JSONObject prior=active.get(anchor+k),fresh=next.get(match.newStart+k);
+                        if(prior!=prevRows.get(match.oldStart+k)||
+                            !OverlapEvidence.compatibleTime(prior.optString("sent_time"),fresh.optString("sent_time"))){match=null;break;}
+                    }
                 }
                 if(match!=null&&((match.newStart>0&&anchor!=0)||(match.newStart+match.count<next.size()&&anchor+match.count!=active.size())))match=null;
             }
