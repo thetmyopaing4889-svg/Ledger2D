@@ -27,7 +27,8 @@ class VoucherPreviewHomeChromeContractTest {
 
     @Test fun exportStillUsesOriginalRendererAndSingleActionGuard() {
         val s = source("VoucherPreviewPlaceholderScreen.kt")
-        assertTrue(s.contains("VoucherRenderer(document, sourceTypeface, headerPhoto)"))
+        assertTrue(s.contains("VoucherRenderer(document, sourceTypeface, headerPhoto, artwork)"))
+        assertTrue(s.contains("loadVoucherArtwork(context.applicationContext)"))
         assertTrue(s.contains("VoucherGalleryExporter.save(context.applicationContext, renderer)"))
         assertTrue(s.contains("if (!exporting)"))
         assertTrue(s.contains("BackHandler(enabled = exporting)"))

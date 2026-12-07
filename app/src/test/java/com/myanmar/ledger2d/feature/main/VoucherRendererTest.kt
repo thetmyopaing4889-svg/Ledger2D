@@ -1,6 +1,8 @@
 package com.myanmar.ledger2d.feature.main
 
 import android.graphics.Typeface
+import android.graphics.Bitmap
+import android.graphics.Color
 import com.myanmar.ledger2d.core.model.DrawSession
 import org.junit.Assert.*
 import org.junit.Test
@@ -91,4 +93,54 @@ class VoucherRendererTest {
         }
     }
 
+
+    @Test fun premiumArtworkNeverChangesMeasuredRowsOrLastPageTotals() {
+        val sample = document((1..19).map { i ->
+            VoucherRecord(i.toLong(), if (i % 3 == 0) "3456ခွေ3000\n7ပါ1000\n44/55/66=2000" else "19R500",
+                i, i * 1000L)
+        })
+        val header = Bitmap.createBitmap(120, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val backdrop = Bitmap.createBitmap(90, 160, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val footer = Bitmap.createBitmap(120, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
+        val watermark = Bitmap.createBitmap(60, 30, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        try {
+            val plain = VoucherRenderer(sample)
+            val premium = VoucherRenderer(sample, artwork = VoucherArtwork(header, backdrop, footer, watermark))
+            assertEquals(plain.pages, premium.pages)
+            assertEquals(plain.document.totalDigits, premium.document.totalDigits)
+            assertEquals(plain.document.totalAmount, premium.document.totalAmount)
+            for (index in premium.pages.indices) {
+                assertEquals(index == premium.pages.lastIndex, premium.showsTotals(index))
+                val page = premium.render(index)
+                try { assertEquals(1080, page.width); assertEquals(1920, page.height) }
+                finally { page.recycle() }
+            }
+            assertFalse(header.isRecycled)
+            assertFalse(watermark.isRecycled)
+        } finally { listOf(header, backdrop, footer, watermark).forEach { it.recycle() } }
+    }
+
+    @Test fun approvedExampleKeepsAllNineRecordsAndGrandTotal() {
+        val counts = listOf(25, 3, 8, 19, 28, 50, 10, 39, 21)
+        val amounts = listOf(25000L, 24000L, 40000L, 38000L, 114000L, 130000L, 29000L, 76000L, 118800L)
+        val renderer = VoucherRenderer(document(counts.indices.map { i ->
+            VoucherRecord((i+1).toLong(), if (i >= 4) "23/45\n67/89\n11/22" else "19R500", counts[i], amounts[i])
+        }))
+        assertEquals(203L, renderer.document.totalDigits)
+        assertEquals(594800L, renderer.document.totalAmount)
+        assertEquals(counts.indices.toList(), renderer.pages.flatMap { it.slices }.map { it.rowIndex }.distinct())
+        assertEquals(1, renderer.pages.indices.count(renderer::showsTotals))
+    }
+
+    @Test fun longCustomerAndLargeAmountRenderWithoutChangingMoneyOrPageSize() {
+        val sample = document(listOf(VoucherRecord(1, "19R500", 2, Long.MAX_VALUE)))
+            .copy(customer = "Customer ".repeat(35))
+        val renderer = VoucherRenderer(sample)
+        val page = renderer.render(0)
+        try {
+            assertEquals(Long.MAX_VALUE, renderer.document.totalAmount)
+            assertEquals(1080, page.width)
+            assertEquals(1920, page.height)
+        } finally { page.recycle() }
+    }
 }
