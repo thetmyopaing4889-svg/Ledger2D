@@ -102,7 +102,9 @@ internal class CherryDiscoveryBoundedSource(private val database: LedgerDatabase
         ).minOrNull() ?: through
 
         val closed = database.closedDayDao().between(oldest, through)
-            .map { it.date }.toSet()
+            .map { it.date }.toSet()+
+            com.myanmar.ledger2d.core.repository.historicalClosureHints(
+                history,daily,winners,locks,asOf.toLocalDate())
         val merged = Historic2DDataSource.resolve(
             liveDaily = daily,
             history = history,

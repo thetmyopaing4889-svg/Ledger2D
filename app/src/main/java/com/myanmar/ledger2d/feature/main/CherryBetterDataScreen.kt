@@ -68,7 +68,11 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
     val locks by lFlow.collectAsStateWithLifecycle(initialValue=null)
     val closed by cFlow.collectAsStateWithLifecycle(initialValue=null)
     val inputsReady=history!=null&&daily!=null&&winners!=null&&locks!=null&&closed!=null
-    val closedDates=remember(closed){closed.orEmpty().map{it.date}.toSet()}
+    val closedDates=remember(closed,history,daily,winners,locks,now.toLocalDate()){
+        closed.orEmpty().map{it.date}.toSet()+
+            com.myanmar.ledger2d.core.repository.historicalClosureHints(
+                history.orEmpty(),daily.orEmpty(),winners.orEmpty(),locks.orEmpty(),now.toLocalDate())
+    }
     // Freeze the actual Room inputs at request creation. A live reference or
     // updatedAt-only change cannot invalidate the confirmed-result projection.
     val historyInput=history.orEmpty()
