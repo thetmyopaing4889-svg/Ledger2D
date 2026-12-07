@@ -179,12 +179,17 @@ fun LiveScreen(
         runCatching { LocalDate.parse(it) }.getOrNull()
     }
 
-    // Calendar is a database reader: show historical rows first, then let an
-    // existing Room live row replace that date as soon as Room emits an update.
-    val calendarResults = remember(history, liveResults) {
+    // Calendar only: prior-day compatible fields may fall back to history.
+    // Leave today's LIVE row and collector/SET state completely unchanged.
+    val calendarToday = currentYangonDate()
+    val calendarResults = remember(history, liveResults, calendarToday) {
         val byDate = linkedMapOf<LocalDate, CalendarResult>()
+        val archive = history.associateBy { it.date }
         history.forEach { byDate[it.date] = it.toCalendarResult() }
-        liveResults.forEach { byDate[it.date] = it.toCalendarResult() }
+        liveResults.forEach { row ->
+            val display=priorCalendarDaily(row,archive[row.date],calendarToday)
+            byDate[row.date] = display.toCalendarResult()
+        }
         byDate.values.sortedByDescending { it.date }
     }
     val today = DeviceCalendar.today()

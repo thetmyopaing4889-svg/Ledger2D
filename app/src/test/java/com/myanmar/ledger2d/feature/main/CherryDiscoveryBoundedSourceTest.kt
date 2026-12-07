@@ -158,4 +158,31 @@ class CherryDiscoveryBoundedSourceTest {
             } finally { database.close() }
         }
 
+
+    @Test fun recoveredDigitDoesNotMasqueradeAsIndependentLiveEvidence()=runBlocking {
+        val database=db()
+        try{
+            val day=LocalDate.of(2026,11,16)
+            val target=DrawIdentity(day,DrawSession.EVENING)
+            val after=LocalDateTime.of(day.plusDays(1),LocalTime.of(12,0))
+            val stamp=day.atTime(16,30).atZone(java.time.ZoneId.of("Asia/Yangon")).toInstant().toEpochMilli()
+            val daily=com.myanmar.ledger2d.core.database.LiveDailyResultEntity(date=day,
+                modern930=null,internet930=null,modern200=null,internet200=null,
+                morning2d=null,morningSet=null,morningValue=null,evening2d="73",
+                eveningSet="1000",eveningValue="200",reference930SourceAt=null,
+                reference200SourceAt=null,morningSourceAt=null,eveningSourceAt=stamp,updatedAt=stamp)
+            database.liveDailyResultDao().upsert(daily)
+            val source=CherryDiscoveryBoundedSource(database)
+            assertEquals("73",source.confirmedFor(target,after)?.digit)
+            database.auditDao().insert(com.myanmar.ledger2d.core.database.AuditEventEntity(
+                entityType=com.myanmar.ledger2d.core.repository.HistoryRecoveryEvidence.TYPE,
+                entityId=day.toEpochDay(),action="EVENING",detail="73",createdAt=stamp+1000))
+            assertNull(source.confirmedFor(target,after))
+            // Normal history display still includes the actual historical digit.
+            val next=DrawIdentity(day.plusDays(1),DrawSession.MORNING)
+            assertTrue(source.latest(next,after).draws.any{it.date==day&&it.session==target.session&&it.digit=="73"})
+            com.myanmar.ledger2d.core.repository.RoomWinningNumberRepository(database).save(day,target.session,"73")
+            assertEquals("73",source.confirmedFor(target,after)?.digit)
+        }finally{database.close()}
+    }
 }

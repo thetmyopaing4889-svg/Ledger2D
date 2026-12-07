@@ -242,6 +242,8 @@ data class AgentStatementCommissionRow(
 }
 
 @Dao interface AuditDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM audit_events WHERE entityType = 'HISTORY_RESULT_RECOVERY' AND entityId = :epochDay AND action = :session AND detail = :digit)")
+    suspend fun isRecoveredHistoryDigit(epochDay:Long,session:String,digit:String):Boolean
     @Query("SELECT * FROM audit_events WHERE entityType = 'DIRECT_ENTRY_BATCH' AND action = :requestAction ORDER BY id LIMIT 1")
     suspend fun directBatchReceipt(requestAction: String): AuditEventEntity?
     @Query("SELECT * FROM audit_events ORDER BY createdAt DESC") fun observeAll(): Flow<List<AuditEventEntity>>

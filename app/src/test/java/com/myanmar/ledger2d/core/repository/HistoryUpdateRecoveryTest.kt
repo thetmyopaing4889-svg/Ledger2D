@@ -171,4 +171,50 @@ class HistoryUpdateRecoveryTest {
         val filled=MissingHistoryPolicy.fill(old,history(),day,2)
         assertEquals(old,filled)
     }
+
+    @Test fun correctedExternalClosureIsNotPermanent()=runBlocking {
+        start(true);val db=db()
+        try{
+            val off=history(am="off",pm="off")
+            HistoryUpdateRecovery(db,ctx,{today}){_,_->listOf(off)}.update()
+            assertTrue(MissingHistoryPolicy.explicitClosed(db.historyResultDao().get(day)))
+            val recovery=HistoryUpdateRecovery(db,ctx,{today}){_,_->listOf(history())}
+            assertEquals(1,recovery.update().daily)
+            assertFalse(MissingHistoryPolicy.explicitClosed(db.historyResultDao().get(day)))
+            assertEquals("73",db.liveDailyResultDao().get(day)?.evening2d)
+            assertTrue(db.auditDao().isRecoveredHistoryDigit(day.toEpochDay(),"EVENING","73"))
+            assertFalse(db.closedDayDao().isClosed(day))
+        }finally{db.close()}
+    }
+    @Test fun multipleMissedWeekdaysAndRepeatedRecoveryPreserveOriginalObservation()=runBlocking {
+        start(true);val db=db()
+        try{
+            val later=day.plusDays(5)
+            val missed=listOf(day,day.plusDays(3),day.plusDays(4))
+            db.liveDailyResultDao().upsert(daily())
+            val before=db.liveDailyResultDao().get(day)!!
+            val service=HistoryUpdateRecovery(db,ctx,{later}){_,_->missed.map{history(it)}+history(later)}
+            assertEquals(3,service.update().daily)
+            assertEquals(0,service.update().daily)
+            assertEquals(before.morningSourceAt,db.liveDailyResultDao().get(day)?.morningSourceAt)
+            assertNull(db.liveDailyResultDao().get(later))
+            assertNull(db.liveDailyResultDao().get(day.plusDays(1)))
+            missed.forEach{assertEquals("73",db.liveDailyResultDao().get(it)?.evening2d)}
+            assertFalse(db.auditDao().isRecoveredHistoryDigit(day.toEpochDay(),"MORNING","27"))
+            assertTrue(db.auditDao().isRecoveredHistoryDigit(day.toEpochDay(),"EVENING","73"))
+        }finally{db.close()}
+    }
+    @Test fun priorCalendarUsesOnlyCompatibleHistoryAndNeverChangesToday() {
+        val old=daily()
+        val prior=com.myanmar.ledger2d.feature.live.priorCalendarDaily(old,history(),today)
+        assertEquals("73",prior.evening2d)
+        assertNull(prior.eveningSourceAt)
+        assertEquals(old.morningSourceAt,prior.morningSourceAt)
+        assertEquals(old,com.myanmar.ledger2d.feature.live.priorCalendarDaily(old,history(),day))
+        assertEquals("27",com.myanmar.ledger2d.feature.live.priorCalendarDaily(old,history(am="99"),today).morning2d)
+    }
+    @Test fun explicitOffConflictingWithTrustedLiveDoesNotCreateNewConfirmation() {
+        val off=MissingHistoryPolicy.select(listOf(history(am="off",pm="off")))
+        assertNull(MissingHistoryPolicy.winner(daily(),off,DrawSession.MORNING))
+    }
 }

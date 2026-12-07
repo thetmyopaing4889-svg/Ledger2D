@@ -93,7 +93,7 @@ internal object MissingHistoryPolicy {
         val conflict:Boolean get()=conflictingSessions.isNotEmpty()
     }
     fun explicitClosed(row:HistoryResultEntity?):Boolean =
-        row!=null && row.morning2d.equals("off",true) && row.evening2d.equals("off",true)
+        row!=null && row.morning2d.trim().equals("off",true) && row.evening2d.trim().equals("off",true)
     /** Each independent checkpoint is selected from one internally consistent
      * observation. A conflicting AM digit cannot veto a corroborated PM digit. */
     fun select(rows:List<HistoryResultEntity>):Selection {
@@ -226,7 +226,7 @@ internal object MissingHistoryPolicy {
         val local=result(old,session)
         val remote=result(source.row,session)
         if(local!=null && remote!=null && local!=remote)return null
-        if(source.closed && local==null)return null
+        if(source.closed)return null
         return trustedLive(old,session) ?: remote?.takeIf{local==null||local==it}
     }
 }
@@ -299,11 +299,11 @@ internal class HistoryUpdateRecovery(
         val days=(weekdays(start,through)+entries.map{it.date}.filter(DrawSchedule::isWeekday)).distinct().sorted()
         val closed=if(days.isEmpty())emptySet() else db.closedDayDao().between(days.first(),days.last()).map{it.date}.toSet()
         val cached=db.historyResultDao().observeAll().first().associateBy{it.date}
-        fun noOperationalEvidence(day:LocalDate):Boolean = daily[day]==null&&
-            DrawSession.entries.none{DrawIdentity(day,it) in entries || DrawIdentity(day,it) in winners}
         fun needsSource(day:LocalDate):Boolean {
             if(day in closed)return false
-            if(MissingHistoryPolicy.explicitClosed(cached[day])&&noOperationalEvidence(day))return false
+            // External off is provisional evidence, not a user-owned closure.
+            // Recheck on each explicit update so a corrected source can recover.
+            if(MissingHistoryPolicy.explicitClosed(cached[day]))return true
             val am=DrawIdentity(day,DrawSession.MORNING);val pm=DrawIdentity(day,DrawSession.EVENING)
             val local=MissingHistoryPolicy.fill(daily[day],MissingHistoryPolicy.localMetadata(daily[day],cached[day]),day,0,
                 am in locks && am !in winners,pm in locks && pm !in winners)
@@ -311,7 +311,9 @@ internal class HistoryUpdateRecovery(
             return listOf(am,pm).any{it in entries && it !in locks && it !in winners &&
                 MissingHistoryPolicy.trustedLive(daily[day],it.session)==null}
         }
-        val missingDays=(days.filter(::needsSource)+archiveDays.filter{!MissingHistoryPolicy.completeHistory(cached[it])}).distinct().sorted()
+        val missingDays=(days.filter(::needsSource)+archiveDays.filter{
+            !MissingHistoryPolicy.completeHistory(cached[it])||MissingHistoryPolicy.explicitClosed(cached[it])
+        }).distinct().sorted()
         var sourceUnavailable=false
         val raw=if(missingDays.isEmpty())emptyList() else try {
             fetch(missingDays.first(),missingDays.last()).also{if(it.isEmpty())sourceUnavailable=true}
@@ -351,6 +353,12 @@ internal class HistoryUpdateRecovery(
                     }
                     continue
                 }
+                if(MissingHistoryPolicy.explicitClosed(cachedRow)&&selection.row!=null){
+                    val corrected=MissingHistoryPolicy.fillArchive(cachedRow,selection.row)
+                    if(corrected!=null&&corrected!=cachedRow){
+                        historyDao.upsert(corrected);historyChanged++
+                    }
+                }
                 val mismatch=sessions.any{session->
                     val incoming=MissingHistoryPolicy.result(selection.row,session)
                     val known=MissingHistoryPolicy.result(old,session)
@@ -371,7 +379,20 @@ internal class HistoryUpdateRecovery(
                 val supplement=if(source[day]==null)MissingHistoryPolicy.localMetadata(old,cachedRow)else selection.row
                 val next=MissingHistoryPolicy.fill(old,supplement,day,System.currentTimeMillis(),
                     blocked(DrawSession.MORNING),blocked(DrawSession.EVENING))
-                if(next!=null&&next!=old){liveDao.upsert(next);changed++}
+                if(next!=null&&next!=old){
+                    liveDao.upsert(next);changed++
+                    // Provenance is appended in the SAME Room transaction.
+                    // Keep old schema, timestamps and normal LIVE writer intact.
+                    for(session in sessions){
+                        val digit=MissingHistoryPolicy.result(next,session)
+                        if(digit!=null&&MissingHistoryPolicy.result(old,session)==null&&
+                            digit==MissingHistoryPolicy.result(selection.row,session)){
+                            db.auditDao().insert(AuditEventEntity(entityType=HistoryRecoveryEvidence.TYPE,
+                                entityId=day.toEpochDay(),action=session.name,detail=digit,
+                                createdAt=System.currentTimeMillis()))
+                        }
+                    }
+                }
                 var missingWinner=false
                 for(session in sessions){
                     val key=DrawIdentity(day,session)
