@@ -72,11 +72,15 @@ internal data class HistoryRecoverySummary(
     val history:Int=0, val daily:Int=0, val winners:Int=0,
     val pending:Int=0, val conflicts:Int=0, val sourceUnavailable:Boolean=false,
 ) {
-    fun message():String = (if(initial) "History "+history+" ရက် ဖြည့်ပြီး" else
-        "History "+history+" ရက် • Result "+daily+" ရက် • ပေါက်ဂဏန်း "+winners+" ပွဲ") +
-            (if(pending>0) " • ကျန် "+pending+" ရက်" else "") +
-            (if(conflicts>0) " • ကွဲလွဲ "+conflicts+" ရက်" else "") +
-            (if(sourceUnavailable) " • Data မရသေး၊ ပြန်စစ်ရန်" else "")
+    fun message():String {
+        val range=if(through.isBefore(from)) "" else " $from → $through"
+        val updated=if(initial) "History$range ($history updates)"
+            else "History $history ရက် • Result $daily ရက် • ပေါက်ဂဏန်း $winners ပွဲ"
+        return updated +
+            (if(pending>0) " • ဒေတာမစုံ/စစ်ရန် $pending ရက်" else "") +
+            (if(conflicts>0) " • ကွဲလွဲ $conflicts ရက်" else "") +
+            (if(sourceUnavailable) " • Source မရသေး" else "")
+    }
 }
 
 internal object MissingHistoryPolicy {
@@ -404,6 +408,12 @@ internal class HistoryUpdateRecovery(
                     if(winnerDao.get(day,session)==null&&lockDao.get(day,session)==null){
                         val time=System.currentTimeMillis()
                         winnerDao.upsert(WinningNumberEntity(date=day,session=session,digit=value,createdAt=time,updatedAt=time))
+                        if(MissingHistoryPolicy.trustedLive(old,session)!=value &&
+                            MissingHistoryPolicy.result(selection.row,session)==value &&
+                            !db.auditDao().isRecoveredHistoryDigit(day.toEpochDay(),session.name,value)){
+                            db.auditDao().insert(AuditEventEntity(entityType=HistoryRecoveryEvidence.TYPE,
+                                entityId=day.toEpochDay(),action=session.name,detail=value,createdAt=time))
+                        }
                         saved++
                     }
                 }

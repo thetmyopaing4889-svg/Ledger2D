@@ -185,4 +185,17 @@ class CherryDiscoveryBoundedSourceTest {
             assertEquals("73",source.confirmedFor(target,after)?.digit)
         }finally{database.close()}
     }
+
+    @Test fun unmarkedLegacyWinnerRetainsOriginalAcceptance()=runBlocking {
+        val database=db()
+        try{
+            val day=LocalDate.of(2026,11,16)
+            val target=DrawIdentity(day,DrawSession.EVENING)
+            val after=LocalDateTime.of(day.plusDays(1),LocalTime.of(12,0))
+            val created=day.plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Yangon")).toInstant().toEpochMilli()
+            database.winningNumberDao().upsert(WinningNumberEntity(date=day,session=target.session,
+                digit="73",createdAt=created,updatedAt=created))
+            assertEquals("73",CherryDiscoveryBoundedSource(database).confirmedFor(target,after)?.digit)
+        }finally{database.close()}
+    }
 }

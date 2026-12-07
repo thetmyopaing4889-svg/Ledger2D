@@ -73,7 +73,7 @@ internal class CherryDiscoveryBoundedSource(private val database: LedgerDatabase
         // by being copied into Room. Keep the established journal contract.
         if(target.date.isBefore(asOf.toLocalDate()) &&
             com.myanmar.ledger2d.core.repository.HistoryRecoveryEvidence.isHistoricalRecovery(
-            database,target,resolved.digit,daily.firstOrNull(),
+            database,target,resolved.digit,
             winners.firstOrNull{it.session==target.session},locks.firstOrNull{it.session==target.session}
         )) null else resolved
     }
