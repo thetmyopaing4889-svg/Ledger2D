@@ -1,0 +1,7 @@
+# Recovery guardrails — #2093 baseline
+Base c65f082386c23cafe07bec066afe2450d871abe5. Existing demo branch only. Keep database schema 12, existing live collector/SET/worker/auto-save and Research/financial engines untouched.
+- Do not guess provenance of pre-existing unmarked rows from timestamps. Explicit atomic audit evidence only; retain manual overrides and legacy behavior. Record a historical receipt whenever recovery creates a historical result or historical winner, even if daily result was already present.
+- Prior-day Calendar must respect manual winner/deletion, preserve compatible metadata only, and never override current-day feed. Do not write any database row from Calendar.
+- External off remains provisional, rechecked on button press. For historical scheduling readers, derive external closure only from off/off with no contradictory daily/winner evidence, and do not change user closed_days. Keep Research projection unchanged.
+- Restore concise date-range update status; distinguish incomplete metadata from missing results and source errors; never call incomplete days missing winning numbers.
+- Regression tests for explicit versus unmarked provenance, compatible calendar fallback/manual deletion, closure evidence, and status. Do not force history into the main LIVE collector or change its timing: verify held-screen refresh independently. No APK acceptance until CI and device test.
