@@ -217,4 +217,40 @@ class HistoryUpdateRecoveryTest {
         val off=MissingHistoryPolicy.select(listOf(history(am="off",pm="off")))
         assertNull(MissingHistoryPolicy.winner(daily(),off,DrawSession.MORNING))
     }
+
+    @Test fun cancelledFetchAndDateRolloverLeaveRecoveryUncommitted()=runBlocking {
+        start(true);val db=db()
+        try {
+            db.liveDailyResultDao().upsert(daily())
+            val old=db.liveDailyResultDao().get(day)
+            val cancelled=HistoryUpdateRecovery(db,ctx,{today}){_,_->throw kotlinx.coroutines.CancellationException("cancel")}
+            try{cancelled.update();fail("must cancel")}catch(_:kotlinx.coroutines.CancellationException){}
+            assertEquals(old,db.liveDailyResultDao().get(day))
+            var clock=today
+            val rollover=HistoryUpdateRecovery(db,ctx,{clock}){_,_->clock=today.plusDays(1);listOf(history())}
+            try{rollover.update();fail("must reject new date")}catch(_:IllegalStateException){}
+            assertEquals(old,db.liveDailyResultDao().get(day))
+            assertFalse(db.auditDao().isRecoveredHistoryDigit(day.toEpochDay(),"EVENING","73"))
+        }finally{db.close()}
+    }
+
+    @Test fun currentDayLiveWriteDuringRecoveryFetchIsPreserved()=runBlocking {
+        start(true);val db=db()
+        try {
+            val current=day.plusDays(3)
+            val live=RoomLiveDailyResultRepository(db)
+            val stamp=current.atTime(12,1).atZone(ZoneId.of("Asia/Yangon")).toInstant().toEpochMilli()
+            val recovery=HistoryUpdateRecovery(db,ctx,{current}){_,_->
+                live.apply(listOf(LiveDailyResultPatch(date=current,morning2d="11",morningSourceAt=stamp)))
+                listOf(history(),history(current))
+            }
+            recovery.update()
+            val currentRow=db.liveDailyResultDao().get(current)!!
+            assertEquals("11",currentRow.morning2d)
+            assertEquals(stamp,currentRow.morningSourceAt)
+            assertNull(currentRow.evening2d)
+            assertEquals("73",db.liveDailyResultDao().get(day)?.evening2d)
+        }finally{db.close()}
+    }
+
 }

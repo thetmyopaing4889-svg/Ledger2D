@@ -63,4 +63,27 @@ class CherryBackupDatabaseTest {
         } finally { db.close() }
         }
     }
+
+    @Test fun recoveredSourceReceiptSurvivesVersion12BackupRestore()=runBlocking {
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try{
+            val receipt=com.myanmar.ledger2d.core.database.AuditEventEntity(
+                entityType="HISTORY_RESULT_RECOVERY",entityId=20700,action="EVENING",detail="73",createdAt=1)
+            db.auditDao().insert(receipt)
+            val sqlite=db.openHelper.writableDatabase
+            val output=ByteArrayOutputStream()
+            CherryBackupDatabase.write(sqlite,output)
+            assertTrue(output.toString("UTF-8").contains("\"database_version\":12"))
+            sqlite.execSQL("DELETE FROM audit_events")
+            assertFalse(db.auditDao().isRecoveredHistoryDigit(20700,"EVENING","73"))
+            sqlite.beginTransaction()
+            try{
+                CherryBackupDatabase.importInsideTransaction(sqlite,ByteArrayInputStream(output.toByteArray()))
+                sqlite.setTransactionSuccessful()
+            }finally{sqlite.endTransaction()}
+            assertTrue(db.auditDao().isRecoveredHistoryDigit(20700,"EVENING","73"))
+        }finally{db.close()}
+    }
+
 }

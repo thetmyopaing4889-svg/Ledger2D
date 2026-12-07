@@ -71,7 +71,8 @@ internal class CherryDiscoveryBoundedSource(private val database: LedgerDatabase
         } ?: return@withContext null
         // A historical source must not gain independent LIVE evidence merely
         // by being copied into Room. Keep the established journal contract.
-        if(com.myanmar.ledger2d.core.repository.HistoryRecoveryEvidence.isHistoricalRecovery(
+        if(target.date.isBefore(asOf.toLocalDate()) &&
+            com.myanmar.ledger2d.core.repository.HistoryRecoveryEvidence.isHistoricalRecovery(
             database,target,resolved.digit,daily.firstOrNull(),
             winners.firstOrNull{it.session==target.session},locks.firstOrNull{it.session==target.session}
         )) null else resolved

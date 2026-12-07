@@ -46,4 +46,22 @@ class CherryBackupPreferencesTest {
         assertEquals(1.25f,after.getFloat("scale",0f),0.00001f)
         assertFalse(after.contains("bad"))
     }
+
+    @Test fun recoveryStartAndBootstrapMarkerSurviveFullPreferenceRestore() {
+        val ctx=RuntimeEnvironment.getApplication()
+        val name=com.myanmar.ledger2d.core.repository.HistoryRecoveryStart.PREFS
+        val prefs=ctx.getSharedPreferences(name,Context.MODE_PRIVATE)
+        try{
+            assertTrue(prefs.edit().clear().putString("first_ui","2026-12-01")
+                .putString("start","2026-12-01").putBoolean("initialized",true).commit())
+            val store=CherryBackupPreferences(ctx)
+            val output=ByteArrayOutputStream()
+            store.write(output)
+            assertTrue(prefs.edit().clear().commit())
+            store.replace(store.parse(ByteArrayInputStream(output.toByteArray())))
+            assertEquals("2026-12-01",prefs.getString("start",null))
+            assertTrue(prefs.getBoolean("initialized",false))
+        }finally{prefs.edit().clear().commit()}
+    }
+
 }
