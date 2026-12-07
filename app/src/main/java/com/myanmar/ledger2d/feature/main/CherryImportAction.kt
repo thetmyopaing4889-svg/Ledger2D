@@ -78,19 +78,37 @@ import kotlinx.coroutines.launch
         val now=refresh()
         if(allowed&&now.canReveal&&DirectImportPlatform.supported(pkg)&&DirectImportPlatform.installed(c,pkg))callback(pkg) else unavailable()
     }
-    fun check(){
-        if(busy||!allowed)return
+    fun check(recoveryActionShown:Boolean){
+        if(busy||!allowed||!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))return
         val first=refresh()
-        // DISABLED may be deliberate revocation. Do not write secure settings here.
-        if(first.state==ImportPermissionState.DISABLED){dialog="setup";return}
-        if(first.state==ImportPermissionState.UNKNOWN){unavailable();return}
+        val action=importNext(first)
+        when(action){
+            ImportNext.SETUP->{dialog="setup";return}
+            ImportNext.RETRY->{unavailable();return}
+            ImportNext.RECOVER->if(!canRequestImportRecovery(first,recoveryActionShown)){
+                // Permission changed since the rendered button. Show the explicit recovery action.
+                Toast.makeText(c,"စာဖမ်းခွင့် ပြန်ဖွင့်ရန် Import ကို နှိပ်ပါ။",Toast.LENGTH_SHORT).show();return
+            }
+            else->Unit
+        }
         busy=true
         pending=scope.launch{
             try{
+                // This is a foreground, explicitly labelled re-enable tap; never on resume.
+                if(action==ImportNext.RECOVER){
+                    val now=refresh()
+                    if(!now.canReveal&&now.state!=ImportPermissionState.CONNECTING){
+                        if(!allowed||!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)||
+                            !canRequestImportRecovery(now,recoveryActionShown)||!DirectImportPlatform.recover(c)){
+                            refresh();unavailable();return@launch
+                        }
+                    }
+                }
                 if(ValueAnimator.areAnimatorsEnabled())delay(520)
                 var now=refresh()
                 var tries=0
-                while(now.state==ImportPermissionState.CONNECTING&&tries<20){
+                while(tries<20&&(now.state==ImportPermissionState.CONNECTING||
+                    action==ImportNext.RECOVER&&now.recoverable)){
                     delay(400);now=refresh();tries++
                 }
                 if(allowed&&lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)){
@@ -131,15 +149,17 @@ import kotlinx.coroutines.launch
         busy->"အသုံးပြုခွင့် စစ်ဆေးနေသည်"
         resuming->"ယခင် Import ဆက်လုပ်ရန်"
         snapshot.canReveal->"အသုံးပြုရန် အဆင်သင့်"
+        snapshot.recoverable->"စာဖမ်းခွင့် ပြန်ဖွင့်ပြီး Import လုပ်ရန်"
         snapshot.red->"အသုံးပြုခွင့် ပြန်စစ်ရန်"
         else->"အသုံးပြုခွင့် ဖွင့်ရန်"
     }
+    val recoveryActionShown=snapshot.recoverable&&!resuming
     Box{
-        CherrySignatureImport(enabled,resuming,snapshot.red,busy,ring.value,description){
+        CherrySignatureImport(enabled,resuming,snapshot.red,busy,ring.value,description,recoveryActionShown){
             if(resuming){callback(null)}
             else if(popup){close()}
             else if(busy){ /* ignore repeated tap */ }
-            else check()
+            else check(recoveryActionShown)
         }
         if(popup){
             Popup(alignment=Alignment.CenterEnd,onDismissRequest={close()},
@@ -163,11 +183,10 @@ import kotlinx.coroutines.launch
     if(dialog=="setup")AlertDialog(onDismissRequest={dialog=""},shape=RoundedCornerShape(24.dp),
         title={Text("🍒 Import ဖွင့်ရန်",color=AppColors.PrimaryDeep,fontWeight=FontWeight.Bold)},
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-            val serviceLabel = if(c.packageName=="com.myanmar.ledger2d.messengerevidence")
-                "Cherry Messenger Evidence Test" else "Cherry Direct Import Preview"
+            val serviceLabel=c.getString(com.myanmar.ledger2d.R.string.app_name)
             Text("Accessibility Settings → $serviceLabel → Allow ကို ဖွင့်ပါ။")
             Text("ရွေးထားတဲ့ Chat မှာ 🍒 နှိပ်မှသာ မြင်ရတဲ့စာကို ဖုန်းထဲ ရယူမယ်။ Settings မှာ ပြန်ပိတ်နိုင်ပါတယ်။",style=MaterialTheme.typography.bodySmall)
-            if(android.os.Build.VERSION.SDK_INT>=30)
+            if(android.os.Build.VERSION.SDK_INT>=30&&!snapshot.special)
                 TextButton(onClick={dialog="";if(!DirectImportPlatform.advanced(c))unavailable()}){
                     Text("အထူး Setup (စမ်းသပ်ရန်)")
                 }

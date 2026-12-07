@@ -304,14 +304,18 @@ internal fun DirectPremiumInputBox(
 /** Signature silhouette rather than another rectangular button. Gesture animation is
  * finite and only reacts to user input. Existing import action is passed through.
  */
-@Composable internal fun CherrySignatureImport(enabled:Boolean,resuming:Boolean,red:Boolean,checking:Boolean,ring:Float,status:String,onClick:()->Unit){
+@Composable internal fun CherrySignatureImport(enabled:Boolean,resuming:Boolean,red:Boolean,checking:Boolean,ring:Float,status:String,recoveryAction:Boolean=false,onClick:()->Unit){
     val view=LocalView.current
     val language=LocalLanguage.current
     val interaction=remember{MutableInteractionSource()}
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if(pressed).86f else 1f,
         spring(dampingRatio=.60f,stiffness=520f),label="cherryImportPress")
-    val label=if(resuming)language.text("Import ဆက်လုပ်ရန်","Resume import") else "Import"
+    val label=when{
+        resuming->language.text("Import ဆက်လုပ်ရန်","Resume import")
+        recoveryAction->language.text("စာဖမ်းခွင့် ပြန်ဖွင့်ပြီး Import","Re-enable capture permission and import")
+        else->"Import"
+    }
     Column(Modifier.widthIn(min=62.dp).heightIn(min=52.dp)
         .clickable(enabled=enabled&&!checking,interactionSource=interaction,indication=null,role=Role.Button){
             view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);onClick()
@@ -365,7 +369,11 @@ internal fun DirectPremiumInputBox(
                 drawArc(Color(0xFF9D7C91),-90f,82f,false,topLeft=pt(2f,1f),size=Size(72*u,45*u),style=Stroke(1.5f*u,cap=StrokeCap.Round))
             }
         }
-        Text(if(resuming)"Import ↻" else "Import",color=AppColors.PrimaryDeep,fontSize=10.sp,
+        Text(when{
+            resuming->"Import ↻"
+            recoveryAction->language.text("Import ပြန်ဖွင့်ရန်","Re-enable Import")
+            else->"Import"
+        },color=AppColors.PrimaryDeep,fontSize=10.sp,
             lineHeight=12.sp,fontWeight=FontWeight.Bold,maxLines=1)
     }
 }

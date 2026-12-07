@@ -163,7 +163,8 @@ class TwoDReaderCatalogTest {
         assertTrue(mainStrings.contains("Cherry 2D Ledger"))
         if (gradle.contains("applicationIdSuffix = \".messengerevidence\"")) {
             // The phone-only diagnostic APK is a separate install, not the ledger or the prior preview.
-            assertTrue(debugManifest.contains("android:label=\"Cherry Messenger Evidence Test\""))
+            assertEquals(2,Regex("android:label=\"@string/app_name\"").findAll(debugManifest).count())
+            assertFalse(debugManifest.contains("Cherry Messenger Evidence Test"))
             assertTrue(!debugManifest.contains("android.intent.action.MAIN"))
             assertTrue(debugManifest.contains("android.permission.WRITE_SECURE_SETTINGS"))
             val mainManifest = File("src/main/AndroidManifest.xml").readText()

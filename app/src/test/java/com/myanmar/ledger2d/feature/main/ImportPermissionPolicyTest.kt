@@ -26,6 +26,10 @@ class ImportPermissionPolicyTest {
     @Test fun onlyLiveReadyCanReveal(){
         for(state in ImportPermissionState.entries)for(special in listOf(false,true)){
             val s=ImportPermissionSnapshot(state,special)
+            assertEquals(special||state==ImportPermissionState.READY||state==ImportPermissionState.CONNECTING,s.red)
+            assertEquals(special&&state==ImportPermissionState.DISABLED,s.recoverable)
+            assertEquals(s.recoverable,canRequestImportRecovery(s,true))
+            assertFalse(canRequestImportRecovery(s,false))
             assertEquals(state==ImportPermissionState.READY,s.canReveal)
             assertEquals(state==ImportPermissionState.READY,importNext(s)==ImportNext.REVEAL)
         }
@@ -35,9 +39,12 @@ class ImportPermissionPolicyTest {
         assertFalse(missing.red)
         assertEquals(ImportNext.SETUP,importNext(missing))
         val recoverable=missing.copy(special=true)
-        assertFalse(recoverable.red)
+        assertTrue(recoverable.red)
         assertFalse(recoverable.canReveal)
-        assertEquals(ImportNext.SETUP,importNext(recoverable))
+        assertEquals(ImportNext.RECOVER,importNext(recoverable))
+        assertFalse(canRequestImportRecovery(recoverable,false))
+        assertTrue(canRequestImportRecovery(recoverable,true))
+        assertFalse(canRequestImportRecovery(recoverable.copy(special=false),true))
         assertEquals(ImportNext.WAIT,importNext(ImportPermissionSnapshot(ImportPermissionState.CONNECTING,true)))
         assertEquals(ImportNext.RETRY,importNext(ImportPermissionSnapshot(ImportPermissionState.UNKNOWN,true)))
     }

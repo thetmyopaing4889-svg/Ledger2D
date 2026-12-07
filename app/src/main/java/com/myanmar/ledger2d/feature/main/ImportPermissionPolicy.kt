@@ -7,17 +7,22 @@ internal data class ImportPermissionSnapshot(
     val special:Boolean=false,
     val viberInstalled:Boolean=false,
 ) {
-    // Red means enabled; CONNECTING can recover by waiting without changing settings.
-    val red:Boolean get()=state==ImportPermissionState.READY || state==ImportPermissionState.CONNECTING
+    // A live special grant permits explicit foreground recovery, not proof of readiness.
+    val red:Boolean get()=special || state==ImportPermissionState.READY || state==ImportPermissionState.CONNECTING
+    val recoverable:Boolean get()=special && state==ImportPermissionState.DISABLED
     val canReveal:Boolean get()=state==ImportPermissionState.READY
 }
-internal enum class ImportNext { REVEAL, WAIT, SETUP, RETRY }
+internal enum class ImportNext { REVEAL, WAIT, RECOVER, SETUP, RETRY }
 internal fun importNext(s:ImportPermissionSnapshot):ImportNext=when(s.state){
     ImportPermissionState.READY->ImportNext.REVEAL
     ImportPermissionState.CONNECTING->ImportNext.WAIT
-    ImportPermissionState.DISABLED->ImportNext.SETUP
+    ImportPermissionState.DISABLED->if(s.recoverable)ImportNext.RECOVER else ImportNext.SETUP
     ImportPermissionState.UNKNOWN->ImportNext.RETRY
 }
+
+/** A normal/stale Import tap cannot authorize restoring a disabled service. */
+internal fun canRequestImportRecovery(s:ImportPermissionSnapshot,recoveryActionShown:Boolean):Boolean =
+    recoveryActionShown && s.recoverable
 
 /** Only isolated, authorized debug installs expose the experimental import screen. */
 internal fun useDirectQuickEntry(quickEntry:Boolean, entryId:Long, debug:Boolean, applicationId:String):Boolean =
