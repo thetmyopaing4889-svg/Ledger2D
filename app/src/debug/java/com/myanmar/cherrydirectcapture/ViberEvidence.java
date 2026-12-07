@@ -8,6 +8,7 @@ final class ViberEvidence {
     private static JSONObject match(ViberStructure.Match m)throws JSONException {
         return m==null?null:new JSONObject().put("old_start",m.oldStart).put("new_start",m.newStart).put("count",m.count);
     }
+    private static Object matchOrNull(ViberStructure.Match m)throws JSONException{return m==null?JSONObject.NULL:match(m);}
     private static String source(JSONObject snap,int index)throws JSONException{return snap.getLong("capture")+":"+(index+1);}
     private static JSONArray scopes(JSONObject snap,ViberStructure.Message m)throws JSONException{
         JSONArray raw=snap.getJSONArray("nodes"),result=new JSONArray();
@@ -104,6 +105,7 @@ final class ViberEvidence {
                     .put("new_capture",snap.getLong("capture"))
                     .put("same_nonempty_title",!previous.title.isEmpty()&&previous.title.equals(screen.title))
                     .put("strong_match",strong==null?JSONObject.NULL:match(strong))
+                    .put("indexed_clip_match",matchOrNull(DeviceOverlapEvidence.viberMissingTime(prevSnap,previous,snap,screen)))
                     .put("single_candidate",single==null?JSONObject.NULL:match(single))
                     .put("text_boundary_candidates",candidates).put("candidates_truncated",truncated));
             }

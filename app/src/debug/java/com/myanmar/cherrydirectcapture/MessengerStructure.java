@@ -271,6 +271,9 @@ final class MessengerStructure {
             Integer start=d==null?null:prevStart+d;
             if(start!=null&&!placement(nodes,timeline,start,prevStart,prev.length()))start=null;
             int[] single=prev!=null&&start==null&&!scopeConflict?singleOffset(prev,nodes):null;
+            int[] clip=prev!=null&&start==null&&single==null&&!scopeConflict?clippedSingleOffset(prevSnap,prev,snap,nodes):null;
+            boolean corroboratedClip=clip!=null&&DeviceOverlapEvidence.corroboratedMessengerClip(prevSnap,prev.optJSONObject(clip[0]),snap,nodes.optJSONObject(clip[1]),clip[1]==0);
+            if(corroboratedClip)single=clip;
             boolean weak=false;
             if(single!=null){
                 int candidate=prevStart+single[0]-single[1];
@@ -290,7 +293,18 @@ final class MessengerStructure {
                     if(agrees&&!conflict&&placement(nodes,timeline,candidate,prevStart,prev.length()))start=candidate;
                 }
             }
-            int[] clip=prev!=null&&start==null&&single==null&&!scopeConflict?clippedSingleOffset(prevSnap,prev,snap,nodes):null;
+            if(start==null&&single==null&&clip==null&&!scopeConflict){
+                Integer found=null;boolean conflict=false;
+                for(int h=segmentHistoryStart;h<history.size();h++){
+                    int hs=out.indexOf(historyFirst.get(h));Integer hd=offset(history.get(h),nodes);
+                    if(hs<0||hd==null||hd<0||hd+nodes.length()>history.get(h).length())continue;
+                    int pos=hs+hd;
+                    if(!placement(nodes,timeline,pos,hs,history.get(h).length()))continue;
+                    if(found!=null&&found!=pos){conflict=true;break;}found=pos;
+                }
+                if(!conflict&&found!=null)start=found;
+            }
+            if(start!=null)clip=null;
             JSONObject clipAnchor=clip==null?null:out.get(prevStart+clip[0]);
             boolean uncertain=prev!=null&&start==null;
             if(uncertain){
@@ -312,6 +326,7 @@ final class MessengerStructure {
                         JSONObject alt=reviewRow(snap,n,i,c,true,true);
                         alt.put("include",false).put("possible_overlap",true)
                             .put("possible_overlap_reviewed",false).put("overlap_of",weakAnchor.getString("source"));
+                        if(corroboratedClip)alt.put("clip_overlap_candidate",true).put("structural_context_corroborated",true);
                         pending.add(weakAnchor,alt,single[1]>0);
                     }else{
                         JSONObject original=out.get(pos);
