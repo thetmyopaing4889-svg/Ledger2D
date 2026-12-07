@@ -78,8 +78,9 @@ fun VoucherPreviewScreen(
             val headerPhoto = withContext(Dispatchers.IO) {
                 loadJpegProfilePhoto(vm.profilePhotos, ProfileKind.CUSTOMER, customerId)
             }
+            val artwork = withContext(Dispatchers.IO) { loadVoucherArtwork(context.applicationContext) }
             value = withContext(Dispatchers.Default) {
-                runCatching { VoucherRenderer(document, sourceTypeface, headerPhoto) }.fold(
+                runCatching { VoucherRenderer(document, sourceTypeface, headerPhoto, artwork) }.fold(
                     onSuccess = { VoucherPreparation(it, null) },
                     onFailure = { VoucherPreparation(null, it.message ?: "စာမျက်နှာပြုလုပ်၍ မရပါ") },
                 )

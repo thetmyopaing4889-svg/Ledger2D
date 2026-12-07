@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
@@ -57,8 +60,9 @@ internal class VoucherRenderer(
     val document: VoucherDocument,
     // Optional to keep existing renderer tests and external callers compatible.
     // The preview injects the bundled Noto Sans Myanmar UI typeface.
-    sourceTypeface: Typeface? = null,
+    private val sourceTypeface: Typeface? = null,
     private val headerPhoto: Bitmap? = null,
+    private val artwork: VoucherArtwork = VoucherArtwork(),
 ) {
     companion object {
         const val width = 1080
@@ -73,13 +77,13 @@ internal class VoucherRenderer(
         private const val betTextWidth = 495
         private const val qtyRight = 813f
         private const val amountRight = 1003f
-        private val background = Color.rgb(255, 249, 247)
+        private val background = Color.rgb(255, 239, 246)
         private val ink = Color.rgb(29, 27, 29)
         private val muted = Color.rgb(107, 100, 103)
         private val brand = Color.rgb(146, 20, 55)
         private val accent = Color.rgb(213, 59, 65)
-        private val border = Color.rgb(242, 210, 220)
-        private val rule = Color.rgb(213, 204, 207)
+        private val border = Color.rgb(244, 204, 221)
+        private val rule = Color.rgb(237, 188, 209)
     }
 
     private val betTextPaint = textPaint(30f, ink).apply {
@@ -107,8 +111,7 @@ internal class VoucherRenderer(
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
-            canvas.drawColor(background)
-            drawWatermarks(canvas)
+            drawBackdrop(canvas)
             drawHeader(canvas)
             drawTable(canvas, pageIndex)
             drawPageIndex(canvas, pageIndex)
@@ -119,46 +122,91 @@ internal class VoucherRenderer(
         }
     }
 
-    private fun drawWatermarks(canvas: Canvas) {
-        val watermark = textPaint(39f, Color.argb(26, 135, 108, 120), bold = true)
-        canvas.save()
-        canvas.rotate(-21f, width / 2f, height / 2f)
-        for (y in -300..2400 step 460) {
-            for (x in -520..1500 step 920) {
-                canvas.drawText("CHERRY'S 2D LEDGER", x.toFloat(), y.toFloat(), watermark)
-            }
+    private fun drawBackdrop(canvas: Canvas) {
+        canvas.drawColor(background)
+        if (!drawArt(canvas, artwork.background, RectF(0f, 0f, width.toFloat(), height.toFloat()))) {
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(),
+                gradient(0f, 0f, width.toFloat(), height.toFloat(),
+                    0xffffd2e4.toInt(), 0xfffff8fb.toInt(), 0xfff8d1e2.toInt()))
         }
+        val footer = RectF(0f, 1665f, width.toFloat(), height.toFloat())
+        if (!drawArt(canvas, artwork.footer, footer)) {
+            val waves = Path().apply {
+                moveTo(0f, 1852f); cubicTo(185f, 1765f, 365f, 1930f, 578f, 1870f)
+                cubicTo(760f, 1810f, 920f, 1860f, 1080f, 1808f)
+                lineTo(1080f, 1920f); lineTo(0f, 1920f); close()
+            }
+            canvas.drawPath(waves, gradient(0f, 1800f, 1080f, 1920f,
+                0xfff7a5c2.toInt(), 0xffbc0c45.toInt(), 0xff770121.toInt()))
+            canvas.drawPath(waves, paint(0xfff5d295.toInt(), 2f))
+        }
+    }
+
+    private fun drawWatermark(canvas: Canvas) {
+        // One centered, faint watermark behind the rows, never on top of text.
+        val area = RectF(235f, 900f, 845f, 1184f)
+        if (drawArt(canvas, artwork.watermark, area, alpha = 26)) return
+        val style = textPaint(43f, Color.argb(19, 165, 24, 73), bold = true)
+        style.textAlign = Paint.Align.CENTER
+        canvas.save()
+        canvas.rotate(-21f, 540f, 1042f)
+        canvas.drawText("Cherry's 2D Ledger", 540f, 1042f, style)
         canvas.restore()
     }
 
     private fun drawHeader(canvas: Canvas) {
-        canvas.drawText("Cherry's 2D Ledger", 44f, 125f, textPaint(59f, brand, bold = true))
-        canvas.drawText("ဘောင်ချာဖြတ်ပိုင်း", 44f, 203f, textPaint(38f, ink, bold = true))
-        // Fit the entire customer name; never silently truncate it at two lines.
+        val header = RectF(0f, 0f, width.toFloat(), 232f)
+        canvas.drawRect(header, gradient(0f, 0f, width.toFloat(), 232f,
+            0xff69001e.toInt(), 0xffbc113f.toInt(), 0xff780022.toInt()))
+        drawArt(canvas, artwork.header, header)
+        // A subtle central tint protects white lettering from bright artwork.
+        canvas.drawRect(header, gradient(0f, 0f, width.toFloat(), 0f,
+            Color.TRANSPARENT, Color.argb(65, 72, 0, 20), Color.TRANSPARENT))
+        val brandTitle = textPaint(56f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
+        fittedText(canvas, "Cherry's 2D Ledger", 540f, 111f, 615f, brandTitle, 36f)
+        val label = textPaint(35f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
+        fittedText(canvas, "ဘောင်ချာဖြတ်ပိုင်း", 540f, 174f, 560f, label, 26f)
+        stroke(canvas, 380f, 201f, 515f, 201f, 0xfff9c1d4.toInt(), 2f)
+        stroke(canvas, 565f, 201f, 700f, 201f, 0xfff9c1d4.toInt(), 2f)
+        canvas.drawCircle(531f, 201f, 7f, paint(0xffffd6e3.toInt()))
+        canvas.drawCircle(549f, 201f, 7f, paint(0xffffd6e3.toInt()))
+
+        drawJpegProfileAvatar(canvas, headerPhoto, left = 54f, top = 248f, diameter = 104f)
+        stroke(canvas, 174f, 260f, 174f, 342f, brand, 2f)
         val customerLayout = customerHeaderLayout()
         canvas.save()
-        canvas.translate(44f, 232f)
+        canvas.translate(194f, 255f + ((92 - minOf(92, customerLayout.height)) / 2f))
         if (customerLayout.height > 92) canvas.scale(1f, 92f / customerLayout.height)
         customerLayout.draw(canvas)
         canvas.restore()
-        drawJpegProfileAvatar(canvas, headerPhoto)
 
-        stroke(canvas, 44f, 333f, 1036f, 333f, rule, 2f)
+        val datePill = RectF(191f, 365f, 889f, 429f)
+        glossyPill(canvas, datePill, 32f, light = true)
         val month = document.date.monthValue
         val title = "${document.date.dayOfMonth}.$month.${document.date.year % 100} " +
             if (document.session == DrawSession.MORNING) "မနက်အကြိမ် စာရင်း" else "ညနေအကြိမ် စာရင်း"
-        fittedText(canvas, title, 44f, 413f, 986f, textPaint(42f, accent, bold = true), 30f)
+        val dateStyle = textPaint(36f, brand, bold = true).apply { textAlign = Paint.Align.CENTER }
+        fittedText(canvas, title, 540f, 410f, 650f, dateStyle, 24f)
     }
 
     private fun drawTable(canvas: Canvas, pageIndex: Int) {
         val card = RectF(tableLeft, tableTop, tableRight, tableBottom)
-        canvas.drawRoundRect(card, 46f, 46f, paint(Color.WHITE))
-        canvas.drawRoundRect(card, 46f, 46f, paint(border, strokeWidth = 2f))
-
-        val heading = textPaint(31f, muted, bold = true)
+        val shadow = RectF(card).apply { offset(0f, 9f) }
+        canvas.drawRoundRect(shadow, 46f, 46f, paint(Color.argb(26, 157, 25, 72)))
+        canvas.drawRoundRect(card, 46f, 46f,
+            gradient(tableLeft, tableTop, tableRight, tableBottom, 0xfffffcfe.toInt(), 0xfffff5fa.toInt(), 0xfffffcfe.toInt()))
+        canvas.drawRoundRect(card, 46f, 46f, paint(Color.WHITE, strokeWidth = 3f))
+        canvas.drawRoundRect(RectF(tableLeft+5, tableTop+5, tableRight-5, tableBottom-5),
+            41f, 41f, paint(border, strokeWidth = 1.5f))
+        drawWatermark(canvas)
+        val headingCard = RectF(tableLeft + 17f, 465f, tableRight - 17f, 546f)
+        canvas.drawRoundRect(headingCard, 36f, 36f,
+            gradient(headingCard.left, headingCard.top, headingCard.right, headingCard.bottom,
+                0xfff9c9dd.toInt(), 0xffffeaf2.toInt(), 0xfff4c3d7.toInt()))
+        val heading = textPaint(31f, brand, bold = true)
         canvas.drawText("စဉ်", 87f, 518f, heading)
         canvas.drawText("ထိုးကွက်", betTextX, 518f, heading)
-        val headRight = textPaint(29f, muted, bold = true, rightAligned = true)
+        val headRight = textPaint(29f, brand, bold = true, rightAligned = true)
         canvas.drawText("ကွက်ရေ", qtyRight, 518f, headRight)
         canvas.drawText("ထိုးကြေး", amountRight, 518f, headRight)
         stroke(canvas, tableLeft + 25, 549f, tableRight - 25, 549f, rule, 2f)
@@ -185,7 +233,7 @@ internal class VoucherRenderer(
             if (slice.untilLine == layout.lineCount) {
                 val baseline = y + slice.height / 2f + 10f
                 val digits = textPaint(29f, ink, rightAligned = true)
-                val amount = textPaint(29f, ink, bold = true, rightAligned = true)
+                val amount = textPaint(29f, brand, bold = true, rightAligned = true)
                 canvas.drawText(record.digits.toString(), qtyRight, baseline, digits)
                 fittedRightText(canvas, number(record.amount), amountRight, baseline, 170f, amount, 23f)
             }
@@ -196,20 +244,50 @@ internal class VoucherRenderer(
     }
 
     private fun drawTotals(canvas: Canvas) {
-        val area = RectF(72f, 1710f, 1008f, 1807f)
-        canvas.drawRoundRect(area, 34f, 34f, paint(Color.rgb(255, 246, 248)))
-        canvas.drawRoundRect(area, 34f, 34f, paint(border, strokeWidth = 2.5f))
-        canvas.drawText("စုစုပေါင်း", 103f, 1751f, textPaint(30f, ink, bold = true))
-        canvas.drawText("ကွက်ရေ ${document.totalDigits}", 103f, 1791f, textPaint(26f, muted))
-        val right = textPaint(27f, ink, bold = true, rightAligned = true)
-        canvas.drawText("စုစုပေါင်းထိုးကြေး", 975f, 1751f, textPaint(26f, muted, rightAligned = true))
-        fittedRightText(canvas, "${number(document.totalAmount)} ကျပ်", 975f, 1793f, 470f, right, 23f)
+        // Keep the existing reserved final-page region; no row may overlap it.
+        val area = RectF(72f, 1686f, 1008f, 1810f)
+        glossyPill(canvas, area, 32f, light = true)
+        canvas.drawText("စုစုပေါင်း", 105f, 1732f, textPaint(34f, brand, bold = true))
+        fittedText(canvas, "ကွက်ရေ ${document.totalDigits}", 105f, 1781f, 282f,
+            textPaint(34f, brand, bold = true), 18f)
+        val amountArea = RectF(404f, 1696f, 994f, 1800f)
+        glossyPill(canvas, amountArea, 26f, light = false)
+        val label = textPaint(24f, 0xffffdfeb.toInt()).apply { textAlign = Paint.Align.CENTER }
+        canvas.drawText("စုစုပေါင်းထိုးကြေး", amountArea.centerX(), 1732f, label)
+        val amount = textPaint(54f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
+        fittedText(canvas, "${number(document.totalAmount)} ကျပ်", amountArea.centerX(), 1782f,
+            amountArea.width() - 34f, amount, 18f)
     }
 
     private fun drawPageIndex(canvas: Canvas, pageIndex: Int) {
-        val footer = textPaint(26f, muted)
-        footer.textAlign = Paint.Align.CENTER
-        canvas.drawText("စာမျက်နှာ ${pageIndex + 1} / $pageCount", width / 2f, 1892f, footer)
+        val pill = RectF(364f, 1839f, 716f, 1898f)
+        glossyPill(canvas, pill, 29f, light = false)
+        val footer = textPaint(27f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
+        fittedText(canvas, "စာမျက်နှာ ${pageIndex + 1} / $pageCount", 540f, 1879f, 320f, footer, 18f)
+    }
+
+    private fun drawArt(canvas: Canvas, bitmap: Bitmap?, rect: RectF, alpha: Int = 255): Boolean {
+        if (bitmap == null || bitmap.isRecycled) return false
+        canvas.drawBitmap(bitmap, null, rect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha })
+        return true
+    }
+
+    private fun gradient(x1: Float, y1: Float, x2: Float, y2: Float, vararg colors: Int): Paint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(x1, y1, x2, y2, colors, null, Shader.TileMode.CLAMP)
+        }
+
+    private fun glossyPill(canvas: Canvas, rect: RectF, radius: Float, light: Boolean) {
+        val shadow = RectF(rect).apply { offset(0f, 5f) }
+        canvas.drawRoundRect(shadow, radius, radius, paint(Color.argb(if (light) 25 else 40, 112, 3, 39)))
+        val colors = if (light) intArrayOf(0xfffffcfe.toInt(), 0xffffe6f0.toInt(), 0xfff6ccde.toInt())
+            else intArrayOf(0xffed477d.toInt(), 0xffb50942.toInt(), 0xff750321.toInt())
+        canvas.drawRoundRect(rect, radius, radius, gradient(rect.left, rect.top, rect.left, rect.bottom, *colors))
+        canvas.drawRoundRect(rect, radius, radius, paint(if (light) Color.WHITE else 0xfff57da4.toInt(), 2f))
+        val highlight = RectF(rect.left + 7, rect.top + 5, rect.right - 7, rect.top + rect.height() * .31f)
+        canvas.drawRoundRect(highlight, radius * .65f, radius * .65f,
+            paint(Color.argb(if (light) 65 else 39, 255, 255, 255)))
     }
 
     private fun customerHeaderLayout(): StaticLayout {
@@ -219,7 +297,7 @@ internal class VoucherRenderer(
         do {
             val headerPaint = textPaint(size, ink, bold = true)
             layout = StaticLayout.Builder.obtain(
-                label, 0, label.length, headerPaint, 830,
+                label, 0, label.length, headerPaint, 824,
             ).setIncludePad(false).build()
             if (layout.height <= 92 || size <= 18f) break
             size -= 1f
@@ -238,7 +316,8 @@ internal class VoucherRenderer(
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = color
-            typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+            typeface = if (sourceTypeface != null) Typeface.create(sourceTypeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
+                else Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
             textAlign = if (rightAligned) Paint.Align.RIGHT else Paint.Align.LEFT
             isSubpixelText = true
         }
@@ -255,6 +334,9 @@ internal class VoucherRenderer(
 
     private fun fittedText(canvas: Canvas, text: String, x: Float, baseline: Float, maxWidth: Float, style: TextPaint, minSize: Float) {
         while (style.measureText(text) > maxWidth && style.textSize > minSize) style.textSize -= 1f
+        // Even an exceptionally long amount/name must stay inside its bounds.
+        val measured = style.measureText(text)
+        if (measured > maxWidth && measured > 0f) style.textScaleX *= maxWidth / measured
         canvas.drawText(text, x, baseline, style)
     }
 
