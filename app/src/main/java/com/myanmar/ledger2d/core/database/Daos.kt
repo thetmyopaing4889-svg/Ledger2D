@@ -137,6 +137,8 @@ data class AgentStatementCommissionRow(
     /** Recovery reads draw identities only; no entry or financial data is changed. */
     @Query("SELECT DISTINCT drawDate AS date, drawSession AS session FROM bet_entries WHERE drawDate <= :through")
     suspend fun recoveryDrawsThrough(through: LocalDate): List<com.myanmar.ledger2d.core.model.DrawIdentity>
+    @Query("SELECT DISTINCT createdAt FROM bet_entries")
+    suspend fun recoveryEntryCreationTimes(): List<Long>
     @Delete suspend fun deleteEntry(value: BetEntryEntity)
 }
 @Dao interface WinningNumberDao {

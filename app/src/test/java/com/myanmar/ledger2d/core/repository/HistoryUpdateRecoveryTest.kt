@@ -124,4 +124,51 @@ class HistoryUpdateRecoveryTest {
             assertEquals("73",MissingHistoryPolicy.select(listOf(history(am="off",pm="off"),history())).row?.evening2d)
         }finally{db.close()}
     }
+
+    @Test fun independentSessionConflictLeavesOtherSessionAvailable() {
+        val selected=MissingHistoryPolicy.select(listOf(history(am="27"),history(am="28")))
+        assertEquals(setOf(DrawSession.MORNING),selected.conflictingSessions)
+        assertEquals("73",selected.row?.evening2d)
+        assertNull(MissingHistoryPolicy.winner(null,selected,DrawSession.MORNING))
+        assertEquals("73",MissingHistoryPolicy.winner(null,selected,DrawSession.EVENING))
+    }
+    @Test fun cachedHistoryCannotCertifyMissingFinalDigitButMayFillMatchingMetadata() {
+        val old=daily().copy(morningValue=null)
+        val local=MissingHistoryPolicy.localMetadata(old,history())!!
+        assertEquals("-",local.evening2d)
+        val filled=MissingHistoryPolicy.fill(old,local,day,2)!!
+        assertEquals("100.2",filled.morningValue)
+        assertNull(filled.evening2d)
+        assertNull(MissingHistoryPolicy.localMetadata(null,history()))
+    }
+    @Test fun partialBootstrapIsRetriedOnNextTapWithoutChangingExistingFields()=runBlocking {
+        start(false);val db=db()
+        try{
+            val past=day.minusDays(1)
+            val partial=history(past,pm="-")
+            val service=HistoryUpdateRecovery(db,ctx,{today}){_,_->listOf(partial)}
+            assertTrue(service.update().pending>0)
+            assertEquals("-",db.historyResultDao().get(past)?.evening2d)
+            val next=HistoryUpdateRecovery(db,ctx,{today}){_,_->listOf(history(past),history())}
+            assertFalse(next.update().initial)
+            assertEquals("73",db.historyResultDao().get(past)?.evening2d)
+            assertEquals("27",db.historyResultDao().get(past)?.morning2d)
+        }finally{db.close()}
+    }
+    @Test fun archiveClosurePersistsWithoutMutatingUserClosedDayTable()=runBlocking {
+        start(true);val db=db()
+        try{
+            val off=history(am="off",pm="off")
+            val service=HistoryUpdateRecovery(db,ctx,{today}){_,_->listOf(off)}
+            service.update()
+            assertTrue(MissingHistoryPolicy.explicitClosed(db.historyResultDao().get(day)))
+            assertFalse(db.closedDayDao().isClosed(day))
+            assertNull(db.liveDailyResultDao().get(day))
+        }finally{db.close()}
+    }
+    @Test fun sessionMetadataMismatchDoesNotCombineDifferentObservations() {
+        val old=daily().copy(eveningSet="999.0")
+        val filled=MissingHistoryPolicy.fill(old,history(),day,2)
+        assertEquals(old,filled)
+    }
 }

@@ -542,6 +542,7 @@ fun transactionDisplayText(format: String, raw: String): String {
             if (BetParser.validDigit(h.evening2d)) put(h.date to DrawSession.EVENING, h.evening2d)
         }
         putAll(priorDaily)
+        recoveryLocks.forEach{remove(it.date to it.session)}
         winners.forEach { put(it.date to it.session, it.digit) }
     }; val closedSet=closedDays.map{it.date}.toSet(); val revision by vm.revision.collectAsStateWithLifecycle()
     data class DigitDetail(val date:LocalDate,val session:DrawSession,val digit:String,val stake:Long,val commission:Long); var selectedDigit by remember{mutableStateOf<DigitDetail?>(null)}
@@ -1895,6 +1896,7 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 val (day,draw)=key
                 put(key, WinningNumberEntity(-day.toEpochDay()*10-draw.ordinal,day,draw,number,0L,0L))
             }
+            recoveryLocks.forEach{remove(it.date to it.session)}
             winners.forEach { put(it.date to it.session, it) }
         }.values.toList()
     }

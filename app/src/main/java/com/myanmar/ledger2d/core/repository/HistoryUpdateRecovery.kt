@@ -50,10 +50,12 @@ internal object HistoryRecoveryStart {
             Instant.ofEpochMilli(it).atZone(zone).toLocalDate()
         }
         val legacy=newestHistory != null
-        val exact=prefs.getBoolean("first_ui_exact",false) && !legacy
+        val exact=prefs.getBoolean("first_ui_exact",false) && !legacy && evidence.none { it.isBefore(firstUi) }
+        // Backdated draw identities are handled separately, not used to extend
+        // the entire daily recovery interval. Installation time is only a hint.
         val start=if(exact) firstUi else
             (evidence + listOfNotNull(firstUi,install, if (evidence.isEmpty() && legacy) newestHistory?.plusDays(1) else null))
-                .filter { !it.isAfter(today) }.minOrNull() ?: today
+                .filter { it.year >= 2000 && !it.isAfter(today) }.minOrNull() ?: today
         check(prefs.edit().putString("start",start.toString()).putBoolean("initialized",legacy).commit()) {
             "History စတင်ရက် သိမ်း၍ မရပါ"
         }
@@ -70,8 +72,8 @@ internal data class HistoryRecoverySummary(
     val history:Int=0, val daily:Int=0, val winners:Int=0,
     val pending:Int=0, val conflicts:Int=0, val sourceUnavailable:Boolean=false,
 ) {
-    fun message():String = if(initial) "History "+history+" ရက် ဖြည့်ပြီး" else
-        "Result "+daily+" ရက် • ပေါက်ဂဏန်း "+winners+" ပွဲ" +
+    fun message():String = (if(initial) "History "+history+" ရက် ဖြည့်ပြီး" else
+        "History "+history+" ရက် • Result "+daily+" ရက် • ပေါက်ဂဏန်း "+winners+" ပွဲ") +
             (if(pending>0) " • ကျန် "+pending+" ရက်" else "") +
             (if(conflicts>0) " • ကွဲလွဲ "+conflicts+" ရက်" else "") +
             (if(sourceUnavailable) " • Data မရသေး၊ ပြန်စစ်ရန်" else "")
@@ -83,33 +85,85 @@ internal object MissingHistoryPolicy {
     fun money(value:String?):String? = value?.trim()?.takeIf {
         it.matches(Regex("""(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?"""))
     }
-    private fun score(row:HistoryResultEntity):Int =
-        listOf(row.morning2d,row.evening2d,row.modern930,row.internet930,row.modern200,row.internet200).count{digit(it)!=null} +
-            listOf(row.morningSet,row.morningValue,row.eveningSet,row.eveningValue).count{money(it)!=null}
-    data class Selection(val row:HistoryResultEntity?,val conflict:Boolean=false,val closed:Boolean=false)
-    /** Reject competing final digits before the legacy first-in-source projection can hide them. */
+    data class Selection(
+        val row:HistoryResultEntity?,
+        val conflictingSessions:Set<DrawSession> = emptySet(),
+        val closed:Boolean=false,
+    ) {
+        val conflict:Boolean get()=conflictingSessions.isNotEmpty()
+    }
+    fun explicitClosed(row:HistoryResultEntity?):Boolean =
+        row!=null && row.morning2d.equals("off",true) && row.evening2d.equals("off",true)
+    /** Each independent checkpoint is selected from one internally consistent
+     * observation. A conflicting AM digit cannot veto a corroborated PM digit. */
     fun select(rows:List<HistoryResultEntity>):Selection {
         if(rows.isEmpty())return Selection(null)
+        val day=rows.first().date
+        require(rows.all{it.date==day})
         val valid=rows.filter { digit(it.morning2d)!=null || digit(it.evening2d)!=null }
-        if(valid.isEmpty())return Selection(null,closed=rows.all {
-            it.morning2d.equals("off",true)&&it.evening2d.equals("off",true)
-        })
-        if(valid.mapNotNull{digit(it.morning2d)}.distinct().size>1 ||
-            valid.mapNotNull{digit(it.evening2d)}.distinct().size>1)return Selection(null,conflict=true)
-        val best=valid.maxByOrNull{score(it)+10*listOf(it.morning2d,it.evening2d).count{d->digit(d)!=null}}!!
-        fun stable(field:(HistoryResultEntity)->String, numeric:Boolean=false):String {
-            val normalize:(String?)->String? = if(numeric) ::money else ::digit
-            val values=valid.mapNotNull{normalize(field(it))}
-            val keys=if(numeric)values.map{it.replace(",","").toBigDecimal().stripTrailingZeros().toPlainString()} else values
-            return if(keys.distinct().size>1) "-" else normalize(field(best))?:"-"
+        if(valid.isEmpty())return Selection(null,closed=rows.all(::explicitClosed))
+        val conflicts=mutableSetOf<DrawSession>()
+        data class Group(val digit:String="-",val set:String="-",val value:String="-")
+        fun normalizedMoney(x:String):String?=money(x)?.replace(",","")?.toBigDecimal()?.stripTrailingZeros()?.toPlainString()
+        fun group(session:DrawSession):Group {
+            fun d(r:HistoryResultEntity)=result(r,session)
+            fun set(r:HistoryResultEntity)=if(session==DrawSession.MORNING)r.morningSet else r.eveningSet
+            fun value(r:HistoryResultEntity)=if(session==DrawSession.MORNING)r.morningValue else r.eveningValue
+            val candidates=valid.filter{d(it)!=null}
+            if(candidates.mapNotNull(::d).distinct().size>1){conflicts.add(session);return Group()}
+            val best=candidates.maxByOrNull{(if(money(set(it))!=null)1 else 0)+(if(money(value(it))!=null)1 else 0)}?:return Group()
+            fun stable(field:(HistoryResultEntity)->String):String =
+                if(candidates.mapNotNull{normalizedMoney(field(it))}.distinct().size>1)"-" else money(field(best))?:"-"
+            return Group(d(best)!!,stable(::set),stable(::value))
         }
-        // Never synthesize a combined row across partial observations. Mask conflicting metadata.
-        return Selection(best.copy(
-            morningSet=stable({it.morningSet},true),morningValue=stable({it.morningValue},true),
-            eveningSet=stable({it.eveningSet},true),eveningValue=stable({it.eveningValue},true),
-            modern930=stable({it.modern930}),internet930=stable({it.internet930}),
-            modern200=stable({it.modern200}),internet200=stable({it.internet200}),
-        ))
+        val am=group(DrawSession.MORNING);val pm=group(DrawSession.EVENING)
+        fun refs(first:(HistoryResultEntity)->String,second:(HistoryResultEntity)->String):Pair<String,String>{
+            val a=valid.mapNotNull{digit(first(it))}.distinct()
+            val b=valid.mapNotNull{digit(second(it))}.distinct()
+            if(a.size!=1||b.size!=1||valid.none{digit(first(it))==a.single()&&digit(second(it))==b.single()})return "-" to "-"
+            return a.single() to b.single()
+        }
+        val r930=refs({it.modern930},{it.internet930});val r200=refs({it.modern200},{it.internet200})
+        val row=HistoryResultEntity(date=day,morning2d=am.digit,morningSet=am.set,morningValue=am.value,
+            evening2d=pm.digit,eveningSet=pm.set,eveningValue=pm.value,
+            modern930=r930.first,internet930=r930.second,modern200=r200.first,internet200=r200.second)
+        return Selection(row,conflicts)
+    }
+    /** Cache rows are legacy first-wins projections. They can enrich only a
+     * matching existing daily result; never establish a missing final digit. */
+    fun localMetadata(old:LiveDailyResultEntity?,cached:HistoryResultEntity?):HistoryResultEntity? {
+        if(old==null||cached==null)return null
+        val am=result(old,DrawSession.MORNING)!=null&&result(old,DrawSession.MORNING)==result(cached,DrawSession.MORNING)
+        val pm=result(old,DrawSession.EVENING)!=null&&result(old,DrawSession.EVENING)==result(cached,DrawSession.EVENING)
+        if(!am&&!pm)return null
+        return cached.copy(
+            morning2d=if(am)cached.morning2d else "-", morningSet=if(am)cached.morningSet else "-", morningValue=if(am)cached.morningValue else "-",
+            evening2d=if(pm)cached.evening2d else "-", eveningSet=if(pm)cached.eveningSet else "-", eveningValue=if(pm)cached.eveningValue else "-",
+            modern930="-",internet930="-",modern200="-",internet200="-")
+    }
+    fun completeHistory(row:HistoryResultEntity?):Boolean =
+        explicitClosed(row) || (row!=null && digit(row.morning2d)!=null && digit(row.evening2d)!=null &&
+            money(row.morningSet)!=null && money(row.morningValue)!=null && money(row.eveningSet)!=null && money(row.eveningValue)!=null &&
+            digit(row.modern930)!=null && digit(row.internet930)!=null && digit(row.modern200)!=null && digit(row.internet200)!=null)
+    /** Fill only missing fields in the pre-use archive. Never overwrite a valid
+     * cached digit or attach metadata from a conflicting session. */
+    fun fillArchive(old:HistoryResultEntity?,incoming:HistoryResultEntity?):HistoryResultEntity? {
+        if(incoming==null)return old
+        if(old==null)return incoming.takeIf { explicitClosed(it)||digit(it.morning2d)!=null||digit(it.evening2d)!=null }
+        if(old.date!=incoming.date)return old
+        if(explicitClosed(incoming))return old
+        val am=digit(incoming.morning2d)!=null&&(digit(old.morning2d)==null||old.morning2d==incoming.morning2d)
+        val pm=digit(incoming.evening2d)!=null&&(digit(old.evening2d)==null||old.evening2d==incoming.evening2d)
+        fun d(a:String,b:String)=digit(a)?:digit(b)?:a
+        fun m(a:String,b:String)=if(money(a)!=null)a else money(b)?:a
+        return old.copy(morning2d=if(am)d(old.morning2d,incoming.morning2d)else old.morning2d,
+            morningSet=if(am)m(old.morningSet,incoming.morningSet)else old.morningSet,
+            morningValue=if(am)m(old.morningValue,incoming.morningValue)else old.morningValue,
+            evening2d=if(pm)d(old.evening2d,incoming.evening2d)else old.evening2d,
+            eveningSet=if(pm)m(old.eveningSet,incoming.eveningSet)else old.eveningSet,
+            eveningValue=if(pm)m(old.eveningValue,incoming.eveningValue)else old.eveningValue,
+            modern930=d(old.modern930,incoming.modern930),internet930=d(old.internet930,incoming.internet930),
+            modern200=d(old.modern200,incoming.modern200),internet200=d(old.internet200,incoming.internet200))
     }
     fun result(row:LiveDailyResultEntity?,session:DrawSession):String? =
         digit(if(session==DrawSession.MORNING)row?.morning2d else row?.evening2d)
@@ -138,8 +192,15 @@ internal object MissingHistoryPolicy {
         fun fillMoney(previous:String?,incoming:String?):String?=if(money(previous)!=null)previous else money(incoming)?:previous
         val am=result(source,DrawSession.MORNING)
         val pm=result(source,DrawSession.EVENING)
-        val allowAM=!skipAM&&am!=null&&(result(old,DrawSession.MORNING)==null||result(old,DrawSession.MORNING)==am)
-        val allowPM=!skipPM&&pm!=null&&(result(old,DrawSession.EVENING)==null||result(old,DrawSession.EVENING)==pm)
+        fun compatibleMoney(a:String?,b:String?):Boolean {
+            val x=money(a)?.replace(",","")?.toBigDecimal()
+            val y=money(b)?.replace(",","")?.toBigDecimal()
+            return x==null||y==null||x.compareTo(y)==0
+        }
+        val allowAM=!skipAM&&am!=null&&(result(old,DrawSession.MORNING)==null||result(old,DrawSession.MORNING)==am)&&
+            compatibleMoney(base.morningSet,source.morningSet)&&compatibleMoney(base.morningValue,source.morningValue)
+        val allowPM=!skipPM&&pm!=null&&(result(old,DrawSession.EVENING)==null||result(old,DrawSession.EVENING)==pm)&&
+            compatibleMoney(base.eveningSet,source.eveningSet)&&compatibleMoney(base.eveningValue,source.eveningValue)
         val ref930=digit(source.modern930)!=null&&digit(source.internet930)!=null&&
             (digit(base.modern930)==null||base.modern930==source.modern930)&&
             (digit(base.internet930)==null||base.internet930==source.internet930)
@@ -161,7 +222,7 @@ internal object MissingHistoryPolicy {
         return if(next==base)old else next.copy(updatedAt=now)
     }
     fun winner(old:LiveDailyResultEntity?, source:Selection, session:DrawSession):String? {
-        if(source.conflict)return null
+        if(session in source.conflictingSessions)return null
         val local=result(old,session)
         val remote=result(source.row,session)
         if(local!=null && remote!=null && local!=remote)return null
@@ -183,11 +244,18 @@ internal class HistoryUpdateRecovery(
             val evidence=db.liveDailyResultDao().observeAll().first().map{it.date}+
                 db.winningNumberDao().observeAll().first().map{it.date}+
                 db.manualWinnerLockDao().observeAll().first().map{it.date}+
-                db.betDao().recoveryDrawsThrough(today).map{it.date}
+                db.betDao().recoveryEntryCreationTimes().mapNotNull{stamp->
+                    runCatching{Instant.ofEpochMilli(stamp).atZone(ZoneId.of("Asia/Yangon")).toLocalDate()}
+                        .getOrNull()?.takeIf{it.year>=2000 && !it.isAfter(today)}
+                }
             val (start,initialized)=HistoryRecoveryStart.resolve(context,today,evidence,db.historyResultDao().maxDate())
             if(!initialized)initial(start,today) else recover(start,today)
         }
     }
+    private fun weekdays(from:LocalDate,through:LocalDate):List<LocalDate> =
+        if(through.isBefore(from))emptyList() else generateSequence(from){it.plusDays(1)}
+            .takeWhile{!it.isAfter(through)}.filter(DrawSchedule::isWeekday).toList()
+
     private suspend fun initial(start:LocalDate,today:LocalDate):HistoryRecoverySummary {
         val from=LocalDate.of(today.year-3,1,1)
         val through=start.minusDays(1)
@@ -196,47 +264,76 @@ internal class HistoryUpdateRecovery(
             MissingHistoryPolicy.digit(it.morning2d)!=null||MissingHistoryPolicy.digit(it.evening2d)!=null
         }){"History data မရသေးပါ"}
         check(clock()==today){"ရက်စွဲ ပြောင်းသွားပါသည်၊ ပြန်စစ်ပါ"}
-        val changed=db.withTransaction {
-            var count=0
-            rows.groupBy{it.date}.forEach{(date,group)->
-                // Keep the original historical display selection, separate from operational recovery.
-                val row=group.maxByOrNull{listOf(it.morning2d,it.evening2d).count(::validHistoric2D)}!!
-                if(db.historyResultDao().get(date)==null){db.historyResultDao().upsert(row);count++}
+        val summary=db.withTransaction {
+            var count=0;var conflicts=0;var pending=0
+            val dao=db.historyResultDao()
+            val byDate=rows.groupBy{it.date}
+            for(day in weekdays(from,through)){
+                val group=byDate[day].orEmpty()
+                val selected=MissingHistoryPolicy.select(group)
+                if(selected.conflict)conflicts++
+                val old=dao.get(day)
+                val incoming=if(selected.closed)group.firstOrNull() else selected.row
+                val next=MissingHistoryPolicy.fillArchive(old,incoming)
+                if(next!=null&&next!=old){dao.upsert(next);count++}
+                if(!MissingHistoryPolicy.completeHistory(next)||selected.conflict)pending++
             }
-            count
+            HistoryRecoverySummary(true,from,through,history=count,pending=pending,conflicts=conflicts)
         }
+        // Partial source responses remain retryable in the archive on every
+        // later tap. This flag records successful bootstrap, not completeness.
         HistoryRecoveryStart.complete(context)
-        return HistoryRecoverySummary(true,from,through,history=changed)
+        return summary
     }
 
     private suspend fun recover(start:LocalDate,today:LocalDate):HistoryRecoverySummary {
         val through=today.minusDays(1)
-        if(through.isBefore(start))return HistoryRecoverySummary(false,start,through)
-        val days=generateSequence(start){it.plusDays(1)}.takeWhile{!it.isAfter(through)}
-            .filter(DrawSchedule::isWeekday).toList()
+        val archiveFrom=LocalDate.of(today.year-3,1,1)
+        val archiveDays=weekdays(archiveFrom,start.minusDays(1).coerceAtMost(through))
         val daily=db.liveDailyResultDao().observeAll().first().associateBy{it.date}
-        val closed=db.closedDayDao().between(start,through).map{it.date}.toSet()
         val winners=db.winningNumberDao().observeAll().first().associateBy{DrawIdentity(it.date,it.session)}
         val locks=db.manualWinnerLockDao().observeAll().first().map{DrawIdentity(it.date,it.session)}.toSet()
         val entries=db.betDao().recoveryDrawsThrough(through).toSet()
+        // Include older explicitly used draw identities without widening the
+        // whole interval to an arbitrary backdated entry.
+        val days=(weekdays(start,through)+entries.map{it.date}.filter(DrawSchedule::isWeekday)).distinct().sorted()
+        val closed=if(days.isEmpty())emptySet() else db.closedDayDao().between(days.first(),days.last()).map{it.date}.toSet()
+        val cached=db.historyResultDao().observeAll().first().associateBy{it.date}
+        fun noOperationalEvidence(day:LocalDate):Boolean = daily[day]==null&&
+            DrawSession.entries.none{DrawIdentity(day,it) in entries || DrawIdentity(day,it) in winners}
         fun needsSource(day:LocalDate):Boolean {
             if(day in closed)return false
+            if(MissingHistoryPolicy.explicitClosed(cached[day])&&noOperationalEvidence(day))return false
             val am=DrawIdentity(day,DrawSession.MORNING);val pm=DrawIdentity(day,DrawSession.EVENING)
-            if(MissingHistoryPolicy.missing(daily[day],am in locks && am !in winners,pm in locks && pm !in winners))return true
+            val local=MissingHistoryPolicy.fill(daily[day],MissingHistoryPolicy.localMetadata(daily[day],cached[day]),day,0,
+                am in locks && am !in winners,pm in locks && pm !in winners)
+            if(MissingHistoryPolicy.missing(local,am in locks && am !in winners,pm in locks && pm !in winners))return true
             return listOf(am,pm).any{it in entries && it !in locks && it !in winners &&
                 MissingHistoryPolicy.trustedLive(daily[day],it.session)==null}
         }
-        val missingDays=days.filter(::needsSource)
+        val missingDays=(days.filter(::needsSource)+archiveDays.filter{!MissingHistoryPolicy.completeHistory(cached[it])}).distinct().sorted()
         var sourceUnavailable=false
         val raw=if(missingDays.isEmpty())emptyList() else try {
             fetch(missingDays.first(),missingDays.last()).also{if(it.isEmpty())sourceUnavailable=true}
         }catch(cancelled:CancellationException){throw cancelled}
         catch(error:Exception){sourceUnavailable=true;emptyList()}
-        val source=raw.filter{it.date in start..through}.groupBy{it.date}.mapValues{MissingHistoryPolicy.select(it.value)}
+        val groups=raw.filter{it.date in (missingDays.firstOrNull()?:through)..through}.groupBy{it.date}
+        val source=groups.mapValues{MissingHistoryPolicy.select(it.value)}
         check(clock()==today){"ရက်စွဲ ပြောင်းသွားပါသည်၊ ပြန်စစ်ပါ"}
         return db.withTransaction {
-            var changed=0;var saved=0;var pending=0;var conflicts=0
+            var historyChanged=0;var changed=0;var saved=0
+            val pending=mutableSetOf<LocalDate>();val conflicts=mutableSetOf<LocalDate>()
             val liveDao=db.liveDailyResultDao();val winnerDao=db.winningNumberDao();val lockDao=db.manualWinnerLockDao()
+            val historyDao=db.historyResultDao()
+            for(day in archiveDays){
+                val old=historyDao.get(day)
+                val selected=source[day]
+                val incoming=if(selected?.closed==true)groups[day]?.firstOrNull() else selected?.row
+                val next=MissingHistoryPolicy.fillArchive(old,incoming)
+                if(next!=null&&next!=old){historyDao.upsert(next);historyChanged++}
+                if(selected?.conflict==true)conflicts.add(day)
+                if(!MissingHistoryPolicy.completeHistory(next)||selected?.conflict==true)pending.add(day)
+            }
             val currentEntries=db.betDao().recoveryDrawsThrough(through).toSet()
             for(day in days){
                 if(db.closedDayDao().isClosed(day))continue
@@ -245,21 +342,34 @@ internal class HistoryUpdateRecovery(
                 val sessions=DrawSession.entries
                 val currentWinners=sessions.associateWith{winnerDao.get(day,it)}
                 val currentLocks=sessions.associateWith{lockDao.get(day,it)!=null}
-                val hasLive=sessions.any{MissingHistoryPolicy.result(old,it)!=null}
-                if(selection.closed&&!hasLive&&currentWinners.values.all{it==null})continue
+                val hasEvidence=old!=null||currentWinners.values.any{it!=null}||
+                    sessions.any{DrawIdentity(day,it) in currentEntries}
+                val cachedRow=historyDao.get(day)
+                if(!hasEvidence&&(selection.closed||(source[day]==null&&MissingHistoryPolicy.explicitClosed(cachedRow)))){
+                    if(selection.closed&&cachedRow==null){
+                        groups[day]?.firstOrNull()?.let{historyDao.upsert(it);historyChanged++}
+                    }
+                    continue
+                }
                 val mismatch=sessions.any{session->
                     val incoming=MissingHistoryPolicy.result(selection.row,session)
-                    val known=MissingHistoryPolicy.result(old,session)?:currentWinners[session]?.digit
-                    incoming!=null&&known!=null&&incoming!=known
+                    val known=MissingHistoryPolicy.result(old,session)
+                    val winner=currentWinners[session]?.digit
+                    (incoming!=null&&((known!=null&&incoming!=known)||(winner!=null&&incoming!=winner)))||
+                        (known!=null&&winner!=null&&known!=winner)
                 }
-                if(selection.conflict||mismatch)conflicts++
+                if(selection.conflict||mismatch||(selection.closed&&hasEvidence))conflicts.add(day)
                 fun blocked(session:DrawSession):Boolean {
                     val existing=currentWinners[session]
                     val incoming=MissingHistoryPolicy.result(selection.row,session)
-                    return (currentLocks[session]==true && existing==null)||
+                    return session in selection.conflictingSessions||
+                        (currentLocks[session]==true && existing==null)||
                         (existing!=null&&incoming!=null&&existing.digit!=incoming)
                 }
-                val next=MissingHistoryPolicy.fill(old,selection.row,day,System.currentTimeMillis(),
+                // Cache can supplement matching prior-day metadata, not
+                // replace explicit remote conflict/closure or certify a winner.
+                val supplement=if(source[day]==null)MissingHistoryPolicy.localMetadata(old,cachedRow)else selection.row
+                val next=MissingHistoryPolicy.fill(old,supplement,day,System.currentTimeMillis(),
                     blocked(DrawSession.MORNING),blocked(DrawSession.EVENING))
                 if(next!=null&&next!=old){liveDao.upsert(next);changed++}
                 var missingWinner=false
@@ -267,19 +377,21 @@ internal class HistoryUpdateRecovery(
                     val key=DrawIdentity(day,session)
                     if(key !in currentEntries||currentWinners[session]!=null||currentLocks[session]==true)continue
                     val value=MissingHistoryPolicy.winner(old,selection,session)
-                    if(value==null){missingWinner=true;continue}
-                    // Read/lock check and missing-only insert share this Room transaction.
+                    // A newly filled source digit must agree with the actual
+                    // persisted daily result; otherwise retain unresolved state.
+                    if(value==null||MissingHistoryPolicy.result(next,session)!=value){missingWinner=true;continue}
                     if(winnerDao.get(day,session)==null&&lockDao.get(day,session)==null){
                         val time=System.currentTimeMillis()
                         winnerDao.upsert(WinningNumberEntity(date=day,session=session,digit=value,createdAt=time,updatedAt=time))
                         saved++
                     }
                 }
-                if(missingWinner||selection.conflict||mismatch||MissingHistoryPolicy.missing(next,
-                    blocked(DrawSession.MORNING),blocked(DrawSession.EVENING)))pending++
+                if(missingWinner||day in conflicts||MissingHistoryPolicy.missing(next,
+                    currentLocks[DrawSession.MORNING]==true&&currentWinners[DrawSession.MORNING]==null,
+                    currentLocks[DrawSession.EVENING]==true&&currentWinners[DrawSession.EVENING]==null))pending.add(day)
             }
-            HistoryRecoverySummary(false,start,through,daily=changed,winners=saved,pending=pending,
-                conflicts=conflicts,sourceUnavailable=sourceUnavailable)
+            HistoryRecoverySummary(false,start,through,history=historyChanged,daily=changed,winners=saved,pending=pending.size,
+                conflicts=conflicts.size,sourceUnavailable=sourceUnavailable)
         }
     }
 }
