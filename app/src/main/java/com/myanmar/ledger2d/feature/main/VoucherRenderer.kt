@@ -292,13 +292,18 @@ internal class VoucherRenderer(
 
     private fun fittedBandText(canvas: Canvas, text: String, x: Float, top: Float, bottom: Float,
         maxWidth: Float, style: TextPaint) {
-        val metrics = style.fontMetrics
-        val fullHeight = metrics.bottom - metrics.top
-        if (fullHeight > bottom - top) style.textSize *= (bottom - top) / fullHeight
+        // Measure visible glyph bounds instead of the font's tallest possible
+        // glyphs, so an ordinary total stays large while Myanmar marks fit.
+        val bounds = android.graphics.Rect()
+        style.getTextBounds(text, 0, text.length, bounds)
+        val available = bottom - top - 4f
+        if (bounds.height() > available) style.textSize *= available / bounds.height()
         val measured = style.measureText(text)
-        if (measured > maxWidth) style.textSize *= maxWidth / measured
-        val fitted = style.fontMetrics
-        val baseline = (top + bottom - fitted.top - fitted.bottom) / 2f
+        if (measured > maxWidth && measured > 0f) style.textSize *= maxWidth / measured
+        style.getTextBounds(text, 0, text.length, bounds)
+        val baseline = if (bounds.height() > 0)
+            (top + bottom - bounds.top - bounds.bottom) / 2f
+        else (top + bottom - style.ascent() - style.descent()) / 2f
         canvas.drawText(text, x, baseline, style)
     }
 
