@@ -2,12 +2,12 @@ package com.myanmar.ledger2d.feature.main
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.BlurMaskFilter
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.graphics.Path
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
@@ -100,6 +100,9 @@ internal class VoucherRenderer(
         capacity = dataBottom - dataTop,
     )
 
+    // One immutable, text-free master is shared across preview and every exported page.
+    internal val masterBackground: Bitmap by lazy { buildVoucherMasterBackground(artwork) }
+
     val pageCount: Int get() = pages.size
 
     internal fun showsTotals(pageIndex: Int): Boolean {
@@ -112,10 +115,9 @@ internal class VoucherRenderer(
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
-            drawBackdrop(canvas)
+            canvas.drawBitmap(masterBackground, 0f, 0f, null)
             drawHeader(canvas)
             drawTable(canvas, pageIndex)
-            drawFooter(canvas)
             drawPageIndex(canvas, pageIndex)
             return bitmap
         } catch (error: Throwable) {
@@ -124,55 +126,20 @@ internal class VoucherRenderer(
         }
     }
 
-    private fun drawBackdrop(canvas: Canvas) {
-        canvas.drawColor(background)
-        if (!drawArtFit(canvas, artwork.background, RectF(0f, 0f, width.toFloat(), height.toFloat()), cover = true)) {
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(),
-                gradient(0f, 0f, width.toFloat(), height.toFloat(),
-                    0xffffd2e4.toInt(), 0xfffff8fb.toInt(), 0xfff8d1e2.toInt()))
-        }
-    }
-
-    private fun drawFooter(canvas: Canvas) {
-        val footer = RectF(0f, VoucherArtGeometry.FOOTER_TOP, width.toFloat(), height.toFloat())
-        canvas.save()
-        canvas.clipRect(footer)
-        canvas.drawRect(footer, gradient(0f, footer.top, 0f, footer.bottom,
-            0xffffedf5.toInt(), 0xfff9cee0.toInt(), 0xffe997b7.toInt()))
-        if (!drawPanorama(canvas, artwork.footer, footer)) {
-            val waves = Path().apply {
-                moveTo(0f, 1852f); cubicTo(185f, 1765f, 365f, 1930f, 578f, 1870f)
-                cubicTo(760f, 1810f, 920f, 1860f, 1080f, 1808f)
-                lineTo(1080f, 1920f); lineTo(0f, 1920f); close()
-            }
-            canvas.drawPath(waves, gradient(0f, 1800f, 1080f, 1920f,
-                0xfff7a5c2.toInt(), 0xffbc0c45.toInt(), 0xff770121.toInt()))
-            canvas.drawPath(waves, paint(0xfff5d295.toInt(), 2f))
-        }
-        canvas.restore()
-    }
-
     private fun drawWatermark(canvas: Canvas) {
         // One centered, faint watermark behind the rows, never on top of text.
-        val area = RectF(235f, 880f, 845f, 1184f)
-        if (drawArtFit(canvas, artwork.watermark, area, alpha = 52)) return
-        val style = textPaint(43f, Color.argb(30, 165, 24, 73), bold = true)
+        val area = RectF(296f, 910f, 784f, 1154f)
+        if (drawArtFit(canvas, artwork.watermark, area, alpha = 26)) return
+        val style = textPaint(35f, Color.argb(16, 165, 24, 73), bold = true)
         style.textAlign = Paint.Align.CENTER
         canvas.save()
         canvas.rotate(-21f, 540f, 1042f)
         canvas.drawText("Cherry's 2D Ledger", 540f, 1042f, style)
         canvas.restore()
-        drawCherryMark(canvas, 540f, 1100f, 38f, Color.argb(30, 165, 24, 73))
+        drawCherryMark(canvas, 540f, 1090f, 30f, Color.argb(16, 165, 24, 73))
     }
 
     private fun drawHeader(canvas: Canvas) {
-        val header = RectF(0f, 0f, width.toFloat(), 232f)
-        canvas.drawRect(header, gradient(0f, 0f, width.toFloat(), 232f,
-            0xff69001e.toInt(), 0xffbc113f.toInt(), 0xff780022.toInt()))
-        drawPanorama(canvas, artwork.header, header)
-        // A subtle central tint protects white lettering from bright artwork.
-        canvas.drawRect(header, gradient(0f, 0f, width.toFloat(), 0f,
-            Color.TRANSPARENT, Color.argb(65, 72, 0, 20), Color.TRANSPARENT))
         val brandTitle = textPaint(56f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
         fittedText(canvas, "Cherry's 2D Ledger", 540f, 111f, 615f, brandTitle, 36f)
         val label = textPaint(35f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
@@ -192,22 +159,28 @@ internal class VoucherRenderer(
 
         val datePill = RectF(191f, 365f, 889f, 429f)
         glossyPill(canvas, datePill, 32f, light = true)
+        val calendarBadge = RectF(198f, 370f, 278f, 424f)
+        canvas.drawRoundRect(calendarBadge, 27f, 27f, paint(Color.argb(150, 255, 255, 255)))
+        drawCalendar(canvas, 238f, 396f)
         val month = document.date.monthValue
         val title = "${document.date.dayOfMonth}.$month.${document.date.year % 100} " +
             if (document.session == DrawSession.MORNING) "မနက်အကြိမ် စာရင်း" else "ညနေအကြိမ် စာရင်း"
         val dateStyle = textPaint(36f, brand, bold = true).apply { textAlign = Paint.Align.CENTER }
-        fittedText(canvas, title, 540f, 410f, 650f, dateStyle, 24f)
+        fittedText(canvas, title, 580f, 410f, 580f, dateStyle, 24f)
     }
 
     private fun drawTable(canvas: Canvas, pageIndex: Int) {
         val card = RectF(tableLeft, tableTop, tableRight, tableBottom)
-        val shadow = RectF(card).apply { offset(0f, 9f) }
-        canvas.drawRoundRect(shadow, 46f, 46f, paint(Color.argb(26, 157, 25, 72)))
+        softShadow(canvas, card, 46f, 9f, 16f, Color.argb(65, 175, 32, 88))
         canvas.drawRoundRect(card, 46f, 46f,
-            gradient(tableLeft, tableTop, tableRight, tableBottom, 0xfffffcfe.toInt(), 0xfffff5fa.toInt(), 0xfffffcfe.toInt()))
-        canvas.drawRoundRect(card, 46f, 46f, paint(Color.WHITE, strokeWidth = 3f))
-        canvas.drawRoundRect(RectF(tableLeft+5, tableTop+5, tableRight-5, tableBottom-5),
-            41f, 41f, paint(border, strokeWidth = 1.5f))
+            gradient(tableLeft, tableTop, tableRight, tableBottom,
+                0xfafffcfe.toInt(), 0xf6fff7fb.toInt(), 0xfafffcfe.toInt()))
+        canvas.drawRoundRect(card, 46f, 46f,
+            gradient(card.left, card.top, card.left, card.bottom,
+                Color.WHITE, 0xfff4ccd9.toInt(), Color.WHITE).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+            })
         drawWatermark(canvas)
         val headingCard = RectF(tableLeft + 17f, 465f, tableRight - 17f, 546f)
         canvas.drawRoundRect(headingCard, 36f, 36f,
@@ -257,28 +230,30 @@ internal class VoucherRenderer(
         // Keep the existing reserved final-page region; no row may overlap it.
         val area = RectF(72f, VoucherArtGeometry.TOTAL_TOP, 1008f, VoucherArtGeometry.TOTAL_BOTTOM)
         glossyPill(canvas, area, 32f, light = true)
-        canvas.drawText("စုစုပေါင်း", 105f, 1732f, textPaint(34f, brand, bold = true))
-        fittedText(canvas, "ကွက်ရေ ${document.totalDigits}", 105f, 1781f, 282f,
-            textPaint(34f, brand, bold = true), 18f)
-        val amountArea = RectF(404f, 1696f, 994f, 1800f)
+        canvas.drawText("စုစုပေါင်း", 105f, 1726f, textPaint(29f, brand, bold = true))
+        fittedText(canvas, "ကွက်ရေ ${document.totalDigits}", 105f, 1771f, 282f,
+            textPaint(32f, brand, bold = true), 18f)
+        val amountArea = RectF(404f, 1689f, 990f, 1792f)
         glossyPill(canvas, amountArea, 26f, light = false)
-        val label = textPaint(24f, 0xffffdfeb.toInt()).apply { textAlign = Paint.Align.CENTER }
-        canvas.drawText("စုစုပေါင်းထိုးကြေး", amountArea.centerX(), 1732f, label)
+        // Keep distinct vertical bands, including Myanmar above/below-base marks.
+        val label = textPaint(21f, 0xffffdfeb.toInt()).apply { textAlign = Paint.Align.CENTER }
+        fittedBandText(canvas, "စုစုပေါင်းထိုးကြေး", amountArea.centerX(), 1695f, 1724f,
+            amountArea.width() - 34f, label)
         val amount = textPaint(54f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
-        fittedText(canvas, "${number(document.totalAmount)} ကျပ်", amountArea.centerX(), 1782f,
-            amountArea.width() - 34f, amount, 18f)
+        fittedBandText(canvas, "${number(document.totalAmount)} ကျပ်", amountArea.centerX(), 1730f, 1785f,
+            amountArea.width() - 34f, amount)
     }
 
     private fun drawPageIndex(canvas: Canvas, pageIndex: Int) {
-        val pill = RectF(364f, 1839f, 716f, 1898f)
+        val pill = RectF(364f, 1825f, 716f, 1884f)
         // Fixed ornaments stay outside the page-number pill and table.
-        stroke(canvas, 193f, 1856f, 281f, 1856f, 0xffb21a4c.toInt(), 1.8f)
-        stroke(canvas, 799f, 1856f, 887f, 1856f, 0xffb21a4c.toInt(), 1.8f)
-        drawCherryMark(canvas, 320f, 1857f, 21f, 0xffb00940.toInt())
-        drawCherryMark(canvas, 760f, 1857f, 21f, 0xffb00940.toInt())
+        stroke(canvas, 193f, 1850f, 281f, 1850f, 0xffb21a4c.toInt(), 1.8f)
+        stroke(canvas, 799f, 1850f, 842f, 1850f, 0xffb21a4c.toInt(), 1.8f)
+        drawCherryMark(canvas, 320f, 1851f, 21f, 0xffb00940.toInt())
+        drawCherryMark(canvas, 760f, 1851f, 21f, 0xffb00940.toInt())
         glossyPill(canvas, pill, 29f, light = false)
         val footer = textPaint(27f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
-        fittedText(canvas, "စာမျက်နှာ ${pageIndex + 1} / $pageCount", 540f, 1879f, 320f, footer, 18f)
+        fittedText(canvas, "စာမျက်နှာ ${pageIndex + 1} / $pageCount", 540f, 1865f, 320f, footer, 18f)
     }
 
     /** Cover only the background; watermark is fitted, never stretched. */
@@ -296,17 +271,35 @@ internal class VoucherRenderer(
         return true
     }
 
-    /** Keep the cherries/blossoms at natural proportions; widen only the middle. */
-    private fun drawPanorama(canvas: Canvas, bitmap: Bitmap?, rect: RectF): Boolean {
-        if (bitmap == null || bitmap.isRecycled) return false
-        val slices = VoucherArtGeometry.panorama(bitmap.width, bitmap.height, rect.width(), rect.height())
-        if (slices.isEmpty()) return drawArtFit(canvas, bitmap, rect)
-        val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        for (slice in slices) {
-            canvas.drawBitmap(bitmap, Rect(slice.sourceLeft, 0, slice.sourceRight, bitmap.height),
-                RectF(rect.left + slice.left, rect.top, rect.left + slice.right, rect.bottom), brush)
+    private fun drawCalendar(canvas: Canvas, x: Float, y: Float) {
+        val outline = paint(brand, 3.5f).apply { strokeCap = Paint.Cap.ROUND }
+        canvas.drawRoundRect(RectF(x-19f, y-17f, x+19f, y+18f), 5f, 5f, outline)
+        canvas.drawLine(x-18f, y-6f, x+18f, y-6f, outline)
+        canvas.drawLine(x-10f, y-22f, x-10f, y-11f, outline)
+        canvas.drawLine(x+10f, y-22f, x+10f, y-11f, outline)
+        for (dy in listOf(2f, 10f)) for (dx in listOf(-9f, 0f, 9f)) {
+            canvas.drawCircle(x+dx, y+dy, 2.1f, paint(brand))
         }
-        return true
+    }
+
+    private fun softShadow(canvas: Canvas, rect: RectF, radius: Float,
+        offsetY: Float, blur: Float, color: Int) {
+        val shadow = RectF(rect).apply { offset(0f, offsetY) }
+        canvas.drawRoundRect(shadow, radius, radius, paint(color).apply {
+            maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+        })
+    }
+
+    private fun fittedBandText(canvas: Canvas, text: String, x: Float, top: Float, bottom: Float,
+        maxWidth: Float, style: TextPaint) {
+        val metrics = style.fontMetrics
+        val fullHeight = metrics.bottom - metrics.top
+        if (fullHeight > bottom - top) style.textSize *= (bottom - top) / fullHeight
+        val measured = style.measureText(text)
+        if (measured > maxWidth) style.textSize *= maxWidth / measured
+        val fitted = style.fontMetrics
+        val baseline = (top + bottom - fitted.top - fitted.bottom) / 2f
+        canvas.drawText(text, x, baseline, style)
     }
 
     /** Monochrome cherry seal; no platform emoji/font variation. */
@@ -342,15 +335,16 @@ internal class VoucherRenderer(
         }
 
     private fun glossyPill(canvas: Canvas, rect: RectF, radius: Float, light: Boolean) {
-        val shadow = RectF(rect).apply { offset(0f, 5f) }
-        canvas.drawRoundRect(shadow, radius, radius, paint(Color.argb(if (light) 25 else 40, 112, 3, 39)))
+        softShadow(canvas, rect, radius, 5f, if (light) 9f else 5f,
+            Color.argb(if (light) 42 else 45, 112, 3, 39))
         val colors = if (light) intArrayOf(0xfffffcfe.toInt(), 0xffffe6f0.toInt(), 0xfff6ccde.toInt())
             else intArrayOf(0xffed477d.toInt(), 0xffb50942.toInt(), 0xff750321.toInt())
         canvas.drawRoundRect(rect, radius, radius, gradient(rect.left, rect.top, rect.left, rect.bottom, *colors))
         canvas.drawRoundRect(rect, radius, radius, paint(if (light) Color.WHITE else 0xfff57da4.toInt(), 2f))
-        val highlight = RectF(rect.left + 7, rect.top + 5, rect.right - 7, rect.top + rect.height() * .31f)
+        val highlight = RectF(rect.left + 7, rect.top + 4, rect.right - 7, rect.top + rect.height() * .30f)
         canvas.drawRoundRect(highlight, radius * .65f, radius * .65f,
-            paint(Color.argb(if (light) 65 else 39, 255, 255, 255)))
+            gradient(highlight.left, highlight.top, highlight.left, highlight.bottom,
+                Color.argb(if (light) 135 else 54, 255, 255, 255), Color.TRANSPARENT))
     }
 
     private fun customerHeaderLayout(): StaticLayout {

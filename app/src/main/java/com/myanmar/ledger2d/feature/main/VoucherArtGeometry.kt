@@ -3,9 +3,16 @@ package com.myanmar.ledger2d.feature.main
 /** Pure geometry for the voucher's decorative layer; pagination is independent. */
 internal object VoucherArtGeometry {
     const val TABLE_BOTTOM = 1814f
-    const val TOTAL_TOP = 1686f
-    const val TOTAL_BOTTOM = 1808f
+    const val TOTAL_TOP = 1680f
+    const val TOTAL_BOTTOM = 1800f
+    // The decorative layer is behind the table; only the exposed footer zone
+    // begins here. The image itself extends above this line with a soft mask.
     const val FOOTER_TOP = 1818f
+    const val HEADER_BLEND_START = 212f
+    const val HEADER_BLEND_END = 254f
+    const val FOOTER_BLEND_START = 1580f
+    const val FOOTER_BLEND_END = 1740f
+    const val BACKGROUND_CROP_FRACTION = .80f
 
     data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float)
     data class Slice(val sourceLeft: Int, val sourceRight: Int, val left: Float, val right: Float)

@@ -170,4 +170,53 @@ class VoucherRendererTest {
         assertTrue(VoucherArtGeometry.TOTAL_BOTTOM+5 <= VoucherArtGeometry.TABLE_BOTTOM)
         assertTrue(VoucherArtGeometry.TABLE_BOTTOM < VoucherArtGeometry.FOOTER_TOP)
     }
+
+    @Test fun masterIsSingleReusableFullSizeBitmapAndDoesNotChangePagination() {
+        val original = document((1..12).map { VoucherRecord(it.toLong(), "19R500", 2, 1000) })
+        val renderer = VoucherRenderer(original)
+        val master = renderer.masterBackground
+        assertEquals(1080, master.width)
+        assertEquals(1920, master.height)
+        assertSame(master, renderer.masterBackground)
+        renderer.render(0).recycle()
+        renderer.render(renderer.pageCount-1).recycle()
+        assertFalse(master.isRecycled)
+        assertSame(master, renderer.masterBackground)
+        assertEquals(24L, renderer.document.totalDigits)
+        assertEquals(12000L, renderer.document.totalAmount)
+        assertEquals(1, renderer.pages.indices.count(renderer::showsTotals))
+    }
+
+    @Test fun approvedArtworkFilesDecodeAndComposeIntoMaster() {
+        val directory = java.io.File("src/main/assets/voucher")
+        fun decode(name: String): Bitmap {
+            val file = java.io.File(directory,name)
+            assertTrue(name,file.isFile && file.length()>0)
+            return requireNotNull(android.graphics.BitmapFactory.decodeFile(file.absolutePath))
+        }
+        val art = VoucherArtwork(decode("header.webp"),decode("background.webp"),decode("footer.webp"),decode("watermark.png"))
+        val master = buildVoucherMasterBackground(art)
+        try {
+            assertEquals(1080,master.width)
+            assertEquals(1920,master.height)
+            assertTrue(VoucherArtGeometry.HEADER_BLEND_START < VoucherArtGeometry.HEADER_BLEND_END)
+            assertTrue(VoucherArtGeometry.FOOTER_BLEND_START < VoucherArtGeometry.FOOTER_BLEND_END)
+            assertTrue(VoucherArtGeometry.BACKGROUND_CROP_FRACTION < 1f)
+        } finally {
+            master.recycle()
+            listOf(art.header,art.background,art.footer,art.watermark).forEach { it?.recycle() }
+        }
+    }
+
+    @Test fun photographedTwelveEntryExampleHasExactTotalsAndOnlyFinalTotal() {
+        val counts = listOf(39,21,12,31,10,20,25,3,8,19,28,50)
+        val amounts = listOf(76000L,118800L,42800L,86000L,10000L,100000L,25000L,24000L,40000L,38000L,114000L,130000L)
+        val renderer = VoucherRenderer(document(counts.indices.map { i ->
+            VoucherRecord((i+1).toLong(), if (i in listOf(0,1,3,10,11)) "19R500\n23/45\n67/89" else "19R500",counts[i],amounts[i])
+        }))
+        assertEquals(266L,renderer.document.totalDigits)
+        assertEquals(804600L,renderer.document.totalAmount)
+        assertEquals(counts.indices.toList(),renderer.pages.flatMap { it.slices }.map { it.rowIndex }.distinct())
+        assertEquals(1,renderer.pages.indices.count(renderer::showsTotals))
+    }
 }
