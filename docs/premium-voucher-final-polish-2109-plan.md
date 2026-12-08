@@ -1,0 +1,6 @@
+# Final voucher polish — baseline #2109
+Base c45133d761d0e3d5e839e008aa362d88dda6efaf, demo branch only. Physical two-page JPEG review approved header blend, date, table, watermark and pagination. Scope only customer selected-entry voucher renderer.
+- Make amount digits independently large and bold using a Latin numeric typeface; keep Myanmar currency suffix smaller, baseline-aligned and fitted separately. Preserve distinct label band, exact amount, final-page-only total, row capacity and fixed output dimensions.
+- Preserve seamless single master, but anchor footer artwork to bottom at 180px height using panorama edge-proportions, with soft upper feather. Bring table edge to 1808 and total box bottom to 1796, preserving data end 1664, to reveal flowers. Light ornaments with contrast backing remain outside page number, no text/flower overlap intended.
+- Profile photo: compare loading code against successful #2106. No evidence that renderer removed photo; default silhouette is intentional fallback, do not change storage or unrelated photo system without a reproduced defect.
+- Add geometry and regression tests. Validate actual artwork composition and CI, then inspect real JPEG for visual acceptance. No changes to calculation, ordering, source layout, pagination, export, other screens, assets, or main.
