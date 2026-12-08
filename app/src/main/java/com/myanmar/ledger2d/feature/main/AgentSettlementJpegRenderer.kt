@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
@@ -19,6 +23,7 @@ import java.util.Locale
 internal class AgentSettlementJpegRenderer(
     val document: AgentSettlementDocument,
     private val headerPhoto: Bitmap? = null,
+    private val artwork: VoucherArtwork = VoucherArtwork(),
 ) {
     companion object {
         const val width = CustomerSettlementJpegRenderer.width
@@ -30,14 +35,12 @@ internal class AgentSettlementJpegRenderer(
         private const val bodyCapacity = bodyBottom - bodyTop
         private const val totalHeight = 74
         private const val minRowHeight = 65
-        private val background = Color.rgb(255, 249, 247)
         private val ink = Color.rgb(29, 27, 29)
         private val muted = Color.rgb(107, 100, 103)
         private val brand = Color.rgb(146, 20, 55)
-        private val accent = Color.rgb(213, 59, 65)
-        private val border = Color.rgb(242, 210, 220)
         private val rule = Color.rgb(213, 204, 207)
-        private val grandBack = Color.rgb(252, 231, 236)
+        private const val SUMMARY_AMOUNT_TOP = 1410f
+        private const val SUMMARY_AMOUNT_BOTTOM = 1660f
     }
 
     private sealed interface Item {
@@ -51,6 +54,7 @@ internal class AgentSettlementJpegRenderer(
 
     private val layouts = document.rows.associate { it.customerId to sourceLayout(it.name) }
     private val pages = paginate()
+    internal val masterBackground: Bitmap by lazy { buildVoucherMasterBackground(artwork) }
     val pageCount: Int get() = pages.size + 1
     fun isSummary(index: Int): Boolean = index == pageCount - 1
     internal fun pageCustomerIds(index: Int): List<Long> =
@@ -62,8 +66,7 @@ internal class AgentSettlementJpegRenderer(
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
-            canvas.drawColor(background)
-            drawWatermarks(canvas)
+            canvas.drawBitmap(masterBackground, 0f, 0f, null)
             drawHeader(canvas, isSummary(pageIndex))
             if (isSummary(pageIndex)) drawSummary(canvas) else drawRows(canvas, pages[pageIndex])
             drawPageIndex(canvas, pageIndex)
@@ -124,53 +127,65 @@ internal class AgentSettlementJpegRenderer(
         return maxOf(minRowHeight, 14 + textHeight + 16)
     }
 
-    private fun drawWatermarks(canvas: Canvas) {
-        val mark = textPaint(39f, Color.argb(26, 135, 108, 120), true)
-        canvas.save()
-        canvas.rotate(-21f, width / 2f, height / 2f)
-        for (y in -300..2400 step 460) for (x in -520..1500 step 920)
-            canvas.drawText("CHERRY'S 2D LEDGER", x.toFloat(), y.toFloat(), mark)
-        canvas.restore()
+    private fun drawWatermark(canvas: Canvas, cy: Float) {
+        val mark = artwork.watermark
+        if (mark != null && !mark.isRecycled && mark.width > 0 && mark.height > 0) {
+            val fit = VoucherArtGeometry.fit(mark.width, mark.height, 488f, 244f)
+            canvas.drawBitmap(mark, null, RectF(296f + fit.left, cy - 122f + fit.top,
+                296f + fit.right, cy - 122f + fit.bottom),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 26 })
+        } else {
+            val p = textPaint(35f, Color.argb(16, 165, 24, 73), true).apply { textAlign = Paint.Align.CENTER }
+            canvas.save()
+            canvas.rotate(-21f, 540f, cy)
+            canvas.drawText("Cherry's 2D Ledger", 540f, cy, p)
+            canvas.restore()
+        }
     }
 
     private fun drawHeader(canvas: Canvas, summary: Boolean) {
-        canvas.drawText("Cherry's 2D Ledger", 44f, 125f, textPaint(59f, brand, true))
-        canvas.drawText(if (summary) "ငွေစာရင်းရှင်းတမ်း" else "ထိုးသားစာရင်းချုပ်",
-            44f, 203f, textPaint(if (summary) 39f else 34f, ink, true))
+        centeredText(canvas, "Cherry's 2D Ledger", 540f, 111f, 615f, 56f, Color.WHITE)
+        centeredText(canvas, if (summary) "ငွေစာရင်းရှင်းတမ်း" else "ထိုးသားစာရင်းချုပ်",
+            540f, 174f, 620f, 33f, Color.WHITE)
+        stroke(canvas, 380f, 201f, 515f, 201f, 0xfff9c1d4.toInt(), 2f)
+        stroke(canvas, 565f, 201f, 700f, 201f, 0xfff9c1d4.toInt(), 2f)
+        cherryMark(canvas, 540f, 204f, 0xffffd6e3.toInt())
+        drawJpegProfileAvatar(canvas, headerPhoto, left = 54f, top = 248f, diameter = 104f)
+        stroke(canvas, 174f, 260f, 174f, 342f, brand, 2f)
         val label = "Agent: ${document.agentName}"
-        var size = 34f
+        var size = 38f
         var layout: StaticLayout
         do {
-            val style = textPaint(size, ink, true)
-            layout = StaticLayout.Builder.obtain(label, 0, label.length, style, 830)
+            layout = StaticLayout.Builder.obtain(label, 0, label.length, textPaint(size, brand, true), 824)
                 .setIncludePad(false).build()
             if (layout.height <= 92 || size <= 18f) break
             size -= 1f
         } while (true)
         canvas.save()
-        canvas.translate(44f, 232f)
+        canvas.translate(194f, 255f + (92 - minOf(92, layout.height)) / 2f)
         if (layout.height > 92) canvas.scale(1f, 92f / layout.height)
         layout.draw(canvas)
         canvas.restore()
-        drawJpegProfileAvatar(canvas, headerPhoto)
-        stroke(canvas, 44f, 333f, 1036f, 333f, rule, 2f)
         val range = document.range
         val dates = if (range.start == range.end) niceDate(range.start)
             else "${niceDate(range.start)} မှ ${niceDate(range.end)} အထိ"
+        val pill = RectF(130f, 365f, 950f, 429f)
+        glossy(canvas, pill, 32f, false)
+        calendar(canvas, 183f, 396f)
         val sessionLabel = document.selectedSession?.let {
             if (it == com.myanmar.ledger2d.core.model.DrawSession.MORNING)
                 " မနက်အကြိမ်" else " ညနေအကြိမ်"
         }.orEmpty()
-        fittedText(canvas, dates + sessionLabel, 44f, 411f, 986f,
-            textPaint(41f, accent, true), 27f)
+        centeredText(canvas, dates + sessionLabel, 570f, 410f, 684f, 36f, brand)
     }
 
     private fun drawRows(canvas: Canvas, items: List<Item>) {
-        val card = RectF(44f, 435f, 1036f, 1825f)
-        canvas.drawRoundRect(card, 38f, 38f, paint(Color.WHITE))
-        canvas.drawRoundRect(card, 38f, 38f, paint(border, 2f))
-        val left = textPaint(24f, muted, true)
-        val right = textPaint(23f, muted, true, rightAligned = true)
+        val card = RectF(44f, 445f, 1036f, 1808f)
+        glass(canvas, card)
+        drawWatermark(canvas, 1042f)
+        glossy(canvas, RectF(58f, 465f, 1022f, 539f), 24f, true)
+        val left = textPaint(24f, Color.WHITE, true)
+        val right = textPaint(23f, Color.WHITE, true, rightAligned = true)
         canvas.drawText("စဉ်", 64f, 514f, left)
         canvas.drawText("ထိုးသား", sourceX, 514f, left)
         canvas.drawText("ကွက်", 520f, 514f, right)
@@ -198,7 +213,7 @@ internal class AgentSettlementJpegRenderer(
                     if (item.until == layout.lineCount) {
                         val baseline = y + item.height / 2f + 8f
                         val rightData = textPaint(22f, ink, rightAligned = true)
-                        val bold = textPaint(22f, ink, true, rightAligned = true)
+                        val bold = textPaint(22f, brand, true, rightAligned = true)
                         canvas.drawText(number(item.row.digits), 520f, baseline, rightData)
                         fittedRightText(canvas, number(item.row.bet), 658f, baseline, 130f, bold, 17f)
                         fittedRightText(canvas, number(item.row.winningStake), 857f, baseline, 186f, rightData, 15f)
@@ -207,10 +222,10 @@ internal class AgentSettlementJpegRenderer(
                     stroke(canvas, 60f, y + item.height, 1018f, y + item.height, rule, 1.3f)
                 }
                 Item.Total -> {
-                    canvas.drawRect(58f, y, 1022f, y + item.height, paint(grandBack))
+                    glossy(canvas, RectF(58f, y + 2f, 1022f, y + item.height - 2f), 15f, true)
                     val base = y + 46f
-                    canvas.drawText("TOTAL", 75f, base, textPaint(25f, brand, true))
-                    val rightTotal = textPaint(23f, brand, true, rightAligned = true)
+                    canvas.drawText("TOTAL", 75f, base, textPaint(25f, Color.WHITE, true))
+                    val rightTotal = textPaint(23f, Color.WHITE, true, rightAligned = true)
                     canvas.drawText(number(document.digits), 520f, base, rightTotal)
                     fittedRightText(canvas, number(document.totalBet), 658f, base, 130f, rightTotal, 16f)
                     fittedRightText(canvas, number(document.totalWinningStake), 857f, base, 186f, rightTotal, 16f)
@@ -221,44 +236,193 @@ internal class AgentSettlementJpegRenderer(
         }
     }
 
-    private fun drawSummary(canvas: Canvas) {
-        canvas.drawRoundRect(RectF(44f, 455f, 1036f, 1422f), 40f, 40f, paint(Color.WHITE))
-        canvas.drawRoundRect(RectF(44f, 455f, 1036f, 1422f), 40f, 40f, paint(border, 2f))
-        summaryLine(canvas, "စုစုပေါင်းထိုးကြေး", number(document.totalBet), 578f)
-        canvas.drawText("ပေါက်ကြေး (" + number(document.totalWinningStake) + ") အတွက်",
-            80f, 703f, textPaint(30f, ink, true))
-        canvas.drawText("လျော်ငွေ (−)", 80f, 746f, textPaint(30f, ink, true))
-        fittedRightText(canvas, number(document.totalPayout), 1000f, 730f,
-            360f, textPaint(38f, ink, true, true), 24f)
-        // Always include saved NET commission, matching Agent Report, without a toggle.
-        summaryLine(canvas, "ကော်မရှင်ခ (−)", number(document.commission), 850f)
-        stroke(canvas, 80f, 925f, 1000f, 925f, rule, 2f)
-        summaryLine(canvas, "စုစုပေါင်းနှုတ်ငွေ (−)", number(document.totalDeduction), 987f)
-        stroke(canvas, 80f, 1045f, 1000f, 1045f, rule, 2f)
-        summaryLine(canvas, "စာရင်းရှင်းလင်းရန်ငွေ",
-            (if (document.settlement < 0L) "−" else "") + numberAbsolute(document.settlement),
-            1115f, brand)
-        canvas.drawRoundRect(RectF(73f, 1175f, 1007f, 1362f), 28f, 28f, paint(grandBack))
-        val label = when {
-            document.settlement < 0L -> "ဒိုင်မှ ပေးရန်"
-            document.settlement > 0L -> "ဒိုင်ကို ပေးရန်"
-            else -> "ရရန်/ပေးရန် မရှိ"
-        }
-        canvas.drawText(label, 101f, 1245f, textPaint(37f, brand, true))
-        fittedRightText(canvas, numberAbsolute(document.settlement) + " ကျပ်",
-            976f, 1320f, 845f, textPaint(55f, brand, true, true), 33f)
+    private data class SummaryRow(val icon: Int, val label: String, val value: String, val emphasis: Boolean = false)
+
+    // Same premium visual layout as customer statements; saved agent commission is always shown.
+    private fun summaryRows(): List<SummaryRow> = buildList {
+        add(SummaryRow(0, "စုစုပေါင်းထိုးကြေး", number(document.totalBet)))
+        add(SummaryRow(1, "ပေါက်ကြေး (" + number(document.totalWinningStake) + ") အတွက်\nလျော်ငွေ (−)", number(document.totalPayout)))
+        add(SummaryRow(2, "ကော်မရှင်ခ (−)", number(document.commission)))
+        add(SummaryRow(3, "စုစုပေါင်းနှုတ်ငွေ (−)", number(document.totalDeduction)))
+        add(SummaryRow(4, "စာရင်းရှင်းလင်းရန်ငွေ",
+            (if (document.settlement < 0L) "−" else "") + numberAbsolute(document.settlement), true))
     }
 
-    private fun summaryLine(canvas: Canvas, label: String, value: String, baseline: Float, color: Int = ink) {
-        canvas.drawText(label, 80f, baseline, textPaint(31f, color, true))
-        fittedRightText(canvas, value, 1000f, baseline, 360f,
-            textPaint(39f, color, true, true), 25f)
+    internal fun summaryRowCount(): Int = summaryRows().size
+    internal fun summaryAmountBounds(): RectF = RectF(74f, SUMMARY_AMOUNT_TOP, 1006f, SUMMARY_AMOUNT_BOTTOM)
+    internal fun settlementDirection(): String = when {
+        document.settlement < 0L -> "ဒိုင်မှ ပေးရန်"
+        document.settlement > 0L -> "ဒိုင်ကို ပေးရန်"
+        else -> "ရရန်/ပေးရန် မရှိ"
     }
+
+    private fun drawSummary(canvas: Canvas) {
+        glass(canvas, RectF(44f, 455f, 1036f, 1704f))
+        drawWatermark(canvas, 1140f)
+        val rows = summaryRows()
+        val top = 490f
+        val rowHeight = (1370f - top) / rows.size
+        rows.forEachIndexed { index, row ->
+            val y = top + index * rowHeight
+            val middle = y + rowHeight / 2f
+            if (row.icon == 3 || row.emphasis) {
+                val colors = if (row.icon == 3) intArrayOf(0xfffff7e6.toInt(), 0xffffe8c1.toInt())
+                    else intArrayOf(0xffffedf4.toInt(), 0xfff9c9dc.toInt())
+                canvas.drawRoundRect(RectF(66f, y + 7f, 1014f, y + rowHeight - 7f), 25f, 25f,
+                    gradient(y, y + rowHeight, *colors))
+            }
+            glossy(canvas, RectF(85f, middle - 42f, 173f, middle + 42f), 20f, false)
+            summaryIcon(canvas, row.icon, 129f, middle)
+            val color = if (row.emphasis) brand else ink
+            val label = row.label
+            val p = textPaint(32f, color, true)
+            val layout = StaticLayout.Builder.obtain(label, 0, label.length, p, 475)
+                .setIncludePad(false).build()
+            canvas.save()
+            canvas.translate(194f, middle - layout.height / 2f)
+            layout.draw(canvas)
+            canvas.restore()
+            fittedRightText(canvas, row.value, 988f, middle + 14f, 310f,
+                textPaint(43f, color, true, true), 20f)
+            stroke(canvas, 83f, y + rowHeight, 997f, y + rowHeight, rule, 1.3f)
+        }
+        val amount = summaryAmountBounds()
+        glossy(canvas, amount, 42f, true)
+        wallet(canvas, 106f, amount.top + 50f)
+        stroke(canvas, 320f, amount.top + 42f, 320f, amount.bottom - 42f, 0xfff6c7d8.toInt(), 2f)
+        centeredText(canvas, settlementDirection(), 658f, amount.top + 78f, 630f, 39f, Color.WHITE)
+        drawAmount(canvas, 658f, amount.top + 104f, amount.bottom - 29f, 626f)
+    }
+
+    /** Separate Latin digits from the taller Myanmar currency glyph. */
+    private fun drawAmount(canvas: Canvas, cx: Float, top: Float, bottom: Float, maxWidth: Float) {
+        val digits = numberAbsolute(document.settlement)
+        val unit = "ကျပ်"
+        val numberPaint = textPaint(84f, Color.WHITE, true)
+        val unitPaint = textPaint(39f, Color.WHITE, true)
+        val gap = 14f
+        val available = maxWidth - unitPaint.measureText(unit) - gap
+        if (numberPaint.measureText(digits) > available)
+            numberPaint.textSize *= available / numberPaint.measureText(digits)
+        val bounds = Rect()
+        numberPaint.getTextBounds(digits, 0, digits.length, bounds)
+        val baseline = (top + bottom - bounds.top - bounds.bottom) / 2f
+        val left = cx - (numberPaint.measureText(digits) + gap + unitPaint.measureText(unit)) / 2f
+        canvas.drawText(digits, left, baseline, numberPaint)
+        canvas.drawText(unit, left + numberPaint.measureText(digits) + gap, baseline, unitPaint)
+    }
+
+    private fun gradient(top: Float, bottom: Float, vararg colors: Int) =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, top, 0f, bottom, colors, null, Shader.TileMode.CLAMP)
+        }
+
+    private fun glass(canvas: Canvas, area: RectF) {
+        canvas.drawRoundRect(RectF(area.left + 2f, area.top + 8f, area.right + 2f, area.bottom + 8f),
+            40f, 40f, paint(Color.argb(30, 150, 28, 73)))
+        canvas.drawRoundRect(area, 40f, 40f, gradient(area.top, area.bottom,
+            0xfafffcfe.toInt(), 0xf6fff7fb.toInt(), 0xfafffcfe.toInt()))
+        canvas.drawRoundRect(area, 40f, 40f, gradient(area.top, area.bottom,
+            Color.WHITE, 0xffeeb9d0.toInt(), Color.WHITE).apply {
+            style = Paint.Style.STROKE; strokeWidth = 3f
+        })
+    }
+
+    private fun glossy(canvas: Canvas, area: RectF, radius: Float, dark: Boolean) {
+        val colors = if (dark) intArrayOf(0xffed5186.toInt(), 0xffb50c42.toInt(), 0xff850027.toInt())
+            else intArrayOf(Color.WHITE, 0xffffeaf3.toInt(), 0xfff5c3d7.toInt())
+        canvas.drawRoundRect(area, radius, radius, gradient(area.top, area.bottom, *colors))
+        canvas.drawRoundRect(area, radius, radius, paint(if (dark) 0xffffc4dc.toInt() else Color.WHITE, 2.5f))
+    }
+
+    private fun centeredText(canvas: Canvas, value: String, cx: Float, baseline: Float,
+        maxWidth: Float, size: Float, color: Int) {
+        val p = textPaint(size, color, true).apply { textAlign = Paint.Align.CENTER }
+        if (p.measureText(value) > maxWidth) p.textSize *= maxWidth / p.measureText(value)
+        canvas.drawText(value, cx, baseline, p)
+    }
+
+    private fun calendar(canvas: Canvas, x: Float, y: Float) {
+        canvas.drawRoundRect(RectF(x-17f,y-15f,x+17f,y+18f), 5f, 5f, paint(brand, 3f))
+        stroke(canvas,x-17f,y-5f,x+17f,y-5f,brand,3f)
+        stroke(canvas,x-9f,y-21f,x-9f,y-10f,brand,3f)
+        stroke(canvas,x+9f,y-21f,x+9f,y-10f,brand,3f)
+        for (i in -1..1) for (j in 0..1)
+            canvas.drawCircle(x+i*8f,y+2f+j*8f,1.9f,paint(brand))
+    }
+
+    private fun cherryMark(canvas: Canvas, x: Float, y: Float, color: Int) {
+        canvas.drawCircle(x-6f,y+5f,6f,paint(color))
+        canvas.drawCircle(x+7f,y+6f,6f,paint(color))
+        stroke(canvas,x-6f,y,x+1f,y-13f,color,2f)
+        stroke(canvas,x+7f,y,x+1f,y-13f,color,2f)
+    }
+
+    private fun coins(canvas: Canvas, x: Float, y: Float, scale: Float = 1f) {
+        canvas.save()
+        canvas.translate(x,y)
+        canvas.scale(scale,scale)
+        for (offset in listOf(14f, 5f, -4f)) {
+            canvas.drawRoundRect(RectF(-20f, offset - 7f, 20f, offset + 8f), 6f, 6f, paint(0xffbd7e19.toInt()))
+            canvas.drawOval(RectF(-20f,offset-11f,20f,offset+2f),paint(0xffffdf84.toInt()))
+            canvas.drawOval(RectF(-15f,offset-8f,15f,offset-1f),paint(0xffb97816.toInt(),1.5f))
+        }
+        canvas.restore()
+    }
+
+    private fun summaryIcon(canvas: Canvas, kind: Int, x: Float, y: Float) {
+        when (kind) {
+            0 -> coins(canvas, x, y, 1.15f)
+            1 -> {
+                coins(canvas, x + 9f, y + 8f, .72f)
+                val arrow = Path().apply {
+                    moveTo(x-18f,y+6f); quadTo(x-18f,y-20f,x+15f,y-20f)
+                    moveTo(x+4f,y-30f); lineTo(x+16f,y-20f); lineTo(x+4f,y-10f)
+                }
+                canvas.drawPath(arrow,paint(brand,4f))
+            }
+            2 -> centeredText(canvas, "%", x, y+21f, 66f, 58f, brand)
+            3 -> {
+                canvas.drawRoundRect(RectF(x-21f,y-29f,x+21f,y+29f),6f,6f,paint(brand,4f))
+                canvas.drawRoundRect(RectF(x-13f,y-20f,x+13f,y-10f),2f,2f,paint(brand))
+                for (i in -1..1) for (j in 0..2)
+                    canvas.drawCircle(x+i*10f,y-1f+j*9f,3f,paint(brand))
+            }
+            else -> {
+                canvas.drawRoundRect(RectF(x-23f,y-12f,x+23f,y+26f),18f,18f,paint(brand))
+                canvas.drawRoundRect(RectF(x-12f,y-26f,x+12f,y-14f),4f,4f,paint(brand))
+                centeredText(canvas,"Ks",x,y+13f,35f,20f,Color.WHITE)
+            }
+        }
+    }
+
+    private fun wallet(canvas: Canvas, x: Float, y: Float) {
+        canvas.save()
+        canvas.rotate(-9f,x+91f,y+65f)
+        canvas.drawRoundRect(RectF(x+29f,y+3f,x+158f,y+73f),8f,8f,paint(0xffffe3a3.toInt()))
+        canvas.drawRoundRect(RectF(x+42f,y+13f,x+146f,y+62f),6f,6f,paint(0xffc38e39.toInt(),2f))
+        canvas.restore()
+        val body = RectF(x,y+36f,x+181f,y+144f)
+        glossy(canvas,body,20f,true)
+        canvas.drawRoundRect(RectF(x+8f,y+44f,x+173f,y+136f),16f,16f,paint(0xfff7c66e.toInt(),2f))
+        cherryMark(canvas,x+66f,y+88f,0xffffd6e3.toInt())
+        canvas.drawRoundRect(RectF(x+125f,y+72f,x+194f,y+112f),10f,10f,
+            gradient(y+72f,y+112f,0xfff7c76c.toInt(),0xffb8771a.toInt()))
+        canvas.drawCircle(x+172f,y+92f,7f,paint(0xfffff0bf.toInt()))
+        coins(canvas,x+148f,y+144f,1.25f)
+        coins(canvas,x+99f,y+153f,.9f)
+    }
+
     private fun drawPageIndex(canvas: Canvas, index: Int) {
-        val p = textPaint(26f, muted)
-        p.textAlign = Paint.Align.CENTER
-        canvas.drawText("စာမျက်နှာ ${index + 1} / $pageCount", width / 2f, 1892f, p)
+        val y = 1865f
+        stroke(canvas, 250f, y, 351f, y, brand, 3f)
+        stroke(canvas, 729f, y, 830f, y, brand, 3f)
+        glossy(canvas, RectF(355f, 1836f, 725f, 1896f), 30f, true)
+        cherryMark(canvas, 385f, 1865f, 0xffffe1e9.toInt())
+        cherryMark(canvas, 695f, 1865f, 0xffffe1e9.toInt())
+        centeredText(canvas, "စာမျက်နှာ ${index + 1} / $pageCount", 540f, 1876f, 270f, 27f, Color.WHITE)
     }
+
     private fun sourceLayout(name: String): StaticLayout {
         val p = textPaint(24f, ink)
         return StaticLayout.Builder.obtain(name, 0, name.length, p, sourceWidth)

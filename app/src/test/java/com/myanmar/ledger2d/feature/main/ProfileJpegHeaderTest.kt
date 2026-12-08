@@ -109,9 +109,7 @@ class ProfileJpegHeaderTest {
         for (renderer in listOf("VoucherRenderer.kt",
                 "AgentSettlementJpegRenderer.kt", "CustomerSettlementJpegRenderer.kt")) {
             val source = File(path + renderer).readText()
-            val avatarCall = if (renderer == "VoucherRenderer.kt" || renderer == "CustomerSettlementJpegRenderer.kt")
-                "drawJpegProfileAvatar(canvas, headerPhoto, left = 54f, top = 248f, diameter = 104f)"
-            else "drawJpegProfileAvatar(canvas, headerPhoto)"
+            val avatarCall = "drawJpegProfileAvatar(canvas, headerPhoto, left = 54f, top = 248f, diameter = 104f)"
             assertTrue(renderer, source.contains(avatarCall))
             val header = source.substringAfter("private fun drawHeader(")
                 .substringBefore("private fun drawRows(")

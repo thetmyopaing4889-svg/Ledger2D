@@ -255,11 +255,12 @@ private fun AgentSettlementJpegPreview(
     // Failed page preparation must show an error instead of crashing Compose.
     val preparation by produceState<Pair<AgentSettlementJpegRenderer?, String?>?>(null, document, photoRevision) {
         value = null
-        val headerPhoto = withContext(Dispatchers.IO) {
-            loadJpegProfilePhoto(vm.profilePhotos, ProfileKind.AGENT, agentId)
+        val (headerPhoto, artwork) = withContext(Dispatchers.IO) {
+            loadJpegProfilePhoto(vm.profilePhotos, ProfileKind.AGENT, agentId) to
+                loadVoucherArtwork(context.applicationContext)
         }
         val prepared = withContext(Dispatchers.Default) {
-            runCatching { AgentSettlementJpegRenderer(document, headerPhoto) }
+            runCatching { AgentSettlementJpegRenderer(document, headerPhoto, artwork) }
         }
         value = prepared.fold(
             onSuccess = { it to null },

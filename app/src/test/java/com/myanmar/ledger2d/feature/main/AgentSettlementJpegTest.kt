@@ -305,4 +305,45 @@ class AgentSettlementJpegTest {
             .flatMap { renderer.pageCustomerIds(it) }.distinct().size)
         assertTrue(renderer.isSummary(renderer.pageCount - 1))
     }
+
+    @Test fun premiumAgentSummaryRetainsSampleMoneyAndMatchesCustomerLayout() {
+        val doc = AgentSettlementDocument("a", StatementRange(start, start),
+            listOf(AgentSettlementCustomerRow(101L, "c", 266L, 804600L, 4000L, 320000L, 120690L)),
+            morning)
+        val art = VoucherArtwork()
+        val renderer = AgentSettlementJpegRenderer(doc, artwork = art)
+        val customer = CustomerSettlementJpegRenderer(
+            CustomerSettlementDocument("c", StatementRange(start, start), emptyList(), null), artwork = art)
+        assertEquals(2, renderer.pageCount)
+        assertEquals(listOf(101L), renderer.pageCustomerIds(0))
+        assertEquals(266L, doc.digits)
+        assertEquals(804600L, doc.totalBet)
+        assertEquals(4000L, doc.totalWinningStake)
+        assertEquals(320000L, doc.totalPayout)
+        assertEquals(120690L, doc.commission)
+        assertEquals(440690L, doc.totalDeduction)
+        assertEquals(363910L, doc.settlement)
+        assertEquals("ဒိုင်ကို ပေးရန်", renderer.settlementDirection())
+        assertEquals(5, renderer.summaryRowCount())
+        assertEquals(customer.summaryAmountBounds(), renderer.summaryAmountBounds())
+        val detail = renderer.render(0)
+        val summary = renderer.render(1)
+        try {
+            assertEquals(1080, detail.width)
+            assertEquals(1920, summary.height)
+            assertSame(renderer.masterBackground, renderer.masterBackground)
+        } finally {
+            detail.recycle(); summary.recycle()
+        }
+    }
+
+    @Test fun premiumAgentPreservesNegativeAndZeroSettlementDirections() {
+        val negative = AgentSettlementJpegRenderer(document())
+        assertEquals("ဒိုင်မှ ပေးရန်", negative.settlementDirection())
+        val zero = AgentSettlementJpegRenderer(AgentSettlementDocument("Agent", StatementRange(start, start),
+            emptyList()))
+        assertEquals(5, zero.summaryRowCount())
+        assertEquals("ရရန်/ပေးရန် မရှိ", zero.settlementDirection())
+        assertEquals(0L, zero.document.settlement)
+    }
 }
