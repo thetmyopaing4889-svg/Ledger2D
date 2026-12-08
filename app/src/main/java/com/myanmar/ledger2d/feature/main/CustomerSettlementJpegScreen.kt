@@ -303,17 +303,21 @@ private fun CustomerSettlementJpegPreview(
         }.getOrNull()
     }
     val photoRevision by ProfilePhotoStore.revision.collectAsStateWithLifecycle()
+    val artwork by produceState<VoucherArtwork?>(null, context) {
+        value = withContext(Dispatchers.IO) { loadVoucherArtwork(context.applicationContext) }
+    }
     // Never show/export a previously computed rebate or portrait while rendering.
     val preparation by produceState<Pair<CustomerSettlementDocument, CustomerSettlementJpegRenderer>?>(
-        null, document, sourceTypeface, photoRevision, customerId,
+        null, document, sourceTypeface, photoRevision, customerId, artwork,
     ) {
         value = null
-        if (document != null) {
+        val art = artwork
+        if (document != null && art != null) {
             val headerPhoto = withContext(Dispatchers.IO) {
                 loadJpegProfilePhoto(vm.profilePhotos, ProfileKind.CUSTOMER, customerId)
             }
             val ready = withContext(Dispatchers.Default) {
-                CustomerSettlementJpegRenderer(document, sourceTypeface, headerPhoto)
+                CustomerSettlementJpegRenderer(document, sourceTypeface, headerPhoto, art)
             }
             value = document to ready
         }

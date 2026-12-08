@@ -159,4 +159,44 @@ class CustomerSettlementJpegTest {
         }
     }
 
+
+    @Test fun premiumSummarySharesLayoutAndDetailPagesAcrossRebateModes() {
+        val source = sample()
+        val a = CustomerSettlementJpegRenderer(CustomerSettlementCalculator.build(source, null))
+        val b = CustomerSettlementJpegRenderer(CustomerSettlementCalculator.build(source, 500))
+        assertEquals(a.pageCount, b.pageCount)
+        assertEquals(4, a.summaryRowCount())
+        assertEquals(5, b.summaryRowCount())
+        assertEquals(a.summaryAmountBounds(), b.summaryAmountBounds())
+        assertEquals("Customer ကို ပေးရန်", a.settlementDirection())
+        assertEquals(a.settlementDirection(), b.settlementDirection())
+        assertEquals(-93000L, a.document.settlement)
+        assertEquals(-94350L, b.document.settlement)
+        for (i in 0 until a.pageCount - 1) {
+            assertEquals(a.pageEntryIds(i), b.pageEntryIds(i))
+        }
+        val first = a.render(0)
+        val last = a.render(a.pageCount - 1)
+        val withRebate = b.render(b.pageCount - 1)
+        try {
+            assertEquals(1080, first.width)
+            assertEquals(1920, last.height)
+            assertEquals(1920, withRebate.height)
+            assertSame(a.masterBackground, a.masterBackground)
+        } finally {
+            first.recycle(); last.recycle(); withRebate.recycle()
+        }
+    }
+
+    @Test fun premiumPositiveAndZeroDirectionsKeepOriginalSettlementMeaning() {
+        val row = record(1, morning, DrawSession.MORNING, "20=1000", 80, listOf("20" to 1000L))
+        val source = CustomerSettlementSource("Customer", StatementRange(morning, morning),
+            listOf(row), mapOf((morning to DrawSession.MORNING) to "36"))
+        val positive = CustomerSettlementJpegRenderer(CustomerSettlementCalculator.build(source, null))
+        val zero = CustomerSettlementJpegRenderer(CustomerSettlementCalculator.build(source, 10000))
+        assertEquals("Customer မှ ပေးရန်", positive.settlementDirection())
+        assertEquals("ရရန်/ပေးရန် မရှိ", zero.settlementDirection())
+        assertEquals(1000L, positive.document.settlement)
+        assertEquals(0L, zero.document.settlement)
+    }
 }
