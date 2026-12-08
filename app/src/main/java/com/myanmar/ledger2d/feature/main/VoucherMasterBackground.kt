@@ -74,12 +74,10 @@ internal fun buildVoucherMasterBackground(art: VoucherArtwork): Bitmap {
         val footer = RectF(0f,VoucherArtGeometry.FOOTER_BLEND_START,w,h)
         feather(footer,footer.top,VoucherArtGeometry.FOOTER_BLEND_END,false) {
             art.footer?.takeIf { available(it) }?.let {
-                // Full-width native aspect, bottom anchored: substantially larger blossoms.
-                val nativeHeight = w * it.height / it.width
-                val dest = RectF(0f,h-nativeHeight,w,h)
-                // Extend the upper artwork colour into the feather area if needed.
-                canvas.drawRect(footer,gradient(footer.top,h,0xffffedf5.toInt(),0xfff8cee1.toInt()))
-                canvas.drawBitmap(it,null,dest,imagePaint)
+                // Keep the flower and left wave at natural aspect. A taller full-width
+                // image put the blossom behind the table; expand only the quiet center.
+                val dest = RectF(0f,h-VoucherArtGeometry.FOOTER_ART_HEIGHT,w,h)
+                panorama(it,dest)
             } ?: run {
                 val waves = Path().apply {
                     moveTo(0f,1852f); cubicTo(185f,1765f,365f,1930f,578f,1870f)

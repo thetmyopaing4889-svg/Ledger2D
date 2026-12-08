@@ -219,4 +219,16 @@ class VoucherRendererTest {
         assertEquals(counts.indices.toList(),renderer.pages.flatMap { it.slices }.map { it.rowIndex }.distinct())
         assertEquals(1,renderer.pages.indices.count(renderer::showsTotals))
     }
+
+    @Test fun finalFooterArtPreservesEdgeScaleAndKeepsAllDataAboveTotals() {
+        val height = VoucherArtGeometry.FOOTER_ART_HEIGHT
+        val slices = VoucherArtGeometry.panorama(1440,480,1080f,height)
+        assertEquals(3,slices.size)
+        assertEquals(height,slices.last().right-slices.last().left,.01f)
+        assertEquals(1920f-height,VoucherArtGeometry.FOOTER_BLEND_START,.01f)
+        assertTrue(VoucherArtGeometry.FOOTER_BLEND_END < VoucherArtGeometry.TABLE_BOTTOM)
+        assertTrue(VoucherArtGeometry.TOTAL_TOP > 1664)
+        assertTrue(VoucherArtGeometry.TOTAL_BOTTOM+5 <= VoucherArtGeometry.TABLE_BOTTOM)
+        assertTrue(VoucherArtGeometry.TABLE_BOTTOM < VoucherArtGeometry.FOOTER_TOP)
+    }
 }

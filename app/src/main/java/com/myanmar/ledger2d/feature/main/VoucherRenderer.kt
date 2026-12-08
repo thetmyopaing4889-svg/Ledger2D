@@ -233,24 +233,70 @@ internal class VoucherRenderer(
         canvas.drawText("စုစုပေါင်း", 105f, 1726f, textPaint(29f, brand, bold = true))
         fittedText(canvas, "ကွက်ရေ ${document.totalDigits}", 105f, 1771f, 282f,
             textPaint(32f, brand, bold = true), 18f)
-        val amountArea = RectF(404f, 1689f, 990f, 1792f)
+        val amountArea = RectF(404f, 1689f, 990f, 1788f)
         glossyPill(canvas, amountArea, 26f, light = false)
         // Keep distinct vertical bands, including Myanmar above/below-base marks.
         val label = textPaint(21f, 0xffffdfeb.toInt()).apply { textAlign = Paint.Align.CENTER }
         fittedBandText(canvas, "စုစုပေါင်းထိုးကြေး", amountArea.centerX(), 1695f, 1724f,
             amountArea.width() - 34f, label)
-        val amount = textPaint(54f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
-        fittedBandText(canvas, "${number(document.totalAmount)} ကျပ်", amountArea.centerX(), 1730f, 1785f,
-            amountArea.width() - 34f, amount)
+        drawGrandAmount(canvas, amountArea, number(document.totalAmount))
+    }
+
+    /** Keep the Latin digits large even when the Myanmar currency glyph has tall marks. */
+    private fun drawGrandAmount(canvas: Canvas, area: RectF, digits: String) {
+        val numberStyle = textPaint(60f, Color.WHITE, bold = true).apply {
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            textAlign = Paint.Align.LEFT
+        }
+        val currencyStyle = textPaint(27f, Color.WHITE, bold = true)
+        val unit = "ကျပ်"
+        val gap = 11f
+        val availableWidth = area.width() - 44f
+        val bounds = android.graphics.Rect()
+        numberStyle.getTextBounds(digits, 0, digits.length, bounds)
+        val top = 1728f
+        val bottom = 1781f
+        val availableHeight = bottom - top - 4f
+        if (bounds.height() > availableHeight) {
+            numberStyle.textSize *= availableHeight / bounds.height()
+        }
+        val unitBounds = android.graphics.Rect()
+        currencyStyle.getTextBounds(unit, 0, unit.length, unitBounds)
+        if (unitBounds.height() > availableHeight) {
+            currencyStyle.textSize *= availableHeight / unitBounds.height()
+            currencyStyle.getTextBounds(unit, 0, unit.length, unitBounds)
+        }
+        val remaining = availableWidth - currencyStyle.measureText(unit) - gap
+        if (numberStyle.measureText(digits) > remaining) {
+            numberStyle.textSize *= remaining / numberStyle.measureText(digits)
+        }
+        numberStyle.getTextBounds(digits, 0, digits.length, bounds)
+        val numberWidth = numberStyle.measureText(digits)
+        val unitWidth = currencyStyle.measureText(unit)
+        val startX = area.centerX() - (numberWidth + gap + unitWidth) / 2f
+        val baseline = if (bounds.height() > 0)
+            (top + bottom - bounds.top - bounds.bottom) / 2f
+        else (top + bottom - numberStyle.ascent() - numberStyle.descent()) / 2f
+        canvas.drawText(digits, startX, baseline, numberStyle)
+        // Align the smaller suffix with the amount, but protect its descenders.
+        val unitBaseline = baseline.coerceIn(top - unitBounds.top, bottom - unitBounds.bottom)
+        canvas.drawText(unit, startX + numberWidth + gap, unitBaseline, currencyStyle)
     }
 
     private fun drawPageIndex(canvas: Canvas, pageIndex: Int) {
         val pill = RectF(364f, 1825f, 716f, 1884f)
-        // Fixed ornaments stay outside the page-number pill and table.
-        stroke(canvas, 193f, 1850f, 281f, 1850f, 0xffb21a4c.toInt(), 1.8f)
-        stroke(canvas, 799f, 1850f, 842f, 1850f, 0xffb21a4c.toInt(), 1.8f)
-        drawCherryMark(canvas, 320f, 1851f, 21f, 0xffb00940.toInt())
-        drawCherryMark(canvas, 760f, 1851f, 21f, 0xffb00940.toInt())
+        // Ivory ornaments with a subtle burgundy outline remain legible
+        // on both the pale and saturated parts of the satin wave.
+        val ivory = 0xfffff3e5.toInt()
+        val dark = 0xff8c1539.toInt()
+        for ((left, right) in listOf(193f to 281f, 799f to 866f)) {
+            stroke(canvas, left, 1854f, right, 1854f, dark, 4f)
+            stroke(canvas, left, 1854f, right, 1854f, ivory, 1.8f)
+        }
+        for (x in listOf(320f, 760f)) {
+            drawCherryMark(canvas, x, 1855f, 23f, dark)
+            drawCherryMark(canvas, x, 1854f, 20f, ivory)
+        }
         glossyPill(canvas, pill, 29f, light = false)
         val footer = textPaint(27f, Color.WHITE, bold = true).apply { textAlign = Paint.Align.CENTER }
         fittedText(canvas, "စာမျက်နှာ ${pageIndex + 1} / $pageCount", 540f, 1865f, 320f, footer, 18f)
