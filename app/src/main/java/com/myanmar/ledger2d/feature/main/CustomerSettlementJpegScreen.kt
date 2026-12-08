@@ -248,7 +248,7 @@ fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                                             winner?.let { key to it }
                                         }.toMap()
                                     val prepared = CustomerSettlementSource(
-                                        customer.name, requestedRange, records, winners,
+                                        customer.name, requestedRange, records, winners, requestedSession,
                                     )
                                     CustomerSettlementCalculator.build(prepared, null)
                                     prepared

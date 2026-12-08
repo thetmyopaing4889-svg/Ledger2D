@@ -16,6 +16,7 @@ internal data class CustomerSettlementSource(
     val range: StatementRange,
     val records: List<BetEntryWithLines>,
     val winners: Map<Pair<LocalDate, DrawSession>, String>,
+    val selectedSession: DrawSession? = null,
 )
 
 internal data class CustomerSettlementRow(
@@ -46,6 +47,7 @@ internal data class CustomerSettlementDocument(
     val draws: List<CustomerSettlementDraw>,
     /** Null = do not show or subtract customer rebate. 0 = enabled, at 0%. */
     val rebateBasisPoints: Int?,
+    val selectedSession: DrawSession? = null,
 ) {
     init { require(rebateBasisPoints == null || rebateBasisPoints in 0..10000) }
     val digits: Long = draws.fold(0L) { acc, d -> Math.addExact(acc, d.digits) }
@@ -114,6 +116,6 @@ internal object CustomerSettlementCalculator {
                     },
                 )
             }
-        return CustomerSettlementDocument(source.customerName, source.range, draws, rebateBasisPoints)
+        return CustomerSettlementDocument(source.customerName, source.range, draws, rebateBasisPoints, source.selectedSession)
     }
 }

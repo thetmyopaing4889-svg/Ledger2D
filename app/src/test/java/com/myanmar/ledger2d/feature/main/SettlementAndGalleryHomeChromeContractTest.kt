@@ -23,6 +23,7 @@ class SettlementAndGalleryHomeChromeContractTest {
         assertTrue(selector.contains("vm.customerEntries(customer.id).first()"))
         assertTrue(selector.contains("requestedRange.contains(it.entry.drawDate)"))
         assertTrue(selector.contains("CustomerSettlementCalculator.build(prepared, null)"))
+        assertTrue(selector.contains("customer.name, requestedRange, records, winners, requestedSession,"))
         val preview = s.substringAfter("private fun CustomerSettlementJpegPreview(")
         assertFalse(preview.contains("CherryFinancialPanel {"))
         assertTrue(preview.contains("horizontalArrangement = Arrangement.SpaceBetween"))

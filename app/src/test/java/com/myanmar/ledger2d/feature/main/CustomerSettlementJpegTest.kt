@@ -165,8 +165,10 @@ class CustomerSettlementJpegTest {
         val a = CustomerSettlementJpegRenderer(CustomerSettlementCalculator.build(source, null))
         val b = CustomerSettlementJpegRenderer(CustomerSettlementCalculator.build(source, 500))
         assertEquals(a.pageCount, b.pageCount)
-        assertEquals(4, a.summaryRowCount())
-        assertEquals(5, b.summaryRowCount())
+        assertEquals(3, a.summaryRowCount())
+        assertEquals(4, b.summaryRowCount())
+        assertEquals(listOf("27,000", "−120,000", "= −93,000"), a.summaryValues())
+        assertEquals(listOf("27,000", "−120,000", "−1,350", "= −94,350"), b.summaryValues())
         assertEquals(a.summaryAmountBounds(), b.summaryAmountBounds())
         assertEquals("Customer ကို ပေးရန်", a.settlementDirection())
         assertEquals(a.settlementDirection(), b.settlementDirection())
@@ -198,5 +200,39 @@ class CustomerSettlementJpegTest {
         assertEquals("ရရန်/ပေးရန် မရှိ", zero.settlementDirection())
         assertEquals(1000L, positive.document.settlement)
         assertEquals(0L, zero.document.settlement)
+        assertEquals(listOf("1,000", "−0", "= 1,000"), positive.summaryValues())
+        assertEquals(listOf("1,000", "−0", "−1,000", "= 0"), zero.summaryValues())
+    }
+
+    @Test fun selectedScopeSurvivesRebateAndDoesNotInferFromOnlyAvailableDraw() {
+        val base = sample()
+        for (session in DrawSession.entries) {
+            val source = base.copy(records = base.records.filter { it.entry.drawSession == session },
+                selectedSession = session)
+            val expected = "5.10.26 " + if (session == DrawSession.MORNING) "မနက်အကြိမ်" else "ညနေအကြိမ်"
+            for (rebate in listOf(null, 0, 500)) {
+                val doc = CustomerSettlementCalculator.build(source, rebate)
+                val renderer = CustomerSettlementJpegRenderer(doc)
+                assertEquals(session, doc.selectedSession)
+                assertEquals(expected, renderer.dateLabel())
+                assertEquals(if (rebate == null) 3 else 4, renderer.summaryRowCount())
+            }
+            val all = CustomerSettlementCalculator.build(source.copy(selectedSession = null), null)
+            assertEquals("5.10.26 အကြိမ်အားလုံး", CustomerSettlementJpegRenderer(all).dateLabel())
+        }
+        assertEquals("5.10.26 မှ 9.10.26 အထိ အကြိမ်အားလုံး",
+            settlementDateLabel(StatementRange(morning, morning.plusDays(4)), null))
+    }
+
+    @Test fun screenshotExampleHasClearEquationWithAndWithoutRebate() {
+        val draw = CustomerSettlementDraw(morning, evening, "72",
+            listOf(CustomerSettlementRow(1L, "sample", 266, 804600L, 6000L, 480000L, "72")))
+        val base = CustomerSettlementDocument("c", StatementRange(morning, morning), listOf(draw), null, evening)
+        val no = CustomerSettlementJpegRenderer(base)
+        val yes = CustomerSettlementJpegRenderer(base.copy(rebateBasisPoints = 500))
+        assertEquals(listOf("804,600", "−480,000", "= 324,600"), no.summaryValues())
+        assertEquals(listOf("804,600", "−480,000", "−40,230", "= 284,370"), yes.summaryValues())
+        assertEquals(no.summaryAmountBounds(), yes.summaryAmountBounds())
+        assertEquals("5.10.26 ညနေအကြိမ်", yes.dateLabel())
     }
 }

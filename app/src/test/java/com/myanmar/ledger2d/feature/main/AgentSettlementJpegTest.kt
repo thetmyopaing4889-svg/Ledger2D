@@ -324,7 +324,9 @@ class AgentSettlementJpegTest {
         assertEquals(440690L, doc.totalDeduction)
         assertEquals(363910L, doc.settlement)
         assertEquals("ဒိုင်ကို ပေးရန်", renderer.settlementDirection())
-        assertEquals(5, renderer.summaryRowCount())
+        assertEquals(4, renderer.summaryRowCount())
+        assertEquals(listOf("804,600", "−320,000", "−120,690", "= 363,910"), renderer.summaryValues())
+        assertEquals("26.10.26 မနက်အကြိမ်", renderer.dateLabel())
         assertEquals(customer.summaryAmountBounds(), renderer.summaryAmountBounds())
         val detail = renderer.render(0)
         val summary = renderer.render(1)
@@ -342,8 +344,22 @@ class AgentSettlementJpegTest {
         assertEquals("ဒိုင်မှ ပေးရန်", negative.settlementDirection())
         val zero = AgentSettlementJpegRenderer(AgentSettlementDocument("Agent", StatementRange(start, start),
             emptyList()))
-        assertEquals(5, zero.summaryRowCount())
+        assertEquals(4, zero.summaryRowCount())
+        assertEquals(listOf("5,500", "−125,000", "−460", "= −119,960"), negative.summaryValues())
+        assertEquals(listOf("0", "−0", "−0", "= 0"), zero.summaryValues())
         assertEquals("ရရန်/ပေးရန် မရှိ", zero.settlementDirection())
         assertEquals(0L, zero.document.settlement)
+    }
+
+    @Test fun eveningScreenshotEquationMatchesSavedCommissionAndActualScope() {
+        val doc = AgentSettlementDocument("a", StatementRange(start, start),
+            listOf(AgentSettlementCustomerRow(101L, "c", 266L, 804600L, 6000L, 480000L, 120690L)),
+            evening)
+        val r = AgentSettlementJpegRenderer(doc)
+        assertEquals(listOf("804,600", "−480,000", "−120,690", "= 203,910"), r.summaryValues())
+        assertEquals("26.10.26 ညနေအကြိမ်", r.dateLabel())
+        assertEquals(203910L, doc.settlement)
+        assertEquals("26.10.26 အကြိမ်အားလုံး", AgentSettlementJpegRenderer(doc.copy(selectedSession = null)).dateLabel())
+        assertEquals("26.10.26 မှ 30.10.26 အထိ အကြိမ်အားလုံး", AgentSettlementJpegRenderer(document()).dateLabel())
     }
 }

@@ -209,13 +209,10 @@ internal class CustomerSettlementJpegRenderer(
         if (layout.height > 92) canvas.scale(1f, 92f / layout.height)
         layout.draw(canvas)
         canvas.restore()
-        val range = document.range
-        val dates = if (range.start == range.end) niceDate(range.start)
-            else "${niceDate(range.start)} မှ ${niceDate(range.end)} အထိ"
         val pill = RectF(130f, 365f, 950f, 429f)
         glossy(canvas, pill, 32f, false)
         calendar(canvas, 183f, 396f)
-        centeredText(canvas, dates, 570f, 410f, 684f, 36f, brand)
+        centeredText(canvas, dateLabel(), 570f, 410f, 684f, 36f, brand)
     }
 
     private fun drawRows(canvas: Canvas, items: List<Item>) {
@@ -305,17 +302,18 @@ internal class CustomerSettlementJpegRenderer(
     // One master layout for both rebate modes; only the optional row is omitted.
     private fun summaryRows(): List<SummaryRow> = buildList {
         add(SummaryRow(0, "စုစုပေါင်းထိုးကြေး", number(document.totalBet)))
-        add(SummaryRow(1, "ပေါက်ကြေး (" + number(document.totalWinningStake) + ") အတွက်\nလျော်ငွေ (−)", number(document.totalPayout)))
+        add(SummaryRow(1, "ပေါက်ကြေး (" + number(document.totalWinningStake) + ") အတွက်\nလျော်ငွေ", "−" + number(document.totalPayout)))
         document.rebateBasisPoints?.let {
             val percent = BigDecimal.valueOf(it.toLong(), 2).stripTrailingZeros().toPlainString()
-            add(SummaryRow(2, "ကော်မရှင်ခ (" + percent + "%) (−)", number(document.rebateAmount)))
+            add(SummaryRow(2, "ကော်မရှင်ခ (" + percent + "%)", "−" + number(document.rebateAmount)))
         }
-        add(SummaryRow(3, "စုစုပေါင်းနှုတ်ငွေ (−)", number(document.totalDeduction)))
         add(SummaryRow(4, "စာရင်းရှင်းလင်းရန်ငွေ",
-            (if (document.settlement < 0L) "−" else "") + numberAbsolute(document.settlement), true))
+            "= " + (if (document.settlement < 0L) "−" else "") + numberAbsolute(document.settlement), true))
     }
 
+    internal fun dateLabel(): String = settlementDateLabel(document.range, document.selectedSession)
     internal fun summaryRowCount(): Int = summaryRows().size
+    internal fun summaryValues(): List<String> = summaryRows().map { it.value }
     internal fun summaryAmountBounds(): RectF = RectF(74f, SUMMARY_AMOUNT_TOP, 1006f, SUMMARY_AMOUNT_BOTTOM)
     internal fun settlementDirection(): String = when {
         document.settlement < 0L -> "Customer ကို ပေးရန်"
@@ -332,9 +330,8 @@ internal class CustomerSettlementJpegRenderer(
         rows.forEachIndexed { index, row ->
             val y = top + index * rowHeight
             val middle = y + rowHeight / 2f
-            if (row.icon == 3 || row.emphasis) {
-                val colors = if (row.icon == 3) intArrayOf(0xfffff7e6.toInt(), 0xffffe8c1.toInt())
-                    else intArrayOf(0xffffedf4.toInt(), 0xfff9c9dc.toInt())
+            if (row.emphasis) {
+                val colors = intArrayOf(0xffffedf4.toInt(), 0xfff9c9dc.toInt())
                 canvas.drawRoundRect(RectF(66f, y + 7f, 1014f, y + rowHeight - 7f), 25f, 25f,
                     gradient(y, y + rowHeight, *colors))
             }
