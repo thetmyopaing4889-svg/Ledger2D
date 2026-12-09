@@ -14,6 +14,25 @@ class LedgerReportHomeChromeContractTest {
     private val dir = "src/main/java/com/myanmar/ledger2d/feature/main/"
     private fun source(name: String) = File(dir, name).readText()
 
+    @Test fun bothReportsShareDecorationWithoutChangingSummaryGeometry() {
+        val agent = source("AgentLedgerReportResults.kt")
+        val customer = source("CustomerLedgerReportResults.kt")
+        val glass = source("CherryReportDecoration.kt")
+        assertTrue(agent.contains(".cherryReportSheen(panel)"))
+        assertTrue(customer.contains(".cherryReportSheen(panel)"))
+        assertTrue(agent.contains(".cherryReportSheen(AgentLedgerColors.Dark, deep = true).height(44.dp)"))
+        assertTrue(customer.contains(".cherryReportSheen(ReportPalette.WineDark, deep = true).height(44.dp)"))
+        assertTrue(agent.contains("AgentClearingCard(draws, Modifier.weight(2f).fillMaxHeight())"))
+        assertTrue(customer.contains("SettlementMetric(draws,Modifier.fillMaxWidth())"))
+        assertTrue(agent.contains("Column(Modifier.cherryReportSheen(Color(0xEBFFFFFF)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(9.dp))"))
+        assertTrue(customer.contains("Column(Modifier.cherryReportSheen(Color(0xEBFFFFFF)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(9.dp))"))
+        assertTrue(glass.contains("Brush.verticalGradient"))
+        assertTrue(glass.contains("shadow(elevation, RoundedCornerShape(radius), clip = false"))
+        assertFalse(glass.contains(".padding("))
+        assertFalse(glass.contains(".clickable("))
+        assertFalse(glass.contains("BlurMaskFilter"))
+    }
+
     @Test fun agentSelectionKeepsPeriodAgentAndDrawSemantics() {
         val screen = source("AgentStatementScreens.kt")
             .substringAfter("fun AgentStatementWorkspace(")

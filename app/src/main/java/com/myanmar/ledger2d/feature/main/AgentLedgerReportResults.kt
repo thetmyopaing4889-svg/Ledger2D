@@ -124,11 +124,11 @@ private fun AgentMetricCard(
 ) {
     val lang = LocalLanguage.current
     Surface(
-        modifier = modifier, color = panel, shape = RoundedCornerShape(14.dp),
-        shadowElevation = 3.dp, tonalElevation = 0.dp,
+        modifier = modifier.cherryReportDepth(14.dp, 3.dp), color = panel, shape = RoundedCornerShape(14.dp),
+        shadowElevation = 0.dp, tonalElevation = 0.dp,
         border = BorderStroke(1.dp, ink.copy(alpha = .12f)),
     ) {
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+        Column(Modifier.cherryReportSheen(panel).padding(horizontal = 8.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -165,11 +165,11 @@ private fun AgentClearingCard(draws: List<AgentStatementDraw>, modifier: Modifie
     val totals = AgentStatementCalculator.summarize(draws)
     val (receive, pay) = AgentLedgerFrame.userDirections(draws)
     Surface(
-        modifier = modifier, color = AgentLedgerColors.Green,
-        shape = RoundedCornerShape(14.dp), shadowElevation = 3.dp, tonalElevation = 0.dp,
+        modifier = modifier.cherryReportDepth(14.dp, 3.dp), color = AgentLedgerColors.Green,
+        shape = RoundedCornerShape(14.dp), shadowElevation = 0.dp, tonalElevation = 0.dp,
         border = BorderStroke(1.dp, AgentLedgerColors.GreenInk.copy(alpha = .14f)),
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+        Column(Modifier.cherryReportSheen(AgentLedgerColors.Green).padding(horizontal = 10.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -214,11 +214,11 @@ private fun AgentReportSummary(
     val total = AgentStatementCalculator.summarize(draws)
     Surface(
         color = Color(0xEBFFFFFF),
-        shape = RoundedCornerShape(22.dp), shadowElevation = 4.dp, tonalElevation = 0.dp,
+        shape = RoundedCornerShape(22.dp), shadowElevation = 0.dp, tonalElevation = 0.dp,
         border = BorderStroke(1.5.dp, Color.White),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().cherryReportDepth(22.dp, 4.dp),
     ) {
-        Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.cherryReportSheen(Color(0xEBFFFFFF)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (period == StatementPeriod.YEAR || period == StatementPeriod.CUSTOM)
@@ -318,7 +318,7 @@ private fun AgentTableHeader(
         }
     Column {
         Surface(color = AgentLedgerColors.Dark) {
-            Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp),
+            Row(Modifier.fillMaxWidth().cherryReportSheen(AgentLedgerColors.Dark, deep = true).height(44.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onToggleView, modifier = Modifier.size(42.dp)) {
                     Icon(Icons.Default.ChevronLeft, lang.text("ဇယားပြောင်းရန်", "Switch view"),
@@ -344,7 +344,7 @@ private fun AgentTableHeader(
             }
         }
         Surface(color = AgentLedgerColors.Header) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+            Row(Modifier.fillMaxWidth().cherryReportSheen(AgentLedgerColors.Header, deep = true).padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1.25f).heightIn(min = 30.dp)
@@ -454,7 +454,7 @@ private fun AgentWeekBand(page: CustomerReportPage, date: LocalDate) {
             (CustomerReportFrame.weekBandIndex(page, date) + 1) + " · " +
             start.format(DateTimeFormatter.ofPattern("dd MMM", Locale.US)) + " – " +
             end.format(DateTimeFormatter.ofPattern("dd MMM", Locale.US)),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp),
+            modifier = Modifier.fillMaxWidth().cherryReportSheen(AgentLedgerColors.WeekLabel).padding(horizontal = 10.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold, color = AgentLedgerColors.Dark)
     }
@@ -492,7 +492,7 @@ private fun AgentTotalRow(label: String, draws: List<AgentStatementDraw>, view: 
     val lang = LocalLanguage.current
     val t = AgentStatementCalculator.summarize(draws)
     Surface(color = AgentLedgerColors.SoftPink) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp),
+        Row(Modifier.fillMaxWidth().cherryReportSheen(AgentLedgerColors.SoftPink).padding(horizontal = 6.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1.25f)) {
@@ -530,7 +530,7 @@ private fun AgentReportTable(
         else visiblePageDraws
     Surface(color = Color.White, shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, AgentLedgerColors.Edge),
-        modifier = Modifier.fillMaxWidth()) {
+        modifier = Modifier.fillMaxWidth().cherryReportDepth(18.dp, 2.dp)) {
         Column {
             AgentTableHeader(view, groupedByAgent = grouped,
                 onToggleView = onToggleView, onToggleGrouping = onToggleGrouping,
@@ -560,7 +560,7 @@ private fun AgentReportTable(
                     val name = agentNames[id] ?: "Agent #$id"
                     val open = id == expandedAgent
                     Surface(color = AgentLedgerColors.SoftPink, onClick = { onToggleAgent(id) }) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp),
+                        Row(Modifier.fillMaxWidth().cherryReportSheen(AgentLedgerColors.SoftPink).padding(horizontal = 6.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1.25f)) {

@@ -156,12 +156,12 @@ private fun StatementMetric(
 ) {
     val lang=LocalLanguage.current
     Surface(
-        modifier=modifier,color=panel,shape=RoundedCornerShape(14.dp),
-        shadowElevation=3.dp,tonalElevation=0.dp,
+        modifier=modifier.cherryReportDepth(14.dp, 3.dp),color=panel,shape=RoundedCornerShape(14.dp),
+        shadowElevation=0.dp,tonalElevation=0.dp,
         border=BorderStroke(1.dp,ink.copy(alpha=.12f))
     ) {
         Column(
-            Modifier.padding(horizontal=8.dp,vertical=9.dp),
+            Modifier.cherryReportSheen(panel).padding(horizontal=8.dp,vertical=9.dp),
             verticalArrangement=Arrangement.spacedBy(5.dp)
         ) {
             Row(verticalAlignment=Alignment.CenterVertically,
@@ -203,11 +203,11 @@ private fun SettlementMetric(draws:List<StatementDraw>,modifier:Modifier=Modifie
     val (receive,pay)=CustomerStatementCalculator.settlementByCustomer(draws)
     val resultExists=counts.completed>0
     Surface(
-        modifier=modifier,color=ReportPalette.Green,shape=RoundedCornerShape(14.dp),
-        shadowElevation=3.dp,tonalElevation=0.dp,
+        modifier=modifier.cherryReportDepth(14.dp, 3.dp),color=ReportPalette.Green,shape=RoundedCornerShape(14.dp),
+        shadowElevation=0.dp,tonalElevation=0.dp,
         border=BorderStroke(1.dp,ReportPalette.GreenInk.copy(alpha=.14f))
     ) {
-        Column(Modifier.padding(horizontal=12.dp,vertical=10.dp),
+        Column(Modifier.cherryReportSheen(ReportPalette.Green).padding(horizontal=12.dp,vertical=10.dp),
             verticalArrangement=Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -255,9 +255,9 @@ private fun StatementSummary(draws:List<StatementDraw>,customerCount:Int?,period
         color=Color(0xEBFFFFFF),
         shape=RoundedCornerShape(22.dp),
         border=BorderStroke(1.5.dp,Color.White),
-        shadowElevation=4.dp,tonalElevation=0.dp,modifier=Modifier.fillMaxWidth()
+        shadowElevation=0.dp,tonalElevation=0.dp,modifier=Modifier.fillMaxWidth().cherryReportDepth(22.dp, 4.dp)
     ) {
-        Column(Modifier.padding(11.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.cherryReportSheen(Color(0xEBFFFFFF)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text(
                     if(period==StatementPeriod.YEAR||period==StatementPeriod.CUSTOM)
@@ -327,7 +327,7 @@ private fun LedgerHeader(
         }
     Column {
         Surface(color=ReportPalette.WineDark) {
-            Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal=4.dp),
+            Row(Modifier.fillMaxWidth().cherryReportSheen(ReportPalette.WineDark, deep = true).height(44.dp).padding(horizontal=4.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick=onToggleView,modifier=Modifier.size(42.dp)) {
                     Icon(Icons.Default.ChevronLeft,
@@ -357,7 +357,7 @@ private fun LedgerHeader(
             }
         }
         Surface(color=ReportPalette.WineHeader) {
-            Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=8.dp),
+            Row(Modifier.fillMaxWidth().cherryReportSheen(ReportPalette.WineHeader, deep = true).padding(horizontal=6.dp,vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(4.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.weight(1.25f).heightIn(min=30.dp)
@@ -488,7 +488,7 @@ private fun WeekBand(page:CustomerReportPage,date:LocalDate,index:Int) {
     val start=maxOf(page.start,monday)
     val end=minOf(page.end,monday.plusDays(4))
     Surface(color=ReportPalette.WeekLabel) {
-        Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=3.dp)) {
+        Row(Modifier.fillMaxWidth().cherryReportSheen(ReportPalette.WeekLabel).padding(horizontal=10.dp,vertical=3.dp)) {
             Text(lang.text("အပတ် ","Week ")+(index+1)+" · "+
                 start.format(DateTimeFormatter.ofPattern("dd MMM",Locale.US))+" – "+
                 end.format(DateTimeFormatter.ofPattern("dd MMM",Locale.US)),
@@ -532,7 +532,7 @@ private fun LedgerTotal(draws:List<StatementDraw>,view:String,monthTotal:Boolean
     val totals=CustomerStatementCalculator.totals(draws)
     val resultExists=totals.completedDraws>0
     Surface(color=ReportPalette.SoftPink) {
-        Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=7.dp),
+        Row(Modifier.fillMaxWidth().cherryReportSheen(ReportPalette.SoftPink).padding(horizontal=6.dp,vertical=7.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1.25f)) {
                 Text(if(monthTotal)lang.text("လချုပ်","Month total")
@@ -567,7 +567,7 @@ private fun PeriodLedger(
 ) {
     Surface(
         color=Color.White,shape=RoundedCornerShape(18.dp),
-        border=BorderStroke(1.dp,ReportPalette.Edge),modifier=Modifier.fillMaxWidth()
+        border=BorderStroke(1.dp,ReportPalette.Edge),modifier=Modifier.fillMaxWidth().cherryReportDepth(18.dp, 2.dp)
     ) {
         Column {
             LedgerHeader(view,
@@ -599,7 +599,7 @@ private fun CustomerGroupLedger(
     val lang=LocalLanguage.current
     Surface(
         color=Color.White,shape=RoundedCornerShape(18.dp),
-        border=BorderStroke(1.dp,ReportPalette.Edge),modifier=Modifier.fillMaxWidth()
+        border=BorderStroke(1.dp,ReportPalette.Edge),modifier=Modifier.fillMaxWidth().cherryReportDepth(18.dp, 2.dp)
     ) {
         Column {
             LedgerHeader(view,groupedByCustomer=true,
@@ -634,7 +634,7 @@ private fun CustomerGroupLedger(
                 val open=expandedId==id
                 Surface(color=ReportPalette.SoftPink,
                     onClick={ onToggle(id) }) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=7.dp),
+                    Row(Modifier.fillMaxWidth().cherryReportSheen(ReportPalette.SoftPink).padding(horizontal=6.dp,vertical=7.dp),
                         horizontalArrangement=Arrangement.spacedBy(4.dp),
                         verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1.25f)) {
@@ -696,9 +696,10 @@ private fun DrawLedgerSheet(
             item {
                 Surface(
                     color=Color.White,shape=RoundedCornerShape(18.dp),
-                    border=BorderStroke(1.dp,ReportPalette.Edge)
+                    border=BorderStroke(1.dp,ReportPalette.Edge),
+                    modifier=Modifier.cherryReportDepth(18.dp, 2.dp)
                 ) {
-                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.cherryReportSheen(Color.White).padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                             Surface(
@@ -739,7 +740,7 @@ private fun DrawLedgerSheet(
                         DetailValue(lang.text("လျော်ငွေ","Payout"),
                             if(winner!=null&&draws.isNotEmpty())total.payout.moneyLabel() else "—")
                         Surface(color=ReportPalette.Green,shape=RoundedCornerShape(12.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp),
+                            Row(Modifier.fillMaxWidth().cherryReportSheen(ReportPalette.Green).padding(12.dp),
                                 horizontalArrangement=Arrangement.SpaceBetween,
                                 verticalAlignment=Alignment.CenterVertically) {
                                 Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,
@@ -765,13 +766,13 @@ private fun DrawLedgerSheet(
             } else {
                 item {
                     Surface(color=Color.White,shape=RoundedCornerShape(18.dp),
-                        border=BorderStroke(1.dp,ReportPalette.Edge)) {
+                        border=BorderStroke(1.dp,ReportPalette.Edge), modifier=Modifier.cherryReportDepth(18.dp, 2.dp)) {
                         Column {
                             Text(lang.text("ဂဏန်းအလိုက်စာရင်း","Stakes by digit"),
                                 Modifier.padding(12.dp),style=MaterialTheme.typography.titleSmall,
                                 fontWeight=FontWeight.Bold,color=ReportPalette.Ink)
                             Surface(color=ReportPalette.SoftPink) {
-                                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),
+                                Row(Modifier.fillMaxWidth().cherryReportSheen(ReportPalette.SoftPink).padding(horizontal=12.dp,vertical=8.dp),
                                     horizontalArrangement=Arrangement.SpaceBetween) {
                                     Text(lang.text("ဂဏန်း","Digit"),
                                         style=MaterialTheme.typography.labelMedium,
