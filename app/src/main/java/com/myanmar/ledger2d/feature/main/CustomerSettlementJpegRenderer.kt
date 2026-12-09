@@ -302,13 +302,13 @@ internal class CustomerSettlementJpegRenderer(
     // One master layout for both rebate modes; only the optional row is omitted.
     private fun summaryRows(): List<SummaryRow> = buildList {
         add(SummaryRow(0, "စုစုပေါင်းထိုးကြေး", number(document.totalBet)))
-        add(SummaryRow(1, "ပေါက်ကြေး (" + number(document.totalWinningStake) + ") အတွက်\nလျော်ငွေ", "−" + number(document.totalPayout)))
+        add(SummaryRow(1, "ပေါက်ကြေး (" + number(document.totalWinningStake) + ") အတွက်\nလျော်ငွေ", "(−" + number(document.totalPayout) + ")"))
         document.rebateBasisPoints?.let {
             val percent = BigDecimal.valueOf(it.toLong(), 2).stripTrailingZeros().toPlainString()
-            add(SummaryRow(2, "ကော်မရှင်ခ (" + percent + "%)", "−" + number(document.rebateAmount)))
+            add(SummaryRow(2, "ကော်မရှင်ခ (" + percent + "%)", "(−" + number(document.rebateAmount) + ")"))
         }
         add(SummaryRow(4, "စာရင်းရှင်းလင်းရန်ငွေ",
-            "= " + (if (document.settlement < 0L) "−" else "") + numberAbsolute(document.settlement), true))
+            "= " + (if (document.settlement < 0L) "(−" + numberAbsolute(document.settlement) + ")" else numberAbsolute(document.settlement)), true))
     }
 
     internal fun dateLabel(): String = settlementDateLabel(document.range, document.selectedSession)

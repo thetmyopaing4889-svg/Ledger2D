@@ -167,8 +167,8 @@ class CustomerSettlementJpegTest {
         assertEquals(a.pageCount, b.pageCount)
         assertEquals(3, a.summaryRowCount())
         assertEquals(4, b.summaryRowCount())
-        assertEquals(listOf("27,000", "−120,000", "= −93,000"), a.summaryValues())
-        assertEquals(listOf("27,000", "−120,000", "−1,350", "= −94,350"), b.summaryValues())
+        assertEquals(listOf("27,000", "(−120,000)", "= (−93,000)"), a.summaryValues())
+        assertEquals(listOf("27,000", "(−120,000)", "(−1,350)", "= (−94,350)"), b.summaryValues())
         assertEquals(a.summaryAmountBounds(), b.summaryAmountBounds())
         assertEquals("Customer ကို ပေးရန်", a.settlementDirection())
         assertEquals(a.settlementDirection(), b.settlementDirection())
@@ -200,8 +200,8 @@ class CustomerSettlementJpegTest {
         assertEquals("ရရန်/ပေးရန် မရှိ", zero.settlementDirection())
         assertEquals(1000L, positive.document.settlement)
         assertEquals(0L, zero.document.settlement)
-        assertEquals(listOf("1,000", "−0", "= 1,000"), positive.summaryValues())
-        assertEquals(listOf("1,000", "−0", "−1,000", "= 0"), zero.summaryValues())
+        assertEquals(listOf("1,000", "(−0)", "= 1,000"), positive.summaryValues())
+        assertEquals(listOf("1,000", "(−0)", "(−1,000)", "= 0"), zero.summaryValues())
     }
 
     @Test fun selectedScopeSurvivesRebateAndDoesNotInferFromOnlyAvailableDraw() {
@@ -230,8 +230,8 @@ class CustomerSettlementJpegTest {
         val base = CustomerSettlementDocument("c", StatementRange(morning, morning), listOf(draw), null, evening)
         val no = CustomerSettlementJpegRenderer(base)
         val yes = CustomerSettlementJpegRenderer(base.copy(rebateBasisPoints = 500))
-        assertEquals(listOf("804,600", "−480,000", "= 324,600"), no.summaryValues())
-        assertEquals(listOf("804,600", "−480,000", "−40,230", "= 284,370"), yes.summaryValues())
+        assertEquals(listOf("804,600", "(−480,000)", "= 324,600"), no.summaryValues())
+        assertEquals(listOf("804,600", "(−480,000)", "(−40,230)", "= 284,370"), yes.summaryValues())
         assertEquals(no.summaryAmountBounds(), yes.summaryAmountBounds())
         assertEquals("5.10.26 ညနေအကြိမ်", yes.dateLabel())
     }

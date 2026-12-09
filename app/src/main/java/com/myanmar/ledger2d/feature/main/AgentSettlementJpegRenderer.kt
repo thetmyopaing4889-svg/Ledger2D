@@ -234,10 +234,10 @@ internal class AgentSettlementJpegRenderer(
     // Same premium visual layout as customer statements; saved agent commission is always shown.
     private fun summaryRows(): List<SummaryRow> = buildList {
         add(SummaryRow(0, "စုစုပေါင်းထိုးကြေး", number(document.totalBet)))
-        add(SummaryRow(1, "ပေါက်ကြေး (" + number(document.totalWinningStake) + ") အတွက်\nလျော်ငွေ", "−" + number(document.totalPayout)))
-        add(SummaryRow(2, "ကော်မရှင်ခ", "−" + number(document.commission)))
+        add(SummaryRow(1, "ပေါက်ကြေး (" + number(document.totalWinningStake) + ") အတွက်\nလျော်ငွေ", "(−" + number(document.totalPayout) + ")"))
+        add(SummaryRow(2, "ကော်မရှင်ခ", "(−" + number(document.commission) + ")"))
         add(SummaryRow(4, "စာရင်းရှင်းလင်းရန်ငွေ",
-            "= " + (if (document.settlement < 0L) "−" else "") + numberAbsolute(document.settlement), true))
+            "= " + (if (document.settlement < 0L) "(−" + numberAbsolute(document.settlement) + ")" else numberAbsolute(document.settlement)), true))
     }
 
     internal fun dateLabel(): String = settlementDateLabel(document.range, document.selectedSession)
