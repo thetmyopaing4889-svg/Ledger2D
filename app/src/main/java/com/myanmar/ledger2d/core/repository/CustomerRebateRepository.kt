@@ -35,8 +35,10 @@ internal data class RebateStatementSnapshot(
     }
     val maxRateBasisPoints: Int get() = bases.minOfOrNull { it.maxRateBasisPoints } ?: 0
     val previousByKey = previous.associateBy { RebateDrawKey(it.agentId,it.customerId,it.drawDate,it.drawSession) }
-    // Include not-yet-confirmed draws as zero when deciding whether rates are mixed.
-    val priorRates: Set<Int> get() = bases.map { previousByKey[it.key]?.rateBasisPoints ?: 0 }.toSet()
+    // Only actual saved confirmations count as prior rates; missing rows are not 0% choices.
+    val priorRates: Set<Int> get() = previous.map { it.rateBasisPoints }.toSet()
+    val hasPartiallyConfirmedScope: Boolean get() =
+        previous.isNotEmpty() && bases.any { it.key !in previousByKey }
     val hasOrphanRebate: Boolean get() = previous.any { row ->
         row.rebateAmount > 0 && bases.none { it.key == RebateDrawKey(row.agentId,row.customerId,row.drawDate,row.drawSession) }
     }
@@ -84,7 +86,11 @@ internal class CustomerRebateRepository(private val db: LedgerDatabase) {
      * silently changing the JPEG amount. Explicit 0 means cancellation.
      */
     fun allocations(snapshot: RebateStatementSnapshot, rateBasisPoints: Int, renderedAmount: Long): List<RebateAllocation> {
-        require(!snapshot.hasOrphanRebate) { "မူလစာရင်းဖျက်ထားသော ကော်မရှင်ကို အရင်ပြန်စစ်ပါ။" }
+        if (rateBasisPoints > 0) {
+            require(!snapshot.hasOrphanRebate) {
+                "မူလထိုးစာရင်းဖျက်ထားသော ယခင်ကော်မရှင်ရှိသည်။ 0% ဖြင့် အရင်ရှင်းပါ။"
+            }
+        }
         val allocations = NetCommissionCalculator.allocate(snapshot.bases, rateBasisPoints)
         require(allocations.fold(0L) { sum, allocation -> Math.addExact(sum, allocation.amount) } == renderedAmount) {
             "JPEG နှင့် ကော်မရှင်ပမာဏ မကိုက်ညီပါ။"
@@ -117,12 +123,22 @@ internal class CustomerRebateRepository(private val db: LedgerDatabase) {
                 db.withTransaction {
                     validateCurrent(snapshot)
                     val now = maxOf(System.currentTimeMillis(), Math.addExact(snapshot.previous.maxOfOrNull { it.updatedAt } ?: 0L,1L))
+                    val currentKeys = planned.map { it.basis.key }.toSet()
                     val rows = planned.map { allocation ->
                         val basis = allocation.basis
                         val key = basis.key
                         CustomerCommissionRebateEntity(key.agentId,key.customerId,key.date,key.session,
                             snapshot.agentNames.getValue(key.agentId),snapshot.customerName,basis.stake,
                             basis.earnedCommission,allocation.rateBasisPoints,allocation.amount,now)
+                    }.toMutableList()
+                    // A positive historical rebate can outlive deleted bet rows. A confirmed
+                    // 0% export cancels that orphan without inventing a JPEG statement row.
+                    if (rateBasisPoints == 0) {
+                        snapshot.previous.filter { old ->
+                            old.rebateAmount > 0 && RebateDrawKey(old.agentId,old.customerId,old.drawDate,old.drawSession) !in currentKeys
+                        }.forEach { old ->
+                            rows += old.copy(rateBasisPoints = 0, rebateAmount = 0, updatedAt = now)
+                        }
                     }
                     dao.upsertAll(rows)
                 }

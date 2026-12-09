@@ -3,6 +3,7 @@ package com.myanmar.ledger2d.feature.main
 import com.myanmar.ledger2d.core.database.BetEntryWithLines
 import com.myanmar.ledger2d.core.domain.StatementRange
 import com.myanmar.ledger2d.core.model.DrawSession
+import com.myanmar.ledger2d.core.repository.RebateStatementSnapshot
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -17,6 +18,7 @@ internal data class CustomerSettlementSource(
     val records: List<BetEntryWithLines>,
     val winners: Map<Pair<LocalDate, DrawSession>, String>,
     val selectedSession: DrawSession? = null,
+    val rebateSnapshot: RebateStatementSnapshot? = null,
 )
 
 internal data class CustomerSettlementRow(
@@ -62,6 +64,10 @@ internal data class CustomerSettlementDocument(
     /** Positive => Customer မှ ပေးရန်; negative => Customer ကို ပေးရန်. */
     val settlement: Long = Math.subtractExact(totalBet, totalDeduction)
 }
+
+/** Display exact basis points without locale-dependent floating-point formatting. */
+internal fun customerRebatePercentText(basisPoints: Int): String =
+    BigDecimal.valueOf(basisPoints.toLong()).movePointLeft(2).stripTrailingZeros().toPlainString()
 
 /** Percentage accepts up to two decimal places, so 5.25% = 525 basis points. */
 internal fun customerRebateBasisPoints(input: String): Int? {

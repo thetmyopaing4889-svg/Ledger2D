@@ -9,6 +9,8 @@ import com.myanmar.ledger2d.core.model.*
 import com.myanmar.ledger2d.core.profile.ProfileKind
 import com.myanmar.ledger2d.core.profile.ProfilePhotoChange
 import com.myanmar.ledger2d.core.profile.saveProfileAtomically
+import com.myanmar.ledger2d.core.repository.CustomerRebateRepository
+import com.myanmar.ledger2d.core.repository.RebateStatementSnapshot
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -32,6 +34,9 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     fun winner(date:LocalDate, session:DrawSession)=container.winners.observe(date,session)
     val closedDays=container.closedDays.observeAll().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5_000),emptyList())
     private val engine=BetExpansionEngine(); private val validator=LimitValidator(); private val mutationMutex=Mutex()
+    private val customerRebateRepository by lazy(LazyThreadSafetyMode.NONE) {
+        CustomerRebateRepository(container.database)
+    }
     private val _preview=MutableStateFlow(BetPreview(emptyInput=true)); val preview:StateFlow<BetPreview> = _preview
     private var previewRequestId=0L
     private val _submit=MutableStateFlow<SubmitState>(SubmitState.Idle); val submit:StateFlow<SubmitState> = _submit
@@ -149,6 +154,16 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     fun agentSpecialLimits(agentId:Long,date:LocalDate,session:DrawSession)=container.agentLimits.observeSpecial(agentId,date,session)
     fun customerTotals(customerId:Long,date:LocalDate,session:DrawSession)=container.bets.observeCustomerTotals(customerId,date,session)
     fun customerEntries(customerId:Long)=container.bets.observeCustomerEntries(customerId)
+    internal suspend fun prepareCustomerRebateStatement(
+        customerId: Long, range: StatementRange, session: DrawSession?,
+    ): RebateStatementSnapshot = customerRebateRepository.prepare(customerId, range, session)
+    internal fun validateCustomerRebateAllocation(
+        snapshot: RebateStatementSnapshot, rateBasisPoints: Int, renderedAmount: Long,
+    ) = customerRebateRepository.allocations(snapshot, rateBasisPoints, renderedAmount)
+    internal suspend fun exportCustomerRebateStatement(
+        snapshot: RebateStatementSnapshot, rateBasisPoints: Int, renderedAmount: Long,
+        export: suspend () -> Int,
+    ): Int = customerRebateRepository.exportAndCommit(snapshot, rateBasisPoints, renderedAmount, export)
     fun customerEntries(customerId:Long,date:LocalDate,session:DrawSession)=container.bets.observeCustomerEntries(customerId,date,session)
     fun agentEntries(agentId:Long,date:LocalDate,session:DrawSession)=container.bets.observeAgentEntries(agentId,date,session)
     fun betEntry(id:Long)=container.bets.observeEntry(id)

@@ -38,8 +38,8 @@ import com.myanmar.ledger2d.core.domain.StatementRange
 import com.myanmar.ledger2d.core.model.DrawSession
 import com.myanmar.ledger2d.core.profile.ProfileKind
 import com.myanmar.ledger2d.core.profile.ProfilePhotoStore
+import com.myanmar.ledger2d.core.repository.RebateCommitAfterExportException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -238,17 +238,13 @@ fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    val records = vm.customerEntries(customer.id).first()
-                                        .filter { requestedRange.contains(it.entry.drawDate) &&
-                                            (requestedSession == null || it.entry.drawSession == requestedSession) }
-                                    val winners = records.map { it.entry.drawDate to it.entry.drawSession }
-                                        .distinct().associateWith { key ->
-                                            vm.winner(key.first, key.second).first()?.digit
-                                        }.mapNotNull { (key, winner) ->
-                                            winner?.let { key to it }
-                                        }.toMap()
+                                    val snapshot = vm.prepareCustomerRebateStatement(
+                                        customer.id, requestedRange, requestedSession,
+                                    )
                                     val prepared = CustomerSettlementSource(
-                                        customer.name, requestedRange, records, winners, requestedSession,
+                                        snapshot.customerName, requestedRange, snapshot.records,
+                                        snapshot.winners.mapValues { it.value.digit },
+                                        requestedSession, snapshot,
                                     )
                                     CustomerSettlementCalculator.build(prepared, null)
                                     prepared
@@ -293,14 +289,39 @@ private fun CustomerSettlementJpegPreview(
         ResourcesCompat.getFont(context, R.font.noto_sans_myanmar_ui_regular)
     }
     val scope = rememberCoroutineScope()
-    var commissionEnabled by rememberSaveable { mutableStateOf(false) }
-    var percentText by rememberSaveable { mutableStateOf("5") }
+    val rebateSnapshot = requireNotNull(source.rebateSnapshot) {
+        "ကော်မရှင်အတည်ပြုမှုအတွက် Database snapshot မရှိပါ။"
+    }
+    val savedRates = rebateSnapshot.priorRates
+    val savedRate = savedRates.singleOrNull()
+    val mixedSavedRates = savedRates.size > 1
+    val partialSavedScope = rebateSnapshot.hasPartiallyConfirmedScope
+    var commissionEnabled by rememberSaveable(source) {
+        mutableStateOf(savedRate?.let { it > 0 } ?: false)
+    }
+    var percentText by rememberSaveable(source) {
+        mutableStateOf(savedRate?.let(::customerRebatePercentText) ?: "5")
+    }
+    var choiceConfirmed by rememberSaveable(source) {
+        mutableStateOf(!mixedSavedRates && !partialSavedScope)
+    }
     val basisPoints = if (commissionEnabled) customerRebateBasisPoints(percentText) else null
-    val invalidPercent = commissionEnabled && basisPoints == null
-    val document = remember(source, commissionEnabled, basisPoints) {
+    val commitRateBasisPoints = if (commissionEnabled) basisPoints ?: -1 else 0
+    val invalidPercent = commissionEnabled &&
+        (basisPoints == null || basisPoints > rebateSnapshot.maxRateBasisPoints)
+    val documentResult = remember(source, commissionEnabled, basisPoints, invalidPercent) {
         if (invalidPercent) null else runCatching {
             CustomerSettlementCalculator.build(source, basisPoints)
-        }.getOrNull()
+        }
+    }
+    val document = documentResult?.getOrNull()
+    val allocationError = remember(rebateSnapshot, commitRateBasisPoints, document, choiceConfirmed) {
+        if (document == null || !choiceConfirmed || commitRateBasisPoints < 0) null
+        else runCatching {
+            vm.validateCustomerRebateAllocation(
+                rebateSnapshot, commitRateBasisPoints, document.rebateAmount,
+            )
+        }.exceptionOrNull()?.message
     }
     val photoRevision by ProfilePhotoStore.revision.collectAsStateWithLifecycle()
     val artwork by produceState<VoucherArtwork?>(null, context) {
@@ -330,22 +351,36 @@ private fun CustomerSettlementJpegPreview(
 
     val exportNow: () -> Unit = {
         val current = renderer
-        if (!exporting && current != null && !invalidPercent) {
+        val rate = commitRateBasisPoints
+        if (!exporting && current != null && !invalidPercent && choiceConfirmed &&
+            allocationError == null && rate >= 0
+        ) {
             exporting = true
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { CustomerSettlementJpegExporter.save(context.applicationContext, current) }
+                    runCatching {
+                        vm.exportCustomerRebateStatement(
+                            rebateSnapshot, rate, current.document.rebateAmount,
+                        ) {
+                            CustomerSettlementJpegExporter.save(context.applicationContext, current)
+                        }
+                    }
                 }
                 exporting = false
                 message = result.fold(
                     onSuccess = { language.text(
-                        "JPEG ပုံ $it ပုံကို Gallery › Cherry 2D Ledger တွင် သိမ်းပြီးပါပြီ။",
-                        "Saved $it JPEG images to Gallery › Cherry 2D Ledger.",
+                        "JPEG ပုံ $it ပုံကို Gallery တွင် သိမ်းပြီး ကော်မရှင်မှတ်တမ်းကိုလည်း အတည်ပြုပြီးပါပြီ။",
+                        "Saved $it JPEG images and confirmed the commission rebate.",
                     ) },
-                    onFailure = { language.text(
-                        "JPEG သိမ်းမရပါ။ ${it.message ?: "ပြန်စမ်းကြည့်ပါ။"}",
-                        "Export failed: ${it.message ?: "Please retry."}",
-                    ) },
+                    onFailure = { error ->
+                        if (error is RebateCommitAfterExportException) language.text(
+                            "JPEG ပုံ ${error.pages} ပုံ သိမ်းပြီးပါပြီ။ သို့သော် ကော်မရှင်မှတ်တမ်း မသိမ်းနိုင်သေးပါ။ ထပ်မထုတ်မီ စာရင်းကို ပြန်စစ်ပါ။",
+                            "${error.pages} JPEG images were saved, but the rebate record was not committed. Review before exporting again.",
+                        ) else language.text(
+                            "JPEG သိမ်းမရပါ။ ${error.message ?: "ပြန်စမ်းကြည့်ပါ။"}",
+                            "Export failed: ${error.message ?: "Please retry."}",
+                        )
+                    },
                 )
             }
         }
@@ -355,7 +390,7 @@ private fun CustomerSettlementJpegPreview(
     ) { granted ->
         permissionPending = false
         if (granted) {
-            if (renderer != null && !invalidPercent) exportNow()
+            if (renderer != null && !invalidPercent && choiceConfirmed && allocationError == null) exportNow()
             else message = language.text("JPEG အဆင်သင့်မဖြစ်သေးပါ။ ပြန်စမ်းကြည့်ပါ။", "JPEG is not ready. Please try again.")
         }
         else message = language.text("Android 8/9 တွင် Gallery သိမ်းရန် Storage ခွင့်ပြုချက် လိုအပ်ပါသည်။",
@@ -381,27 +416,104 @@ private fun CustomerSettlementJpegPreview(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = commissionEnabled, enabled = !exporting && !permissionPending, onCheckedChange = {
-                    commissionEnabled = it
-                })
+                Checkbox(
+                    checked = commissionEnabled,
+                    enabled = !exporting && !permissionPending &&
+                        (commissionEnabled || rebateSnapshot.maxRateBasisPoints > 0),
+                    onCheckedChange = {
+                        commissionEnabled = it
+                        choiceConfirmed = true
+                    },
+                )
                 Text(language.text("Customer ကို ကော်မရှင်ပြန်ပေးမည်",
                     "Pay customer a commission rebate"), fontWeight = FontWeight.Bold)
             }
+            if (savedRates.isNotEmpty()) {
+                Text(
+                    language.text(
+                        "ယခင်သိမ်းထားသောနှုန်း: ${savedRates.sorted().joinToString(" / ") { customerRebatePercentText(it) }}%",
+                        "Previously saved rate(s): ${savedRates.sorted().joinToString(" / ") { customerRebatePercentText(it) }}%",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (mixedSavedRates) {
+                Text(
+                    language.text("ယခင်စာရင်းတွင် ကော်မရှင်နှုန်း မတူညီပါ။ နှုန်းအသစ်ကို အတည်ပြုပါ၊ သို့မဟုတ် 0% ရွေးပါ။",
+                        "Previously saved rates differ. Confirm a new uniform rate or explicitly choose 0%."),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(
+                    enabled = !exporting && !permissionPending,
+                    onClick = { commissionEnabled = false; choiceConfirmed = true },
+                ) { Text(language.text("ကော်မရှင်မပေးတော့ (0%)", "No rebate (0%)")) }
+            }
+            if (partialSavedScope) {
+                Text(
+                    language.text("ရွေးထားသောကာလအချို့တွင်သာ ယခင်ကော်မရှင်သိမ်းထားသည်။ လက်ရှိနှုန်းကို ကာလတစ်ခုလုံး အသုံးပြုရန် အတည်ပြုပါ။",
+                        "Only part of this period has a saved rate. Confirm applying the selected rate to the full period."),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(
+                    enabled = !exporting && !permissionPending && savedRate != null,
+                    onClick = { choiceConfirmed = true },
+                ) { Text(language.text("ယခင်နှုန်းကို ကာလတစ်ခုလုံး အသုံးပြုမည်",
+                    "Apply saved rate to the full period")) }
+            }
+            if (rebateSnapshot.hasOrphanRebate) {
+                Text(
+                    language.text("မူလထိုးစာရင်း ဖျက်ထားသော ယခင်ပြန်ပေးငွေရှိသည်။ 0% ဖြင့်သာ အရင်ရှင်းနိုင်သည်။",
+                        "A previous rebate has no matching bet entry. Clear it at 0% before applying another rate."),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(
+                    enabled = !exporting && !permissionPending,
+                    onClick = { commissionEnabled = false; choiceConfirmed = true },
+                ) { Text(language.text("ယခင်ပြန်ပေးငွေကို 0% ဖြင့်ရှင်းမည်",
+                    "Clear previous rebate at 0%")) }
+            }
             if (commissionEnabled) {
                 OutlinedTextField(
-                    percentText, onValueChange = { percentText = it },
+                    percentText, onValueChange = { percentText = it; choiceConfirmed = true },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(language.text("ကော်မရှင် (%)", "Commission (%)")) },
                     singleLine = true, isError = invalidPercent, enabled = !exporting && !permissionPending,
                     shape = premiumSelectorShape, colors = premiumSelectorColors(),
                 )
+                Text(
+                    language.text(
+                        "အများဆုံး ${customerRebatePercentText(rebateSnapshot.maxRateBasisPoints)}% အထိသာ ပြန်ပေးနိုင်သည်။",
+                        "Maximum allowed rebate: ${customerRebatePercentText(rebateSnapshot.maxRateBasisPoints)}%.",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (invalidPercent) Text(
-                    language.text("0 မှ 100% အတွင်း၊ ဒသမ ၂ နေရာအထိ ထည့်ပါ။",
-                        "Enter 0–100%, up to two decimal places."),
+                    language.text("ရရှိထားသော ကော်မရှင်ထက် မကျော်ရပါ။ 0 မှ ${customerRebatePercentText(rebateSnapshot.maxRateBasisPoints)}% အတွင်း ထည့်ပါ။",
+                        "The rebate cannot exceed earned commission. Enter 0–${customerRebatePercentText(rebateSnapshot.maxRateBasisPoints)}%."),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+            if (allocationError != null) Text(
+                allocationError, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            if (!choiceConfirmed) Text(
+                language.text("ယခင်သိမ်းထားသောနှုန်းထားကို အတည်ပြုပြီးမှ JPEG ထုတ်နိုင်ပါမည်。",
+                    "Confirm the previous rebate choice before exporting."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            if (documentResult?.isFailure == true && !invalidPercent) Text(
+                documentResult.exceptionOrNull()?.message ?: language.text("စာရင်းပြင်ဆင်မရပါ။","Unable to prepare statement."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
             if (renderer != null && !invalidPercent) {
                 HorizontalPager(
                     state = pager,
@@ -458,7 +570,8 @@ private fun CustomerSettlementJpegPreview(
             Button(
                 shape = premiumSelectorShape,
                 colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = Color.White),
-                enabled = !exporting && renderer != null && !invalidPercent && !permissionPending,
+                enabled = !exporting && renderer != null && !invalidPercent && !permissionPending &&
+                    choiceConfirmed && allocationError == null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 onClick = {
                     if (exporting || permissionPending) return@Button

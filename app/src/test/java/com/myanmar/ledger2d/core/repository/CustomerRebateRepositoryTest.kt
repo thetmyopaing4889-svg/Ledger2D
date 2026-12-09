@@ -52,7 +52,7 @@ class CustomerRebateRepositoryTest {
             val range=StatementRange(date,date)
             val dao=db.customerCommissionRebateDao()
             var snapshot=repo.prepare(customer,range,null)
-            assertEquals(setOf(0),snapshot.priorRates)
+            assertEquals(emptySet<Int>(),snapshot.priorRates)
             assertEquals(1500,snapshot.maxRateBasisPoints)
             assertNull(dao.get(agent,customer,date,am))
             assertEquals(2,repo.exportAndCommit(snapshot,500,10000){2})
@@ -108,6 +108,28 @@ class CustomerRebateRepositoryTest {
             assertTrue(runCatching { repo.exportAndCommit(snapshot,600,6000){called=true;1} }.exceptionOrNull()
                 is RebateSourceChangedException)
             assertFalse(called)
+        }
+    }
+
+    @Test fun orphanedHistoricalRebateCanOnlyBeCancelledAtZero()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val range=StatementRange(date,date)
+            repo.exportAndCommit(repo.prepare(customer,range,null),500,10000){2}
+            val morningEntry=db.betDao().getEntriesForCustomerDraw(customer,date,am).single()
+            db.betDao().deleteEntry(morningEntry.entry)
+            val snapshot=repo.prepare(customer,range,null)
+            assertTrue(snapshot.hasOrphanRebate)
+            var exported=false
+            assertTrue(runCatching {
+                repo.exportAndCommit(snapshot,500,5000){exported=true;1}
+            }.exceptionOrNull() is IllegalArgumentException)
+            assertFalse(exported)
+            repo.exportAndCommit(snapshot,0,0){exported=true;1}
+            assertTrue(exported)
+            assertEquals(0L,db.customerCommissionRebateDao().get(agent,customer,date,am)!!.rebateAmount)
+            assertEquals(0L,db.customerCommissionRebateDao().get(agent,customer,date,pm)!!.rebateAmount)
         }
     }
 

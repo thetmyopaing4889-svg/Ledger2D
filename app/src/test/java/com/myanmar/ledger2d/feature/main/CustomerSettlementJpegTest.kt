@@ -85,6 +85,9 @@ class CustomerSettlementJpegTest {
 
     @Test fun rebatePercentIsValidatedAndRoundedToWholeKyat() {
         assertEquals(525, customerRebateBasisPoints("5.25"))
+        assertEquals("5.25", customerRebatePercentText(525))
+        assertEquals("15", customerRebatePercentText(1500))
+        assertEquals("0", customerRebatePercentText(0))
         assertEquals(0, customerRebateBasisPoints("0"))
         assertNull(customerRebateBasisPoints("100.001"))
         assertNull(customerRebateBasisPoints("-1"))
