@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -94,7 +96,12 @@ fun CustomerBetEntriesWorkspace(
         }
     }
 
+    val dialogSurface = if (MaterialTheme.colorScheme.surface.luminance() > .5f)
+        Color(0xFFFFF6F9) else MaterialTheme.colorScheme.surface
+    val actionInk = MaterialTheme.colorScheme.primary
+
     if (error.isNotBlank()) AlertDialog(
+        containerColor = dialogSurface,
         onDismissRequest = { error = "" },
         title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်၍ မရပါ")) },
         text = { Text(error) },
@@ -102,6 +109,7 @@ fun CustomerBetEntriesWorkspace(
     )
     expanded?.let { record ->
         AlertDialog(
+            containerColor = dialogSurface,
             onDismissRequest = { expanded = null },
             title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကွက်အသေးစိတ်")) },
             text = {
@@ -115,14 +123,14 @@ fun CustomerBetEntriesWorkspace(
                         items(record.lines.sortedBy { it.digit }, key = { it.id }) { line ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(line.digit)
-                                Text(line.amount.mmk(), fontWeight = FontWeight.Medium)
+                                Text(line.amount.mmk(), fontWeight = FontWeight.Medium, color = actionInk)
                             }
                         }
                     }
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(record.lines.size.toString() + com.myanmar.ledger2d.core.design.LocalLanguage.current.text(" ကွက်", " digits"))
-                        Text(betEntryAmount(record).mmk(), fontWeight = FontWeight.Bold)
+                        Text(betEntryAmount(record).mmk(), fontWeight = FontWeight.Bold, color = actionInk)
                     }
                 }
             },
@@ -131,6 +139,7 @@ fun CustomerBetEntriesWorkspace(
     }
     actions?.let { record ->
         AlertDialog(
+            containerColor = dialogSurface,
             onDismissRequest = { actions = null },
             title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းလုပ်ဆောင်ချက်")) },
             text = { Text(transactionDisplayText(record.entry.inputFormat, record.entry.sourceText)) },
@@ -144,6 +153,7 @@ fun CustomerBetEntriesWorkspace(
     }
     pendingDelete?.let { entry ->
         AlertDialog(
+            containerColor = dialogSurface,
             onDismissRequest = { pendingDelete = null },
             title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်မည်လား")) },
             text = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီစာရင်းကို အပြီးဖျက်မလား?")) },
@@ -160,7 +170,7 @@ fun CustomerBetEntriesWorkspace(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (customerId > 0L && entries.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = {
+                TextButton(colors = ButtonDefaults.textButtonColors(contentColor = actionInk), onClick = {
                     voucherMode = !voucherMode
                     voucherIds = arrayListOf()
                 }) {
@@ -179,7 +189,7 @@ fun CustomerBetEntriesWorkspace(
                     Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text(
                         "စာရင်းများကို ရွေးပါ", "Select transactions",
                     ), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = {
+                    TextButton(colors = ButtonDefaults.textButtonColors(contentColor = actionInk), onClick = {
                         voucherIds = if (selectedVoucherIds.size == entries.size) arrayListOf()
                             else ArrayList(entries.map { it.entry.id })
                     }) {
@@ -218,8 +228,10 @@ fun CustomerBetEntriesWorkspace(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f)),
                 ) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(Modifier.cherryReportSheen(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        deep = MaterialTheme.colorScheme.surfaceVariant.luminance() <= .5f).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(names[id] ?: "Customer #" + id, fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary)
@@ -259,6 +271,7 @@ fun CustomerBetEntriesWorkspace(
                 onClick = { onVoucherPreview(selectedVoucherIds) },
                 enabled = selectedVoucherIds.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.PrimaryDeep, contentColor = Color.White),
             ) {
                 Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text(
                     "ဘောင်ချာအကြိုကြည့်ရန်", "Preview voucher",
@@ -279,41 +292,44 @@ private fun BetEntriesRow(
     selected: Boolean = false,
     onToggleSelection: (() -> Unit)? = null,
 ) {
+    val rowBase = if (selectionMode && selected) Color(0xFFFFE4EF) else Color(0xFFFCF9FB)
     Surface(
-        modifier = Modifier.fillMaxWidth().combinedClickable(
+        modifier = Modifier.fillMaxWidth().cherryReportDepth(12.dp, 2.dp).combinedClickable(
             onClick = { if (selectionMode) onToggleSelection?.invoke() else onDetails() },
             onLongClick = { if (!selectionMode) onActions() },
         ),
         shape = RoundedCornerShape(12.dp),
-        color = androidx.compose.ui.graphics.Color(0xEBFFFFFF),
-        border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color.White),
+        color = rowBase,
+        contentColor = Color(0xFF2B2026),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (selectionMode && selected) Color(0xFFD891AE) else Color.White),
         tonalElevation = 0.dp,
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+        Row(Modifier.fillMaxWidth().cherryReportSheen(rowBase).padding(horizontal = 11.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             if (selectionMode) {
-                Checkbox(checked = selected, onCheckedChange = { onToggleSelection?.invoke() })
+                Checkbox(checked = selected, onCheckedChange = { onToggleSelection?.invoke() },
+                    colors = CheckboxDefaults.colors(checkedColor = AppColors.PrimaryDeep, checkmarkColor = Color.White, uncheckedColor = Color(0xFF9C637B)))
             } else {
                 Text(number.toString().padStart(2, '0'),
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    fontWeight = FontWeight.Bold, color = AppColors.PrimaryDeep)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (customer != null) Text(customer, fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    style = MaterialTheme.typography.labelMedium, color = AppColors.PrimaryDeep)
                 // Never format, normalize, reorder, or truncate the Messenger message.
                 Text(transactionDisplayText(record.entry.inputFormat, record.entry.sourceText), style = MaterialTheme.typography.bodyMedium)
                 Text(record.lines.size.toString() + com.myanmar.ledger2d.core.design.LocalLanguage.current.text(" ကွက်", " digits"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = Color(0xFF74636C))
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(betEntryAmount(record).mmk(), fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, color = AppColors.PrimaryDeep)
                 if (!selectionMode) {
                     IconButton(onClick = onActions) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "စာရင်းပြင်ရန် သို့မဟုတ် ဖျက်ရန်")
+                        Icon(Icons.Default.MoreVert, contentDescription = "စာရင်းပြင်ရန် သို့မဟုတ် ဖျက်ရန်", tint = AppColors.PrimaryDeep)
                     }
                 }
             }
@@ -325,21 +341,22 @@ private fun BetEntriesRow(
 private fun TotalsBar(label: String, total: BetEntriesTotal) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = androidx.compose.ui.graphics.Color(0xFFFFE9F1),
+        color = Color(0xFFFFE9F1),
+        contentColor = Color(0xFF2B2026),
         shape = MaterialTheme.shapes.medium,
         border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color.White),
     ) {
-        Row(Modifier.fillMaxWidth().padding(12.dp),
+        Row(Modifier.fillMaxWidth().cherryReportSheen(Color(0xFFFFE9F1)).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
-                Text(label, fontWeight = FontWeight.Bold)
+                Text(label, fontWeight = FontWeight.Bold, color = AppColors.PrimaryDeep)
                 Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("${total.entries} စာရင်း • ${total.digits} ကွက်", "${total.entries} entries • ${total.digits} digits"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = Color(0xFF74636C))
             }
             Text(total.amount.mmk(), fontWeight = FontWeight.Black,
-                color = AppColors.Primary, textAlign = TextAlign.End)
+                color = AppColors.PrimaryDeep, textAlign = TextAlign.End)
         }
     }
 }

@@ -32,6 +32,26 @@ class PremiumResultScopesContractTest {
         assertTrue(scope.contains("null -> lang.text(\"နှစ်ကြိမ်လုံး\", \"Both draws\")"))
     }
 
+    @Test fun betEntriesDecorationPreservesExistingFramesAndActions() {
+        val s = source("BetEntriesWorkspace.kt")
+        val row = s.substringAfter("private fun BetEntriesRow(").substringBefore("private fun TotalsBar(")
+        val totals = s.substringAfter("private fun TotalsBar(")
+        assertTrue(row.contains(".cherryReportDepth(12.dp, 2.dp).combinedClickable("))
+        assertTrue(row.contains(".cherryReportSheen(rowBase).padding(horizontal = 11.dp, vertical = 10.dp)"))
+        assertTrue(row.contains("if (selectionMode && selected)"))
+        assertTrue(row.contains("onClick = { if (selectionMode) onToggleSelection?.invoke() else onDetails() }"))
+        assertTrue(row.contains("onLongClick = { if (!selectionMode) onActions() }"))
+        assertTrue(row.contains("Checkbox(checked = selected, onCheckedChange = { onToggleSelection?.invoke() }"))
+        assertTrue(row.contains("Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp))"))
+        assertFalse(row.contains("CherryProfileIdentity"))
+        assertTrue(totals.contains(".cherryReportSheen(Color(0xFFFFE9F1)).padding(12.dp)"))
+        assertTrue(s.contains("modifier = Modifier.heightIn(max = 330.dp)"))
+        assertTrue(s.contains("modifier = Modifier.fillMaxWidth().height(52.dp)"))
+        assertTrue(s.contains("onClick = { onVoucherPreview(selectedVoucherIds) }"))
+        assertTrue(s.contains("enabled = selectedVoucherIds.isNotEmpty()"))
+        assertTrue(s.contains("vm.deleteBet(entry)"))
+    }
+
     @Test fun activeHistoryKeepsRawTextTotalsAndVoucherActions() {
         val s = source("BetEntriesWorkspace.kt")
         assertTrue(s.contains("transactionDisplayText(record.entry.inputFormat, record.entry.sourceText)"))
