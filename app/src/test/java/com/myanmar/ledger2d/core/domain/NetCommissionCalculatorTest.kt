@@ -30,6 +30,18 @@ class NetCommissionCalculatorTest {
         }
     }
 
+    @Test fun exactLongBoundaryAndOverflow() {
+        val max = Long.MAX_VALUE
+        val full = basis(stake=max, earned=max, cap=10000)
+        assertEquals(max, NetCommissionCalculator.allocate(listOf(full),10000).single().amount)
+        assertEquals(4611686018427387904L,
+            NetCommissionCalculator.allocate(listOf(full),5000).single().amount)
+        assertThrows(ArithmeticException::class.java) {
+            NetCommissionCalculator.allocate(listOf(full, basis(2,1,1,10000)),10000)
+        }
+        assertEquals(0L,NetCommissionCalculator.allocate(listOf(full),0).single().amount)
+    }
+
     @Test fun mixedHistoricalRateAndDuplicateKeyRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             NetCommissionCalculator.allocate(listOf(basis(),basis(2,10000,300,300)),500)

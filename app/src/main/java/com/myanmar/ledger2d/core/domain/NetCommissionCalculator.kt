@@ -28,6 +28,12 @@ object NetCommissionCalculator {
     private val divisor = BigInteger.valueOf(10000)
     private val half = BigInteger.valueOf(5000)
 
+    // BigInteger.longValueExact is API 31; preserve exact overflow checking on API 26+.
+    private fun BigInteger.checkedLong(): Long {
+        if (bitLength() > 63) throw ArithmeticException("Amount exceeds Long range")
+        return toLong()
+    }
+
     fun allocate(draws: List<RebateDrawBasis>, rateBasisPoints: Int): List<RebateAllocation> {
         require(draws.isNotEmpty())
         require(draws.map { it.key }.distinct().size == draws.size)
@@ -37,9 +43,9 @@ object NetCommissionCalculator {
             .thenBy { it.key.session.ordinal }.thenBy { it.key.agentId }.thenBy { it.key.customerId })
         val exact = ordered.map { BigInteger.valueOf(it.stake).multiply(BigInteger.valueOf(rateBasisPoints.toLong())) }
         val parts = exact.map { it.divideAndRemainder(divisor) }
-        val amounts = parts.map { it[0].longValueExact() }.toMutableList()
+        val amounts = parts.map { it[0].checkedLong() }.toMutableList()
         require(ordered.indices.all { amounts[it] <= ordered[it].earnedCommission })
-        val target = exact.fold(BigInteger.ZERO, BigInteger::add).add(half).divide(divisor).longValueExact()
+        val target = exact.fold(BigInteger.ZERO, BigInteger::add).add(half).divide(divisor).checkedLong()
         var remainder = Math.subtractExact(target, amounts.fold(0L) { sum, a -> Math.addExact(sum, a) })
         val eligible = ordered.indices.filter {
             parts[it][1].signum() > 0 && amounts[it] < ordered[it].earnedCommission
