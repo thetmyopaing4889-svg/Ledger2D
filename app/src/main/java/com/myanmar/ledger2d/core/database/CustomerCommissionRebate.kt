@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.Query
 import androidx.room.Upsert
 import com.myanmar.ledger2d.core.model.DrawSession
+import com.myanmar.ledger2d.core.domain.NetCommissionLine
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -39,6 +40,37 @@ data class CustomerCommissionRebateEntity(
 
 @Dao
 interface CustomerCommissionRebateDao {
+    // One SQLite read: no combine() window with mismatched gross and rebate revisions.
+    // Aggregate each entry's lines separately, so gross is never multiplied by bet-line count.
+    @Query("""SELECT g.agentId, g.agentName, g.customerId, g.customerName, g.date, g.session,
+        g.grossAmount, g.currentStake, g.currentMaxRate,
+        r.rebateAmount AS savedRebate, r.earnedCommission AS snapshotGross,
+        r.stake AS snapshotStake, r.rateBasisPoints AS savedRate, r.updatedAt AS rebateUpdatedAt
+        FROM (SELECT be.agentId AS agentId, a.name AS agentName, be.customerId AS customerId,
+            c.name AS customerName, be.drawDate AS date, be.drawSession AS session,
+            SUM(be.commissionAmount) AS grossAmount,
+            SUM(COALESCE((SELECT SUM(bl.amount) FROM bet_lines bl WHERE bl.betEntryId = be.id), 0)) AS currentStake,
+            MIN(be.commissionRateBasisPoints) AS currentMaxRate
+            FROM bet_entries be INNER JOIN agents a ON a.id = be.agentId
+            INNER JOIN customers c ON c.id = be.customerId
+            WHERE be.drawDate <= :through
+            GROUP BY be.agentId, a.name, be.customerId, c.name, be.drawDate, be.drawSession) g
+        LEFT JOIN customer_commission_rebates r ON r.agentId = g.agentId AND r.customerId = g.customerId
+            AND r.drawDate = g.date AND r.drawSession = g.session
+        UNION ALL
+        SELECT r.agentId, r.agentName, r.customerId, r.customerName, r.drawDate AS date,
+            r.drawSession AS session, 0 AS grossAmount, NULL AS currentStake, NULL AS currentMaxRate,
+            r.rebateAmount AS savedRebate, r.earnedCommission AS snapshotGross,
+            r.stake AS snapshotStake, r.rateBasisPoints AS savedRate, r.updatedAt AS rebateUpdatedAt
+        FROM customer_commission_rebates r
+        WHERE r.drawDate <= :through AND NOT EXISTS (
+            SELECT 1 FROM bet_entries be INNER JOIN agents a ON a.id = be.agentId
+            INNER JOIN customers c ON c.id = be.customerId
+            WHERE be.agentId = r.agentId AND be.customerId = r.customerId
+            AND be.drawDate = r.drawDate AND be.drawSession = r.drawSession)
+        ORDER BY date DESC, session DESC, agentName, customerName""")
+    fun observeNetCommissionLedger(through: LocalDate): Flow<List<NetCommissionLine>>
+
     @Query("SELECT * FROM customer_commission_rebates WHERE drawDate <= :through ORDER BY drawDate, drawSession, agentId, customerId")
     fun observeThrough(through: LocalDate): Flow<List<CustomerCommissionRebateEntity>>
 

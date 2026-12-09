@@ -172,6 +172,13 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     fun agentTotals(agentId:Long,date:LocalDate,session:DrawSession)=container.bets.observeAgentTotals(agentId,date,session)
     fun agentTotalsWithCommission(agentId:Long,date:LocalDate,session:DrawSession)=container.bets.observeAgentTotalsWithCommission(agentId,date,session)
     fun commissionLedger(through: LocalDate) = container.database.betDao().observeCommissionLedger(through)
+    fun netCommissionLedger(through: LocalDate) =
+        container.database.customerCommissionRebateDao().observeNetCommissionLedger(through)
+    private val _homeCommissionNetMode = MutableStateFlow(false)
+    val homeCommissionNetMode: StateFlow<Boolean> = _homeCommissionNetMode.asStateFlow()
+    fun selectHomeCommissionNetMode(net: Boolean) { _homeCommissionNetMode.value = net }
+    suspend fun cancelOrphanCommissionRebate(line: NetCommissionLine) =
+        customerRebateRepository.cancelOrphanRebate(line)
     // Existing entry points remain source-compatible with all other workspaces.
     fun saveAgent(id:Long,name:String,address:String,phone:String,rate:String,remark:String,
         effectiveDate:LocalDate,effectiveSession:DrawSession,forceSessionReprice:Boolean=false,

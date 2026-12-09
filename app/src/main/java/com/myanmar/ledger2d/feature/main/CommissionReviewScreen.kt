@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myanmar.ledger2d.core.domain.CommissionLedgerCalculator
 import com.myanmar.ledger2d.core.domain.CommissionLedgerLine
 import com.myanmar.ledger2d.core.domain.DeviceCalendar
+import com.myanmar.ledger2d.core.domain.NetCommissionLine
+import com.myanmar.ledger2d.core.domain.NetCommissionLedger
 import com.myanmar.ledger2d.core.domain.StatementPeriod
 import com.myanmar.ledger2d.core.domain.StatementPeriods
 import com.myanmar.ledger2d.core.domain.StatementRange
@@ -42,6 +44,9 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     val today = DeviceCalendar.today()
     val source = remember(today) { vm.commissionLedger(today) }
     val allRows by source.collectAsStateWithLifecycle(initialValue = emptyList())
+    val netSource = remember(today) { vm.netCommissionLedger(today) }
+    val allNetRows: List<NetCommissionLine>? by netSource.collectAsStateWithLifecycle(initialValue = null)
+    var netMode by rememberSaveable { mutableStateOf(vm.homeCommissionNetMode.value) }
     var agentId by rememberSaveable { mutableLongStateOf(-1L) }
     var period by rememberSaveable { mutableStateOf(StatementPeriod.DAY) }
     var allTime by rememberSaveable { mutableStateOf(false) }
@@ -54,7 +59,8 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     val customStart = runCatching { LocalDate.parse(fromText) }.getOrNull()
     val customEnd = runCatching { LocalDate.parse(toText) }.getOrNull()
     val range = if (allTime) {
-        StatementRange(allRows.minOfOrNull { it.date } ?: today, today)
+        if (netMode) StatementRange(allNetRows?.minOfOrNull { it.date } ?: today, today)
+        else StatementRange(allRows.minOfOrNull { it.date } ?: today, today)
     } else if (anchor != null && customStart != null && customEnd != null) {
         runCatching { StatementPeriods.range(period, anchor, customStart, customEnd) }.getOrNull()
     } else null
@@ -155,8 +161,14 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 }
             }
         } else if (range != null) {
-            CommissionReviewResults(vm, filtered, agentId, selectedName, range, draw,
-                { resultPage = false }, Modifier.fillMaxSize().padding(padding))
+            if (netMode) {
+                NetCommissionReviewResults(vm, allNetRows?.let { NetCommissionLedger.select(it, range, agentId, draw) },
+                    agentId, selectedName, range, draw, { resultPage = false }, { netMode = false },
+                    Modifier.fillMaxSize().padding(padding))
+            } else {
+                CommissionReviewResults(vm, filtered, agentId, selectedName, range, draw,
+                    { resultPage = false }, { netMode = true }, Modifier.fillMaxSize().padding(padding))
+            }
         }
     }
 }
@@ -170,6 +182,7 @@ private fun CommissionReviewResults(
     range: StatementRange,
     draw: DrawSession?,
     onReselect: () -> Unit,
+    onNet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var view by rememberSaveable { mutableStateOf("agents") }
@@ -186,6 +199,7 @@ private fun CommissionReviewResults(
                 onReselect = onReselect,
             )
         }
+        item { CommissionReviewModeControl(false, onNet) }
         item {
             CherryFinancialPanel {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -208,9 +222,9 @@ private fun CommissionReviewResults(
             if (agentId == -1L) item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    FilterChip(view == "agents", onClick = { view = "agents" },
+                    PremiumSelectionChip(view == "agents", onClick = { view = "agents" },
                         label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်တစ်ယောက်ချင်း")) })
-                    FilterChip(view == "combined", onClick = { view = "combined" },
+                    PremiumSelectionChip(view == "combined", onClick = { view = "combined" },
                         label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အားလုံးစုစုပေါင်း")) })
                 }
             }

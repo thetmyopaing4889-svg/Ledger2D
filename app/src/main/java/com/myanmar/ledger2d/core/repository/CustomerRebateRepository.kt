@@ -237,6 +237,25 @@ internal class CustomerRebateRepository(private val db: LedgerDatabase) {
         }
     }
 
+    /** Explicit cancellation of an orphaned confirmation, without requiring an impossible JPEG.
+     * Recheck both the exact revision and absence of the original key atomically.
+     */
+    suspend fun cancelOrphanRebate(line: NetCommissionLine) = gate.withLock {
+        require(line.orphan && line.requiresReconciliation)
+        db.withTransaction {
+            val old = dao.get(line.agentId,line.customerId,line.date,line.session)
+                ?: throw RebateSourceChangedException()
+            if (old.updatedAt != line.rebateUpdatedAt || old.rebateAmount != line.savedRebate ||
+                old.rateBasisPoints != line.savedRate || old.earnedCommission != line.snapshotGross ||
+                old.stake != line.snapshotStake) throw RebateSourceChangedException()
+            val existing = db.betDao().rebateStatementEntries(line.customerId,line.date,line.date)
+                .any { it.entry.agentId == line.agentId && it.entry.drawSession == line.session }
+            if (existing) throw RebateSourceChangedException()
+            val time = maxOf(System.currentTimeMillis(), Math.addExact(old.updatedAt,1L))
+            dao.upsertAll(listOf(old.copy(rateBasisPoints=0,rebateAmount=0,updatedAt=time)))
+        }
+    }
+
     /** Conservative recovery: never delete Gallery files and never infer success
      * from a missing, incomplete, inaccessible or ambiguous page set. */
     suspend fun recoverPending(isComplete: (String,Int)->Boolean): RebateRecoveryReport = gate.withLock {

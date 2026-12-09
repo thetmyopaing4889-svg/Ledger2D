@@ -6,6 +6,8 @@ import com.myanmar.ledger2d.core.database.*
 import com.myanmar.ledger2d.core.domain.StatementRange
 import com.myanmar.ledger2d.core.model.DrawSession
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import com.myanmar.ledger2d.core.domain.NetCommissionLedger
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +72,36 @@ class CustomerRebateRepositoryTest {
             assertEquals(5000L,dao.get(agent,customer,date,am)!!.rebateAmount)
             assertEquals(5000L,dao.get(agent,customer,date,pm)!!.rebateAmount)
             assertEquals(15000L,db.betDao().rebateStatementEntries(customer,date,date).first().entry.commissionAmount)
+        }
+    }
+
+    @Test fun readOnlyNetLedgerPreservesGrossAndIncludesOrphans()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val dao=db.customerCommissionRebateDao()
+            val source=dao.observeNetCommissionLedger(date)
+            val range=StatementRange(date,date)
+            assertEquals(30000L,NetCommissionLedger.totals(source.first()).gross)
+            assertEquals(30000L,NetCommissionLedger.totals(source.first()).net)
+            repo.exportAndCommit(repo.prepare(customer,range,am),500,5000,1){1}
+            val rows=source.first()
+            assertEquals(30000L,NetCommissionLedger.totals(rows).gross)
+            assertEquals(5000L,NetCommissionLedger.totals(rows).rebate)
+            assertEquals(25000L,NetCommissionLedger.totals(rows).net)
+            val entry=db.betDao().getEntriesForCustomerDraw(customer,date,am).single().entry
+            db.betDao().updateEntry(entry.copy(commissionAmount=4000))
+            assertNull(NetCommissionLedger.totals(source.first()).net)
+            db.betDao().deleteEntry(entry.copy(commissionAmount=4000))
+            val orphan=source.first().single { it.session==am }
+            assertTrue(orphan.orphan)
+            assertTrue(orphan.requiresReconciliation)
+            assertNull(orphan.net)
+            assertEquals(5000L,orphan.rebate)
+            repo.cancelOrphanRebate(orphan)
+            assertEquals(15000L,NetCommissionLedger.totals(source.first()).net)
+            assertEquals(0L,dao.get(agent,customer,date,am)!!.rebateAmount)
+            assertTrue(runCatching { repo.cancelOrphanRebate(orphan) }.isFailure)
         }
     }
 
