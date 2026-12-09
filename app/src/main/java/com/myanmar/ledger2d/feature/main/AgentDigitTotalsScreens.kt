@@ -405,12 +405,18 @@ private fun AgentDigitGridCells(rows: List<AgentDigitLine>) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { item ->
                         val hasStake = item.stake > 0L
-                        Surface(modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small,
-                            color = if (hasStake) Color.White else Color(0xFFF0E9EC),
-                            border = BorderStroke(1.dp, if (hasStake) AppColors.Primary.copy(alpha = .50f) else Color(0xFFD8CCD1))) {
+                        Surface(
+                            modifier = Modifier.weight(1f).cherryDigitGlass(
+                                base = if (hasStake) Color.White else Color(0xFFF0E9EC),
+                                edge = if (hasStake) AppColors.Primary.copy(alpha = .65f) else Color(0xFFD8CCD1),
+                                raised = hasStake,
+                            ),
+                            shape = cherryDigitGlassShape,
+                            color = Color.Transparent,
+                        ) {
                             Column(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 3.dp, vertical = 5.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                Text(item.digit, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                                Text(item.digit, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black,
                                     color = if (hasStake) AppColors.Ink else Color(0xFF82747B))
                                 if (hasStake) Text(agentDigitAmountText(item), style = style,
                                     textAlign = TextAlign.Center, softWrap = false, maxLines = 1,

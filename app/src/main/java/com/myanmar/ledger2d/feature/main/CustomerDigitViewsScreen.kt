@@ -13,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
@@ -316,12 +318,26 @@ internal fun DigitViewCard(
         amount > 0L -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    // Keep the original click target and status precedence. Only decorate its surface.
+    val (interaction, pressScale) = rememberHomePressScale("customer-digit-press")
+    val glassBase = when {
+        isWinner -> Color(0xFFFFEBC4)
+        !isClosed && amount == 0L && background.luminance() > .5f -> Color(0xFFF0E9EC)
+        else -> background
+    }
     Surface(
         onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.small,
-        color = background,
-        border = BorderStroke(if (isWinner) 2.dp else 1.dp, borderColor),
+        interactionSource = interaction,
+        modifier = modifier
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .cherryDigitGlass(
+                base = glassBase,
+                edge = borderColor,
+                raised = amount > 0L || isWinner || isClosed || isSpecial,
+                emphasized = isWinner || isClosed || isSpecial,
+            ),
+        shape = cherryDigitGlassShape,
+        color = Color.Transparent,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 3.dp, vertical = 7.dp),
@@ -329,7 +345,7 @@ internal fun DigitViewCard(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(digit, style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Black,
                 color = if (isWinner) AppColors.Wine
                         else if (isClosed) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurface)

@@ -9,7 +9,7 @@ import org.junit.Test
 /**
  * Home-first B04/B05 source contracts. These are structural guards, not
  * claims of user-device sign-off. In particular, no financial calculations,
- * customer digit statuses or customer cell presentation may change in this styling pass.
+ * digit status semantics or amount presentation may change in this decoration pass.
  */
 class DigitViewsHomeChromeContractTest {
     private val root = "src/main/java/com/myanmar/ledger2d/feature/main/"
@@ -74,6 +74,26 @@ class DigitViewsHomeChromeContractTest {
         assertTrue(workspace.contains("DigitViewSelector.effectiveLimit("))
         assertTrue(workspace.contains("selectedDigit?.let { digit ->"))
         assertTrue(workspace.contains("winner?.digit == item.digit"))
+    }
+
+    @Test fun bothDigitCardsUseOneLightweightGlassPaneWithoutNewActions() {
+        val agent = file("AgentDigitTotalsScreens.kt").substringAfter("private fun AgentDigitGridCells(")
+        val customer = file("CustomerDigitViewsScreen.kt").substringAfter("internal fun DigitViewCard(")
+        val glass = file("CherryDigitGlass.kt")
+        assertTrue(agent.contains(".cherryDigitGlass("))
+        assertTrue(customer.contains(".cherryDigitGlass("))
+        assertTrue(agent.contains("raised = hasStake"))
+        assertTrue(agent.contains("if (hasStake) Text(agentDigitAmountText(item)"))
+        assertTrue(agent.contains("softWrap = false, maxLines = 1"))
+        assertFalse(agent.contains("onClick ="))
+        assertTrue(customer.contains("rememberHomePressScale("))
+        assertTrue(customer.contains("interactionSource = interaction"))
+        assertTrue(customer.contains("onClick = onClick"))
+        assertTrue(customer.contains("emphasized = isWinner || isClosed || isSpecial"))
+        assertTrue(glass.contains("Brush.verticalGradient"))
+        assertTrue(glass.contains(".shadow(if (raised) 2.dp else 0.dp"))
+        assertFalse(glass.contains("BlurMaskFilter"))
+        assertFalse(glass.contains("infiniteRepeatable"))
     }
 
     @Test fun customerDigitCellsKeepWinnerClosedSpecialLimitAndAmounts() {
