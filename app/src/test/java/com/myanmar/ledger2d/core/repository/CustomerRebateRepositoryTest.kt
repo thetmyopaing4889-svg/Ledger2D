@@ -73,6 +73,19 @@ class CustomerRebateRepositoryTest {
         }
     }
 
+    @Test fun visibleMaximumRateAlsoRespectsTheActualEarnedMoneyCap()=runBlocking {
+        inDb { db ->
+            val (_,customer)=fixture(db)
+            val morningEntry=db.betDao().getEntriesForCustomerDraw(customer,date,am).single()
+            db.betDao().updateEntry(morningEntry.entry.copy(commissionAmount=14999))
+            val snapshot=CustomerRebateRepository(db).prepare(customer,StatementRange(date,date),null)
+            assertEquals(1499,snapshot.maxRateBasisPoints)
+            assertTrue(runCatching {
+                CustomerRebateRepository(db).allocations(snapshot,1500,15000)
+            }.isFailure)
+        }
+    }
+
     @Test fun capAndExportFailureNeverWrite()=runBlocking {
         inDb { db ->
             val (agent,customer)=fixture(db)

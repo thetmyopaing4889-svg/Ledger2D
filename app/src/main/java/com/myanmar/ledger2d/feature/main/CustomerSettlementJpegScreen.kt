@@ -266,9 +266,9 @@ fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 Text(
                     language.text(
                         "အတည်ပြုပြီးသော ပေါက်ဂဏန်းများဖြင့်သာ ငွေရှင်းတမ်းထုတ်မည်။ " +
-                            "ကော်မရှင်ပြန်ပေးမှုကို Preview မှာ သီးခြားရွေးနိုင်ပြီး မူလစာရင်းသို့ မသိမ်းပါ။",
-                        "Uses only confirmed winning results. Optional customer rebate is applied " +
-                            "only to this JPEG, never to the ledger.",
+                            "ကော်မရှင်ပြန်ပေးမှုကို Preview မှာ ရွေးပြီး သီးခြားမှတ်တမ်းတွင် သိမ်းမည်။ မူလထိုးစာရင်း မပြောင်းပါ။",
+                        "Uses only confirmed winning results. The optional rebate is stored separately " +
+                            "after all JPEG pages are saved; original bet entries remain unchanged.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

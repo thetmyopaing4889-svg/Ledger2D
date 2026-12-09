@@ -5,6 +5,7 @@ import com.myanmar.ledger2d.core.database.*
 import com.myanmar.ledger2d.core.domain.*
 import com.myanmar.ledger2d.core.model.DrawSession
 import kotlinx.coroutines.NonCancellable
+import java.math.BigInteger
 import kotlinx.coroutines.withContext
 
 /** Read-only exact source revision; no write occurs merely by opening a preview.
@@ -33,7 +34,14 @@ internal data class RebateStatementSnapshot(
             entries.fold(0L) { sum, record -> Math.addExact(sum, record.entry.commissionAmount) },
             entries.minOf { it.entry.commissionRateBasisPoints })
     }
-    val maxRateBasisPoints: Int get() = bases.minOfOrNull { it.maxRateBasisPoints } ?: 0
+    val maxRateBasisPoints: Int get() = bases.minOfOrNull { basis ->
+        if (basis.stake == 0L) 0 else {
+            val moneyCap = BigInteger.valueOf(basis.earnedCommission)
+                .multiply(BigInteger.valueOf(10000L))
+                .divide(BigInteger.valueOf(basis.stake))
+            minOf(moneyCap, BigInteger.valueOf(basis.maxRateBasisPoints.toLong())).toInt()
+        }
+    } ?: 0
     val previousByKey = previous.associateBy { RebateDrawKey(it.agentId,it.customerId,it.drawDate,it.drawSession) }
     // Only actual saved confirmations count as prior rates; missing rows are not 0% choices.
     val priorRates: Set<Int> get() = previous.map { it.rateBasisPoints }.toSet()
