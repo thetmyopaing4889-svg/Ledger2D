@@ -27,6 +27,7 @@ class RebateMigrationTest {
             initial.close()
             SQLiteDatabase.openDatabase(context.getDatabasePath(name).absolutePath,null,
                 SQLiteDatabase.OPEN_READWRITE).use { raw ->
+                raw.execSQL("DROP TABLE customer_rebate_export_operations")
                 raw.execSQL("DROP TABLE customer_commission_rebates")
                 raw.version=12
             }
@@ -34,7 +35,10 @@ class RebateMigrationTest {
             try {
                 assertEquals(1500,upgraded.customerDao().get(customer)!!.commissionRateBasisPoints)
                 assertEquals(80L,upgraded.agentDao().get(agent)!!.rate)
-                assertEquals(13,upgraded.openHelper.readableDatabase.version)
+                assertEquals(14,upgraded.openHelper.readableDatabase.version)
+                upgraded.openHelper.readableDatabase.query("SELECT COUNT(*) FROM customer_rebate_export_operations").use {
+                    assertTrue(it.moveToFirst()); assertEquals(0,it.getInt(0))
+                }
                 val date=LocalDate.of(2026,12,1)
                 val row=CustomerCommissionRebateEntity(agent,customer,date,DrawSession.MORNING,
                     "A","C",100000,15000,500,5000,1)

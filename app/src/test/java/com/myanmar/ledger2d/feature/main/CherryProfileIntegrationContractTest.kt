@@ -84,8 +84,8 @@ class CherryProfileIntegrationContractTest {
         assertTrue(backup.contains("photos.deleteRecursively()"))
         assertTrue(archive.contains("MAX_TOTAL = 128L * 1024L * 1024L"))
         assertTrue(archive.contains("validName.matches(entry.name)"))
-        assertTrue(db.contains("version = 13"))
-        assertTrue(db.contains("MIGRATION_11_12, MIGRATION_12_13).build()"))
+        assertTrue(db.contains("version = 14"))
+        assertTrue(db.contains("MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build()"))
         assertFalse(db.contains("fallbackToDestructiveMigration"))
         val migration = db.substringAfter("private val MIGRATION_12_13 =")
             .substringBefore("fun create(context:")
@@ -94,6 +94,12 @@ class CherryProfileIntegrationContractTest {
         assertFalse(migration.contains("DROP TABLE"))
         assertFalse(migration.contains("ALTER TABLE"))
         assertFalse(migration.contains("DELETE FROM"))
+        val journalMigration = db.substringAfter("private val MIGRATION_13_14 =")
+            .substringBefore("fun create(context:")
+        assertTrue(journalMigration.contains("Migration(13, 14)"))
+        assertTrue(journalMigration.contains("CREATE TABLE IF NOT EXISTS customer_rebate_export_operations"))
+        assertFalse(journalMigration.contains("DROP TABLE"))
+        assertFalse(journalMigration.contains("DELETE FROM"))
     }
 
     @Test fun weekColorsAndHomeGraphicsRemainIntact() {

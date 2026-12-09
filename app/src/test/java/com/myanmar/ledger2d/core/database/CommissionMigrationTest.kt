@@ -29,6 +29,7 @@ class CommissionMigrationTest {
             // agents/customers and the LIVE/History tables are left untouched.
             val raw=SQLiteDatabase.openDatabase(context.getDatabasePath(name).absolutePath,
                 null,SQLiteDatabase.OPEN_READWRITE)
+            raw.execSQL("DROP TABLE customer_rebate_export_operations")
             raw.execSQL("DROP TABLE customer_commission_rebates")
             raw.execSQL("DROP TABLE customer_commission_rules")
             raw.version=11

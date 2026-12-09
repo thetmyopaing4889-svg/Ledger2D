@@ -34,6 +34,11 @@ class CherryBackupDatabaseTest {
                 com.myanmar.ledger2d.core.model.DrawSession.MORNING,
                 "Before backup","Before backup",100000,15000,500,5000,1)
             db.customerCommissionRebateDao().upsertAll(listOf(rebate))
+            val operation=com.myanmar.ledger2d.core.database.CustomerRebateExportOperationEntity(
+                "backup-operation",customer,rebate.drawDate,rebate.drawDate,"MORNING",
+                500,5000,1,"Cherry2D_CustomerStatement_backup","a".repeat(64),"[]",
+                "PREPARED",1,1,null)
+            db.customerRebateExportOperationDao().upsert(operation)
             val sqlite=db.openHelper.writableDatabase
             val original=ByteArrayOutputStream()
             val written=CherryBackupDatabase.write(sqlite,original)
@@ -63,8 +68,9 @@ class CherryBackupDatabaseTest {
             })
             assertEquals(rebate,db.customerCommissionRebateDao().get(
                 agent,customer,rebate.drawDate,rebate.drawSession))
+            assertEquals(operation,db.customerRebateExportOperationDao().get(operation.operationId))
             val damaged=original.toString("UTF-8").replace(
-                "\"database_version\":13","\"database_version\":99").toByteArray()
+                "\"database_version\":14","\"database_version\":99").toByteArray()
             assertThrows(Exception::class.java) {
                 CherryBackupDatabase.inspect(sqlite,ByteArrayInputStream(damaged))
             }
@@ -72,7 +78,7 @@ class CherryBackupDatabaseTest {
         }
     }
 
-    @Test fun recoveredSourceReceiptSurvivesVersion13BackupRestore()=runBlocking {
+    @Test fun recoveredSourceReceiptSurvivesVersion14BackupRestore()=runBlocking {
         val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
             .allowMainThreadQueries().build()
         try{
@@ -82,7 +88,7 @@ class CherryBackupDatabaseTest {
             val sqlite=db.openHelper.writableDatabase
             val output=ByteArrayOutputStream()
             CherryBackupDatabase.write(sqlite,output)
-            assertTrue(output.toString("UTF-8").contains("\"database_version\":13"))
+            assertTrue(output.toString("UTF-8").contains("\"database_version\":14"))
             sqlite.execSQL("DELETE FROM audit_events")
             assertFalse(db.auditDao().isRecoveredHistoryDigit(20700,"EVENING","73"))
             sqlite.beginTransaction()

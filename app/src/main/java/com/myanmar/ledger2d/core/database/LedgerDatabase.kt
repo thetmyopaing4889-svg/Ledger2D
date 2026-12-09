@@ -6,7 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
-@Database(entities = [AgentEntity::class, AgentRateChangeEntity::class, CustomerEntity::class, CustomerCommissionRuleEntity::class, BetEntryEntity::class, BetLineEntity::class, WinningNumberEntity::class, ClosedDayEntity::class, ClosedNumberEntity::class, AllLimitEntity::class, SpecialLimitEntity::class, AgentAllLimitEntity::class, AgentSpecialLimitEntity::class, SettlementEntity::class, AuditEventEntity::class, HistoryResultEntity::class, LiveDailyResultEntity::class, ManualWinnerLockEntity::class, CustomerCommissionRebateEntity::class], version = 13, exportSchema = true)
+@Database(entities = [AgentEntity::class, AgentRateChangeEntity::class, CustomerEntity::class, CustomerCommissionRuleEntity::class, BetEntryEntity::class, BetLineEntity::class, WinningNumberEntity::class, ClosedDayEntity::class, ClosedNumberEntity::class, AllLimitEntity::class, SpecialLimitEntity::class, AgentAllLimitEntity::class, AgentSpecialLimitEntity::class, SettlementEntity::class, AuditEventEntity::class, HistoryResultEntity::class, LiveDailyResultEntity::class, ManualWinnerLockEntity::class, CustomerCommissionRebateEntity::class, CustomerRebateExportOperationEntity::class], version = 14, exportSchema = true)
 @TypeConverters(DatabaseConverters::class)
 abstract class LedgerDatabase : RoomDatabase() {
     abstract fun agentDao(): AgentDao
@@ -25,6 +25,7 @@ abstract class LedgerDatabase : RoomDatabase() {
     abstract fun settlementDao(): SettlementDao
     abstract fun auditDao(): AuditDao
     abstract fun customerCommissionRebateDao(): CustomerCommissionRebateDao
+    abstract fun customerRebateExportOperationDao(): CustomerRebateExportOperationDao
     companion object {
         private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -129,6 +130,13 @@ abstract class LedgerDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_customer_commission_rebates_drawDate ON customer_commission_rebates(drawDate)")
             }
         }
-        fun create(context: Context): LedgerDatabase = Room.databaseBuilder(context, LedgerDatabase::class.java, "ledger2d.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build()
+        private val MIGRATION_13_14 = object : androidx.room.migration.Migration(13, 14) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS customer_rebate_export_operations (operationId TEXT NOT NULL, customerId INTEGER NOT NULL, rangeStart TEXT NOT NULL, rangeEnd TEXT NOT NULL, sessionName TEXT, rateBasisPoints INTEGER NOT NULL, renderedAmount INTEGER NOT NULL, expectedPageCount INTEGER NOT NULL, fileBaseName TEXT NOT NULL, sourceFingerprint TEXT NOT NULL, payloadJson TEXT NOT NULL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, lastError TEXT, PRIMARY KEY(operationId))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_customer_rebate_export_operations_status ON customer_rebate_export_operations(status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_customer_rebate_export_operations_customerId_rangeStart ON customer_rebate_export_operations(customerId, rangeStart)")
+            }
+        }
+        fun create(context: Context): LedgerDatabase = Room.databaseBuilder(context, LedgerDatabase::class.java, "ledger2d.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build()
     }
 }
