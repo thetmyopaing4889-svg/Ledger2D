@@ -163,11 +163,16 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
         } else if (range != null) {
             if (netMode) {
                 NetCommissionReviewResults(vm, allNetRows?.let { NetCommissionLedger.select(it, range, agentId, draw) },
-                    agentId, selectedName, range, draw, { resultPage = false }, { netMode = false },
-                    Modifier.fillMaxSize().padding(padding))
+                    agentId, selectedName, range, draw, { resultPage = false }, {
+                        netMode = false
+                        vm.selectHomeCommissionNetMode(false)
+                    }, Modifier.fillMaxSize().padding(padding))
             } else {
                 CommissionReviewResults(vm, filtered, agentId, selectedName, range, draw,
-                    { resultPage = false }, { netMode = true }, Modifier.fillMaxSize().padding(padding))
+                    { resultPage = false }, {
+                        netMode = true
+                        vm.selectHomeCommissionNetMode(true)
+                    }, Modifier.fillMaxSize().padding(padding))
             }
         }
     }

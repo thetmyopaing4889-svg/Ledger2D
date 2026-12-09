@@ -151,7 +151,6 @@ internal fun NetCommissionReviewResults(
                     NetDayGroup(date, lines, agentId == -1L, { pending = it }, busy)
                 }
             }
-            if (rows.isNotEmpty()) item { NetReviewPanel { NetAmounts(rows) } }
         }
         message?.let { msg -> item { Text(msg, color = colors.onSurfaceVariant) } }
     }

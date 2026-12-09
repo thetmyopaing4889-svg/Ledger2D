@@ -25,11 +25,15 @@ data class NetCommissionLine(
 ) {
     val rebate: Long get() = savedRebate ?: 0L
     val orphan: Boolean get() = currentStake == null
-    val net: Long? get() = NetCommissionCalculator.netOrNull(grossAmount, rebate)
-    val requiresReconciliation: Boolean get() =
+    private val confirmedRebateInvalid: Boolean get() =
         (rebate > 0L || (savedRate ?: 0) > 0) &&
             (orphan || snapshotGross != grossAmount || snapshotStake != currentStake ||
-                (currentMaxRate != null && (savedRate ?: 0) > currentMaxRate) || net == null)
+                (currentMaxRate != null && (savedRate ?: 0) > currentMaxRate) ||
+                NetCommissionCalculator.netOrNull(grossAmount, rebate) == null)
+    // Never show a plausible-looking net amount from a stale rebate snapshot.
+    val net: Long? get() = if (confirmedRebateInvalid) null
+        else NetCommissionCalculator.netOrNull(grossAmount, rebate)
+    val requiresReconciliation: Boolean get() = confirmedRebateInvalid
 }
 
 data class NetCommissionTotals(val gross: Long, val rebate: Long, val net: Long?, val conflicts: Int)
