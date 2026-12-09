@@ -9,7 +9,7 @@ import org.junit.Test
 /**
  * Home-first B04/B05 source contracts. These are structural guards, not
  * claims of user-device sign-off. In particular, no financial calculations,
- * digit statuses or 00–99 cell presentation may change in this styling pass.
+ * customer digit statuses or customer cell presentation may change in this styling pass.
  */
 class DigitViewsHomeChromeContractTest {
     private val root = "src/main/java/com/myanmar/ledger2d/feature/main/"
@@ -31,11 +31,13 @@ class DigitViewsHomeChromeContractTest {
         assertTrue(workspace.contains("if (selectedAgent == -1L) agents"))
         assertTrue(workspace.contains("vm.agentTotalsWithCommission(it.id, date, session)"))
         assertTrue(workspace.contains("AgentDigitTotalsAggregator.combine(it)"))
-        assertTrue(workspace.contains("DigitTotalsTable(combined.orEmpty())"))
+        assertTrue(workspace.contains("AgentDigitGrid(combined.orEmpty())"))
+        assertFalse(workspace.contains("အောက်ဆုံးစုစုပေါင်း"))
+        assertFalse(workspace.contains("အောက်ဆုံး ဒိုင်အားလုံးပေါင်း"))
         assertTrue(workspace.contains("DigitTotalsAgentCard(vm, group)"))
     }
 
-    @Test fun agentTotalsKeepAllMoneyEquationsAndTableRowsIntact() {
+    @Test fun agentTotalsKeepAllMoneyEquationsAndUseSharedGrid() {
         val src = file("AgentDigitTotalsScreens.kt")
         val summary = src.substringAfter("private fun DigitTotalsSummary(")
             .substringBefore("private fun DigitTotalsSummaryLine(")
@@ -44,13 +46,14 @@ class DigitViewsHomeChromeContractTest {
         assertTrue(summary.contains("Math.addExact(sum, row.netCommission)"))
         assertTrue(summary.contains("DigitTotalsSummaryLine(\"စုစုပေါင်းထိုးကြေး\""))
         assertTrue(summary.contains("DigitTotalsSummaryLine(\"Net ကော်မရှင်\""))
-        val table = src.substringAfter("private fun DigitTotalsTable(")
-        assertFalse(table.contains("CherryFinancialPanel"))
-        assertTrue(table.contains("rows.sortedBy { it.digit }"))
-        assertTrue(table.contains("row.stake.digitMoney()"))
-        assertTrue(table.contains("row.netCommission.digitMoney()"))
-        assertTrue(table.contains("Math.addExact(sum, row.stake)"))
-        assertTrue(table.contains("Math.addExact(sum, row.netCommission)"))
+        assertTrue(src.contains("AgentDigitGrid(group.digits)"))
+        assertTrue(src.contains("DigitViewSelector.select(rows.associate { it.digit to it.stake }, filter, sort, search)"))
+        assertTrue(src.contains("row.stake.digitMoney()"))
+        assertTrue(src.contains("row.netCommission.digitMoney()"))
+        assertTrue(src.contains("AppColors.Success"))
+        assertTrue(src.contains("AppColors.PrimaryDeep"))
+        assertTrue(src.contains("softWrap = false, maxLines = 1"))
+        assertFalse(src.contains("private fun DigitTotalsTable("))
     }
 
     @Test fun customerDigitSelectionAndSearchChromeLeaveGridSemanticColorsUnchanged() {
