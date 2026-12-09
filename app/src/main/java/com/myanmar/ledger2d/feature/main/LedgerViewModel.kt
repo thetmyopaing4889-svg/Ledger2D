@@ -34,7 +34,7 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     fun winner(date:LocalDate, session:DrawSession)=container.winners.observe(date,session)
     val closedDays=container.closedDays.observeAll().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5_000),emptyList())
     private val engine=BetExpansionEngine(); private val validator=LimitValidator(); private val mutationMutex=Mutex()
-    private val customerRebateRepository by lazy(LazyThreadSafetyMode.NONE) {
+    private val customerRebateRepository by lazy {
         CustomerRebateRepository(container.database)
     }
     private val _preview=MutableStateFlow(BetPreview(emptyInput=true)); val preview:StateFlow<BetPreview> = _preview
@@ -162,8 +162,10 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     ) = customerRebateRepository.allocations(snapshot, rateBasisPoints, renderedAmount)
     internal suspend fun exportCustomerRebateStatement(
         snapshot: RebateStatementSnapshot, rateBasisPoints: Int, renderedAmount: Long,
-        export: suspend () -> Int,
-    ): Int = customerRebateRepository.exportAndCommit(snapshot, rateBasisPoints, renderedAmount, export)
+        expectedPageCount: Int, export: suspend (String) -> Int,
+    ): Int = customerRebateRepository.exportAndCommit(snapshot, rateBasisPoints, renderedAmount, expectedPageCount, export)
+    internal suspend fun recoverCustomerRebateExports(isComplete: (String, Int) -> Boolean) =
+        customerRebateRepository.recoverPending(isComplete)
     fun customerEntries(customerId:Long,date:LocalDate,session:DrawSession)=container.bets.observeCustomerEntries(customerId,date,session)
     fun agentEntries(agentId:Long,date:LocalDate,session:DrawSession)=container.bets.observeAgentEntries(agentId,date,session)
     fun betEntry(id:Long)=container.bets.observeEntry(id)

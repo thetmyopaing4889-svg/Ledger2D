@@ -82,6 +82,7 @@ private fun SettlementDatePicker(label: String, text: String, enabled: Boolean =
 @Composable
 fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     val language = LocalLanguage.current
+    val context = LocalContext.current
     val agents by vm.agents.collectAsStateWithLifecycle()
     var agentId by rememberSaveable { mutableLongStateOf(language.defaultAgentId) }
     val customers by vm.customers(agentId).collectAsStateWithLifecycle(initialValue = emptyList())
@@ -96,6 +97,33 @@ fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     var source by remember { mutableStateOf<CustomerSettlementSource?>(null) }
     val scope = rememberCoroutineScope()
 
+    var recovering by remember { mutableStateOf(true) }
+    var recoveryNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                vm.recoverCustomerRebateExports { base, pages ->
+                    CustomerSettlementJpegExporter.hasCompleteExport(context.applicationContext,base,pages)
+                }
+            }
+        }
+        recoveryNote = result.fold(
+            onSuccess = { report ->
+                when {
+                    report.needsReview > 0 -> language.text(
+                        "ယခင် JPEG ${report.needsReview} ခု ပြန်စစ်ရန် လိုပါသည်။ မသေချာသော ငွေစာရင်း မပြောင်းပါ။",
+                        "${report.needsReview} previous JPEG export(s) require review. Unverified rebates were not changed.")
+                    report.recovered > 0 -> language.text(
+                        "မပြီးခဲ့သော ကော်မရှင်မှတ်တမ်း ${report.recovered} ခု ပြန်သိမ်းပြီးပါပြီ။",
+                        "Recovered ${report.recovered} interrupted rebate save(s).")
+                    else -> null
+                }
+            },
+            onFailure = { language.text("ယခင် JPEG မှတ်တမ်း ပြန်စစ်မရပါ။","Unable to check previous JPEG exports.") },
+        )
+        recovering = false
+    }
+
     LaunchedEffect(agents) {
         if (agents.isNotEmpty() && agents.none { it.id == agentId }) {
             agentId = agents.first().id
@@ -107,7 +135,7 @@ fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     }
 
     if (source != null) {
-        CustomerSettlementJpegPreview(vm, customerId, source!!, onBack = { source = null })
+        CustomerSettlementJpegPreview(vm, source!!.rebateSnapshot!!.customerId, source!!, onBack = { source = null })
         return
     }
 
@@ -220,12 +248,15 @@ fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 } else Text(language.text("ရက်စွဲကာလကို ပြန်စစ်ပါ", "Check the date range"),
                     color = MaterialTheme.colorScheme.error)
             }
+            if (recoveryNote != null) item {
+                Text(recoveryNote!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (error != null) item {
                 Text(error!!, color = MaterialTheme.colorScheme.error)
             }
             item {
                 Button(
-                    enabled = !busy && chosenCustomer != null && range != null,
+                    enabled = !busy && chosenCustomer != null && range != null && !recovering,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                     shape = premiumSelectorShape,
                     colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = androidx.compose.ui.graphics.Color.White),
@@ -360,9 +391,9 @@ private fun CustomerSettlementJpegPreview(
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         vm.exportCustomerRebateStatement(
-                            rebateSnapshot, rate, current.document.rebateAmount,
-                        ) {
-                            CustomerSettlementJpegExporter.save(context.applicationContext, current)
+                            rebateSnapshot, rate, current.document.rebateAmount, current.pageCount,
+                        ) { base ->
+                            CustomerSettlementJpegExporter.save(context.applicationContext, current, base)
                         }
                     }
                 }

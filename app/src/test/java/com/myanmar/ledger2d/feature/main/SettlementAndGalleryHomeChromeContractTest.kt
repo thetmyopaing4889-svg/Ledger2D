@@ -21,6 +21,8 @@ class SettlementAndGalleryHomeChromeContractTest {
         assertTrue(selector.contains("enabled = !busy && chosenCustomer != null && range != null"))
         assertTrue(selector.contains("StatementRange(customStart, customEnd)"))
         assertTrue(selector.contains("vm.prepareCustomerRebateStatement("))
+        assertTrue(selector.contains("vm.recoverCustomerRebateExports"))
+        assertTrue(selector.contains("&& !recovering"))
         assertTrue(selector.contains("snapshot.records"))
         assertTrue(selector.contains("snapshot.winners.mapValues { it.value.digit }"))
         assertTrue(selector.contains("CustomerSettlementCalculator.build(prepared, null)"))
@@ -66,6 +68,6 @@ class SettlementAndGalleryHomeChromeContractTest {
         val agent = source("AgentSettlementJpegScreen.kt")
         assertTrue(agent.contains("check(latest == document)"))
         assertTrue(agent.contains("AgentSettlementJpegExporter.save(context.applicationContext, ready)"))
-        assertTrue(source("CustomerSettlementJpegScreen.kt").contains("CustomerSettlementJpegExporter.save(context.applicationContext, current)"))
+        assertTrue(source("CustomerSettlementJpegScreen.kt").contains("CustomerSettlementJpegExporter.save(context.applicationContext, current, base)"))
     }
 }

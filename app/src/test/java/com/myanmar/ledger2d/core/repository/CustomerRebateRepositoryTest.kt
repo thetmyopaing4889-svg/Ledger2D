@@ -55,17 +55,17 @@ class CustomerRebateRepositoryTest {
             assertEquals(emptySet<Int>(),snapshot.priorRates)
             assertEquals(1500,snapshot.maxRateBasisPoints)
             assertNull(dao.get(agent,customer,date,am))
-            assertEquals(2,repo.exportAndCommit(snapshot,500,10000){2})
+            assertEquals(2,repo.exportAndCommit(snapshot,500,10000,2){2})
             snapshot=repo.prepare(customer,range,am)
             assertEquals(setOf(500),snapshot.priorRates)
-            repo.exportAndCommit(snapshot,600,6000){1}
+            repo.exportAndCommit(snapshot,600,6000,1){1}
             val both=repo.prepare(customer,range,null)
             assertEquals(setOf(600,500),both.priorRates)
             assertEquals(6000L,dao.get(agent,customer,date,am)!!.rebateAmount)
             assertEquals(5000L,dao.get(agent,customer,date,pm)!!.rebateAmount)
-            repo.exportAndCommit(repo.prepare(customer,range,am),0,0){1}
+            repo.exportAndCommit(repo.prepare(customer,range,am),0,0,1){1}
             assertEquals(0L,dao.get(agent,customer,date,am)!!.rebateAmount)
-            repo.exportAndCommit(repo.prepare(customer,range,am),500,5000){1}
+            repo.exportAndCommit(repo.prepare(customer,range,am),500,5000,1){1}
             assertEquals(2,dao.getCustomerRange(customer,date,date).size)
             assertEquals(5000L,dao.get(agent,customer,date,am)!!.rebateAmount)
             assertEquals(5000L,dao.get(agent,customer,date,pm)!!.rebateAmount)
@@ -92,13 +92,13 @@ class CustomerRebateRepositoryTest {
             val repo=CustomerRebateRepository(db)
             val snapshot=repo.prepare(customer,StatementRange(date,date),am)
             var called=false
-            val cap=runCatching { repo.exportAndCommit(snapshot,1501,15010){called=true;1} }.exceptionOrNull()
+            val cap=runCatching { repo.exportAndCommit(snapshot,1501,15010,1){called=true;1} }.exceptionOrNull()
             assertTrue(cap is IllegalArgumentException)
             assertFalse(called)
-            val mismatch=runCatching { repo.exportAndCommit(snapshot,500,4999){called=true;1} }.exceptionOrNull()
+            val mismatch=runCatching { repo.exportAndCommit(snapshot,500,4999,1){called=true;1} }.exceptionOrNull()
             assertTrue(mismatch is IllegalArgumentException)
             assertFalse(called)
-            val failed=runCatching { repo.exportAndCommit(snapshot,500,5000){throw java.io.IOException("Gallery failed")} }.exceptionOrNull()
+            val failed=runCatching { repo.exportAndCommit(snapshot,500,5000,1){throw java.io.IOException("Gallery failed")} }.exceptionOrNull()
             assertTrue(failed is java.io.IOException)
             assertNull(db.customerCommissionRebateDao().get(agent,customer,date,am))
         }
@@ -109,16 +109,16 @@ class CustomerRebateRepositoryTest {
             val (agent,customer)=fixture(db)
             val repo=CustomerRebateRepository(db)
             val range=StatementRange(date,date)
-            repo.exportAndCommit(repo.prepare(customer,range,am),500,5000){1}
+            repo.exportAndCommit(repo.prepare(customer,range,am),500,5000,1){1}
             val snapshot=repo.prepare(customer,range,am)
             val failure=runCatching {
-                repo.exportAndCommit(snapshot,600,6000){addEntry(db,agent,customer,am);1}
+                repo.exportAndCommit(snapshot,600,6000,1){addEntry(db,agent,customer,am);1}
             }.exceptionOrNull()
             assertTrue(failure is RebateCommitAfterExportException)
             assertEquals(1,(failure as RebateCommitAfterExportException).pages)
             assertEquals(5000L,db.customerCommissionRebateDao().get(agent,customer,date,am)!!.rebateAmount)
             var called=false
-            assertTrue(runCatching { repo.exportAndCommit(snapshot,600,6000){called=true;1} }.exceptionOrNull()
+            assertTrue(runCatching { repo.exportAndCommit(snapshot,600,6000,1){called=true;1} }.exceptionOrNull()
                 is RebateSourceChangedException)
             assertFalse(called)
         }
@@ -129,20 +129,61 @@ class CustomerRebateRepositoryTest {
             val (agent,customer)=fixture(db)
             val repo=CustomerRebateRepository(db)
             val range=StatementRange(date,date)
-            repo.exportAndCommit(repo.prepare(customer,range,null),500,10000){2}
+            repo.exportAndCommit(repo.prepare(customer,range,null),500,10000,2){2}
             val morningEntry=db.betDao().getEntriesForCustomerDraw(customer,date,am).single()
             db.betDao().deleteEntry(morningEntry.entry)
             val snapshot=repo.prepare(customer,range,null)
             assertTrue(snapshot.hasOrphanRebate)
             var exported=false
             assertTrue(runCatching {
-                repo.exportAndCommit(snapshot,500,5000){exported=true;1}
+                repo.exportAndCommit(snapshot,500,5000,1){exported=true;1}
             }.exceptionOrNull() is IllegalArgumentException)
             assertFalse(exported)
-            repo.exportAndCommit(snapshot,0,0){exported=true;1}
+            repo.exportAndCommit(snapshot,0,0,1){exported=true;1}
             assertTrue(exported)
             assertEquals(0L,db.customerCommissionRebateDao().get(agent,customer,date,am)!!.rebateAmount)
             assertEquals(0L,db.customerCommissionRebateDao().get(agent,customer,date,pm)!!.rebateAmount)
+        }
+    }
+
+    @Test fun interruptedExportRecoversOnlyAfterCompletePageEvidence()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val snapshot=repo.prepare(customer,StatementRange(date,date),null)
+            val op=repo.stageExportOperation(snapshot,500,10000,2)
+            val restarted=CustomerRebateRepository(db)
+            assertEquals(1,restarted.recoverPending { _,_->false }.needsReview)
+            assertNull(db.customerCommissionRebateDao().get(agent,customer,date,am))
+            assertEquals(1,restarted.recoverPending { base,count->base==op.fileBaseName && count==2 }.recovered)
+            assertEquals(5000L,db.customerCommissionRebateDao().get(agent,customer,date,am)!!.rebateAmount)
+            assertEquals(5000L,db.customerCommissionRebateDao().get(agent,customer,date,pm)!!.rebateAmount)
+            assertEquals("COMMITTED",db.customerRebateExportOperationDao().get(op.operationId)!!.status)
+            assertEquals(0,restarted.recoverPending { _,_->true }.recovered)
+        }
+    }
+
+    @Test fun interruptedExportCannotOverwriteNewerConfirmation()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val range=StatementRange(date,date)
+            val op=repo.stageExportOperation(repo.prepare(customer,range,am),500,5000,1)
+            repo.exportAndCommit(repo.prepare(customer,range,am),600,6000,1){1}
+            assertEquals(1,CustomerRebateRepository(db).recoverPending { _,_->true }.needsReview)
+            assertEquals(6000L,db.customerCommissionRebateDao().get(agent,customer,date,am)!!.rebateAmount)
+            assertEquals("NEEDS_REVIEW",db.customerRebateExportOperationDao().get(op.operationId)!!.status)
+        }
+    }
+
+    @Test fun explicitPageCountMismatchNeverCommits()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val snapshot=repo.prepare(customer,StatementRange(date,date),null)
+            assertTrue(runCatching { repo.exportAndCommit(snapshot,500,10000,2){1} }.isFailure)
+            assertEquals(0,repo.recoverPending { _,_->true }.recovered)
+            assertNull(db.customerCommissionRebateDao().get(agent,customer,date,am))
         }
     }
 
@@ -153,8 +194,8 @@ class CustomerRebateRepositoryTest {
             val range=StatementRange(date,date)
             val older=repo.prepare(customer,range,am)
             val failure=runCatching {
-                repo.exportAndCommit(older,500,5000){
-                    repo.exportAndCommit(repo.prepare(customer,range,am),600,6000){1}
+                repo.exportAndCommit(older,500,5000,1){
+                    repo.exportAndCommit(repo.prepare(customer,range,am),600,6000,1){1}
                     1
                 }
             }.exceptionOrNull()
