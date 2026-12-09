@@ -23,7 +23,7 @@ class HomeMicroAnimationContractTest {
         assertTrue(screen.contains("HomeOrbBubbles(Modifier.size(74.dp).clip(CircleShape))"))
         assertTrue(commission.contains("HomeCommissionShimmer(Modifier.matchParentSize())"))
         assertTrue(screen.contains("rememberHomeRollingCount(value)"))
-        assertTrue(commission.contains("rememberHomeRollingAmount(totals.toDateTotal)"))
+        assertTrue(commission.contains("rememberHomeRollingAmount(totals.toDateTotal ?: 0L).takeIf { totals.toDateTotal != null }"))
         assertTrue(screen.contains("rememberHomePressScale(\"liveCard\")"))
         assertTrue(screen.contains("rememberHomePressScale(\"quickFab\")"))
         assertTrue(screen.contains("rememberHomePressScale(\"homeQuickAction\")"))

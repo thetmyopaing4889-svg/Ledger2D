@@ -174,9 +174,13 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     fun commissionLedger(through: LocalDate) = container.database.betDao().observeCommissionLedger(through)
     fun netCommissionLedger(through: LocalDate) =
         container.database.customerCommissionRebateDao().observeNetCommissionLedger(through)
-    private val _homeCommissionNetMode = MutableStateFlow(false)
+    private val _homeCommissionNetMode = MutableStateFlow(container.homeCommissionModeStore.read())
     val homeCommissionNetMode: StateFlow<Boolean> = _homeCommissionNetMode.asStateFlow()
-    fun selectHomeCommissionNetMode(net: Boolean) { _homeCommissionNetMode.value = net }
+    fun selectHomeCommissionNetMode(net: Boolean) {
+        if (_homeCommissionNetMode.value == net) return
+        container.homeCommissionModeStore.save(net)
+        _homeCommissionNetMode.value = net
+    }
     suspend fun cancelOrphanCommissionRebate(line: NetCommissionLine) =
         customerRebateRepository.cancelOrphanRebate(line)
     // Existing entry points remain source-compatible with all other workspaces.

@@ -49,7 +49,7 @@ class LedgerApplication : Application() {
         // older app releases. The compatibility worker below never reschedules it.
         WorkManager.getInstance(this).cancelUniqueWork(LiveRoomKeeperWorker.WORK_NAME)
 
-        container = AppContainer(LedgerDatabase.create(this))
+        container = AppContainer(LedgerDatabase.create(this), this)
         // Recover an interrupted manual restore before LIVE or any UI reads data.
         CherryBackupManager.recoverIfPending(this, container.database)
 
@@ -96,7 +96,8 @@ class LedgerApplication : Application() {
     }
 }
 
-class AppContainer(val database: LedgerDatabase) {
+class AppContainer(val database: LedgerDatabase, context: Context? = null) {
+    internal val homeCommissionModeStore = com.myanmar.ledger2d.core.design.HomeCommissionModeStore(context)
     val profilePhotos by lazy { ProfilePhotoStore(LedgerApplicationContextHolder.context) }
     val workingContext = WorkingContextStore()
     val agents: AgentRepository = RoomAgentRepository(database)

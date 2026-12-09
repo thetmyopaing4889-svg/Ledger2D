@@ -59,6 +59,23 @@ class NetCommissionLedgerTest {
         assertFalse(cancelled.requiresReconciliation)
     }
 
+    @Test fun homeOverviewUsesIndependentSessionAndCumulativeScopes() {
+        val am = row()
+        val pm = row().copy(session = DrawSession.EVENING)
+        val prior = row().copy(date = date.minusDays(1))
+        val future = row().copy(date = date.plusDays(1))
+        assertEquals(HomeNetCommissionOverview(10000, 10000, 20000, 30000),
+            NetCommissionLedger.overview(listOf(am, pm, prior, future), date))
+        val invalidPrior = prior.copy(grossAmount = 14000)
+        assertEquals(HomeNetCommissionOverview(10000, 10000, 20000, null),
+            NetCommissionLedger.overview(listOf(am, pm, invalidPrior), date))
+        val invalidAm = am.copy(grossAmount = 14000)
+        assertEquals(HomeNetCommissionOverview(null, 10000, null, null),
+            NetCommissionLedger.overview(listOf(invalidAm, pm), date))
+        assertEquals(HomeNetCommissionOverview(0, 0, 0, 0),
+            NetCommissionLedger.overview(emptyList(), date))
+    }
+
     @Test fun totalsDoNotHideOneInvalidDrawBehindOtherValidDraws() {
         val good = row()
         val bad = row(gross = 14000).copy(session = DrawSession.EVENING)

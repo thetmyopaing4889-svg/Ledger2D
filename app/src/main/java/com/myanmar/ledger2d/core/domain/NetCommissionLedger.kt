@@ -38,7 +38,25 @@ data class NetCommissionLine(
 
 data class NetCommissionTotals(val gross: Long, val rebate: Long, val net: Long?, val conflicts: Int)
 
+data class HomeNetCommissionOverview(
+    val morning: Long?,
+    val evening: Long?,
+    val todayTotal: Long?,
+    val toDateTotal: Long?,
+)
+
 object NetCommissionLedger {
+    fun overview(lines: List<NetCommissionLine>, today: LocalDate): HomeNetCommissionOverview {
+        val through = lines.filter { !it.date.isAfter(today) }
+        val day = through.filter { it.date == today }
+        return HomeNetCommissionOverview(
+            totals(day.filter { it.session == DrawSession.MORNING }).net,
+            totals(day.filter { it.session == DrawSession.EVENING }).net,
+            totals(day).net,
+            totals(through).net,
+        )
+    }
+
     fun select(lines: List<NetCommissionLine>, range: StatementRange, agentId: Long = -1L,
         session: DrawSession? = null): List<NetCommissionLine> =
         lines.filter { range.contains(it.date) && (agentId == -1L || it.agentId == agentId) &&

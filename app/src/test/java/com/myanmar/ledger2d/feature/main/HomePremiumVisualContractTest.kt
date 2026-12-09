@@ -166,7 +166,10 @@ class HomePremiumVisualContractTest {
         assertTrue(commission.contains("No Material3 Card surface"))
         assertFalse(commission.contains("    Card("))
         assertFalse(commission.contains("                Surface("))
-        assertTrue(commission.contains(".clickable(onClick = onDetails)"))
+        assertTrue(commission.contains("enabled = !pagerState.isScrollInProgress"))
+        assertTrue(commission.contains("latestDetails()"))
+        assertTrue(commission.contains("HorizontalPager("))
+        assertTrue(commission.contains("beyondViewportPageCount = 1"))
         assertTrue(commission.contains("background(Color(0x90F8DDE7))"))
     }
 }
