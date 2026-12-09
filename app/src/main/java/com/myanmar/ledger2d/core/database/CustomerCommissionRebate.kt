@@ -45,6 +45,9 @@ interface CustomerCommissionRebateDao {
     @Query("SELECT * FROM customer_commission_rebates WHERE agentId=:agentId AND customerId=:customerId AND drawDate=:date AND drawSession=:session")
     suspend fun get(agentId: Long, customerId: Long, date: LocalDate, session: DrawSession): CustomerCommissionRebateEntity?
 
+    @Query("SELECT * FROM customer_commission_rebates WHERE customerId=:customerId AND drawDate BETWEEN :start AND :end ORDER BY drawDate, drawSession, agentId, customerId")
+    suspend fun getCustomerRange(customerId: Long, start: LocalDate, end: LocalDate): List<CustomerCommissionRebateEntity>
+
     @Upsert
     suspend fun upsertAll(rows: List<CustomerCommissionRebateEntity>)
 }

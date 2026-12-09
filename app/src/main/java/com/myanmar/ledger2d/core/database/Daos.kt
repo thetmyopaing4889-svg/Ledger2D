@@ -113,6 +113,9 @@ data class AgentStatementCommissionRow(
     suspend fun getEntriesForCustomerDraw(customerId:Long,date:LocalDate,session:DrawSession):List<BetEntryWithLines>
     @Transaction @Query("SELECT * FROM bet_entries WHERE customerId=:customerId AND drawDate>=:date ORDER BY drawDate,drawSession")
     suspend fun getEntriesForCustomerFromDate(customerId:Long,date:LocalDate):List<BetEntryWithLines>
+    // Bounded source for the additive customer rebate confirmation workflow.
+    @Transaction @Query("SELECT * FROM bet_entries WHERE customerId=:customerId AND drawDate BETWEEN :start AND :end ORDER BY id")
+    suspend fun rebateStatementEntries(customerId: Long, start: LocalDate, end: LocalDate): List<BetEntryWithLines>
     @Transaction @Query("SELECT * FROM bet_entries WHERE customerId=:customerId ORDER BY drawDate DESC, drawSession DESC, id DESC") fun observeCustomerEntries(customerId: Long): Flow<List<BetEntryWithLines>>
     @Transaction @Query("SELECT * FROM bet_entries WHERE customerId=:customerId AND drawDate=:date AND drawSession=:session ORDER BY id DESC") fun observeCustomerEntries(customerId: Long, date: LocalDate, session: DrawSession): Flow<List<BetEntryWithLines>>
     @Transaction @Query("SELECT * FROM bet_entries WHERE agentId=:agentId AND drawDate=:date AND drawSession=:session ORDER BY id DESC") fun observeAgentEntries(agentId: Long, date: LocalDate, session: DrawSession): Flow<List<BetEntryWithLines>>

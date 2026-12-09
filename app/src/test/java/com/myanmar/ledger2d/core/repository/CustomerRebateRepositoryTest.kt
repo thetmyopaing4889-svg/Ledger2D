@@ -1,0 +1,130 @@
+package com.myanmar.ledger2d.core.repository
+
+import android.app.Application
+import androidx.room.Room
+import com.myanmar.ledger2d.core.database.*
+import com.myanmar.ledger2d.core.domain.StatementRange
+import com.myanmar.ledger2d.core.model.DrawSession
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[33],manifest=Config.NONE,application=Application::class)
+class CustomerRebateRepositoryTest {
+    private val date = LocalDate.of(2026,12,1)
+    private val am = DrawSession.MORNING
+    private val pm = DrawSession.EVENING
+
+    private suspend fun fixture(db: LedgerDatabase): Pair<Long,Long> {
+        val agent = db.agentDao().upsert(AgentEntity(name="Agent",rate=80,createdAt=1,updatedAt=1))
+        val customer = db.customerDao().upsert(CustomerEntity(agentId=agent,name="Customer",
+            commissionRateBasisPoints=1500,createdAt=1,updatedAt=1))
+        for (session in listOf(am,pm)) {
+            db.winningNumberDao().upsert(WinningNumberEntity(date=date,session=session,digit="12",createdAt=1,updatedAt=1))
+            addEntry(db,agent,customer,session)
+        }
+        return agent to customer
+    }
+
+    private suspend fun addEntry(db: LedgerDatabase, agent: Long, customer: Long, session: DrawSession) {
+        val id = db.betDao().insertEntry(BetEntryEntity(agentId=agent,customerId=customer,
+            drawDate=date,drawSession=session,sourceText="12=100000",
+            commissionRateBasisPoints=1500,commissionAmount=15000,payoutRate=80,createdAt=1,updatedAt=1))
+        db.betDao().insertLines(listOf(BetLineEntity(betEntryId=id,digit="12",amount=100000)))
+    }
+
+    private suspend fun inDb(block: suspend (LedgerDatabase)->Unit) {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try { block(db) } finally { db.close() }
+    }
+
+    @Test fun latestConfirmationAndScopedReplacement()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val range=StatementRange(date,date)
+            val dao=db.customerCommissionRebateDao()
+            var snapshot=repo.prepare(customer,range,null)
+            assertEquals(setOf(0),snapshot.priorRates)
+            assertEquals(1500,snapshot.maxRateBasisPoints)
+            assertNull(dao.get(agent,customer,date,am))
+            assertEquals(2,repo.exportAndCommit(snapshot,500,10000){2})
+            snapshot=repo.prepare(customer,range,am)
+            assertEquals(setOf(500),snapshot.priorRates)
+            repo.exportAndCommit(snapshot,600,6000){1}
+            val both=repo.prepare(customer,range,null)
+            assertEquals(setOf(600,500),both.priorRates)
+            assertEquals(6000L,dao.get(agent,customer,date,am)!!.rebateAmount)
+            assertEquals(5000L,dao.get(agent,customer,date,pm)!!.rebateAmount)
+            repo.exportAndCommit(repo.prepare(customer,range,am),0,0){1}
+            assertEquals(0L,dao.get(agent,customer,date,am)!!.rebateAmount)
+            repo.exportAndCommit(repo.prepare(customer,range,am),500,5000){1}
+            assertEquals(2,dao.getCustomerRange(customer,date,date).size)
+            assertEquals(5000L,dao.get(agent,customer,date,am)!!.rebateAmount)
+            assertEquals(5000L,dao.get(agent,customer,date,pm)!!.rebateAmount)
+            assertEquals(15000L,db.betDao().rebateStatementEntries(customer,date,date).first().entry.commissionAmount)
+        }
+    }
+
+    @Test fun capAndExportFailureNeverWrite()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val snapshot=repo.prepare(customer,StatementRange(date,date),am)
+            var called=false
+            val cap=runCatching { repo.exportAndCommit(snapshot,1501,15010){called=true;1} }.exceptionOrNull()
+            assertTrue(cap is IllegalArgumentException)
+            assertFalse(called)
+            val mismatch=runCatching { repo.exportAndCommit(snapshot,500,4999){called=true;1} }.exceptionOrNull()
+            assertTrue(mismatch is IllegalArgumentException)
+            assertFalse(called)
+            val failed=runCatching { repo.exportAndCommit(snapshot,500,5000){throw java.io.IOException("Gallery failed")} }.exceptionOrNull()
+            assertTrue(failed is java.io.IOException)
+            assertNull(db.customerCommissionRebateDao().get(agent,customer,date,am))
+        }
+    }
+
+    @Test fun changedSourceAfterExportDoesNotOverwriteAndStalePreviewRejected()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val range=StatementRange(date,date)
+            repo.exportAndCommit(repo.prepare(customer,range,am),500,5000){1}
+            val snapshot=repo.prepare(customer,range,am)
+            val failure=runCatching {
+                repo.exportAndCommit(snapshot,600,6000){addEntry(db,agent,customer,am);1}
+            }.exceptionOrNull()
+            assertTrue(failure is RebateCommitAfterExportException)
+            assertEquals(1,(failure as RebateCommitAfterExportException).pages)
+            assertEquals(5000L,db.customerCommissionRebateDao().get(agent,customer,date,am)!!.rebateAmount)
+            var called=false
+            assertTrue(runCatching { repo.exportAndCommit(snapshot,600,6000){called=true;1} }.exceptionOrNull()
+                is RebateSourceChangedException)
+            assertFalse(called)
+        }
+    }
+
+    @Test fun newerConfirmedRebateCannotBeOverwrittenByOldExport()=runBlocking {
+        inDb { db ->
+            val (agent,customer)=fixture(db)
+            val repo=CustomerRebateRepository(db)
+            val range=StatementRange(date,date)
+            val older=repo.prepare(customer,range,am)
+            val failure=runCatching {
+                repo.exportAndCommit(older,500,5000){
+                    repo.exportAndCommit(repo.prepare(customer,range,am),600,6000){1}
+                    1
+                }
+            }.exceptionOrNull()
+            assertTrue(failure is RebateCommitAfterExportException)
+            assertEquals(6000L,db.customerCommissionRebateDao().get(agent,customer,date,am)!!.rebateAmount)
+        }
+    }
+}
