@@ -17,6 +17,11 @@ class HomeCommissionPagerContractTest {
         assertTrue(source.contains("maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f"))
     }
 
+    @Test fun homeModeIsCollectedAsLifecycleAwareComposeState() {
+        assertTrue(source.contains("vm.homeCommissionNetMode.collectAsStateWithLifecycle()"))
+        assertFalse(source.contains("vm.homeCommissionNetMode.value"))
+    }
+
     @Test fun settledPageDeterminesDetailsAndInvalidMoneyIsNotShownAsZero() {
         assertTrue(source.contains("snapshotFlow { pagerState.settledPage }"))
         assertTrue(source.contains("if (page != previous)"))

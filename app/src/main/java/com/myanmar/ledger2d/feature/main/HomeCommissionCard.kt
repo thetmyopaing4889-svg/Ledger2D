@@ -84,8 +84,9 @@ internal fun HomeCommissionCard(
     val isClosed = today.dayOfWeek == DayOfWeek.SATURDAY ||
         today.dayOfWeek == DayOfWeek.SUNDAY || closedDays.any { it.date == today }
 
+    val selectedNet by vm.homeCommissionNetMode.collectAsStateWithLifecycle()
     HomeCommissionPager(gross, net, wide, isClosed,
-        selectedNet = vm.homeCommissionNetMode.value,
+        selectedNet = selectedNet,
         onModeSelected = vm::selectHomeCommissionNetMode,
         onDetails = onDetails, modifier = modifier)
 }
