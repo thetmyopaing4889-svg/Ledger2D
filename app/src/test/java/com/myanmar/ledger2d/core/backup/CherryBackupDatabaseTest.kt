@@ -29,6 +29,11 @@ class CherryBackupDatabaseTest {
                 name="Before backup",rate=80,createdAt=1,updatedAt=1))
             val customer=db.customerDao().upsert(CustomerEntity(
                 agentId=agent,name="Before backup",createdAt=1,updatedAt=1))
+            val rebate=com.myanmar.ledger2d.core.database.CustomerCommissionRebateEntity(
+                agent,customer,java.time.LocalDate.of(2026,12,1),
+                com.myanmar.ledger2d.core.model.DrawSession.MORNING,
+                "Before backup","Before backup",100000,15000,500,5000,1)
+            db.customerCommissionRebateDao().upsertAll(listOf(rebate))
             val sqlite=db.openHelper.writableDatabase
             val original=ByteArrayOutputStream()
             val written=CherryBackupDatabase.write(sqlite,original)
@@ -37,6 +42,7 @@ class CherryBackupDatabaseTest {
                 ByteArrayInputStream(original.toByteArray())))
             db.agentDao().upsert(AgentEntity(
                 name="After backup",rate=80,createdAt=2,updatedAt=2))
+            db.customerCommissionRebateDao().upsertAll(listOf(rebate.copy(rateBasisPoints=600,rebateAmount=6000,updatedAt=2)))
             sqlite.beginTransaction()
             try {
                 CherryBackupDatabase.importInsideTransaction(
@@ -55,8 +61,10 @@ class CherryBackupDatabaseTest {
             assertEquals(agent,sqlite.query("SELECT agentId FROM customers").use {
                 it.moveToFirst();it.getLong(0)
             })
+            assertEquals(rebate,db.customerCommissionRebateDao().get(
+                agent,customer,rebate.drawDate,rebate.drawSession))
             val damaged=original.toString("UTF-8").replace(
-                "\"database_version\":12","\"database_version\":99").toByteArray()
+                "\"database_version\":13","\"database_version\":99").toByteArray()
             assertThrows(Exception::class.java) {
                 CherryBackupDatabase.inspect(sqlite,ByteArrayInputStream(damaged))
             }
@@ -64,7 +72,7 @@ class CherryBackupDatabaseTest {
         }
     }
 
-    @Test fun recoveredSourceReceiptSurvivesVersion12BackupRestore()=runBlocking {
+    @Test fun recoveredSourceReceiptSurvivesVersion13BackupRestore()=runBlocking {
         val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
             .allowMainThreadQueries().build()
         try{
@@ -74,7 +82,7 @@ class CherryBackupDatabaseTest {
             val sqlite=db.openHelper.writableDatabase
             val output=ByteArrayOutputStream()
             CherryBackupDatabase.write(sqlite,output)
-            assertTrue(output.toString("UTF-8").contains("\"database_version\":12"))
+            assertTrue(output.toString("UTF-8").contains("\"database_version\":13"))
             sqlite.execSQL("DELETE FROM audit_events")
             assertFalse(db.auditDao().isRecoveredHistoryDigit(20700,"EVENING","73"))
             sqlite.beginTransaction()
