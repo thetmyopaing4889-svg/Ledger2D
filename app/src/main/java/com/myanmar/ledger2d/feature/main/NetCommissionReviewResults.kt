@@ -40,10 +40,10 @@ import java.util.Locale
 internal fun CommissionReviewModeControl(net: Boolean, onSwitch: () -> Unit) {
     val lang = LocalLanguage.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PremiumSelectionChip(!net, { if (net) onSwitch() },
+        FinalPremiumSelectionChip(!net, { if (net) onSwitch() },
             label = { Text(lang.text("မူလကော်မရှင်", "Gross"), textAlign = TextAlign.Center) },
             modifier = Modifier.weight(1f))
-        PremiumSelectionChip(net, { if (!net) onSwitch() },
+        FinalPremiumSelectionChip(net, { if (!net) onSwitch() },
             label = { Text(lang.text("အသားတင်ကော်မရှင်", "Net"), textAlign = TextAlign.Center) },
             modifier = Modifier.weight(1f))
     }
@@ -51,14 +51,8 @@ internal fun CommissionReviewModeControl(net: Boolean, onSwitch: () -> Unit) {
 
 @Composable
 private fun NetReviewPanel(content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth()
-        .shadow(3.dp, shape, ambientColor = Color(0x26880E4F), spotColor = Color(0x35880E4F))
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(colors.surface, colors.surfaceVariant)))
-        .border(1.dp, colors.outlineVariant, shape)
-        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    FinalPremiumPane(contentPadding = 12.dp, itemSpacing = 8.dp,
+        radius = 20.dp, elevation = 3.dp, rim = 1.dp, content = content)
 }
 
 @Composable
@@ -75,7 +69,8 @@ private fun NetMoneyRow(label: String, amount: Long?, emphasis: Boolean = false)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(netMoney(amount), Modifier.weight(1f), textAlign = TextAlign.End,
             fontWeight = if (emphasis) FontWeight.Black else FontWeight.SemiBold,
-            color = if (amount == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            color = if (amount == null) MaterialTheme.colorScheme.error else if (emphasis)
+                com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep else MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -105,7 +100,7 @@ internal fun NetCommissionReviewResults(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val colors = MaterialTheme.colorScheme
-    LazyColumn(modifier.background(colors.background), contentPadding = PaddingValues(14.dp),
+    LazyColumn(modifier.cherryFinancialBackground(), contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             PremiumCompactScope(vm, CherryScopePerson(ProfileKind.AGENT, agentId, selectedName),
@@ -134,9 +129,9 @@ internal fun NetCommissionReviewResults(
             if (agentId == -1L && rows.isNotEmpty()) item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    PremiumSelectionChip(view == "agents", { view = "agents" },
+                    FinalPremiumSelectionChip(view == "agents", { view = "agents" },
                         label = { Text(lang.text("ဒိုင်တစ်ယောက်ချင်း", "By agent")) })
-                    PremiumSelectionChip(view == "combined", { view = "combined" },
+                    FinalPremiumSelectionChip(view == "combined", { view = "combined" },
                         label = { Text(lang.text("အားလုံးစုစုပေါင်း", "Combined")) })
                 }
             }
@@ -156,6 +151,7 @@ internal fun NetCommissionReviewResults(
     }
     pending?.let { line ->
         AlertDialog(onDismissRequest = { if (!busy) pending = null },
+            containerColor = finalPremiumDialogColor, tonalElevation = 0.dp,
             title = { Text(lang.text("ပြန်ပေးမှတ်တမ်း ပယ်ဖျက်မည်", "Cancel orphan rebate")) },
             text = { Text(line.customerName + " · " + line.date + " · " +
                 compactScopeSessionLabel(line.session) + "\n" + netMoney(line.rebate) + "\n" +
@@ -187,8 +183,10 @@ private fun NetAgentGroup(vm: LedgerViewModel, lines: List<NetCommissionLine>,
     onCancel: (NetCommissionLine) -> Unit, busy: Boolean) {
     val first = lines.first()
     var open by rememberSaveable(first.agentId) { mutableStateOf(false) }
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     NetReviewPanel {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().finalPremiumPress(interaction).clickable(interactionSource = interaction,
+            indication = null, onClick = finalPremiumFeedback { open = !open }), verticalAlignment = Alignment.CenterVertically) {
             CherryProfileIdentity(vm, ProfileKind.AGENT, first.agentId, first.agentName, Modifier.weight(1f),
                 avatarSize = 34.dp)
             Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
@@ -205,9 +203,13 @@ private fun NetDayGroup(day: LocalDate, lines: List<NetCommissionLine>, showAgen
     onCancel: (NetCommissionLine) -> Unit, busy: Boolean) {
     val lang = LocalLanguage.current
     var open by rememberSaveable(day.toString(), showAgents) { mutableStateOf(false) }
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    OutlinedCard(Modifier.fillMaxWidth().finalPremiumGlass(CardDefaults.outlinedShape, 1.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = Color.Transparent),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().finalPremiumPress(interaction).clickable(interactionSource = interaction,
+                indication = null, onClick = finalPremiumFeedback { open = !open }), verticalAlignment = Alignment.CenterVertically) {
                 Text(day.toString(), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
             }

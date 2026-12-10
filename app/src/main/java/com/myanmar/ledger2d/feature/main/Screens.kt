@@ -2375,7 +2375,7 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 ),
                 style = helperTypography, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            CherryManagementSelectionPane {
+            FinalPremiumPane {
                 PremiumScopeDropdown(
                     language.text("Agent ရွေးရန်", "Select agent"),
                     defaultAgent?.name ?: language.text("ဒိုင်ရွေးရန်", "Select agent"),
@@ -2399,9 +2399,9 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 language.text("အတိတ်ရလဒ်များ", "Historical results"),
                 style = sectionTypography, color = AppColors.PrimaryDeep,
             )
-            CherryManagementSelectionPane {
+            FinalPremiumPane {
                 val historyUpdate by vm.historyUpdate.collectAsStateWithLifecycle()
-                PremiumSelectionButton(
+                FinalPremiumSelectionButton(
                     onClick = vm::updateHistory,
                     enabled = historyUpdate !is HistoryUpdateState.Working,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -2427,22 +2427,24 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 }
             }
 
-            // This separate encrypted-backup workflow and its dialogs remain unchanged.
+            // Backup/restore workflow stays unchanged; only its local presentation is polished.
             CherryBackupSettings()
 
             Text(
                 language.text("ဘာသာစကား", "Language"),
                 style = sectionTypography, color = AppColors.PrimaryDeep,
             )
-            CherryManagementSelectionPane(contentPadding = 0.dp, itemSpacing = 0.dp) {
+            FinalPremiumPane(contentPadding = 0.dp, itemSpacing = 0.dp) {
                 ListItem(
                     headlineContent = { Text(language.translate("မြန်မာ")) },
-                    leadingContent = { RadioButton(language.code == "my", { language.set("my") }) },
+                    leadingContent = { RadioButton(language.code == "my", finalPremiumFeedback { language.set("my") },
+                        colors = RadioButtonDefaults.colors(selectedColor = AppColors.PrimaryDeep)) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
                 ListItem(
                     headlineContent = { Text(language.translate("English")) },
-                    leadingContent = { RadioButton(language.code == "en", { language.set("en") }) },
+                    leadingContent = { RadioButton(language.code == "en", finalPremiumFeedback { language.set("en") },
+                        colors = RadioButtonDefaults.colors(selectedColor = AppColors.PrimaryDeep)) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }

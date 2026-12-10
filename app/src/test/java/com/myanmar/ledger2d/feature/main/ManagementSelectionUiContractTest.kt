@@ -33,7 +33,7 @@ class ManagementSelectionUiContractTest {
         val settings = file("Screens.kt").substringAfter("fun SettingsScreen(")
             .substringBefore("fun SimpleListScreen(")
         assertTrue(settings.contains("cherryManagementScreenBackground()"))
-        assertEquals(3, Regex("CherryManagementSelectionPane").findAll(settings).count())
+        assertEquals(3, Regex("FinalPremiumPane").findAll(settings).count())
         assertTrue(settings.contains("contentPadding = 0.dp, itemSpacing = 0.dp"))
         assertEquals(2, Regex("PremiumScopeDropdown").findAll(settings).count())
         assertTrue(settings.contains("language.setDefaultAgent(it)"))

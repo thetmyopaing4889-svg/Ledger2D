@@ -139,7 +139,7 @@ internal fun HomeCommissionPager(
             .homeRubyShadow(radius = 19.dp)
             .clip(RoundedCornerShape(19.dp))
             .background(Color(0xEBFFFFFF))
-            .background(Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x1AD81B60))))
+            .background(Brush.verticalGradient(listOf(Color(0x48FFFFFF), Color(0x08D81B60), Color(0x22D81B60))))
             .border(1.5.dp, Color.White, RoundedCornerShape(19.dp))
             .clickable(
                 enabled = !pagerState.isScrollInProgress,

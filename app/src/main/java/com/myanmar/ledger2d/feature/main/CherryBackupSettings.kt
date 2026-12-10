@@ -113,17 +113,18 @@ internal fun CherryBackupSettings() {
         Text(tr("ဒေတာသိမ်းဆည်းခြင်း","Backup and restore"),
             style=MaterialTheme.typography.titleMedium,
             color=AppColors.PrimaryDeep,fontWeight=FontWeight.Bold)
-        Surface(shape=RoundedCornerShape(16.dp), color=Color.White,
-            border=BorderStroke(1.dp,Color(0xFFF4CFDA))) {
+        Surface(shape=RoundedCornerShape(16.dp), color=Color.Transparent,
+            modifier=Modifier.fillMaxWidth().finalPremiumGlass(RoundedCornerShape(16.dp), 3.dp),
+            border=BorderStroke(1.dp,Color.White)) {
             Column(Modifier.fillMaxWidth().padding(14.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick={mode="backup";error=null;status=null},
+                FinalPremiumOutlinedButton(onClick={mode="backup";error=null;status=null},
                     enabled=!busy&&!restartNeeded,modifier=Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.CloudDownload,null,Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(tr("Backup သိမ်းရန်","Save full backup"))
                 }
-                OutlinedButton(onClick={mode="restore";error=null;status=null},
+                FinalPremiumOutlinedButton(onClick={mode="restore";error=null;status=null},
                     enabled=!busy&&!restartNeeded,modifier=Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.CloudUpload,null,Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -167,6 +168,7 @@ internal fun CherryBackupSettings() {
 
     if(restartNeeded) {
         AlertDialog(
+            containerColor=finalPremiumDialogColor, tonalElevation=0.dp,
             onDismissRequest={},
             title={Text(tr("Restore အောင်မြင်ပါပြီ","Restore completed"))},
             text={Text(tr(
@@ -187,6 +189,7 @@ internal fun CherryBackupSettings() {
     if(mode=="backup" || mode=="restore") {
         val backingUp=mode=="backup"
         AlertDialog(
+            containerColor=finalPremiumDialogColor, tonalElevation=0.dp,
             onDismissRequest={if(!busy)resetSecrets()},
             title={Text(if(backingUp) tr("Full Backup","Create full backup")
                 else tr("Full Restore","Restore backup"))},
@@ -200,11 +203,13 @@ internal fun CherryBackupSettings() {
                         style=MaterialTheme.typography.bodySmall)
                     OutlinedTextField(password,{password=it},singleLine=true,
                         label={Text("Password")},
+                        shape=premiumSelectorShape, colors=premiumSelectorColors(),
                         visualTransformation=PasswordVisualTransformation())
                     if(backingUp) {
                         OutlinedTextField(repeatPassword,{repeatPassword=it},singleLine=true,
                             label={Text(tr("Password ထပ်ရိုက်ပါ","Confirm password"))},
-                            visualTransformation=PasswordVisualTransformation())
+                            shape=premiumSelectorShape, colors=premiumSelectorColors(),
+                        visualTransformation=PasswordVisualTransformation())
                     }
                 }
             },
@@ -229,6 +234,7 @@ internal fun CherryBackupSettings() {
     if(mode=="confirm" && restoreUri!=null && preview!=null) {
         val details=preview!!
         AlertDialog(
+            containerColor=finalPremiumDialogColor, tonalElevation=0.dp,
             onDismissRequest={if(!busy)resetSecrets()},
             title={Text(tr("Restore အတည်ပြုရန်","Confirm restore"))},
             text={

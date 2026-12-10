@@ -96,11 +96,11 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                             StatementPeriod.MONTH to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("လ"), StatementPeriod.YEAR to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("နှစ်"),
                             StatementPeriod.CUSTOM to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စိတ်ကြိုက်"),
                         ).forEach { (id, title) ->
-                            PremiumSelectionChip(!allTime && period == id, onClick = {
+                            FinalPremiumSelectionChip(!allTime && period == id, onClick = {
                                 period = id; allTime = false
                             }, label = { Text(title) })
                         }
-                        PremiumSelectionChip(allTime, onClick = { allTime = true },
+                        FinalPremiumSelectionChip(allTime, onClick = { allTime = true },
                             label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အစမှ ယနေ့အထိ")) })
                     }
                 }
@@ -112,7 +112,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = {
+                            IconButton(onClick = finalPremiumFeedback {
                                 anchor?.let { dateText = StatementPeriods.move(period, it, -1).toString() }
                             }) { Icon(Icons.Default.ChevronLeft, "ယခင်ကာလ") }
                             Text(range?.let {
@@ -121,7 +121,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                             } ?: "ရက်စွဲမှားနေသည်", Modifier.weight(1f),
                                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold)
-                            IconButton(onClick = {
+                            IconButton(onClick = finalPremiumFeedback {
                                 anchor?.let { dateText = StatementPeriods.move(period, it, 1).toString() }
                             }) { Icon(Icons.Default.ChevronRight, "နောက်ကာလ") }
                         }
@@ -136,7 +136,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 item {
                     PremiumScopeDropdown(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်ရွေးရန်"), selectedName,
                         listOf(-1L to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်အားလုံး")) + agents.map { it.id to it.name },
-                        agentId, avatar = { photoId -> CherryProfileAvatar(vm.profilePhotos,com.myanmar.ledger2d.core.profile.ProfileKind.AGENT,photoId,Modifier.size(32.dp)) }) { agentId = it }
+                        agentId, modifier = Modifier.finalPremiumGlass(premiumSelectorShape, 1.dp), avatar = { photoId -> CherryProfileAvatar(vm.profilePhotos,com.myanmar.ledger2d.core.profile.ProfileKind.AGENT,photoId,Modifier.size(32.dp)) }) { agentId = it }
                 }
                 item {
                     Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကြိမ်ရွေးရန်"), fontWeight = FontWeight.SemiBold)
@@ -144,7 +144,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("both" to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("နှစ်ကြိမ်လုံး"), "am" to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မနက်အကြိမ်"), "pm" to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ညနေအကြိမ်"))
                             .forEach { (key, name) ->
-                                PremiumSelectionChip(sessionChoice == key, onClick = { sessionChoice = key },
+                                FinalPremiumSelectionChip(sessionChoice == key, onClick = { sessionChoice = key },
                                     label = { Text(name) })
                             }
                     }
@@ -154,7 +154,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.error)
                 }
                 item {
-                    PremiumSelectionButton(onClick = { resultPage = true }, enabled = valid,
+                    FinalPremiumSelectionButton(onClick = { resultPage = true }, enabled = valid,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းကြည့်မည်"))
                     }
@@ -206,13 +206,14 @@ private fun CommissionReviewResults(
         }
         item { CommissionReviewModeControl(false, onNet) }
         item {
-            CherryFinancialPanel {
+            FinalPremiumPane(contentPadding = 16.dp, itemSpacing = 10.dp, elevation = 4.dp) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးထားသောကာလ ကော်မရှင်စုစုပေါင်း"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(CommissionLedgerCalculator.total(rows).commissionMoney(),
-                        fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineMedium)
+                        fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineMedium,
+                        color = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep)
                     HorizontalDivider()
                     CommissionMoneyRow("မနက်အကြိမ်", CommissionLedgerCalculator.total(
                         rows.filter { it.session == DrawSession.MORNING }))
@@ -227,9 +228,9 @@ private fun CommissionReviewResults(
             if (agentId == -1L) item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    PremiumSelectionChip(view == "agents", onClick = { view = "agents" },
+                    FinalPremiumSelectionChip(view == "agents", onClick = { view = "agents" },
                         label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်တစ်ယောက်ချင်း")) })
-                    PremiumSelectionChip(view == "combined", onClick = { view = "combined" },
+                    FinalPremiumSelectionChip(view == "combined", onClick = { view = "combined" },
                         label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အားလုံးစုစုပေါင်း")) })
                 }
             }
@@ -260,6 +261,7 @@ private fun CommissionMoneyRow(label: String, amount: Long, bold: Boolean = fals
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
         Text(amount.commissionMoney(), textAlign = TextAlign.End,
+            color = if (bold) com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep else MaterialTheme.colorScheme.onSurface,
             fontWeight = if (bold) FontWeight.Black else FontWeight.SemiBold,
             style = MaterialTheme.typography.bodyMedium)
     }
@@ -269,16 +271,18 @@ private fun CommissionMoneyRow(label: String, amount: Long, bold: Boolean = fals
 private fun CommissionAgentGroup(vm: LedgerViewModel, lines: List<CommissionLedgerLine>) {
     val first = lines.firstOrNull() ?: return
     var open by rememberSaveable(first.agentId) { mutableStateOf(false) }
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = Color(0xEBFFFFFF),
+        modifier = Modifier.fillMaxWidth().finalPremiumGlass(RoundedCornerShape(20.dp), 3.dp),
+        color = Color.Transparent,
         shape = RoundedCornerShape(20.dp),
-        shadowElevation = 3.dp,
+        shadowElevation = 0.dp,
         tonalElevation = 0.dp,
         border = BorderStroke(1.dp, Color.White),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(onClick = { open = !open }, color = Color.Transparent) {
+            Surface(onClick = finalPremiumFeedback { open = !open }, color = Color.Transparent,
+                modifier = Modifier.finalPremiumPress(interaction), interactionSource = interaction) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         CherryProfileIdentity(vm,com.myanmar.ledger2d.core.profile.ProfileKind.AGENT,first.agentId,first.agentName,Modifier.fillMaxWidth(),avatarSize=34.dp)
@@ -300,9 +304,13 @@ private fun CommissionAgentGroup(vm: LedgerViewModel, lines: List<CommissionLedg
 @Composable
 private fun CommissionDayGroup(day: LocalDate, lines: List<CommissionLedgerLine>, showAgents: Boolean) {
     var open by rememberSaveable(day, showAgents) { mutableStateOf(false) }
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    OutlinedCard(Modifier.fillMaxWidth().finalPremiumGlass(CardDefaults.outlinedShape, 1.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = Color.Transparent),
+        border = BorderStroke(1.dp, Color.White)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(onClick = { open = !open }) {
+            Surface(onClick = finalPremiumFeedback { open = !open }, color = Color.Transparent,
+                modifier = Modifier.finalPremiumPress(interaction), interactionSource = interaction) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(day.reviewDate(), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Text(CommissionLedgerCalculator.total(lines).commissionMoney(),
