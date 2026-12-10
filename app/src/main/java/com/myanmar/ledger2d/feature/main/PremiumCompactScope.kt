@@ -1,6 +1,7 @@
 package com.myanmar.ledger2d.feature.main
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,9 +126,12 @@ private fun ScopeDateAction(dateText: String, sessionLabel: String, onReselect: 
                     textAlign = TextAlign.Center)
             }
         }
+        val interaction = remember { MutableInteractionSource() }
         Button(
-            onClick = onReselect,
+            onClick = finalPremiumFeedback(onReselect),
+            interactionSource = interaction,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .finalPremiumPress(interaction)
                 .clip(scopeActionShape)
                 .background(Brush.verticalGradient(listOf(Color(0xFFDA4276), Color(0xFF98123F)))),
             shape = scopeActionShape,

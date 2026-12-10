@@ -51,5 +51,11 @@ class PremiumCompletionContractTest {
         assertTrue(datePicker.contains("ReviewDateActionButton(premiumTouch, { open = true }, \"ရွေး\")"))
         assertTrue(datePicker.contains("if (premiumTouch) FinalPremiumTextButton"))
         assertTrue(datePicker.contains("picker.selectedDateMillis?.let"))
+        val scope = src("PremiumCompactScope.kt")
+        assertTrue(scope.contains("onClick = finalPremiumFeedback(onReselect)"))
+        assertTrue(scope.contains(".finalPremiumPress(interaction)"))
+        assertTrue(scope.contains("interactionSource = interaction"))
+        assertFalse(gross.contains("onReselect = finalPremiumFeedback(onReselect)"))
+        assertFalse(net.contains("finalPremiumFeedback(onReselect)"))
     }
 }

@@ -106,7 +106,7 @@ internal fun NetCommissionReviewResults(
         item {
             PremiumCompactScope(vm, CherryScopePerson(ProfileKind.AGENT, agentId, selectedName),
                 null, range.start.reviewDate() + if (range.start == range.end) "" else " – " + range.end.reviewDate(),
-                compactScopeSessionLabel(draw), finalPremiumFeedback(onReselect))
+                compactScopeSessionLabel(draw), onReselect)
         }
         item { CommissionReviewModeControl(true, onGross) }
         if (rows == null) {

@@ -205,7 +205,7 @@ private fun CommissionReviewResults(
                 customer = null,
                 dateText = range.start.reviewDate() + (if (range.start == range.end) "" else " – " + range.end.reviewDate()),
                 sessionLabel = compactScopeSessionLabel(draw),
-                onReselect = finalPremiumFeedback(onReselect),
+                onReselect = onReselect,
             )
         }
         item { CommissionReviewModeControl(false, onNet) }
