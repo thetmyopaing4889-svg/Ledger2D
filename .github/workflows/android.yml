@@ -47,10 +47,10 @@ jobs:
           printf '%s' "$CHERRY_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           test -s "$keystore"
           {
-            printf 'CHERRY_RELEASE_STORE_FILE=%s\\n' "$keystore"
-            printf 'CHERRY_RELEASE_STORE_PASSWORD=%s\\n' "$CHERRY_RELEASE_STORE_PASSWORD"
-            printf 'CHERRY_RELEASE_KEY_ALIAS=%s\\n' "$CHERRY_RELEASE_KEY_ALIAS"
-            printf 'CHERRY_RELEASE_KEY_PASSWORD=%s\\n' "$CHERRY_RELEASE_KEY_PASSWORD"
+            printf 'CHERRY_RELEASE_STORE_FILE=%s\n' "$keystore"
+            printf 'CHERRY_RELEASE_STORE_PASSWORD=%s\n' "$CHERRY_RELEASE_STORE_PASSWORD"
+            printf 'CHERRY_RELEASE_KEY_ALIAS=%s\n' "$CHERRY_RELEASE_KEY_ALIAS"
+            printf 'CHERRY_RELEASE_KEY_PASSWORD=%s\n' "$CHERRY_RELEASE_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
           echo "Personal release signing configured."
       - name: Unit tests, lint, and debug APK
