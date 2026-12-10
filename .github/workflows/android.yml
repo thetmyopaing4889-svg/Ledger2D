@@ -20,6 +20,39 @@ jobs:
           cache: gradle
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
+      - name: Configure personal release signing
+        if: startsWith(github.ref, 'refs/heads/release/')
+        env:
+          CHERRY_RELEASE_KEYSTORE_BASE64: ${{ secrets.CHERRY_RELEASE_KEYSTORE_BASE64 }}
+          CHERRY_RELEASE_STORE_PASSWORD: ${{ secrets.CHERRY_RELEASE_STORE_PASSWORD }}
+          CHERRY_RELEASE_KEY_ALIAS: ${{ secrets.CHERRY_RELEASE_KEY_ALIAS }}
+          CHERRY_RELEASE_KEY_PASSWORD: ${{ secrets.CHERRY_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          values=("$CHERRY_RELEASE_KEYSTORE_BASE64" "$CHERRY_RELEASE_STORE_PASSWORD" "$CHERRY_RELEASE_KEY_ALIAS" "$CHERRY_RELEASE_KEY_PASSWORD")
+          present=0
+          for value in "${values[@]}"; do
+            if [[ -n "$value" ]]; then present=$((present+1)); fi
+          done
+          if [[ "$present" -eq 0 ]]; then
+            echo "No personal release keystore configured; building an unsigned candidate."
+            exit 0
+          fi
+          if [[ "$present" -ne 4 ]]; then
+            echo "::error::Configure all four Cherry release signing secrets, or leave all four empty."
+            exit 1
+          fi
+          keystore="$RUNNER_TEMP/cherry-release.keystore"
+          umask 077
+          printf '%s' "$CHERRY_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          {
+            printf 'CHERRY_RELEASE_STORE_FILE=%s\\n' "$keystore"
+            printf 'CHERRY_RELEASE_STORE_PASSWORD=%s\\n' "$CHERRY_RELEASE_STORE_PASSWORD"
+            printf 'CHERRY_RELEASE_KEY_ALIAS=%s\\n' "$CHERRY_RELEASE_KEY_ALIAS"
+            printf 'CHERRY_RELEASE_KEY_PASSWORD=%s\\n' "$CHERRY_RELEASE_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Personal release signing configured."
       - name: Unit tests, lint, and debug APK
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
       - name: Show formula-discovery historical audit
@@ -74,6 +107,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ledger2d-release-apk
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
