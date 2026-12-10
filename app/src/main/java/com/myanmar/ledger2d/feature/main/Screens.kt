@@ -1989,8 +1989,8 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
             } else if (mode == "view") {
                 displayWinners.groupBy { it.date }.toSortedMap(compareByDescending { it }).forEach { (day, dayWinners) ->
                     item {
-                        ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = Color(0xEBFFFFFF))) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FinalPremiumPane(contentPadding = 16.dp, itemSpacing = 10.dp, elevation = 2.dp) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(day.displayDate(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                 DrawSession.entries.forEach { draw ->
                                     val winner = dayWinners.firstOrNull { it.session == draw }

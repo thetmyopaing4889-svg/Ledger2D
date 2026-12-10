@@ -32,6 +32,9 @@ class PremiumCompletionContractTest {
         assertTrue(closed.contains("vm.addClosedDay(it)"))
         assertTrue(closed.contains("vm.removeClosedDay(day)"))
         assertTrue(closed.contains("finalPremiumGlass"))
+        val historyCards = s.substringAfter("displayWinners.groupBy").substringBefore("@Composable private fun ResultViewCard")
+        assertTrue(historyCards.contains("FinalPremiumPane(contentPadding = 16.dp"))
+        assertFalse(historyCards.contains("ElevatedCard("))
     }
 
     @Test fun commissionModesShareBreakdownAndDateScope() {
@@ -44,5 +47,9 @@ class PremiumCompletionContractTest {
         assertTrue(net.contains("Text(day.reviewDate()"))
         assertTrue(net.contains("NetCommissionLedger.totals(rows)"))
         assertTrue(net.contains("vm.cancelOrphanCommissionRebate(line)"))
+        val datePicker = src("CustomerReviewScreens.kt")
+        assertTrue(datePicker.contains("ReviewDateActionButton(premiumTouch, { open = true }, \"ရွေး\")"))
+        assertTrue(datePicker.contains("if (premiumTouch) FinalPremiumTextButton"))
+        assertTrue(datePicker.contains("picker.selectedDateMillis?.let"))
     }
 }

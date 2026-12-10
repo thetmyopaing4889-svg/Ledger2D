@@ -39,16 +39,22 @@ internal fun ReviewDatePicker(value: String, title: String, modifier: Modifier =
     ReviewDatePicker(value, title, modifier, premiumTouch = false, onChange = onChange)
 
 @Composable
+private fun ReviewDateActionButton(premiumTouch: Boolean, onClick: () -> Unit, label: String) {
+    val title = com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(label)
+    if (premiumTouch) FinalPremiumTextButton(onClick = onClick) { Text(title) }
+    else TextButton(onClick = onClick) { Text(title) }
+}
+
+@Composable
 internal fun ReviewDatePicker(value: String, title: String, modifier: Modifier = Modifier,
     premiumTouch: Boolean, onChange: (String) -> Unit) {
-    val feedback = finalPremiumFeedback { }
     var open by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = runCatching { LocalDate.parse(value).reviewDate() }.getOrDefault(value),
         onValueChange = {}, modifier = modifier.fillMaxWidth(), readOnly = true,
         singleLine = true, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(title)) },
         shape = premiumSelectorShape, colors = premiumSelectorColors(),
-        trailingIcon = { TextButton(onClick = { if (premiumTouch) feedback(); open = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေး")) } },
+        trailingIcon = { ReviewDateActionButton(premiumTouch, { open = true }, "ရွေး") },
     )
     if (open) {
         val selected = runCatching { LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
@@ -56,15 +62,16 @@ internal fun ReviewDatePicker(value: String, title: String, modifier: Modifier =
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = {
-                    if (premiumTouch) feedback()
+                ReviewDateActionButton(premiumTouch, {
                     picker.selectedDateMillis?.let {
                         onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString())
                     }
                     open = false
-                }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးမည်")) }
+                }, "ရွေးမည်")
             },
-            dismissButton = { TextButton(onClick = { if (premiumTouch) feedback(); open = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
+            dismissButton = {
+                ReviewDateActionButton(premiumTouch, { open = false }, "မလုပ်ပါ")
+            },
         ) { DatePicker(picker) }
     }
 }
