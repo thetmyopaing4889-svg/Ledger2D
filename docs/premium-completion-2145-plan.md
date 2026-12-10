@@ -1,0 +1,6 @@
+# Premium completion — baseline #2145
+User approved Home quick-action press fix and outstanding Home-linked result/closed-day premium polish. Continue 7f113676851d757a3ba512ce7da4b8c7ebe7ae14 on feature/cherry-messenger-repair-from-43bb5e-20261203; never main.
+- HomeQuickAction: remove rectangular stock ripple (indication=null); retain existing single click, round icon scale/haptic, labels, sizes, routes and positions. No other Home layout changes.
+- WinningHub, WinningNumber input/day/week/month, ClosedDayScreen: local Cherry glass, subtle ruby sheen, rim/shadow, actual interactive touch feedback. Preserve existing calendar geometry, result colors/meaning, date/session, manual save/update/delete, close/reopen callbacks and dialogs. Remove redundant repeated winning page title (keep header and useful instructions). No changes to data, results sources, or Research.
+- Commission/Settings remaining touch-up: local date/dropdown/reselect feedback, consistent gross/net date format and shared breakdown selection; backup dialog feedback without changing validation or callbacks. Retain Settings compact first view. Avoid global theme and shared component default changes.
+- Verify source contracts and exact diff; CI unit/lint/debug/release and combined device acceptance. No optical completion claim before phone QA.
