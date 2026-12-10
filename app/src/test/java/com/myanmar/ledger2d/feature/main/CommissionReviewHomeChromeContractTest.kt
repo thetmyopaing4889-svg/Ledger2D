@@ -36,7 +36,7 @@ class CommissionReviewHomeChromeContractTest {
         assertTrue(result.contains("modifier.cherryFinancialBackground()"))
         assertEquals(1, result.split("FinalPremiumPane(contentPadding = 16.dp, itemSpacing = 10.dp, elevation = 4.dp)").size - 1)
         assertTrue(result.contains("PremiumCompactScope("))
-        assertTrue(result.contains("onReselect = finalPremiumFeedback(onReselect)"))
+        assertTrue(result.contains("onReselect = onReselect"))
         assertTrue(result.contains("CommissionLedgerCalculator.total(rows).commissionMoney()"))
         assertTrue(result.contains("rows.filter { it.session == DrawSession.MORNING }"))
         assertTrue(result.contains("rows.filter { it.session == DrawSession.EVENING }"))
