@@ -33,6 +33,7 @@ internal data class CherryBackupPreview(
 internal class CherryBackupManager(
     private val context: Context,
     private val room: LedgerDatabase,
+    private val afterRestoreCommitted: () -> Unit = {},
 ) {
     private val prefs=CherryBackupPreferences(context)
     private val marker=File(context.noBackupFilesDir,"cherry_restore.pending")
@@ -45,9 +46,12 @@ internal class CherryBackupManager(
         private val lock=Any()
 
         /** Called before LIVE collectors/workers start, on every app launch. */
-        fun recoverIfPending(context: Context, room: LedgerDatabase): Boolean =
-            synchronized(lock) {
-                val manager=CherryBackupManager(context,room)
+        fun recoverIfPending(
+            context: Context,
+            room: LedgerDatabase,
+            afterRestoreCommitted: () -> Unit = {},
+        ): Boolean = synchronized(lock) {
+                val manager=CherryBackupManager(context,room,afterRestoreCommitted)
                 // An interrupted export may leave plaintext cache fragments.
                 // They must never survive the next process startup.
                 context.cacheDir.listFiles().orEmpty()
@@ -63,6 +67,9 @@ internal class CherryBackupManager(
                 }
                 val old=manager.inspectPlainArchive(manager.recovery)
                 manager.applyPlainArchive(manager.recovery,old.preferences)
+                // The interrupted restore was rolled back to its recovery archive;
+                // discard only uncommitted direct-entry text from the abandoned state.
+                manager.afterRestoreCommitted()
                 check(manager.marker.delete()) { "Cannot finalize restore recovery" }
                 manager.recovery.delete()
                 true
@@ -299,6 +306,9 @@ internal class CherryBackupManager(
                 }
                 try {
                     applyPlainArchive(incoming,inspected.preferences)
+                    // Clear the non-backed-up Quick Entry journal only after the
+                    // replacement database/preferences/photos have committed.
+                    afterRestoreCommitted()
                 } catch(error:Exception) {
                     try {
                         val old=inspectPlainArchive(recovery)

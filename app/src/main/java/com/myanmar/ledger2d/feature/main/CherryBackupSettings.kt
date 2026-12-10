@@ -41,7 +41,7 @@ internal fun CherryBackupSettings() {
     fun tr(mm:String,english:String)=if(en) english else mm
     val manager=remember(context) {
         CherryBackupManager(context, (context.applicationContext as LedgerApplication)
-            .container.database)
+            .container.database) { DirectEntryJournal.clear(context) }
     }
     val scope=rememberCoroutineScope()
     var password by remember { mutableStateOf("") }

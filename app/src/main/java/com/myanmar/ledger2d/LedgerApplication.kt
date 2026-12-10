@@ -12,6 +12,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import com.myanmar.ledger2d.core.database.LedgerDatabase
 import com.myanmar.ledger2d.core.backup.CherryBackupManager
+import com.myanmar.ledger2d.feature.main.DirectEntryJournal
 import com.myanmar.ledger2d.core.profile.ProfilePhotoStore
 import com.myanmar.ledger2d.core.design.WorkingContextStore
 import com.myanmar.ledger2d.core.repository.*
@@ -51,7 +52,7 @@ class LedgerApplication : Application() {
 
         container = AppContainer(LedgerDatabase.create(this), this)
         // Recover an interrupted manual restore before LIVE or any UI reads data.
-        CherryBackupManager.recoverIfPending(this, container.database)
+        CherryBackupManager.recoverIfPending(this, container.database) { DirectEntryJournal.clear(this) }
 
         // Independent Room -> operational Winner route. Existing Live/Room/Calendar
         // ingestion remains unchanged; manual locks protect every user-owned draw.

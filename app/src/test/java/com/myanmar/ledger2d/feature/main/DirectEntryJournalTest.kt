@@ -127,4 +127,14 @@ class DirectEntryJournalTest {
         DirectEntryJournal.cancelCapture(c)
         assertEquals(listOf(manual),DirectEntryJournal.load(c)!!.drafts)
     }
+
+    @Test fun successfulRestoreJournalClearRemovesOnlyUncommittedDirectEntryDraft() {
+        val context = RuntimeEnvironment.getApplication()
+        val form = DirectForm(11L,22L,"2026-12-10",DrawSession.MORNING,
+            drafts=listOf(DirectEntryDraft("pending","12 1000")),active="pending")
+        DirectEntryJournal.save(context,form)
+        assertNotNull(DirectEntryJournal.load(context))
+        DirectEntryJournal.clear(context)
+        assertNull(DirectEntryJournal.load(context))
+    }
 }

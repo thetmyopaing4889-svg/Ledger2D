@@ -68,6 +68,10 @@ object DirectEntryJournal {
     }
     @JvmStatic @Synchronized fun captureToken(c:Context):String =
         runCatching{load(c)?.takeIf{it.reviewed.isEmpty()&&it.saveToken==null}?.captureToken.orEmpty()}.getOrDefault("")
+    /** Discard only the uncommitted Quick Entry journal after a successful restore. */
+    @JvmStatic @Synchronized internal fun clear(c:Context) {
+        file(c).delete()
+    }
     @JvmStatic fun hasPendingCapture(c:Context):Boolean=captureToken(c).isNotEmpty()
     @JvmStatic @Synchronized fun cancelCapture(c:Context){
         val f=load(c)?:return
