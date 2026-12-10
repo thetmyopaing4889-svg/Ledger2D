@@ -9,6 +9,21 @@ import com.myanmar.ledger2d.core.domain.CherrySuccessEngine
 import com.myanmar.ledger2d.core.domain.CherryVerifiedHistory
 import com.myanmar.ledger2d.core.domain.HistoricDraw
 import com.myanmar.ledger2d.core.model.DrawSession
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -164,11 +179,11 @@ internal fun TwoDRulesLibraryScreen(
                 }
             }.toMap()
             val awarded = successEntries.map { originalByScoreKey.getValue(it.key) }
-            books + TwoDReaderBook(
+            listOf(TwoDReaderBook(
                 id = "category-success", title = "အောင်ခဲ့သောမူများ",
                 pastel = "#FADDE5", legacyBookIds = emptyList(),
                 rules = awarded,
-            )
+            )) + books
         }
     }
     val prefs = remember(context) {
@@ -500,7 +515,16 @@ internal fun TwoDRulesLibraryScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 15.dp, top = 3.dp),
                 ) {
-                    gridItems(shelfBooks, key = { it.id }) { book ->
+                    shelfBooks.firstOrNull { it.id == "category-success" }?.let { success ->
+                        item(key = success.id, span = { GridItemSpan(maxLineSpan) }) {
+                            RulesSuccessCover(success.title) {
+                                openedBookId = success.id
+                                focusedRuleIndex = null
+                                highlightedQuery = ""
+                            }
+                        }
+                    }
+                    gridItems(shelfBooks.filterNot { it.id == "category-success" }, key = { it.id }) { book ->
                         RulesBookCover(
                             book = book, colors = colors,
                             onClick = {
@@ -1464,6 +1488,37 @@ private fun RulesBookCover(
 }
 
 @Composable
+private fun RulesSuccessCover(title: String, onClick: () -> Unit) {
+    val view = LocalView.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "success cover press")
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF8F1236),
+        shadowElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth().scale(scale).clickable(
+            interactionSource = interaction, indication = null,
+        ) {
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            onClick()
+        },
+    ) {
+        Row(
+            Modifier.background(Brush.linearGradient(listOf(Color(0xFF79102E), Color(0xFFCC2450))))
+                .padding(horizontal = 18.dp, vertical = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(Icons.Default.Star, null, tint = Color(0xFFFFDFA1), modifier = Modifier.size(34.dp))
+            Text(title, color = Color(0xFFFFE8BB), fontSize = 19.sp,
+                lineHeight = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Icon(Icons.Default.ChevronRight, null, tint = Color(0xFFFFE8BB))
+        }
+    }
+}
+
+@Composable
 private fun RulesOpenedBook(
     book: TwoDReaderBook,
     colors: BookColors,
@@ -1483,235 +1538,164 @@ private fun RulesOpenedBook(
     onCopy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isSuccess = book.id == "category-success"
     val readerListState = rememberLazyListState()
-    val isSuccess=book.id=="category-success"
-    var successFilter by rememberSaveable(book.id) { mutableStateOf("ALL") }
-    fun kindLabel(kind:CherrySuccessfulShelf.Kind):String=when(kind) {
-        CherrySuccessfulShelf.Kind.OFFERED->if(en)"Offered" else "ဖြတ်ပြီး"
-        CherrySuccessfulShelf.Kind.DRAW->if(en)"Current" else "လက်ရှိမူ"
-        CherrySuccessfulShelf.Kind.BIRTH->if(en)"Born" else "မွေးမူ"
-        CherrySuccessfulShelf.Kind.WEEK->if(en)"Weekly" else "အပတ်စဉ်"
-        CherrySuccessfulShelf.Kind.CUT->if(en)"Exclusion" else "အသေမူ"
-    }
-    val visibleRules=book.rules.withIndex().filter{(index,_)->
-        !isSuccess || successFilter=="ALL" ||
-            successKinds[successRuleKeys.getOrNull(index)].orEmpty().any{it.name==successFilter}
-    }
-    // One header item precedes all source formulas in the book.
+    var selected by rememberSaveable(book.id) { mutableIntStateOf(focusedRuleIndex ?: -1) }
+    val view = LocalView.current
+    val dark = colors.paper.luminance() < 0.5f
+    val readerInk = if (dark) Color(0xFFBBD6FF) else Color(0xFF234C7D)
+    val digits = if (dark) Color(0xFFFF9CB3) else Color(0xFFC81140)
+    val readingColors = colors.copy(ink = readerInk, accent = digits)
+    fun keyAt(index: Int): String = if (isSuccess)
+        successRuleKeys.getOrNull(index) ?: book.rules[index].id
+    else CherryLibrarySuccessBridge.entryScoreKey(book.id, book.rules[index].id)
     LaunchedEffect(book.id, focusedRuleIndex) {
-        focusedRuleIndex?.takeIf { it in book.rules.indices }?.let { index ->
-            readerListState.scrollToItem(index + 1)
-        }
+        focusedRuleIndex?.takeIf { it in book.rules.indices }?.let { selected = it }
     }
+    LaunchedEffect(book.rules.size) {
+        if (selected !in book.rules.indices && selected != -1) selected = -1
+    }
+    BackHandler(enabled = selected >= 0) { selected = -1 }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(topStart = 5.dp, topEnd = 18.dp,
-            bottomStart = 5.dp, bottomEnd = 18.dp),
+        shape = RoundedCornerShape(18.dp),
         color = colors.paper,
-        shadowElevation = 5.dp,
+        shadowElevation = 3.dp,
         border = BorderStroke(1.dp, colors.border),
     ) {
-        Row {
-            Box(
-                modifier = Modifier.width(9.dp).fillMaxHeight()
-                    .background(colors.spine),
-            )
-            Column(Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .height(44.dp).padding(start = 12.dp, end = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.MenuBook, null,
-                        tint = colors.accent, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            Icons.Default.Close,
-                            if (en) "Close book" else "စာအုပ်ပိတ်ရန်",
-                            tint = colors.accent,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+        Column {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { if (selected >= 0) selected = -1 else onClose() }) {
+                    Icon(Icons.Default.ArrowBack, if (en) "Back" else "နောက်သို့", tint = colors.accent)
                 }
-                HorizontalDivider(color = colors.border)
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    state = readerListState,
-                    contentPadding = PaddingValues(
-                        horizontal = 15.dp, vertical = 17.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "book-header") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                book.title,
-                                fontSize = 19.sp, lineHeight = 29.sp,
-                                fontWeight = FontWeight.Bold, color = colors.accent,
-                            )
-                            HorizontalDivider(color = colors.border)
-                            if(isSuccess) {
-                                Text(if(en) "Recorded matching components; not a whole-rule score."
-                                    else "မှတ်တမ်းရှိ မှန်ခဲ့သောမူခွဲများ",
-                                    color=colors.softInk,style=MaterialTheme.typography.labelSmall)
-                                Row(Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    FilterChip(selected=successFilter=="ALL",onClick={successFilter="ALL"},
-                                        label={Text(if(en)"All" else "အားလုံး")})
-                                    CherrySuccessfulShelf.Kind.entries.forEach{kind->
-                                        FilterChip(selected=successFilter==kind.name,
-                                            onClick={successFilter=kind.name},
-                                            label={Text(kindLabel(kind))})
-                                    }
-                                }
-                            }
-                            if (isSuccess && visibleRules.isEmpty()) {
-                                Text(
-                                    if (en) "No rule has a verified success record yet."
-                                    else "မှန်ကန်ခဲ့သော မူမှတ်တမ်း မရှိသေးပါ။",
-                                    color = colors.softInk,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
+                Text(book.title, Modifier.weight(1f), color = colors.accent,
+                    fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 24.sp,
+                    textAlign = TextAlign.Center)
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Default.Close, if (en) "Close" else "ပိတ်ရန်", tint = colors.accent)
+                }
+            }
+            HorizontalDivider(color = colors.border)
+            AnimatedContent(
+                targetState = selected,
+                modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                transitionSpec = {
+                    val forward = targetState >= 0
+                    slideInHorizontally(tween(400)) { if (forward) it else -it } togetherWith
+                        slideOutHorizontally(tween(400)) { if (forward) -it else it }
+                },
+                label = "rule reader horizontal slide",
+            ) { page ->
+                val rule = book.rules.getOrNull(page)
+                if (rule == null) {
+                    val pulse = rememberInfiniteTransition(label = "decorative cherry pulse")
+                    val alpha by pulse.animateFloat(
+                        initialValue = 0.45f, targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(1000), RepeatMode.Reverse),
+                        label = "live dot alpha",
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = readerListState,
+                        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 8.dp),
+                    ) {
+                        if (isSuccess && book.rules.isEmpty() && successReady) {
+                            item { Text(if (en) "No verified success record yet."
+                                else "မှန်ကန်ခဲ့သော မူမှတ်တမ်း မရှိသေးပါ။",
+                                color = colors.softInk, modifier = Modifier.padding(12.dp)) }
                         }
-                    }
-                    listItems(
-                        visibleRules,
-                        key = { (index,rule) -> "${index}:${rule.id}" },
-                    ) { (index,rule) ->
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .background(
-                                    if (focusedRuleIndex == index)
-                                        colors.accent.copy(alpha = 0.10f)
-                                    else Color.Transparent,
-                                    RoundedCornerShape(9.dp),
-                                )
-                                .padding(horizontal = 5.dp, vertical = 7.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            // Avoid repeating the same heading already in source text.
-                            if (book.rules.size > 1 &&
-                                !rule.text.startsWith(rule.title) &&
-                                !rule.text.startsWith("* " + rule.title)
+                        listItemsIndexed(book.rules, key = { index, entry -> "$index:${entry.id}" }) { index, entry ->
+                            val key = keyAt(index)
+                            val score = scores[key]
+                            val components = sourceEvidence[key].orEmpty()
+                            // Never label a collection of independent components as a whole-rule score.
+                            val single = components.singleOrNull()?.takeIf {
+                                it.evaluated > 0 && entry.id != "cherry-008"
+                            }
+                            val count = score?.let { "${it.correct}/${it.eligible}" }
+                                ?: single?.let { "${it.correct}/${it.evaluated}" }
+                            val interaction = remember { MutableInteractionSource() }
+                            val pressed by interaction.collectIsPressedAsState()
+                            val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "rule press")
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 57.dp).scale(scale)
+                                    .clickable(interactionSource = interaction, indication = null) {
+                                        view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                                        selected = index
+                                    }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                ReaderDigitsText(
-                                    value = rule.title,
-                                    fontSize = 16.sp,
-                                    lineHeight = 24.sp,
-                                    color = colors.accent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    highlightQuery = highlightedQuery,
-                                )
-                            }
-                            // 021 is displayed in two separate books, with
-                            // independent wheel and born success evidence.
-                            val scoreKey = if (book.id == "category-success")
-                                successRuleKeys.getOrNull(index) ?: rule.id
-                            else CherryLibrarySuccessBridge.entryScoreKey(book.id, rule.id)
-                            if(isSuccess) {
-                                val kinds=successKinds[scoreKey].orEmpty()
-                                Text(kinds.joinToString(" • "){kindLabel(it)},
-                                    style=MaterialTheme.typography.labelSmall,color=colors.accent,
-                                    fontWeight=FontWeight.SemiBold)
-                                if(scoreKey.endsWith("#wheel") || scoreKey.endsWith("#born")) {
-                                    Text(if(scoreKey.endsWith("#wheel")) {
-                                        if(en)"Wheel component" else "အပြီးခွေ မူခွဲ"
-                                    } else { if(en)"Born component" else "မွေးဂဏန်း မူခွဲ" },
-                                        style=MaterialTheme.typography.labelSmall,color=colors.softInk)
-                                }
-                            }
-                            val score = scores[scoreKey]
-                            if (score != null) {
-                                Surface(
-                                    onClick = { onScoreSelected(scoreKey) },
-                                    color = colors.panel,
-                                    shape = RoundedCornerShape(9.dp),
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            (if (en) "Offered " else "ဖြတ်ပြီးအောင်ချက် ") +
-                                                "${score.correct}/${score.eligible}  (${score.percent}%)",
-                                            color = colors.accent,
-                                            fontWeight = FontWeight.SemiBold,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Icon(Icons.Default.History, null,
-                                            tint = colors.accent, modifier = Modifier.size(17.dp))
+                                Box(Modifier.size(7.dp).background(digits.copy(alpha = alpha), CircleShape))
+                                ReaderDigitsText(entry.title, readerInk, 15.sp, 24.sp,
+                                    modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
+                                    highlightQuery = highlightedQuery)
+                                if (count != null) {
+                                    TextButton(onClick = {
+                                        if (score != null) onScoreSelected(key) else onSourceEvidence(key)
+                                    }, contentPadding = PaddingValues(horizontal = 3.dp)) {
+                                        Text(count, color = digits, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                } else if (components.isNotEmpty()) {
+                                    IconButton(onClick = { onSourceEvidence(key) }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Default.History, if (en) "Evidence" else "အောင်ချက်မှတ်တမ်း", tint = digits)
                                     }
                                 }
-                            } else if (successReady &&
-                                CherryLibrarySuccessBridge.isSupportedSource(book.id, rule.id)) {
-                                Text(
-                                    if (en) "No eligible draw for the current rule version yet"
-                                    else "လက်ရှိမူဗားရှင်း အကျုံးဝင်မှတ်တမ်း မရှိသေး",
-                                    color = colors.softInk,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
+                                Icon(Icons.Default.ChevronRight, null, tint = colors.softInk,
+                                    modifier = Modifier.size(18.dp))
                             }
-                            val components=sourceEvidence[scoreKey].orEmpty()
-                            if(components.isNotEmpty()) {
-                                TextButton(onClick={onSourceEvidence(scoreKey)}) {
-                                    Text(if(en) "Original evidence · ${components.size} components"
-                                        else "မူရင်းအောင်ချက် · ${components.size} မူခွဲ",
-                                        color=colors.accent)
+                            HorizontalDivider(color = colors.border.copy(alpha = 0.65f))
+                        }
+                    }
+                } else {
+                    val key = keyAt(page)
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 17.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // Source text is immutable, including any heading embedded in it.
+                        // The reader adds no duplicate heading.
+                        if (rule.text.isNotBlank()) ReaderDigitsText(
+                            value = rule.text, color = readerInk, fontSize = 16.sp,
+                            lineHeight = 28.sp, highlightQuery = highlightedQuery, digitColor = digits,
+                        )
+                        rule.table?.let { ReaderRuleTable(it, readingColors, highlightedQuery, digits) }
+                        if (rule.exampleLines.isNotEmpty())
+                            ReaderRuleExample(rule.exampleLines, readingColors, highlightedQuery)
+                        if (scores[key] != null || sourceEvidence[key].orEmpty().isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                if (scores[key] != null) TextButton(onClick = { onScoreSelected(key) }) {
+                                    Text(if (en) "Offered record" else "အောင်ချက်", color = digits)
                                 }
-                            } else if(successReady && CherryLibrarySourceEvidence.supported(scoreKey)) {
-                                Text(if(en) "No original evidence recorded yet"
-                                    else "မူရင်းအောင်ချက် မှတ်တမ်းမရှိသေး",
-                                    color=colors.softInk,style=MaterialTheme.typography.labelSmall)
-                            }
-                            if (rule.text.isNotBlank()) {
-                                ReaderDigitsText(
-                                    value = rule.text,
-                                    color = colors.ink,
-                                    fontSize = 16.sp,
-                                    lineHeight = 27.sp,
-                                    highlightQuery = highlightedQuery,
-                                )
-                            }
-                            rule.table?.let {
-                                ReaderRuleTable(it, colors, highlightedQuery)
-                            }
-                            if (rule.exampleLines.isNotEmpty()) {
-                                ReaderRuleExample(
-                                    rule.exampleLines, colors, highlightedQuery)
-                            }
-                            if (index != visibleRules.lastOrNull()?.index) {
-                                HorizontalDivider(
-                                    color = colors.border,
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                )
+                                if (sourceEvidence[key].orEmpty().isNotEmpty())
+                                    IconButton(onClick = { onSourceEvidence(key) }) {
+                                        Icon(Icons.Default.History, if (en) "Original evidence" else "မူရင်းအောင်ချက်", tint = digits)
+                                    }
                             }
                         }
                     }
-                    item(key = "book-end") { Spacer(Modifier.height(9.dp)) }
                 }
-                HorizontalDivider(color = colors.border)
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(49.dp)
-                        .padding(start = 14.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onFavorite) {
-                        Icon(
-                            if (favorite) Icons.Default.Bookmark
-                                else Icons.Default.BookmarkBorder,
-                            if (en) "Save book" else "စာအုပ်မှတ်သားရန်",
-                            tint = colors.accent,
-                        )
-                    }
-                    IconButton(onClick = onCopy) {
-                        Icon(Icons.Default.ContentCopy,
-                            if (en) "Copy full book" else "မူအပြည့်အစုံ ကူးယူရန်",
-                            tint = colors.accent,
-                        )
-                    }
+            }
+            HorizontalDivider(color = colors.border)
+            Row(
+                Modifier.fillMaxWidth().height(49.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selected >= 0) TextButton(onClick = { selected = -1 }) {
+                    Text(if (en) "Rules" else "မူစာရင်း", color = colors.accent)
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onFavorite) {
+                    Icon(if (favorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        if (en) "Save book" else "စာအုပ်မှတ်သားရန်", tint = colors.accent)
+                }
+                IconButton(onClick = onCopy) {
+                    Icon(Icons.Default.ContentCopy, if (en) "Copy full book" else "မူအပြည့်အစုံ ကူးယူရန်",
+                        tint = colors.accent)
                 }
             }
         }
@@ -1829,13 +1813,14 @@ private fun ReaderDigitsText(
     modifier: Modifier = Modifier,
     fontWeight: FontWeight? = null,
     highlightQuery: String = "",
+    digitColor: Color = Color.Unspecified,
 ) {
-    val styled = remember(value, highlightQuery) {
+    val styled = remember(value, highlightQuery, digitColor) {
         buildAnnotatedString {
             append(value)
             Regex("""[0-9၀-၉]+""").findAll(value).forEach { match ->
                 addStyle(
-                    SpanStyle(fontWeight = FontWeight.Bold),
+                    SpanStyle(fontWeight = FontWeight.Bold, color = digitColor),
                     match.range.first, match.range.last + 1,
                 )
             }
@@ -1866,7 +1851,7 @@ private fun ReaderDigitsText(
  * ten stacked cards. Wider original tables scroll sideways without truncation.
  */
 @Composable
-private fun ReaderRuleTable(table: TwoDReaderTable, colors: BookColors, highlightQuery: String = "") {
+private fun ReaderRuleTable(table: TwoDReaderTable, colors: BookColors, highlightQuery: String = "", digitColor: Color = Color.Unspecified) {
     val twoColumns = table.headings.size == 2
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1880,7 +1865,7 @@ private fun ReaderRuleTable(table: TwoDReaderTable, colors: BookColors, highligh
                     table.headings.forEachIndexed { i, heading ->
                         ReaderTableCell(
                             heading, colors.ink,
-                            true, Modifier.weight(if (i == 0) 0.34f else 0.66f), highlightQuery,
+                            true, Modifier.weight(if (i == 0) 0.34f else 0.66f), highlightQuery, digitColor,
                         )
                     }
                 }
@@ -1896,7 +1881,7 @@ private fun ReaderRuleTable(table: TwoDReaderTable, colors: BookColors, highligh
                                 if (value == "—") "—" else value,
                                 if (i == 0) colors.accent else colors.ink,
                                 i == 0,
-                                Modifier.weight(if (i == 0) 0.34f else 0.66f), highlightQuery,
+                                Modifier.weight(if (i == 0) 0.34f else 0.66f), highlightQuery, digitColor,
                             )
                         }
                     }
@@ -1908,7 +1893,7 @@ private fun ReaderRuleTable(table: TwoDReaderTable, colors: BookColors, highligh
                     table.headings.forEachIndexed { i, heading ->
                         ReaderTableCell(
                             heading, colors.ink, true,
-                            Modifier.width(if (i == 0) 105.dp else 205.dp), highlightQuery,
+                            Modifier.width(if (i == 0) 105.dp else 205.dp), highlightQuery, digitColor,
                         )
                     }
                 }
@@ -1923,7 +1908,7 @@ private fun ReaderRuleTable(table: TwoDReaderTable, colors: BookColors, highligh
                             ReaderTableCell(
                                 value, if (i == 0) colors.accent else colors.ink,
                                 i == 0,
-                                Modifier.width(if (i == 0) 105.dp else 205.dp), highlightQuery,
+                                Modifier.width(if (i == 0) 105.dp else 205.dp), highlightQuery, digitColor,
                             )
                         }
                     }
@@ -1940,6 +1925,7 @@ private fun ReaderTableCell(
     emphasized: Boolean,
     modifier: Modifier = Modifier,
     highlightQuery: String = "",
+    digitColor: Color = Color.Unspecified,
 ) {
     // Layout weight belongs to the parent Row; no source value is dropped.
     ReaderDigitsText(
@@ -1949,6 +1935,7 @@ private fun ReaderTableCell(
         lineHeight = 23.sp,
         modifier = modifier.padding(horizontal = 9.dp, vertical = 9.dp),
         highlightQuery = highlightQuery,
+        digitColor = digitColor,
     )
 }
 

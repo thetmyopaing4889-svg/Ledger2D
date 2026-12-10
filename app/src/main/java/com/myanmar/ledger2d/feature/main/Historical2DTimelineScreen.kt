@@ -160,7 +160,10 @@ fun Historical2DTimelineScreen(
         if (activeTwoDTab == "rules" && inputsReady)
             Historic2DDataSource.resolve(
                 daily.orEmpty(), history.orEmpty(), now.toLocalDate(), now.toLocalTime(),
-                winners.orEmpty(), locks.orEmpty(), cherryClosedDates = closedDates,
+                winners.orEmpty(), locks.orEmpty(), cherryClosedDates = closedDates +
+                    com.myanmar.ledger2d.core.repository.historicalClosureHints(
+                        history.orEmpty(), daily.orEmpty(), winners.orEmpty(), locks.orEmpty(), now.toLocalDate()),
+
             ).draws
         else emptyList()
     }
