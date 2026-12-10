@@ -165,30 +165,43 @@ internal fun TwoDRulesLibraryScreen(
     val sourceEvidence = remember(completedEvidence, allowedIds) {
         CherryLibraryPresentation.projected(CherryLibrarySourceEvidence.scoredCompleted(completedEvidence, allowedIds))
     }
+    val originalByScoreKey = remember(books) {
+        books.flatMap { book -> book.rules.map { rule ->
+            CherryLibraryPresentation.key(book.id, rule) to rule
+        } }.toMap()
+    }
+    val engineRecords = remember(completedEvidence, originalByScoreKey) {
+        CherryLibraryArchive.build(completedEvidence, originalByScoreKey.keys)
+    }
     // A derived display shelf: no copied source rules and no new saved score
     // table. The canonical 10 books and 98 rules remain exactly as shipped.
-    val successEntries=remember(books,scores,sourceEvidence) {
-        CherryLibraryPresentation.ranked(
-            CherrySuccessfulShelf.entries(books, scores, sourceEvidence) { book, entry ->
-                CherryLibraryPresentation.key(book.id, entry)
-            }, scores, sourceEvidence,
-        )
-    }
-    val shelfBooks = remember(books, successEntries) {
-        if (books.isEmpty()) emptyList()
-        else {
-            val originalByScoreKey = books.flatMap { book ->
-                book.rules.map { rule ->
-                    CherryLibraryPresentation.key(book.id, rule) to rule
-                }
-            }.toMap()
-            val awarded = successEntries.map { originalByScoreKey.getValue(it.key) }
-            listOf(TwoDReaderBook(
-                id = "category-success", title = "အောင်ခဲ့သောမူများ",
-                pastel = "#FADDE5", legacyBookIds = emptyList(),
-                rules = awarded,
-            )) + books
+    val successEntries = remember(books,scores,sourceEvidence,engineRecords,originalByScoreKey) {
+        val canonical = CherrySuccessfulShelf.entries(books, scores, sourceEvidence) { book, entry ->
+            CherryLibraryPresentation.key(book.id, entry)
         }
+        val known = canonical.map { it.key }.toSet()
+        val more = originalByScoreKey.keys.filterNot { it in known }.mapNotNull { key ->
+            val kinds = engineRecords[key].orEmpty().mapNotNull(CherryLibraryArchive::sourceKind).toSet()
+            if (kinds.isEmpty()) null else CherrySuccessfulShelf.Entry(key,kinds)
+        }
+        CherryLibraryPresentation.ranked(canonical + more, scores, sourceEvidence, engineRecords)
+    }
+    val successItems = remember(successEntries, engineRecords, originalByScoreKey) {
+        val canonical = successEntries.map { it.key to originalByScoreKey.getValue(it.key) }
+        val extra = CherryLibraryArchive.successfulExtras(engineRecords).map { (key,record) ->
+            // A record-only view, not an added canonical source formula.
+            val source = TwoDReaderRule(key,record.name,0,"",emptyList(),null)
+            key to TwoDReaderBookEntry(source,record.name,"",null,emptyList())
+        }
+        canonical + extra
+    }
+    val shelfBooks = remember(books, successItems) {
+        if (books.isEmpty()) emptyList()
+        else listOf(TwoDReaderBook(
+            id = "category-success", title = "အောင်ခဲ့သောမူများ",
+            pastel = "#FADDE5", legacyBookIds = emptyList(),
+            rules = successItems.map { it.second },
+        )) + books
     }
     val prefs = remember(context) {
         context.getSharedPreferences("two_d_rules_favorites", Context.MODE_PRIVATE)
@@ -231,8 +244,9 @@ internal fun TwoDRulesLibraryScreen(
     var sheet by remember { mutableStateOf<String?>(null) }
     var selectedScoreRuleId by remember { mutableStateOf<String?>(null) }
     var selectedSourceEvidence by remember { mutableStateOf<String?>(null) }
-    val successRuleKeys = remember(successEntries) { successEntries.map { it.key } }
-    val successKinds = remember(successEntries) { successEntries.associate { it.key to it.kinds } }
+    val successRuleKeys = remember(successItems) { successItems.map { it.first } }
+    var selectedEngineEvidence by remember { mutableStateOf<String?>(null) }
+    var showEngineArchive by remember { mutableStateOf(false) }
     val openedBook = shelfBooks.firstOrNull { it.id == openedBookId }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -549,7 +563,9 @@ internal fun TwoDRulesLibraryScreen(
                     onSourceEvidence = { selectedSourceEvidence=it },
                     successReady = successReady,
                     successRuleKeys = successRuleKeys,
-                    successKinds = successKinds,
+                    engineRecords = engineRecords,
+                    onEngineEvidence = { selectedEngineEvidence = it },
+                    onAllEvidence = { showEngineArchive = true },
                     onScoreSelected = { selectedScoreRuleId = it },
                     en = en,
                     favorite = "book:" + openedBook.id in favorites,
@@ -881,6 +897,17 @@ internal fun TwoDRulesLibraryScreen(
         }
     }
 
+    if (showEngineArchive) {
+        RulesEngineArchiveDialog(engineRecords, originalByScoreKey, colors, en,
+            onSelect = { showEngineArchive = false; selectedEngineEvidence = it },
+            onClose = { showEngineArchive = false })
+    }
+    selectedEngineEvidence?.let { key ->
+        AlertDialog(onDismissRequest={selectedEngineEvidence=null},
+            title={Text(originalByScoreKey[key]?.title ?: engineRecords[key]?.firstOrNull()?.name.orEmpty(),color=colors.accent)},
+            text={ RulesEngineRecordList(engineRecords[key].orEmpty(), colors, en, Modifier.heightIn(max=450.dp)) },
+            confirmButton={TextButton(onClick={selectedEngineEvidence=null}){Text(tr("ပိတ်","Close"))}})
+    }
     selectedSourceEvidence?.let { key ->
         val original=books.flatMap{book->book.rules.map{rule->
             CherryLibraryPresentation.key(book.id, rule) to rule
@@ -890,6 +917,10 @@ internal fun TwoDRulesLibraryScreen(
             text={
                 Column(Modifier.heightIn(max=430.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    if (engineRecords[key].orEmpty().isNotEmpty())
+                        TextButton(onClick={selectedSourceEvidence=null;selectedEngineEvidence=key}) {
+                            Text(tr("အောင်ချက်မှတ်တမ်းအပြည့်အစုံ","All linked success records"),color=colors.accent)
+                        }
                     Text(tr("မူရင်းမူခွဲအလိုက် မှတ်တမ်း","Original component evidence"),
                         fontWeight=FontWeight.Bold,color=colors.ink)
                     if (sourceEvidence[key].orEmpty().size > 1)
@@ -933,6 +964,10 @@ internal fun TwoDRulesLibraryScreen(
                         Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (engineRecords[id].orEmpty().isNotEmpty())
+                            TextButton(onClick={selectedScoreRuleId=null;selectedEngineEvidence=id}) {
+                                Text(tr("အောင်ချက်မှတ်တမ်းအပြည့်အစုံ","All linked success records"),color=colors.accent)
+                            }
                         Text(
                             tr("ဖြတ်ပြီးအောင်ချက်", "Offered-pair checks") +
                                 "  ${score.correct}/${score.eligible}  (${score.percent}%)",
@@ -1496,6 +1531,95 @@ private fun RulesBookCover(
 }
 
 @Composable
+private fun RulesEngineRecordList(
+    records: List<CherryLibraryArchive.Record>,
+    colors: BookColors,
+    en: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    fun tr(mm: String, english: String) = if (en) english else mm
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (records.isEmpty()) item { Text(tr("မှတ်တမ်းမရှိသေးပါ။","No recorded evidence."),color=colors.softInk) }
+        records.forEachIndexed { index, r ->
+            item(key="engine-header-$index") {
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(r.name,color=colors.ink,fontWeight=FontWeight.SemiBold)
+                    val label = when(r.mode) {
+                        CherryLibraryArchive.Mode.OFFERED_DRAW -> tr("ဖြတ်ပြီး ပွဲအလိုက်","Offered draw")
+                        CherryLibraryArchive.Mode.RAW_DRAW -> tr("မူရင်း ပွဲအလိုက်","Raw draw")
+                        CherryLibraryArchive.Mode.CUT_DRAW -> tr("အသေမူ","Exclusion")
+                        CherryLibraryArchive.Mode.OFFERED_BIRTH -> tr("ဖြတ်ပြီး မွေးမူသက်တမ်း","Offered birth lifetime")
+                        CherryLibraryArchive.Mode.RAW_BIRTH -> tr("မူရင်း မွေးမူသက်တမ်း","Raw birth lifetime")
+                        CherryLibraryArchive.Mode.OFFERED_WEEK -> tr("ဖြတ်ပြီး အပတ်စဉ်","Offered weekly coverage")
+                        CherryLibraryArchive.Mode.RAW_WEEK -> tr("မူရင်း အပတ်စဉ်","Raw weekly coverage")
+                    }
+                    Text(label + if(r.weekly) "" else " • ${r.correct}/${r.evaluated}",
+                        color=colors.accent,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.Bold)
+                    if (!r.current) Text(tr("ယခင်မူဗားရှင်း • ","Previous rule version • ")+r.version,
+                        color=colors.softInk,style=MaterialTheme.typography.labelSmall)
+                }
+            }
+            listItemsIndexed(r.events,key={i,_->"engine-$index-$i"}) { _,event ->
+                Column(Modifier.fillMaxWidth().padding(bottom=5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    val status = when(event.status) {
+                        true -> tr("မှန်","Hit")
+                        false -> tr("လွဲ","Miss")
+                        null -> if (event.coverage.isNotBlank()) event.coverage else tr("မဆုံးဖြတ်ရသေး","Unresolved")
+                    }
+                    Text(event.date+" • "+status+(if(event.result.isNotBlank()) " • "+event.result else ""),
+                        color=colors.accent,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold)
+                    if(event.detail.isNotBlank()) ReaderDigitsText(event.detail,colors.ink,13.sp,21.sp,digitColor=colors.accent)
+                    HorizontalDivider(color=colors.border)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RulesEngineArchiveDialog(
+    records: Map<String,List<CherryLibraryArchive.Record>>,
+    canonical: Map<String,TwoDReaderBookEntry>,
+    colors: BookColors,
+    en: Boolean,
+    onSelect: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val keys = remember(records,canonical,query) {
+        records.keys.filter { key ->
+            val name = canonical[key]?.title ?: records[key]?.firstOrNull()?.name.orEmpty()
+            query.isBlank() || name.contains(query,ignoreCase=true) || key.contains(query,ignoreCase=true)
+        }.sortedWith(compareBy<String>{it.startsWith("legacy:")}.thenBy{canonical[it]?.title ?: records[it]?.firstOrNull()?.name.orEmpty()})
+    }
+    AlertDialog(onDismissRequest=onClose,
+        title={Text(if(en) "All success records" else "အောင်ချက်မှတ်တမ်းအားလုံး",color=colors.accent)},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,
+                    placeholder={Text(if(en) "Search" else "ရှာရန်")},modifier=Modifier.fillMaxWidth())
+                LazyColumn(Modifier.heightIn(max=380.dp)) {
+                    if(keys.isEmpty()) item { Text(if(en) "No record" else "မှတ်တမ်းမရှိပါ။",color=colors.softInk) }
+                    listItems(keys,key={it}) { key ->
+                        val group=records[key].orEmpty()
+                        val name=canonical[key]?.title ?: group.firstOrNull()?.name.orEmpty()
+                        Row(Modifier.fillMaxWidth().clickable{onSelect(key)}.padding(vertical=11.dp),
+                            verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(name,color=colors.ink,fontWeight=FontWeight.Medium)
+                                if(key.startsWith("legacy:")) Text(if(en)"Previous version" else "ယခင်မူဗားရှင်း",
+                                    color=colors.softInk,style=MaterialTheme.typography.labelSmall)
+                            }
+                            Icon(Icons.Default.ChevronRight,null,tint=colors.accent)
+                        }
+                        HorizontalDivider(color=colors.border)
+                    }
+                }
+            }
+        },confirmButton={TextButton(onClick=onClose){Text(if(en)"Close" else "ပိတ်")}})
+}
+
+@Composable
 private fun RulesSuccessCover(title: String, onClick: () -> Unit) {
     val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
@@ -1536,7 +1660,9 @@ private fun RulesOpenedBook(
     onSourceEvidence: (String)->Unit,
     successReady: Boolean,
     successRuleKeys: List<String>,
-    successKinds: Map<String,Set<CherrySuccessfulShelf.Kind>>,
+    engineRecords: Map<String,List<CherryLibraryArchive.Record>>,
+    onEngineEvidence: (String) -> Unit,
+    onAllEvidence: () -> Unit,
     onScoreSelected: (String) -> Unit,
     favorite: Boolean,
     onClose: () -> Unit,
@@ -1620,13 +1746,20 @@ private fun RulesOpenedBook(
                             val components = sourceEvidence[key].orEmpty()
                             // Never label a collection of independent components as a whole-rule score.
                             val single = components.singleOrNull()?.takeIf { it.evaluated > 0 }
-                            val rank = if (isSuccess) CherryLibraryPresentation.rankEvidence(score, components) else null
+                            val records = engineRecords[key].orEmpty()
+                            val rank = if (isSuccess) CherryLibraryPresentation.rankEvidence(score, components)
+                                ?: CherryLibraryArchive.sourceRank(records) else null
+                            val archiveScore = if (rank == null && score == null && single == null)
+                                CherryLibraryArchive.primary(records, isSuccess) else null
                             val componentScore = rank?.component != null ||
                                 (rank == null && score == null && single != null)
                             val count = rank?.let { "${it.correct}/${it.evaluated}" }
                                 ?: score?.let { "${it.correct}/${it.eligible}" }
                                 ?: single?.let { "${it.correct}/${it.evaluated}" }
-                            val componentMark = componentScore && components.size > 1
+                                ?: archiveScore?.let { "${it.correct}/${it.evaluated}" }
+                            val archiveRank = rank?.component?.startsWith("archive:") == true
+                            val componentMark = !key.startsWith("engine:") &&
+                                ((componentScore && components.size > 1) || archiveScore != null || archiveRank)
                             val interaction = remember { MutableInteractionSource() }
                             val pressed by interaction.collectIsPressedAsState()
                             val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "rule press")
@@ -1645,12 +1778,13 @@ private fun RulesOpenedBook(
                                     highlightQuery = highlightedQuery)
                                 if (count != null) {
                                     TextButton(onClick = {
-                                        if (score != null && !componentScore) onScoreSelected(key) else onSourceEvidence(key)
+                                        if (archiveScore != null || archiveRank) onEngineEvidence(key)
+                                        else if (score != null && !componentScore) onScoreSelected(key) else onSourceEvidence(key)
                                     }, contentPadding = PaddingValues(horizontal = 3.dp)) {
                                         Text(count + if (componentMark) "*" else "", color = digits, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
-                                } else if (components.isNotEmpty()) {
-                                    IconButton(onClick = { onSourceEvidence(key) }, modifier = Modifier.size(36.dp)) {
+                                } else if (components.isNotEmpty() || records.isNotEmpty()) {
+                                    IconButton(onClick = { if (components.isNotEmpty()) onSourceEvidence(key) else onEngineEvidence(key) }, modifier = Modifier.size(36.dp)) {
                                         Icon(Icons.Default.History, if (en) "Evidence" else "အောင်ချက်မှတ်တမ်း", tint = digits)
                                     }
                                 }
@@ -1662,7 +1796,9 @@ private fun RulesOpenedBook(
                     }
                 } else {
                     val key = keyAt(page)
-                    Column(
+                    if (key.startsWith("engine:")) {
+                        RulesEngineRecordList(engineRecords[key].orEmpty(), readingColors, en, Modifier.fillMaxSize().padding(12.dp))
+                    } else Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                             .padding(horizontal = 17.dp, vertical = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1676,14 +1812,14 @@ private fun RulesOpenedBook(
                         rule.table?.let { ReaderRuleTable(it, readingColors, highlightedQuery, digits) }
                         if (rule.exampleLines.isNotEmpty())
                             ReaderRuleExample(rule.exampleLines, readingColors, highlightedQuery)
-                        if (scores[key] != null || sourceEvidence[key].orEmpty().isNotEmpty()) {
+                        if (scores[key] != null || sourceEvidence[key].orEmpty().isNotEmpty() || engineRecords[key].orEmpty().isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 if (scores[key] != null) TextButton(onClick = { onScoreSelected(key) }) {
                                     Text(if (en) "Offered record" else "အောင်ချက်", color = digits)
                                 }
-                                if (sourceEvidence[key].orEmpty().isNotEmpty())
-                                    IconButton(onClick = { onSourceEvidence(key) }) {
-                                        Icon(Icons.Default.History, if (en) "Original evidence" else "မူရင်းအောင်ချက်", tint = digits)
+                                if (sourceEvidence[key].orEmpty().isNotEmpty() || engineRecords[key].orEmpty().isNotEmpty())
+                                    IconButton(onClick = { if (sourceEvidence[key].orEmpty().isNotEmpty()) onSourceEvidence(key) else onEngineEvidence(key) }) {
+                                        Icon(Icons.Default.History, if (en) "Evidence" else "အောင်ချက်မှတ်တမ်း", tint = digits)
                                     }
                             }
                         }
@@ -1699,6 +1835,9 @@ private fun RulesOpenedBook(
                     Text(if (en) "Rules" else "မူစာရင်း", color = colors.accent)
                 }
                 Spacer(Modifier.weight(1f))
+                if (isSuccess) IconButton(onClick = onAllEvidence) {
+                    Icon(Icons.Default.History, if (en) "All success records" else "အောင်ချက်မှတ်တမ်းအားလုံး", tint = colors.accent)
+                }
                 IconButton(onClick = onFavorite) {
                     Icon(if (favorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                         if (en) "Save book" else "စာအုပ်မှတ်သားရန်", tint = colors.accent)

@@ -97,8 +97,10 @@ internal object CherryLibraryPresentation {
         entries: List<CherrySuccessfulShelf.Entry>,
         scores: Map<String, CherryLibrarySuccessScore>,
         original: Map<String, List<CherryLibrarySourceEvidence.Component>>,
+        archive: Map<String, List<CherryLibraryArchive.Record>> = emptyMap(),
     ): List<CherrySuccessfulShelf.Entry> {
-        val evidence = entries.associate { it.key to rankEvidence(scores[it.key], original[it.key].orEmpty()) }
+        val evidence = entries.associate { it.key to (rankEvidence(scores[it.key], original[it.key].orEmpty())
+            ?: CherryLibraryArchive.sourceRank(archive[it.key].orEmpty())) }
         return entries.sortedWith { a, b ->
             val x = evidence[a.key]
             val y = evidence[b.key]
