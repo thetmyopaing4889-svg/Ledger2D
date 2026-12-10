@@ -280,7 +280,9 @@ class HistoryUpdateRecoveryTest {
         assertEquals(setOf(day),historicalClosureHints(listOf(off),emptyList(),emptyList(),emptyList(),today))
         assertEquals(setOf(today),historicalClosureHints(listOf(history(today,am="off",pm="off")),emptyList(),emptyList(),emptyList(),today))
         assertTrue(historicalClosureHints(listOf(off),listOf(daily()),emptyList(),emptyList(),today).isEmpty())
-        assertTrue(historicalClosureHints(listOf(off),emptyList(),emptyList(),emptyList(),day).isEmpty())
+        assertEquals(setOf(day),historicalClosureHints(listOf(off),emptyList(),emptyList(),emptyList(),day))
+        assertTrue(historicalClosureHints(listOf(off),emptyList(),emptyList(),emptyList(),day.minusDays(1)).isEmpty())
+        assertEquals(setOf(day),historicalClosureHints(listOf(off),listOf(daily(am=null)),emptyList(),emptyList(),today))
         assertTrue(historicalClosureHints(listOf(history()),emptyList(),emptyList(),emptyList(),today).isEmpty())
     }
 }
