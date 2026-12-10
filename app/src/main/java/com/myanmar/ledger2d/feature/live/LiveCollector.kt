@@ -69,6 +69,7 @@ internal class LiveCollector(
     private val closedDayFeedFetcher: (suspend (LocalDate) -> LiveFeedData?)? = null,
     private val closedDayDateLoader: () -> LocalDate? = { null },
     private val closedDayDateSaver: (LocalDate) -> Unit = {},
+    private val closedDayHistorySaver: (LocalDate) -> Unit = {},
     private val closedDayDateClearer: () -> Unit = {},
     private val historicalFinalFetcher: (suspend (LocalDate) -> LiveHeroSnapshot?)? = null,
     private val historicalFeedFetcher: (suspend (LocalDate) -> LiveFeedData?)? = null,
@@ -977,7 +978,10 @@ internal class LiveCollector(
                 )
 
                 closedDayDate = transition.closedDayDate
-                sideEffects.dispatch { closedDayDateSaver(cycleDate) }
+                sideEffects.dispatch {
+                    closedDayDateSaver(cycleDate)
+                    closedDayHistorySaver(cycleDate)
+                }
                 applyReferenceStateLocked(transition.references)
                 lastLive = transition.lastLive
 
@@ -1525,6 +1529,7 @@ internal class LiveCollector(
         fun startOnce(
             context: Context,
             liveRoomSaver: (suspend (List<LiveDailyResultPatch>) -> Unit)? = null,
+            closedDayHistorySaver: (LocalDate) -> Unit = {},
         ) {
             if (shared != null) return
 
@@ -1561,6 +1566,7 @@ internal class LiveCollector(
                     closedDayDateSaver = { date ->
                         LiveClosedDayStore.save(context, date)
                     },
+                    closedDayHistorySaver = closedDayHistorySaver,
                     closedDayDateClearer = {
                         LiveClosedDayStore.clear(context)
                     },

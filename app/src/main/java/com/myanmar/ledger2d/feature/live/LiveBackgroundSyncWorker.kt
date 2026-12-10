@@ -29,7 +29,13 @@ internal class LiveBackgroundSyncWorker(
         val date = currentYangonDate()
         val time = LocalTime.now(YANGON)
         if (!isWorkingDay(date) || time.isBefore(MORNING_REFERENCE)) return Result.success()
-        if (liveClosedDayHoldDate(LiveClosedDayStore.load(applicationContext), date, time) != null) {
+        val heldClosedDay = liveClosedDayHoldDate(LiveClosedDayStore.load(applicationContext), date, time)
+        if (heldClosedDay != null) {
+            // A previously confirmed LIVE OFF state must also reach the Room
+            // Manual-result archive when the app has stayed closed.
+            runCatching { RoomExternalClosedDayArchive((applicationContext as LedgerApplication).container.database)
+                .saveConfirmed(heldClosedDay) }
+                .onFailure { Log.e(TAG, "Could not archive held OFF marker", it) }
             return Result.success()
         }
 
@@ -58,6 +64,10 @@ internal class LiveBackgroundSyncWorker(
                     ) != null
                 ) {
                     Result.success() // periodic work will check again
+                } else if (feed.isCloseDay) {
+                    LiveClosedDayStore.save(applicationContext, completedDate)
+                    RoomExternalClosedDayArchive(container.database).saveConfirmed(completedDate)
+                    Result.success()
                 } else {
                     val patches = buildLiveDailyResultPatches(feed, completedDate, completedTime)
                     if (patches.isNotEmpty()) {

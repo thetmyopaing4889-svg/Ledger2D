@@ -275,9 +275,10 @@ class HistoryUpdateRecoveryTest {
         assertTrue(message.contains(day.toString()))
     }
 
-    @Test fun closureHintsArePastOnlyAndNeverHideContradictoryEvidence() {
+    @Test fun closureHintsIncludeConfirmedTodayButNeverHideContradictoryEvidence() {
         val off=history(am="off",pm="off")
         assertEquals(setOf(day),historicalClosureHints(listOf(off),emptyList(),emptyList(),emptyList(),today))
+        assertEquals(setOf(today),historicalClosureHints(listOf(history(today,am="off",pm="off")),emptyList(),emptyList(),emptyList(),today))
         assertTrue(historicalClosureHints(listOf(off),listOf(daily()),emptyList(),emptyList(),today).isEmpty())
         assertTrue(historicalClosureHints(listOf(off),emptyList(),emptyList(),emptyList(),day).isEmpty())
         assertTrue(historicalClosureHints(listOf(history()),emptyList(),emptyList(),emptyList(),today).isEmpty())

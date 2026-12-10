@@ -24,6 +24,7 @@ import com.myanmar.ledger2d.feature.live.RoomWinningNumberAutoSaveBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 object LedgerApplicationContextHolder { lateinit var context: Application }
@@ -93,6 +94,12 @@ class LedgerApplication : Application() {
         LiveCollector.startOnce(
             this,
             liveRoomSaver = { patches -> container.liveResults.apply(patches) },
+            closedDayHistorySaver = { date ->
+                applicationScope.launch {
+                    runCatching { RoomExternalClosedDayArchive(container.database).saveConfirmed(date) }
+                        .onFailure { android.util.Log.e("ClosedDayArchive", "Could not save confirmed OFF marker", it) }
+                }
+            },
         )
     }
 }
