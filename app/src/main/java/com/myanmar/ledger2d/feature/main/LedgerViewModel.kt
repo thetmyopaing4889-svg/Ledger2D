@@ -595,31 +595,53 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
             val savedCommission=container.bets.getAgentCommission(agentId,date,session)
             base.withSnapshotFinancials(savedPayout,savedCommission)
         }
-    suspend fun customerReport(customerId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport = container.database.withTransaction {
-        val customer=container.customers.get(customerId) ?: return DrawReport(DrawCalculation(0,0,0,0,0,0),null,!after,after)
-        val winner=if(after) container.winners.get(date,session) else null
-        return DrawReport(customerFinancials(customer.id,date,session,winner?.digit),winner?.digit,!after||winner!=null,after)
-    }
-    suspend fun aggregateCustomerReport(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport = container.database.withTransaction {
-        val winner=if(after) container.winners.get(date,session) else null
-        return DrawReport(agentFinancials(agentId,date,session,winner?.digit),winner?.digit,!after||winner!=null,after)
-    }
-    suspend fun agentReport(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport = container.database.withTransaction {
-        val winner=if(after) container.winners.get(date,session) else null
-        return DrawReport(agentFinancials(agentId,date,session,winner?.digit),winner?.digit,!after||winner!=null,after)
-    }
+    suspend fun customerReport(customerId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport =
+        container.database.withTransaction {
+            val customer=container.customers.get(customerId)
+                ?: return@withTransaction DrawReport(DrawCalculation(0,0,0,0,0,0),null,!after,after)
+            val winner=if(after) container.winners.get(date,session) else null
+            DrawReport(customerFinancials(customer.id,date,session,winner?.digit),winner?.digit,!after||winner!=null,after)
+        }
+    suspend fun aggregateCustomerReport(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport =
+        container.database.withTransaction {
+            val winner=if(after) container.winners.get(date,session) else null
+            DrawReport(agentFinancials(agentId,date,session,winner?.digit),winner?.digit,!after||winner!=null,after)
+        }
+    suspend fun agentReport(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport =
+        container.database.withTransaction {
+            val winner=if(after) container.winners.get(date,session) else null
+            DrawReport(agentFinancials(agentId,date,session,winner?.digit),winner?.digit,!after||winner!=null,after)
+        }
     suspend fun allAgentSummaries(date:LocalDate,session:DrawSession,after:Boolean):List<ScopeSummary> = container.database.withTransaction { agents.value.mapNotNull { agent -> val report=agentReport(agent.id,date,session,after); if (!report.winnerAvailable || (report.calculation.totalBet==0L && after)) null else ScopeSummary(agent.id,agent.name,report.calculation.totalBet,report.calculation.winningStake,report.calculation.payout,report.calculation.profitLoss,report.calculation.commission) } }
     suspend fun allCustomerSummaries(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean):List<ScopeSummary> = container.database.withTransaction { container.customers.getForAgent(agentId).mapNotNull { customer -> val report=customerReport(customer.id,date,session,after); if (!report.winnerAvailable || (report.calculation.totalBet==0L && after)) null else ScopeSummary(customer.id,customer.name,report.calculation.totalBet,report.calculation.winningStake,report.calculation.payout,report.calculation.profitLoss,report.calculation.commission) } }
-    suspend fun aggregateAgentSummary(date:LocalDate,session:DrawSession,after:Boolean):ScopeSummary? = container.database.withTransaction { val reports=agents.value.map { agentReport(it.id,date,session,after) }.filter { it.winnerAvailable && (it.calculation.totalBet>0L || !after) }; if (reports.isEmpty()) return@withTransaction null; ScopeSummary(-1L,"ဒိုင်အားလုံး",reports.sumOf { it.calculation.totalBet },reports.sumOf { it.calculation.winningStake },reports.sumOf { it.calculation.payout },reports.sumOf { it.calculation.profitLoss },reports.sumOf { it.calculation.commission }) } val reports=agents.value.map { agentReport(it.id,date,session,after) }.filter { it.winnerAvailable && (it.calculation.totalBet>0L || !after) }; if (reports.isEmpty()) return null; return ScopeSummary(-1L,"ဒိုင်အားလုံး",reports.sumOf { it.calculation.totalBet },reports.sumOf { it.calculation.winningStake },reports.sumOf { it.calculation.payout },reports.sumOf { it.calculation.profitLoss },reports.sumOf { it.calculation.commission }) }
-    suspend fun aggregateCustomerSummary(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean):ScopeSummary? = container.database.withTransaction { val reports=container.customers.getForAgent(agentId).map { customerReport(it.id,date,session,after) }.filter { it.winnerAvailable && (it.calculation.totalBet>0L || !after) }; if (reports.isEmpty()) return@withTransaction null; ScopeSummary(-1L,"Customer အားလုံး",reports.sumOf { it.calculation.totalBet },reports.sumOf { it.calculation.winningStake },reports.sumOf { it.calculation.payout },reports.sumOf { it.calculation.profitLoss },reports.sumOf { it.calculation.commission }) } val reports=container.customers.getForAgent(agentId).map { customerReport(it.id,date,session,after) }.filter { it.winnerAvailable && (it.calculation.totalBet>0L || !after) }; if (reports.isEmpty()) return null; return ScopeSummary(-1L,"Customer အားလုံး",reports.sumOf { it.calculation.totalBet },reports.sumOf { it.calculation.winningStake },reports.sumOf { it.calculation.payout },reports.sumOf { it.calculation.profitLoss },reports.sumOf { it.calculation.commission }) }
+    suspend fun aggregateAgentSummary(date:LocalDate,session:DrawSession,after:Boolean):ScopeSummary? =
+        container.database.withTransaction {
+            val reports=agents.value.map { agentReport(it.id,date,session,after) }
+                .filter { it.winnerAvailable && (it.calculation.totalBet>0L || !after) }
+            if (reports.isEmpty()) return@withTransaction null
+            ScopeSummary(-1L,"ဒိုင်အားလုံး",reports.sumOf { it.calculation.totalBet },
+                reports.sumOf { it.calculation.winningStake },reports.sumOf { it.calculation.payout },
+                reports.sumOf { it.calculation.profitLoss },reports.sumOf { it.calculation.commission })
+        }
+    suspend fun aggregateCustomerSummary(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean):ScopeSummary? =
+        container.database.withTransaction {
+            val reports=container.customers.getForAgent(agentId)
+                .map { customerReport(it.id,date,session,after) }
+                .filter { it.winnerAvailable && (it.calculation.totalBet>0L || !after) }
+            if (reports.isEmpty()) return@withTransaction null
+            ScopeSummary(-1L,"Customer အားလုံး",reports.sumOf { it.calculation.totalBet },
+                reports.sumOf { it.calculation.winningStake },reports.sumOf { it.calculation.payout },
+                reports.sumOf { it.calculation.profitLoss },reports.sumOf { it.calculation.commission })
+        }
     suspend fun agentCustomerReport(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean):List<AgentCustomerReportRow> = container.database.withTransaction {
         val winner=if(after) container.winners.get(date,session) else null
-        return container.customers.getForAgent(agentId).map { customer ->
+        container.customers.getForAgent(agentId).map { customer ->
             AgentCustomerReportRow(customer,customerFinancials(customer.id,date,session,winner?.digit))
         }
     }
     suspend fun weeklyCustomerReport(customerId:Long,anyDate:LocalDate,after:Boolean):WeeklyReport = container.database.withTransaction {
-        val customer=container.customers.get(customerId) ?: return WeeklyReportCalculator().build(anyDate,emptyMap())
+        val customer=container.customers.get(customerId)
+            ?: return@withTransaction WeeklyReportCalculator().build(anyDate,emptyMap())
         val monday=anyDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
         val calculations=mutableMapOf<Pair<LocalDate,DrawSession>,DrawCalculation>()
         val winners=mutableMapOf<Pair<LocalDate,DrawSession>,String>()
@@ -634,9 +656,29 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
                 if(eligible) calculations[date to session]=customerFinancials(customer.id,date,session,if(after) winner?.digit else null)
             }
         }
-        return WeeklyReportCalculator().build(anyDate,calculations,winners)
+        WeeklyReportCalculator().build(anyDate,calculations,winners)
     }
-    suspend fun aggregateWeeklyCustomerReport(agentId:Long,anyDate:LocalDate,after:Boolean):WeeklyReport = container.database.withTransaction { val customers=container.customers.getForAgent(agentId); val reports=customers.map { weeklyCustomerReport(it.id,anyDate,after) }; if (reports.isEmpty()) return@withTransaction WeeklyReportCalculator().build(anyDate,emptyMap()); val calculations=mutableMapOf<Pair<LocalDate,DrawSession>,DrawCalculation>(); val winners=mutableMapOf<Pair<LocalDate,DrawSession>,String>(); reports.flatMap { it.rows }.groupBy { it.date to it.session }.forEach { (key, rows) -> rows.mapNotNull { it.calculation }.takeIf { it.isNotEmpty() }?.let { calcs -> calculations[key]=DrawCalculation(calcs.sumOf { it.totalBet },calcs.sumOf { it.distinctSlots },calcs.sumOf { it.winningStake },calcs.sumOf { it.payout },calcs.sumOf { it.commission },calcs.sumOf { it.profitLoss }) }; rows.mapNotNull { it.winningDigit }.firstOrNull()?.let { winners[key]=it } }; WeeklyReportCalculator().build(anyDate,calculations,winners) } val customers=container.customers.getForAgent(agentId); val reports=customers.map { weeklyCustomerReport(it.id,anyDate,after) }; if (reports.isEmpty()) return WeeklyReportCalculator().build(anyDate,emptyMap()); val calculations=mutableMapOf<Pair<LocalDate,DrawSession>,DrawCalculation>(); val winners=mutableMapOf<Pair<LocalDate,DrawSession>,String>(); reports.flatMap { it.rows }.groupBy { it.date to it.session }.forEach { (key, rows) -> rows.mapNotNull { it.calculation }.takeIf { it.isNotEmpty() }?.let { calcs -> calculations[key]=DrawCalculation(calcs.sumOf { it.totalBet },calcs.sumOf { it.distinctSlots },calcs.sumOf { it.winningStake },calcs.sumOf { it.payout },calcs.sumOf { it.commission },calcs.sumOf { it.profitLoss }) }; rows.mapNotNull { it.winningDigit }.firstOrNull()?.let { winners[key]=it } }; return WeeklyReportCalculator().build(anyDate,calculations,winners) }
+
+    suspend fun aggregateWeeklyCustomerReport(
+        agentId:Long, anyDate:LocalDate, after:Boolean,
+    ):WeeklyReport = container.database.withTransaction {
+        val customers=container.customers.getForAgent(agentId)
+        val reports=customers.map { weeklyCustomerReport(it.id,anyDate,after) }
+        if (reports.isEmpty()) return@withTransaction WeeklyReportCalculator().build(anyDate,emptyMap())
+        val calculations=mutableMapOf<Pair<LocalDate,DrawSession>,DrawCalculation>()
+        val winners=mutableMapOf<Pair<LocalDate,DrawSession>,String>()
+        reports.flatMap { it.rows }.groupBy { it.date to it.session }.forEach { (key, rows) ->
+            rows.mapNotNull { it.calculation }.takeIf { it.isNotEmpty() }?.let { calcs ->
+                calculations[key]=DrawCalculation(
+                    calcs.sumOf { it.totalBet },calcs.sumOf { it.distinctSlots },
+                    calcs.sumOf { it.winningStake },calcs.sumOf { it.payout },
+                    calcs.sumOf { it.commission },calcs.sumOf { it.profitLoss },
+                )
+            }
+            rows.mapNotNull { it.winningDigit }.firstOrNull()?.let { winners[key]=it }
+        }
+        WeeklyReportCalculator().build(anyDate,calculations,winners)
+    }
     /** Read the ACTUAL saved payout ratios, rather than inferring a weighted average. */
     suspend fun analysisSavedPayoutRates(agentId:Long,customerId:Long,date:LocalDate,session:DrawSession):List<Long> {
         val entries = if (customerId == -1L)
