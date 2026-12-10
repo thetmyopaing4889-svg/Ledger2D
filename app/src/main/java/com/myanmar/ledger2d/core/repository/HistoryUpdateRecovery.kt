@@ -155,7 +155,12 @@ internal object MissingHistoryPolicy {
         if(incoming==null)return old
         if(old==null)return incoming.takeIf { explicitClosed(it)||digit(it.morning2d)!=null||digit(it.evening2d)!=null }
         if(old.date!=incoming.date)return old
-        if(explicitClosed(incoming))return old
+        if(explicitClosed(incoming)) {
+            // A source OFF may complete a placeholder archive, but it must
+            // never replace an already saved numeric history digit.
+            if(explicitClosed(old) || digit(old.morning2d)!=null || digit(old.evening2d)!=null) return old
+            return old.copy(morning2d="off",evening2d="off")
+        }
         val am=digit(incoming.morning2d)!=null&&(digit(old.morning2d)==null||old.morning2d==incoming.morning2d)
         val pm=digit(incoming.evening2d)!=null&&(digit(old.evening2d)==null||old.evening2d==incoming.evening2d)
         fun d(a:String,b:String)=digit(a)?:digit(b)?:a
@@ -242,6 +247,17 @@ internal class HistoryUpdateRecovery(
     private val fetch:suspend(LocalDate,LocalDate)->List<HistoryResultEntity> = HistorySync::fetchRecoveryRows,
 ) {
     companion object { private val mutex=Mutex() }
+
+    /** External OFF is not allowed to outrank a user closure or saved result evidence. */
+    private suspend fun externalClosureBlocked(date:LocalDate):Boolean {
+        if(db.closedDayDao().isClosed(date)) return true
+        val daily=db.liveDailyResultDao().get(date)
+        if(DrawSession.entries.any { MissingHistoryPolicy.result(daily,it)!=null }) return true
+        return DrawSession.entries.any {
+            db.winningNumberDao().get(date,it)!=null || db.manualWinnerLockDao().get(date,it)!=null
+        }
+    }
+
     suspend fun update():HistoryRecoverySummary=withContext(Dispatchers.IO) {
         mutex.withLock {
             val today=clock()
@@ -277,7 +293,9 @@ internal class HistoryUpdateRecovery(
                 val selected=MissingHistoryPolicy.select(group)
                 if(selected.conflict)conflicts++
                 val old=dao.get(day)
-                val incoming=if(selected.closed)group.firstOrNull() else selected.row
+                val incoming=if(selected.closed) {
+                    if(!externalClosureBlocked(day)) group.firstOrNull() else null
+                } else selected.row
                 val next=MissingHistoryPolicy.fillArchive(old,incoming)
                 if(next!=null&&next!=old){dao.upsert(next);count++}
                 if(!MissingHistoryPolicy.completeHistory(next)||selected.conflict)pending++
@@ -334,7 +352,9 @@ internal class HistoryUpdateRecovery(
             for(day in archiveDays){
                 val old=historyDao.get(day)
                 val selected=source[day]
-                val incoming=if(selected?.closed==true)groups[day]?.firstOrNull() else selected?.row
+                val incoming=if(selected?.closed==true) {
+                    if(!externalClosureBlocked(day)) groups[day]?.firstOrNull() else null
+                } else selected?.row
                 val next=MissingHistoryPolicy.fillArchive(old,incoming)
                 if(next!=null&&next!=old){historyDao.upsert(next);historyChanged++}
                 if(selected?.conflict==true)conflicts.add(day)
@@ -352,8 +372,13 @@ internal class HistoryUpdateRecovery(
                     sessions.any{DrawIdentity(day,it) in currentEntries}
                 val cachedRow=historyDao.get(day)
                 if(!hasEvidence&&(selection.closed||(source[day]==null&&MissingHistoryPolicy.explicitClosed(cachedRow)))){
-                    if(selection.closed&&cachedRow==null){
-                        groups[day]?.firstOrNull()?.let{historyDao.upsert(it);historyChanged++}
+                    if(selection.closed) {
+                        if(!externalClosureBlocked(day)) {
+                            val closedRow=MissingHistoryPolicy.fillArchive(cachedRow,groups[day]?.firstOrNull())
+                            if(closedRow!=null&&closedRow!=cachedRow){historyDao.upsert(closedRow);historyChanged++}
+                        } else {
+                            conflicts.add(day)
+                        }
                     }
                     continue
                 }

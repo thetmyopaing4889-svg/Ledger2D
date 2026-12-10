@@ -155,6 +155,22 @@ class HistoryUpdateRecoveryTest {
             assertEquals("27",db.historyResultDao().get(past)?.morning2d)
         }finally{db.close()}
     }
+    @Test fun explicitOffCompletesPlaceholderWithoutLosingSavedMetadata() {
+        val old=history(am="-",pm="-").copy(morningSet="555.5",morningValue="100.2",
+            eveningSet="777.7",eveningValue="200.3")
+        val result=MissingHistoryPolicy.fillArchive(old,history(am="off",pm="off"))!!
+        assertTrue(MissingHistoryPolicy.explicitClosed(result))
+        assertEquals(old.morningSet,result.morningSet)
+        assertEquals(old.morningValue,result.morningValue)
+        assertEquals(old.eveningSet,result.eveningSet)
+        assertEquals(old.eveningValue,result.eveningValue)
+    }
+
+    @Test fun explicitOffNeverReplacesAnExistingNumericHistoryDigit() {
+        val old=history(am="27",pm="-")
+        assertEquals(old,MissingHistoryPolicy.fillArchive(old,history(am="off",pm="off")))
+    }
+
     @Test fun archiveClosurePersistsWithoutMutatingUserClosedDayTable()=runBlocking {
         start(true);val db=db()
         try{
@@ -170,6 +186,25 @@ class HistoryUpdateRecoveryTest {
         val old=daily().copy(eveningSet="999.0")
         val filled=MissingHistoryPolicy.fill(old,history(),day,2)
         assertEquals(old,filled)
+    }
+
+    @Test fun historyBackfillPromotesPlaceholderToOffButRespectsManualLock()=runBlocking {
+        start(true);val db=db()
+        try {
+            db.historyResultDao().upsert(history(am="-",pm="-"))
+            val service=HistoryUpdateRecovery(db,ctx,{today}){_,_->listOf(history(am="off",pm="off"))}
+            service.update()
+            assertTrue(MissingHistoryPolicy.explicitClosed(db.historyResultDao().get(day)))
+        } finally { db.close() }
+
+        start(true);val lockedDb=db()
+        try {
+            lockedDb.manualWinnerLockDao().upsert(ManualWinnerLockEntity(date=day,
+                session=DrawSession.MORNING,createdAt=1,updatedAt=1))
+            val service=HistoryUpdateRecovery(lockedDb,ctx,{today}){_,_->listOf(history(am="off",pm="off"))}
+            service.update()
+            assertFalse(MissingHistoryPolicy.explicitClosed(lockedDb.historyResultDao().get(day)))
+        } finally { lockedDb.close() }
     }
 
     @Test fun correctedExternalClosureIsNotPermanent()=runBlocking {
