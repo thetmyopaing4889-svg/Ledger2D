@@ -32,7 +32,8 @@ class PremiumCompletionContractTest {
         assertTrue(closed.contains("vm.addClosedDay(it)"))
         assertTrue(closed.contains("vm.removeClosedDay(day)"))
         assertTrue(closed.contains("finalPremiumGlass"))
-        val historyCards = s.substringAfter("displayWinners.groupBy").substringBefore("@Composable private fun ResultViewCard")
+        val historyCards = s.substringAfter("(displayWinners.map { it.date } + displayClosedDates)")
+            .substringBefore("@Composable private fun WinningWeekGrid")
         assertTrue(historyCards.contains("FinalPremiumPane(contentPadding = 16.dp"))
         assertFalse(historyCards.contains("ElevatedCard("))
     }

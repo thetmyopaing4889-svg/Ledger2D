@@ -283,6 +283,10 @@ class HistoryUpdateRecoveryTest {
         assertEquals(setOf(day),historicalClosureHints(listOf(off),emptyList(),emptyList(),emptyList(),day))
         assertTrue(historicalClosureHints(listOf(off),emptyList(),emptyList(),emptyList(),day.minusDays(1)).isEmpty())
         assertEquals(setOf(day),historicalClosureHints(listOf(off),listOf(daily(am=null)),emptyList(),emptyList(),today))
+        val manualWinner=WinningNumberEntity(date=day,session=DrawSession.MORNING,digit="27",createdAt=1,updatedAt=1)
+        assertTrue(historicalClosureHints(listOf(off),emptyList(),listOf(manualWinner),emptyList(),today).isEmpty())
+        val manualLock=ManualWinnerLockEntity(date=day,session=DrawSession.EVENING,createdAt=1,updatedAt=1)
+        assertTrue(historicalClosureHints(listOf(off),emptyList(),emptyList(),listOf(manualLock),today).isEmpty())
         assertTrue(historicalClosureHints(listOf(history()),emptyList(),emptyList(),emptyList(),today).isEmpty())
     }
 }
