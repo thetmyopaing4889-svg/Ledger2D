@@ -20,11 +20,13 @@ internal object DirectImportPlatform {
         c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));true
     }.getOrDefault(false)
     fun advanced(c:Context):Boolean=runCatching{
+        if(!com.myanmar.ledger2d.BuildConfig.DEBUG)return settings(c)
         if(android.os.Build.VERSION.SDK_INT<30||DirectEntryJournal.hasPendingCapture(c))return false
         c.startActivity(Intent(c,BatchActivity::class.java).setAction(BatchActivity.SETUP_ACTION));true
     }.getOrDefault(false)
     /** Explicit recovery confirmation in Compose is required before this call. */
     fun recover(c:Context):Boolean=runCatching{
+        if(!com.myanmar.ledger2d.BuildConfig.DEBUG)return settings(c)
         !CaptureService.armed()&&CapturePermission.special(c)&&
             CapturePermission.status(c)==PermissionState.Status.DISABLED&&CapturePermission.restoreOwn(c)
     }.getOrDefault(false)

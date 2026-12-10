@@ -186,7 +186,7 @@ import kotlinx.coroutines.launch
             val serviceLabel=c.getString(com.myanmar.ledger2d.R.string.app_name)
             Text("Accessibility Settings → $serviceLabel → Allow ကို ဖွင့်ပါ။")
             Text("ရွေးထားတဲ့ Chat မှာ 🍒 နှိပ်မှသာ မြင်ရတဲ့စာကို ဖုန်းထဲ ရယူမယ်။ Settings မှာ ပြန်ပိတ်နိုင်ပါတယ်။",style=MaterialTheme.typography.bodySmall)
-            if(android.os.Build.VERSION.SDK_INT>=30&&!snapshot.special)
+            if(com.myanmar.ledger2d.BuildConfig.DEBUG&&android.os.Build.VERSION.SDK_INT>=30&&!snapshot.special)
                 TextButton(onClick={dialog="";if(!DirectImportPlatform.advanced(c))unavailable()}){
                     Text("အထူး Setup (စမ်းသပ်ရန်)")
                 }

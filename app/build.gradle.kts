@@ -38,6 +38,21 @@ android {
             it.systemProperty("robolectric.dependency.repo.id","googleMavenCentralMirror")
         }
     }
+    // All-or-none environment configuration; never commit or print a signing key/password.
+    val releaseSigningValues = listOf("CHERRY_RELEASE_STORE_FILE", "CHERRY_RELEASE_STORE_PASSWORD",
+        "CHERRY_RELEASE_KEY_ALIAS", "CHERRY_RELEASE_KEY_PASSWORD").associateWith { System.getenv(it) }
+    require(releaseSigningValues.values.all { it.isNullOrBlank() } ||
+        releaseSigningValues.values.all { !it.isNullOrBlank() }) {
+        "Release signing environment must be completely configured or completely absent."
+    }
+    if (releaseSigningValues.values.all { !it.isNullOrBlank() }) {
+        signingConfigs.create("personalRelease") {
+            storeFile = file(releaseSigningValues.getValue("CHERRY_RELEASE_STORE_FILE")!!)
+            storePassword = releaseSigningValues.getValue("CHERRY_RELEASE_STORE_PASSWORD")
+            keyAlias = releaseSigningValues.getValue("CHERRY_RELEASE_KEY_ALIAS")
+            keyPassword = releaseSigningValues.getValue("CHERRY_RELEASE_KEY_PASSWORD")
+        }
+    }
     buildTypes {
         debug {
             // Preview only: install alongside the existing production Ledger2D app.
@@ -54,8 +69,19 @@ android {
             // reduced the CI artifact from about 17 MiB to about 1.5 MiB.
             isMinifyEnabled = false
             isShrinkResources = false
+            // Stable personal release: share only the direct-import source, no debug probes.
+            isDebuggable = false
+            buildConfigField("String", "SOURCE_REVISION", "\"${System.getenv("GITHUB_SHA") ?: "unknown"}\"")
+            if (signingConfigs.findByName("personalRelease") != null) {
+                signingConfig = signingConfigs.getByName("personalRelease")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+    sourceSets {
+        // Share only the direct-import implementation, not src/debug as a whole.
+        getByName("release").java.srcDir("src/debug/java/com/myanmar/cherrydirectcapture")
+        getByName("testRelease").java.srcDir("src/testDebug/java/com/myanmar/cherrydirectcapture")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -109,6 +135,10 @@ dependencies {
     debugImplementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     debugImplementation("org.conscrypt:conscrypt-android:2.5.3")
     debugImplementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
+    // Shared source compiles against its existing libraries; advanced grant is debug-only.
+    releaseImplementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    releaseImplementation("org.conscrypt:conscrypt-android:2.5.3")
+    releaseImplementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

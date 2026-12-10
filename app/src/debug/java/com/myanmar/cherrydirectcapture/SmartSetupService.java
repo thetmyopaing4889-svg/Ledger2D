@@ -37,6 +37,8 @@ public final class SmartSetupService extends Service {
     private final Runnable timeout=()->finish(false,"TIMEOUT_"+stage,"Setup အချိန်ပြည့်ပါပြီ။");
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
+        // Advanced development-permission grant remains restricted to the approved debug preview.
+        if(!com.myanmar.ledger2d.BuildConfig.DEBUG){stopSelf();return START_NOT_STICKY;}
         if(done)return START_NOT_STICKY;
         if(active==this)return START_NOT_STICKY;
         active=this;token=UUID.randomUUID().toString();
