@@ -48,7 +48,8 @@ class CherryFullProfileRestoreTest {
             photo.parentFile!!.mkdirs()
             photo.writeBytes(photoA)
             assertTrue(prefs.edit().putString("sentinel","original").commit())
-            val manager = CherryBackupManager(context,db)
+            var cleanups = 0
+            val manager = CherryBackupManager(context,db) { cleanups++ }
             val preview = manager.backup(Uri.fromFile(backup),password.toCharArray())
             assertTrue(preview.databaseRows > 0L)
             db.agentDao().upsert(db.agentDao().get(id)!!.copy(name="Modified after backup"))
@@ -59,6 +60,7 @@ class CherryFullProfileRestoreTest {
             assertEquals("Before backup",db.agentDao().get(id)!!.name)
             assertArrayEquals(photoA,photo.readBytes())
             assertEquals("original",prefs.getString("sentinel",null))
+            assertEquals(1,cleanups)
         } finally {
             prefs.edit().clear().commit()
             mediaDir.deleteRecursively()
@@ -81,7 +83,8 @@ class CherryFullProfileRestoreTest {
             val photo=ProfilePhotoStore(context).photoFile(ProfileKind.AGENT,id)
             photo.parentFile!!.mkdirs()
             photo.writeBytes(photoA)
-            val manager=CherryBackupManager(context,db)
+            var cleanups = 0
+            val manager=CherryBackupManager(context,db) { cleanups++ }
             manager.backup(Uri.fromFile(backup),password.toCharArray())
             val damaged=backup.readBytes()
             damaged[damaged.size-4] = (damaged[damaged.size-4].toInt() xor 0x40).toByte()
@@ -89,6 +92,7 @@ class CherryFullProfileRestoreTest {
             assertThrows(Exception::class.java) {
                 manager.restore(Uri.fromFile(corrupt),password.toCharArray())
             }
+            assertEquals(0,cleanups)
             assertEquals("Untouched",db.agentDao().get(id)!!.name)
             assertArrayEquals(photoA,photo.readBytes())
         } finally {
@@ -140,6 +144,39 @@ class CherryFullProfileRestoreTest {
         } finally {
             mediaDir.deleteRecursively()
             archive.delete()
+            db.close()
+        }
+    }
+
+    @Test fun pendingRestoreRecoveryRetainsOriginalDraftButCommittedRecoveryOnlyCleansDraft() = runBlocking {
+        val context=RuntimeEnvironment.getApplication() as Application
+        val db=Room.inMemoryDatabaseBuilder(context,LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val marker=File(context.noBackupFilesDir,"cherry_restore.pending")
+        val recovery=File(context.noBackupFilesDir,"cherry_pre_restore_recovery.zip")
+        val encrypted=File(context.cacheDir,"restore_recovery_fixture.cherrybackup")
+        try {
+            val id=db.agentDao().upsert(AgentEntity(name="Original",rate=80,createdAt=1,updatedAt=1))
+            CherryBackupManager(context,db).backup(Uri.fromFile(encrypted),password.toCharArray())
+            encrypted.inputStream().use { input ->
+                recovery.outputStream().use { output -> CherryBackupCipher.decrypt(input,output,password.toCharArray()) }
+            }
+            db.agentDao().upsert(db.agentDao().get(id)!!.copy(name="Interrupted"))
+            marker.writeText("pending")
+            var cleanups=0
+            assertTrue(CherryBackupManager.recoverIfPending(context,db){cleanups++})
+            assertEquals("Original",db.agentDao().get(id)!!.name)
+            assertEquals(0,cleanups)
+            db.agentDao().upsert(db.agentDao().get(id)!!.copy(name="Committed"))
+            marker.writeText("committed")
+            assertTrue(CherryBackupManager.recoverIfPending(context,db){cleanups++})
+            assertEquals("Committed",db.agentDao().get(id)!!.name)
+            assertEquals(1,cleanups)
+            assertFalse(marker.exists())
+        } finally {
+            marker.delete()
+            recovery.delete()
+            encrypted.delete()
             db.close()
         }
     }

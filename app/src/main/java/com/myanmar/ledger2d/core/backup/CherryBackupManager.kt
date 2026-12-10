@@ -62,14 +62,20 @@ internal class CherryBackupManager(
                     File(context.noBackupFilesDir,"cherry_recovery_staging.zip").delete()
                     return@synchronized false
                 }
+                // A committed marker means the replacement data is already durable.
+                // Retry only draft cleanup, never roll back the successful restore.
+                if (manager.marker.readText() == "committed") {
+                    manager.afterRestoreCommitted()
+                    check(manager.marker.delete()) { "Cannot finalize committed restore" }
+                    manager.recovery.delete()
+                    return@synchronized true
+                }
                 check(manager.recovery.isFile) {
                     "Incomplete restore without recovery file; refusing to open ledger"
                 }
                 val old=manager.inspectPlainArchive(manager.recovery)
                 manager.applyPlainArchive(manager.recovery,old.preferences)
-                // The interrupted restore was rolled back to its recovery archive;
-                // discard only uncommitted direct-entry text from the abandoned state.
-                manager.afterRestoreCommitted()
+                // Pending restore rolled back: retain the original draft.
                 check(manager.marker.delete()) { "Cannot finalize restore recovery" }
                 manager.recovery.delete()
                 true
@@ -306,9 +312,15 @@ internal class CherryBackupManager(
                 }
                 try {
                     applyPlainArchive(incoming,inspected.preferences)
-                    // Clear the non-backed-up Quick Entry journal only after the
-                    // replacement database/preferences/photos have committed.
-                    afterRestoreCommitted()
+                    // Atomically distinguish committed restore from pending rollback.
+                    val committed = File(context.noBackupFilesDir,"cherry_restore.commit_stage")
+                    try {
+                        FileOutputStream(committed).use { output ->
+                            output.write("committed".toByteArray(Charsets.UTF_8))
+                            output.fd.sync()
+                        }
+                        check(committed.renameTo(marker)) { "Cannot mark restore committed" }
+                    } finally { committed.delete() }
                 } catch(error:Exception) {
                     try {
                         val old=inspectPlainArchive(recovery)
@@ -322,6 +334,8 @@ internal class CherryBackupManager(
                     recovery.delete()
                     throw error
                 }
+                // Keep the committed marker until cleanup succeeds; startup can retry.
+                afterRestoreCommitted()
                 check(marker.delete()) { "Restore recovery marker could not be finalized" }
                 recovery.delete()
                 inspected.preview
