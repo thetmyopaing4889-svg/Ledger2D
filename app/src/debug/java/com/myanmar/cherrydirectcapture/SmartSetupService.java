@@ -21,7 +21,7 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 /**
  * Temporary, isolated user-started setup process. No general-purpose shell UI,
  * no remote host selection, no stored ADB key, no capture or chat access.
- * ADB runs one fixed development-permission grant for this test package.
+ * ADB runs one fixed permission grant for this app package.
  */
 public final class SmartSetupService extends Service {
     private static final int ID=7181, RESULT=7182;
@@ -37,8 +37,8 @@ public final class SmartSetupService extends Service {
     private final Runnable timeout=()->finish(false,"TIMEOUT_"+stage,"Setup အချိန်ပြည့်ပါပြီ။");
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        // Advanced development-permission grant remains restricted to the approved debug preview.
-        if(!com.myanmar.ledger2d.BuildConfig.DEBUG){stopSelf();return START_NOT_STICKY;}
+        // This isolated service is reached only from the foreground Smart Setup screen
+        // after an explicit user action; it performs one fixed grant for this app only.
         if(done)return START_NOT_STICKY;
         if(active==this)return START_NOT_STICKY;
         active=this;token=UUID.randomUUID().toString();
@@ -122,7 +122,10 @@ public final class SmartSetupService extends Service {
                     if(!adb.connect("127.0.0.1",connect)&&!adb.isConnected())
                         throw new java.io.IOException("Connect failed");
                     progress("GRANT_"+attempt);
-                    if(!"com.myanmar.ledger2d.messengerevidence".equals(getPackageName()))throw new SecurityException("Unexpected package");
+                    String packageName=getPackageName();
+                    if(!"com.myanmar.ledger2d".equals(packageName)&&
+                        !"com.myanmar.ledger2d.messengerevidence".equals(packageName))
+                        throw new SecurityException("Unexpected package");
                     result=grant(adb);
                     if("GRANTED".equals(result)||"GRANT_DENIED".equals(result)||"MANIFEST_ERROR".equals(result)
                         ||"PACKAGE_ERROR".equals(result)||"GRANT_TIMEOUT".equals(result))break;
@@ -147,7 +150,7 @@ public final class SmartSetupService extends Service {
         Future<String> future=reader.submit(()->{
             StringBuilder output=new StringBuilder();
             // Fixed user-authorized local grant only. No user data reaches the shell.
-            try(AdbStream stream=adb.openStream("shell:pm grant com.myanmar.ledger2d.messengerevidence android.permission.WRITE_SECURE_SETTINGS 2>&1; echo CHERRY_EXIT:$?")){
+            try(AdbStream stream=adb.openStream("shell:pm grant "+getPackageName()+" android.permission.WRITE_SECURE_SETTINGS 2>&1; echo CHERRY_EXIT:$?")){
                 byte[] bytes=new byte[512];
                 while(output.length()<8192&&!Thread.currentThread().isInterrupted()){
                     int n;
