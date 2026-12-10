@@ -34,7 +34,7 @@ class ManagementSelectionUiContractTest {
             .substringBefore("fun SimpleListScreen(")
         assertTrue(settings.contains("cherryManagementScreenBackground()"))
         assertEquals(3, Regex("FinalPremiumPane").findAll(settings).count())
-        assertTrue(settings.contains("contentPadding = 0.dp, itemSpacing = 0.dp"))
+        assertTrue(settings.contains("contentPadding = 4.dp, itemSpacing = 0.dp"))
         assertEquals(2, Regex("PremiumScopeDropdown").findAll(settings).count())
         assertTrue(settings.contains("language.setDefaultAgent(it)"))
         assertTrue(settings.contains("language.setDefaultCustomer(it)"))
@@ -46,7 +46,9 @@ class ManagementSelectionUiContractTest {
         assertTrue(settings.contains("CherryBackupSettings()"))
         assertTrue(settings.contains("language.set(\"my\")"))
         assertTrue(settings.contains("language.set(\"en\")"))
-        assertTrue(settings.contains("ListItemDefaults.colors(containerColor = Color.Transparent)"))
+        assertTrue(settings.contains("SettingsActionPair("))
+        assertTrue(settings.contains("radioGroup = true"))
+        assertEquals(2, Regex("SettingsLanguageChoice").findAll(settings).count())
         assertEquals(2, Regex("avatar\\s*=\\s*\\{\\s*photoId").findAll(settings).count())
     }
 

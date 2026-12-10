@@ -136,7 +136,8 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 item {
                     PremiumScopeDropdown(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်ရွေးရန်"), selectedName,
                         listOf(-1L to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်အားလုံး")) + agents.map { it.id to it.name },
-                        agentId, modifier = Modifier.finalPremiumGlass(premiumSelectorShape, 1.dp), avatar = { photoId -> CherryProfileAvatar(vm.profilePhotos,com.myanmar.ledger2d.core.profile.ProfileKind.AGENT,photoId,Modifier.size(32.dp)) }) { agentId = it }
+                        agentId, avatar = { photoId -> CherryProfileAvatar(vm.profilePhotos,com.myanmar.ledger2d.core.profile.ProfileKind.AGENT,photoId,Modifier.size(32.dp)) },
+                        modifier = Modifier.finalPremiumGlass(premiumSelectorShape, 1.dp)) { agentId = it }
                 }
                 item {
                     Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကြိမ်ရွေးရန်"), fontWeight = FontWeight.SemiBold)

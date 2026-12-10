@@ -22,10 +22,11 @@ class FinalPremiumPolishContractTest {
     @Test fun settingsBackupControlsKeepExistingSafetyAndGeometry() {
         val settings = read("Screens.kt").substringAfter("fun SettingsScreen(")
         val backup = read("CherryBackupSettings.kt")
-        assertTrue(settings.contains("FinalPremiumPane(contentPadding = 0.dp, itemSpacing = 0.dp)"))
+        assertTrue(settings.contains("FinalPremiumPane(contentPadding = 4.dp, itemSpacing = 0.dp)"))
         assertTrue(settings.contains("onClick = vm::updateHistory"))
         assertTrue(settings.contains("CherryBackupSettings()"))
-        assertTrue(backup.contains("Modifier.fillMaxWidth().padding(14.dp)"))
+        assertTrue(backup.contains("Modifier.fillMaxWidth().padding(10.dp)"))
+        assertTrue(backup.contains("SettingsActionPair("))
         assertTrue(backup.contains("FinalPremiumOutlinedButton(onClick="))
         assertTrue(backup.contains("enabled=!busy&&!restartNeeded"))
         assertTrue(backup.contains("password.length>=8"))

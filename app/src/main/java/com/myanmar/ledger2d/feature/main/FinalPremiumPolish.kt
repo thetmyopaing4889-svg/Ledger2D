@@ -96,7 +96,8 @@ internal fun FinalPremiumSelectionButton(onClick: () -> Unit, modifier: Modifier
 
 @Composable
 internal fun FinalPremiumOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier,
-    enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    enabled: Boolean = true, contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(50)
     val decorated = if (enabled) modifier.finalPremiumPress(interaction)
@@ -104,6 +105,7 @@ internal fun FinalPremiumOutlinedButton(onClick: () -> Unit, modifier: Modifier 
     OutlinedButton(onClick = finalPremiumFeedback(onClick), modifier = decorated,
         enabled = enabled, interactionSource = interaction, shape = shape,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.PrimaryDeep),
+        contentPadding = contentPadding,
         border = if (enabled) BorderStroke(1.dp, Color(0xFFD8A0B7)) else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .12f)),
         content = content)
 }

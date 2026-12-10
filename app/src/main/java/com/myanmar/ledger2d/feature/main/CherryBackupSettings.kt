@@ -109,42 +109,44 @@ internal fun CherryBackupSettings() {
         }
     }
 
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
         Text(tr("ဒေတာသိမ်းဆည်းခြင်း","Backup and restore"),
             style=MaterialTheme.typography.titleMedium,
             color=AppColors.PrimaryDeep,fontWeight=FontWeight.Bold)
         Surface(shape=RoundedCornerShape(16.dp), color=Color.Transparent,
             modifier=Modifier.fillMaxWidth().finalPremiumGlass(RoundedCornerShape(16.dp), 3.dp),
             border=BorderStroke(1.dp,Color.White)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp),
-                verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                FinalPremiumOutlinedButton(onClick={mode="backup";error=null;status=null},
-                    enabled=!busy&&!restartNeeded,modifier=Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.CloudDownload,null,Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Backup သိမ်းရန်","Save full backup"))
-                }
-                FinalPremiumOutlinedButton(onClick={mode="restore";error=null;status=null},
-                    enabled=!busy&&!restartNeeded,modifier=Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.CloudUpload,null,Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Restore ပြန်လုပ်ရန်","Restore full backup"))
-                }
+            Column(Modifier.fillMaxWidth().padding(10.dp),
+                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                SettingsActionPair(
+                    first = { modifier ->
+                        FinalPremiumOutlinedButton(onClick={mode="backup";error=null;status=null},
+                            enabled=!busy&&!restartNeeded,modifier=modifier.heightIn(min=48.dp),
+                            contentPadding=PaddingValues(horizontal=8.dp, vertical=6.dp)) {
+                            Icon(Icons.Default.CloudDownload,null,Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(tr("Backup သိမ်းရန်","Save backup"), style=MaterialTheme.typography.bodyMedium)
+                        }
+                    },
+                    second = { modifier ->
+                        FinalPremiumOutlinedButton(onClick={mode="restore";error=null;status=null},
+                            enabled=!busy&&!restartNeeded,modifier=modifier.heightIn(min=48.dp),
+                            contentPadding=PaddingValues(horizontal=8.dp, vertical=6.dp)) {
+                            Icon(Icons.Default.CloudUpload,null,Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(tr("Restore ပြန်ရန်","Restore backup"), style=MaterialTheme.typography.bodyMedium)
+                        }
+                    },
+                )
                 Row(verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.Lock,null,tint=AppColors.PrimaryDeep,
                         modifier=Modifier.size(16.dp))
-                    Text(tr("Password ဖြင့်ကာကွယ်ထားသော Backup ဖိုင်",
-                        "Password-protected encrypted archive"),
+                    Text(tr("Password ဖြင့် ကာကွယ်ထားသည်",
+                        "Password-protected archive"),
                         style=MaterialTheme.typography.bodySmall,
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(tr(
-                    "ဒိုင်/ထိုးသား၊ ငွေစာရင်း၊ ရလဒ်၊ Formula ရွေးချယ်မှု၊ " +
-                        "ရှာဖွေမှတ်တမ်းနှင့် အောင်ချက်ဒေတာများ ပါဝင်သည်။",
-                    "Includes ledger, results, formula choices, search checkpoints and success records."),
-                    style=MaterialTheme.typography.bodySmall,
-                    color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if(busy) {
@@ -206,6 +208,11 @@ internal fun CherryBackupSettings() {
                         shape=premiumSelectorShape, colors=premiumSelectorColors(),
                         visualTransformation=PasswordVisualTransformation())
                     if(backingUp) {
+                        Text(tr(
+                            "ဒိုင်/ထိုးသား၊ ငွေစာရင်း၊ ရလဒ်၊ Formula ရွေးချယ်မှု၊ " +
+                                "ရှာဖွေမှတ်တမ်းနှင့် အောင်ချက်ဒေတာများ ပါဝင်သည်။",
+                            "Includes ledger, results, formula choices, search checkpoints and success records."),
+                            style=MaterialTheme.typography.bodySmall)
                         OutlinedTextField(repeatPassword,{repeatPassword=it},singleLine=true,
                             label={Text(tr("Password ထပ်ရိုက်ပါ","Confirm password"))},
                             shape=premiumSelectorShape, colors=premiumSelectorColors(),

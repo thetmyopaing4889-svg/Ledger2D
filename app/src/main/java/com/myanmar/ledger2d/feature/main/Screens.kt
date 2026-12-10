@@ -2361,8 +2361,8 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
         Column(
             Modifier.fillMaxSize().padding(p).cherryManagementScreenBackground()
                 .verticalScroll(rememberScrollState())
-                .padding(AppDimens.screen).padding(bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
                 language.text("အမြဲပြမည့် ရွေးချယ်မှုများ", "Default workspace selection"),
@@ -2370,12 +2370,12 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
             )
             Text(
                 language.text(
-                    "လုပ်ဆောင်ချက်များတွင် ရွေးထားသော ဒိုင်နှင့် ထိုးသားကို အလိုအလျောက်ပြပေးမည်။",
-                    "These selections appear automatically in every dashboard feature.",
+                    "ရွေးထားသော ဒိုင်၊ ထိုးသားကို အလိုအလျောက်ပြမည်။",
+                    "Show the selected agent and customer automatically.",
                 ),
                 style = helperTypography, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FinalPremiumPane {
+            FinalPremiumPane(contentPadding = 10.dp, itemSpacing = 6.dp) {
                 PremiumScopeDropdown(
                     language.text("Agent ရွေးရန်", "Select agent"),
                     defaultAgent?.name ?: language.text("ဒိုင်ရွေးရန်", "Select agent"),
@@ -2399,19 +2399,19 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 language.text("အတိတ်ရလဒ်များ", "Historical results"),
                 style = sectionTypography, color = AppColors.PrimaryDeep,
             )
-            FinalPremiumPane {
+            FinalPremiumPane(contentPadding = 10.dp, itemSpacing = 6.dp) {
                 val historyUpdate by vm.historyUpdate.collectAsStateWithLifecycle()
                 FinalPremiumSelectionButton(
                     onClick = vm::updateHistory,
                     enabled = historyUpdate !is HistoryUpdateState.Working,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Text(language.text("အတိတ်ရလဒ်များ အပ်ဒိတ်လုပ်ရန်", "Update historical results"))
                 }
                 when (val state = historyUpdate) {
                     HistoryUpdateState.Idle -> Text(
-                        language.text("မနေ့အထိ လိုအပ်သော ရလဒ်မှတ်တမ်းများကို ဖြည့်စွက်မည်။",
-                            "Fill missing result records through yesterday."),
+                        language.text("မနေ့အထိ လိုနေသော ရလဒ်များ ဖြည့်မည်။",
+                            "Fill missing results through yesterday."),
                         style = helperTypography, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     HistoryUpdateState.Working -> Text(
@@ -2434,25 +2434,19 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 language.text("ဘာသာစကား", "Language"),
                 style = sectionTypography, color = AppColors.PrimaryDeep,
             )
-            FinalPremiumPane(contentPadding = 0.dp, itemSpacing = 0.dp) {
-                ListItem(
-                    headlineContent = { Text(language.translate("မြန်မာ")) },
-                    leadingContent = { RadioButton(language.code == "my", finalPremiumFeedback { language.set("my") },
-                        colors = RadioButtonDefaults.colors(selectedColor = AppColors.PrimaryDeep)) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-                ListItem(
-                    headlineContent = { Text(language.translate("English")) },
-                    leadingContent = { RadioButton(language.code == "en", finalPremiumFeedback { language.set("en") },
-                        colors = RadioButtonDefaults.colors(selectedColor = AppColors.PrimaryDeep)) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            FinalPremiumPane(contentPadding = 4.dp, itemSpacing = 0.dp) {
+                SettingsActionPair(
+                    radioGroup = true,
+                    first = { modifier ->
+                        SettingsLanguageChoice(language.translate("မြန်မာ"), language.code == "my",
+                            modifier) { language.set("my") }
+                    },
+                    second = { modifier ->
+                        SettingsLanguageChoice(language.translate("English"), language.code == "en",
+                            modifier) { language.set("en") }
+                    },
                 )
             }
-            Text(
-                language.text("ဘာသာစကားပြောင်းလဲမှုသည် ချက်ချင်းအကျိုးသက်ရောက်ပါမည်။",
-                    "Language changes apply immediately across the app."),
-                style = helperTypography, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
