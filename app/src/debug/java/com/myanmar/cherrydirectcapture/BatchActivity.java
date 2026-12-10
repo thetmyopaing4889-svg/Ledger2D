@@ -100,7 +100,7 @@ public final class BatchActivity extends Activity {
             label("စာဖမ်းယူခွင့် အဆင်ပြေပါပြီ။",16);
         }else{
             if(CapturePermission.special(this))button("စာဖမ်းယူခွင့် ဖွင့်ရန်",v->permissionAction());
-            else if(BuildConfig.DEBUG&&android.os.Build.VERSION.SDK_INT>=30)button("Smart Setup",v->smartSetup());
+            else if(android.os.Build.VERSION.SDK_INT>=30)button("Smart Setup",v->smartSetup());
             String last=SetupProgress.read(this);
             if(!"NOT_STARTED".equals(last)&&!"GRANTED".equals(last))label(SetupProgress.message(last),13);
             button("Android Accessibility Settings",v->openAccessibilitySettings());
@@ -120,7 +120,7 @@ public final class BatchActivity extends Activity {
         panel.addView(permissionLabel);panel.addView(permissionButton);
         connectionDeadline=android.os.SystemClock.uptimeMillis()+8000;
         refreshPermissionUi();
-        if(BuildConfig.DEBUG&&!CaptureService.armed()&&android.os.Build.VERSION.SDK_INT>=30&&!CapturePermission.special(this)){
+        if(!CaptureService.armed()&&android.os.Build.VERSION.SDK_INT>=30&&!CapturePermission.special(this)){
             String last=SetupProgress.read(this);
             if(!"NOT_STARTED".equals(last)&&!"GRANTED".equals(last))label(SetupProgress.message(last),13);
             button("Smart Permission Setup",v->smartSetup());
@@ -157,17 +157,15 @@ public final class BatchActivity extends Activity {
     }
     private void permissionAction(){
         PermissionState.Status status=CapturePermission.status(this);
-        if(status==PermissionState.Status.DISABLED&&!BuildConfig.DEBUG){openAccessibilitySettings();return;}
         if(status==PermissionState.Status.DISABLED){if(CapturePermission.special(this))restorePermission(null);else dialog().setTitle("Permission ဖွင့်ရန်").setMessage("Smart Permission မရရှိသေးပါ။ ပုံမှန် Accessibility Settings သို့မဟုတ် Smart Setup ရွေးပါ။").setNegativeButton("မလုပ်တော့ပါ",null).setNeutralButton("Settings",(d,w)->openAccessibilitySettings()).setPositiveButton("Smart Setup",(d,w)->{if(android.os.Build.VERSION.SDK_INT>=30)smartSetup();else openAccessibilitySettings();}).show();}
         else if(status!=PermissionState.Status.READY)showConnection(null);
         else refreshPermissionUi();
     }
     private static final int NOTIFICATION_REQUEST=718;
     private void smartSetup(){
-        if(!BuildConfig.DEBUG){openAccessibilitySettings();return;}
         if(CapturePermission.special(this)){draw();return;}
         dialog().setTitle("Smart Permission Setup")
-            .setMessage("ကိုယ်ပိုင်ဖုန်းအတွက် Android Wireless Debugging ဖြင့် Cherry ကို System Settings ပြင်နိုင်သော အထူးအခွင့်အရေး တစ်ကြိမ်ပေးမည်။ အခွင့်အရေးကျယ်သောကြောင့် ယုံကြည်ရသော Test APK တွင်သာ သုံးပါ။ Wi-Fi ချိတ်ပါ။ Redmi/HyperOS တွင် ADB grant အတွက် USB debugging (Security settings) လိုနိုင်ပါသည်။ ၎င်းသည် အခွင့်အရေးကျယ်သော setting ဖြစ်ပြီး ကိုယ်တိုင်ဆုံးဖြတ်ပါ။ Developer options > Wireless debugging > Pair device with pairing code ဖွင့်ပြီး Cherry notification တွင် code ၆ လုံးထည့်ပါ။ Auto discovery မရမှ code + pairing port + connect port ကို space ခြားထည့်ပါ။ Setup ပြီးပါက Wireless debugging နှင့် ဖွင့်ခဲ့သော Security settings ကို ပိတ်ပြီး Cherry pairing ကို Forget လုပ်ပါ။ အနီရောင် Import ပြန်ဖွင့်ရန် ခလုတ်ကို ကိုယ်တိုင်နှိပ်မှ Cherry ၏ စာဖမ်းခွင့်ကို ပြန်ဖွင့်နိုင်သည်။ အလိုအလျောက် ပြန်ဖွင့်မည်မဟုတ်ပါ။ စာသားများ မပို့ပါ။")
+            .setMessage("ကိုယ်ပိုင်ဖုန်းအတွက် Android Wireless Debugging ဖြင့် Cherry ကို System Settings ပြင်နိုင်သော အထူးအခွင့်အရေး တစ်ကြိမ်ပေးမည်။ အခွင့်အရေးကျယ်သောကြောင့် ကိုယ်ပိုင်အသုံးပြုရန် ယုံကြည်ရသော Cherry APK တွင်သာ သုံးပါ။ Wi-Fi ချိတ်ပါ။ Redmi/HyperOS တွင် ADB grant အတွက် USB debugging (Security settings) လိုနိုင်ပါသည်။ ၎င်းသည် အခွင့်အရေးကျယ်သော setting ဖြစ်ပြီး ကိုယ်တိုင်ဆုံးဖြတ်ပါ။ Developer options > Wireless debugging > Pair device with pairing code ဖွင့်ပြီး Cherry notification တွင် code ၆ လုံးထည့်ပါ။ Auto discovery မရမှ code + pairing port + connect port ကို space ခြားထည့်ပါ။ Setup ပြီးပါက Wireless debugging နှင့် ဖွင့်ခဲ့သော Security settings ကို ပိတ်ပြီး Cherry pairing ကို Forget လုပ်ပါ။ အနီရောင် Import ပြန်ဖွင့်ရန် ခလုတ်ကို ကိုယ်တိုင်နှိပ်မှ Cherry ၏ စာဖမ်းခွင့်ကို ပြန်ဖွင့်နိုင်သည်။ အလိုအလျောက် ပြန်ဖွင့်မည်မဟုတ်ပါ။ စာသားများ မပို့ပါ။")
             .setNegativeButton("မလုပ်တော့ပါ",null).setPositiveButton("စတင်မည်",(d,w)->{
                 if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFICATION_REQUEST);
@@ -182,7 +180,6 @@ public final class BatchActivity extends Activity {
         }
     }
     private void launchSmartSetup(){
-        if(!BuildConfig.DEBUG){openAccessibilitySettings();return;}
         if(android.os.Build.VERSION.SDK_INT<30||CapturePermission.special(this))return;
         if(!getSystemService(NotificationManager.class).areNotificationsEnabled()){
             dialog().setMessage("Cherry notification ကို ဖွင့်ပေးပါ။").setPositiveButton("OK",null).show();return;
