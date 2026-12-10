@@ -70,6 +70,7 @@ import com.myanmar.ledger2d.core.database.LiveDailyResultEntity
 import com.myanmar.ledger2d.core.domain.DeviceCalendar
 import com.myanmar.ledger2d.core.design.AppColors
 import com.myanmar.ledger2d.core.design.LocalLanguage
+import com.myanmar.ledger2d.core.repository.historicalClosureHints
 import com.myanmar.ledger2d.feature.main.OperationalScaffold
 import com.myanmar.ledger2d.feature.main.cherryFinancialBackground
 import java.time.DayOfWeek
@@ -100,6 +101,7 @@ private data class CalendarResult(
     val internet930: String?,
     val modern200: String?,
     val internet200: String?,
+    val isClosedDay: Boolean = false,
 )
 
 private fun HistoryResultEntity.toCalendarResult() = CalendarResult(
@@ -187,6 +189,7 @@ fun LiveScreen(
     // Leave today's LIVE row and collector/SET state completely unchanged.
     val calendarToday = currentYangonDate()
     val calendarResults = remember(history, liveResults, calendarWinners, calendarLocks, calendarToday) {
+        val externalClosed = historicalClosureHints(history,liveResults,calendarWinners,calendarLocks,calendarToday)
         val byDate = linkedMapOf<LocalDate, CalendarResult>()
         val archive = history.associateBy { it.date }
         history.forEach { byDate[it.date] = it.toCalendarResult() }
@@ -196,7 +199,22 @@ fun LiveScreen(
         }
         val winnerByDate=calendarWinners.groupBy{it.date}
         val locksByDate=calendarLocks.groupBy{it.date}
-        byDate.values.map{row->
+        byDate.values.map{raw->
+            val closed = raw.date in externalClosed
+            val offArchive = archive[raw.date]?.let {
+                it.morning2d.trim().equals("off",true) && it.evening2d.trim().equals("off",true)
+            } == true
+            // Normalize the external sentinel only; never replace valid daily digits.
+            fun displayDigit(digit:String?, draw:com.myanmar.ledger2d.core.model.DrawSession):String? {
+                val actual=digit?.takeUnless { it.trim().equals("off",true) }
+                if (closed || !offArchive || (actual != null && isValidLive2d(actual))) return actual
+                return winnerByDate[raw.date].orEmpty().firstOrNull { it.session == draw }?.digit ?: actual
+            }
+            val row = raw.copy(
+                morning2d = displayDigit(raw.morning2d,com.myanmar.ledger2d.core.model.DrawSession.MORNING),
+                evening2d = displayDigit(raw.evening2d,com.myanmar.ledger2d.core.model.DrawSession.EVENING),
+                isClosedDay = closed,
+            )
             if(!row.date.isBefore(calendarToday))row else {
                 val winners=winnerByDate[row.date].orEmpty()
                 val locks=locksByDate[row.date].orEmpty()
@@ -503,13 +521,13 @@ private fun LiveCalendar(
                                     )
                                 }
                                 Text(
-                                    result?.morning2d ?: PENDING,
+                                    if (result?.isClosedDay == true) "OFF" else result?.morning2d ?: PENDING,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Black,
                                     color = if (result != null) AppColors.PrimaryDeep else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text(
-                                    result?.evening2d ?: PENDING,
+                                    if (result?.isClosedDay == true) "OFF" else result?.evening2d ?: PENDING,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Black,
                                     color = if (result != null) AppColors.PrimaryDeep else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -565,8 +583,17 @@ private fun LiveCalendarDetail(
             Spacer(Modifier.size(44.dp))
         }
 
-        LiveDetailResultCard("12:01 PM", result?.morningSet ?: PENDING, result?.morningValue ?: PENDING, result?.morning2d ?: PENDING)
-        LiveDetailResultCard("4:30 PM", result?.eveningSet ?: PENDING, result?.eveningValue ?: PENDING, result?.evening2d ?: PENDING)
+        if (result?.isClosedDay == true) {
+            ClosedDayNotice(LocalLanguage.current.text("ဒီရက်သည် 2D ပိတ်ရက်ဖြစ်ပါသည်","This date is a 2D closed day"))
+        }
+        LiveDetailResultCard("12:01 PM",
+            if (result?.isClosedDay == true) PENDING else result?.morningSet ?: PENDING,
+            if (result?.isClosedDay == true) PENDING else result?.morningValue ?: PENDING,
+            if (result?.isClosedDay == true) "OFF" else result?.morning2d ?: PENDING)
+        LiveDetailResultCard("4:30 PM",
+            if (result?.isClosedDay == true) PENDING else result?.eveningSet ?: PENDING,
+            if (result?.isClosedDay == true) PENDING else result?.eveningValue ?: PENDING,
+            if (result?.isClosedDay == true) "OFF" else result?.evening2d ?: PENDING)
 
         Card(
             Modifier.fillMaxWidth(),

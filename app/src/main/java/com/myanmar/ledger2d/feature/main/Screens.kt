@@ -72,6 +72,7 @@ import com.myanmar.ledger2d.core.model.DrawSession
 import com.myanmar.ledger2d.core.repository.DirectEntryDraft
 import com.myanmar.ledger2d.core.repository.DirectBatchPreview
 import com.myanmar.ledger2d.core.repository.DirectDraftState
+import com.myanmar.ledger2d.core.repository.historicalClosureHints
 import com.myanmar.ledger2d.core.profile.ProfileKind
 import com.myanmar.ledger2d.core.profile.ProfilePhotoChange
 import java.text.NumberFormat
@@ -533,7 +534,11 @@ fun transactionDisplayText(format: String, raw: String): String {
     val winners by vm.winners.collectAsStateWithLifecycle(); val history by vm.historyResults.collectAsStateWithLifecycle(); val closedDays by vm.closedDays.collectAsStateWithLifecycle()
     val recoveredDaily by vm.dailyResults.collectAsStateWithLifecycle()
     val recoveryLocks by vm.historyManualLocks.collectAsStateWithLifecycle()
-    val priorDaily=priorDailyDisplayDigits(recoveredDaily,recoveryLocks,java.time.LocalDate.now(java.time.ZoneId.of("Asia/Yangon")))
+    val displayToday=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Yangon"))
+    val priorDaily=priorDailyDisplayDigits(recoveredDaily,recoveryLocks,displayToday)
+    val externalClosed=remember(history,recoveredDaily,winners,recoveryLocks,displayToday) {
+        historicalClosureHints(history,recoveredDaily,winners,recoveryLocks,displayToday)
+    }
     val currentMonday=DeviceCalendar.today().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)); var weekOffset by remember{mutableIntStateOf(0)}; val monday=currentMonday.plusWeeks(weekOffset.toLong())
     val winnerMap = buildMap<Pair<LocalDate,DrawSession>,String> {
         history.forEach { h ->
@@ -543,7 +548,7 @@ fun transactionDisplayText(format: String, raw: String): String {
         putAll(priorDaily)
         recoveryLocks.forEach{remove(it.date to it.session)}
         winners.forEach { put(it.date to it.session, it.digit) }
-    }; val closedSet=closedDays.map{it.date}.toSet(); val revision by vm.revision.collectAsStateWithLifecycle()
+    }; val closedSet=closedDays.map{it.date}.toSet()+externalClosed; val revision by vm.revision.collectAsStateWithLifecycle()
     var selectedDraw by remember { mutableStateOf<Pair<LocalDate, DrawSession>?>(null) }
     val weekEnd=monday.plusDays(4); val weekLabel="${monday.format(java.time.format.DateTimeFormatter.ofPattern("d MMM",Locale.ENGLISH))} – ${weekEnd.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy",Locale.ENGLISH))}"
     // Draw the transparent weekly grid on one glass pane, not a nested Card surface.
@@ -1897,6 +1902,10 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
     val recoveredDaily by vm.dailyResults.collectAsStateWithLifecycle()
     val recoveryLocks by vm.historyManualLocks.collectAsStateWithLifecycle()
     val displayToday=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Yangon"))
+    val displayClosedDates=remember(closedDays,historyResults,recoveredDaily,winners,recoveryLocks,displayToday) {
+        closedDays.map { it.date }.toSet() +
+            historicalClosureHints(historyResults,recoveredDaily,winners,recoveryLocks,displayToday)
+    }
     val displayWinners = remember(winners, historyResults, recoveredDaily, recoveryLocks, displayToday) {
         buildMap<Pair<LocalDate, DrawSession>, WinningNumberEntity> {
             historyResults.forEach { h ->
@@ -1976,22 +1985,23 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(when(resultView) { "daily" -> "ရက်အလိုက်ရလဒ်"; "weekly" -> "အပတ်စဉ်ရလဒ်"; else -> "လစဉ်ရလဒ်" }), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); FinalPremiumTextButton({ resultView = ""; showForm = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြန်ထည့်ရန်")) } } }
                 item {
                     when (resultView) {
-                        "daily" -> WinningDayCard(selected, displayWinners.filter { it.date == selected }, closedDays.any { it.date == selected })
+                        "daily" -> WinningDayCard(selected, displayWinners.filter { it.date == selected }, selected in displayClosedDates)
                         "weekly" -> {
                             val monday = selected.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                            WinningWeekGrid(monday, displayWinners, closedDays)
+                            WinningWeekGrid(monday, displayWinners, displayClosedDates)
                         }
                         else -> {
                             val first = selected.withDayOfMonth(1)
                             val last = selected.withDayOfMonth(selected.lengthOfMonth())
-                            WinningMonthGrid(first, last, displayWinners, closedDays)
+                            WinningMonthGrid(first, last, displayWinners, displayClosedDates)
                         }
                     }
                 }
-            } else if (mode == "view" && displayWinners.isEmpty()) {
+            } else if (mode == "view" && displayWinners.isEmpty() && displayClosedDates.isEmpty()) {
                 item { EmptyState(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မှတ်တမ်းမရှိသေးပါ"), "အသစ်ထည့်ရန်မှ ပေါက်ဂဏန်းကို ထည့်ပါ") }
             } else if (mode == "view") {
-                displayWinners.groupBy { it.date }.toSortedMap(compareByDescending { it }).forEach { (day, dayWinners) ->
+                (displayWinners.map { it.date } + displayClosedDates).distinct().sortedDescending().forEach { day ->
+                    val dayWinners = displayWinners.filter { it.date == day }
                     item {
                         FinalPremiumPane(contentPadding = 16.dp, itemSpacing = 10.dp, elevation = 2.dp) {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2001,7 +2011,7 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                         Column(Modifier.weight(1f)) {
                                             Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(draw.label), fontWeight = FontWeight.SemiBold)
-                                            Text(if (winner == null) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မထည့်ရသေးပါ") else com.myanmar.ledger2d.core.design.LocalLanguage.current.text("ပေါက်ဂဏန်း ${winner.digit}", "Winning digit: ${winner.digit}"), color = if (winner == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                                            Text(if (winner != null) com.myanmar.ledger2d.core.design.LocalLanguage.current.text("ပေါက်ဂဏန်း ${winner.digit}", "Winning digit: ${winner.digit}") else if (day in displayClosedDates) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်") else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မထည့်ရသေးပါ"), color = if (winner != null) MaterialTheme.colorScheme.primary else if (day in displayClosedDates) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         if (winner != null) {
                                             val isLocalWinner = winners.any { it.date == winner.date && it.session == winner.session }
@@ -2037,20 +2047,20 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
     }
 }
 
-@Composable private fun WinningWeekGrid(monday: LocalDate, winners: List<WinningNumberEntity>, closedDays: List<ClosedDayEntity>) {
+@Composable private fun WinningWeekGrid(monday: LocalDate, winners: List<WinningNumberEntity>, closedDays: Set<LocalDate>) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("တနင်္လာ", "အင်္ဂါ", "ဗုဒ္ဓဟူး", "ကြာသပတေး", "သောကြာ").forEach { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(it), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) } }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { (0L..4L).forEach { offset -> val day = monday.plusDays(offset); WinningGridCell(day, winners.filter { it.date == day }, closedDays.any { it.date == day }) } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { (0L..4L).forEach { offset -> val day = monday.plusDays(offset); WinningGridCell(day, winners.filter { it.date == day }, day in closedDays) } }
     }
 }
 
-@Composable private fun WinningMonthGrid(first: LocalDate, last: LocalDate, winners: List<WinningNumberEntity>, closedDays: List<ClosedDayEntity>) {
+@Composable private fun WinningMonthGrid(first: LocalDate, last: LocalDate, winners: List<WinningNumberEntity>, closedDays: Set<LocalDate>) {
     val weekdays = buildList { var day = first; while (!day.isAfter(last)) { if (day.dayOfWeek.value <= 5) add(day); day = day.plusDays(1) } }
     val leading = if (first.dayOfWeek.value <= 5) first.dayOfWeek.value - 1 else 0
     val cells: List<LocalDate?> = List(leading) { null } + weekdays
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { listOf("တနင်္လာ", "အင်္ဂါ", "ဗုဒ္ဓဟူး", "ကြာသပတေး", "သောကြာ").forEach { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(it), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) } }
-        cells.chunked(5).forEach { week -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { week.forEach { day -> if (day == null) Spacer(Modifier.weight(1f).height(112.dp)) else WinningGridCell(day, winners.filter { it.date == day }, closedDays.any { it.date == day }) }; repeat(5 - week.size) { Spacer(Modifier.weight(1f).height(112.dp)) } } }
+        cells.chunked(5).forEach { week -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { week.forEach { day -> if (day == null) Spacer(Modifier.weight(1f).height(112.dp)) else WinningGridCell(day, winners.filter { it.date == day }, day in closedDays) }; repeat(5 - week.size) { Spacer(Modifier.weight(1f).height(112.dp)) } } }
     }
 }
 
@@ -2086,7 +2096,7 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 val winner = winners.firstOrNull { it.session == draw }
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(draw.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(winner?.digit ?: "—", style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = if (winner == null) MaterialTheme.colorScheme.onSurfaceVariant else AppColors.Primary)
+                    Text(winner?.digit ?: if (closed) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်") else "—", style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = if (winner != null) AppColors.Primary else if (closed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (draw == DrawSession.MORNING) Spacer(Modifier.width(8.dp))
             }
