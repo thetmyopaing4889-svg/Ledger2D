@@ -40,14 +40,18 @@ class RoomExternalClosedDayArchiveTest {
     @Test fun existingReferenceMetadataIsPreservedWhenAddingOffMarker() = runBlocking {
         val db = db()
         try {
-            val old = HistoryResultEntity(date=date,morning2d="-",morningSet="-",morningValue="-",
-                evening2d="-",eveningSet="-",eveningValue="-",modern930="12",internet930="34",
+            val old = HistoryResultEntity(date=date,morning2d="-",morningSet="1234.5",morningValue="678.9",
+                evening2d="-",eveningSet="2222.2",eveningValue="333.3",modern930="12",internet930="34",
                 modern200="56",internet200="78")
             db.historyResultDao().upsert(old)
             assertTrue(RoomExternalClosedDayArchive(db).saveConfirmed(date))
             val saved = db.historyResultDao().get(date)!!
             assertEquals("off",saved.morning2d)
             assertEquals("off",saved.evening2d)
+            assertEquals(old.morningSet,saved.morningSet)
+            assertEquals(old.morningValue,saved.morningValue)
+            assertEquals(old.eveningSet,saved.eveningSet)
+            assertEquals(old.eveningValue,saved.eveningValue)
             assertEquals("12",saved.modern930)
             assertEquals("78",saved.internet200)
         } finally { db.close() }

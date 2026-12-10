@@ -34,9 +34,10 @@ internal class RoomExternalClosedDayArchive(private val db: LedgerDatabase) {
                 )
         ) return@withTransaction false
 
+        // Preserve partial SET/value and reference evidence.
         val off = old?.copy(
-            morning2d = "off", morningSet = "-", morningValue = "-",
-            evening2d = "off", eveningSet = "-", eveningValue = "-",
+            morning2d = "off",
+            evening2d = "off",
         ) ?: HistoryResultEntity(
             date = date,
             morning2d = "off", morningSet = "-", morningValue = "-",

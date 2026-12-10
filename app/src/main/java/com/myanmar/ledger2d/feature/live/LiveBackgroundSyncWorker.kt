@@ -66,6 +66,11 @@ internal class LiveBackgroundSyncWorker(
                 ) {
                     Result.success() // periodic work will check again
                 } else if (feed.isCloseDay) {
+                    // Use the same cycle acceptance as foreground LIVE.
+                    if (!isCurrentCycleReferenceObservation(feed, completedDate) ||
+                        !isWorkingDay(completedDate) || completedTime.isBefore(MORNING_REFERENCE) ||
+                        dailyCycleDate(completedDate, completedTime) != completedDate
+                    ) return Result.success()
                     LiveClosedDayStore.save(applicationContext, completedDate)
                     RoomExternalClosedDayArchive(container.database).saveConfirmed(completedDate)
                     Result.success()

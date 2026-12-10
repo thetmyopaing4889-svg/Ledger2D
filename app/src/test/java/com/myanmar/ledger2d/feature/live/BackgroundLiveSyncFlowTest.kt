@@ -58,6 +58,13 @@ class BackgroundLiveSyncFlowTest {
         assertFalse(BackgroundLiveSyncPolicy.needsFetch(date, LocalTime.of(17, 30), row))
     }
 
+    @Test fun staleClosedObservationIsNotFromCurrentCycle() {
+        val old = feed(LocalTime.of(17,30)).copy(isCloseDay=true,
+            serverTimeEpochMs=date.minusDays(1).atTime(17,30).atZone(YANGON).toInstant().toEpochMilli())
+        assertFalse(isCurrentCycleReferenceObservation(old,date))
+        assertTrue(isCurrentCycleReferenceObservation(feed(LocalTime.of(17,30)).copy(isCloseDay=true),date))
+    }
+
     private fun feed(at: LocalTime): LiveFeedData {
         val instant = date.atTime(at).atZone(YANGON).toInstant().toEpochMilli()
         return LiveFeedData(
