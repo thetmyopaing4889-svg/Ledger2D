@@ -604,8 +604,11 @@ fun AgentLedgerReportResults(
         value = null
         value = vm.agentStatement(agentId, range, session)
     }
-    val customerNames by produceState<Map<Long, String>>(emptyMap(), data?.agentIds, revision) {
-        value = data?.let { vm.agentStatementCustomerNames(it.agentIds) }.orEmpty()
+    val historicalCustomerIds = remember(data) {
+        data?.draws.orEmpty().flatMap { draw -> draw.stakes.map { it.customerId } }.toSet()
+    }
+    val customerNames by produceState<Map<Long, String>>(emptyMap(), historicalCustomerIds, revision) {
+        value = vm.customerStatementNames(historicalCustomerIds)
     }
     val agentNames = agents.associate { it.id to it.name }
     val pages = remember(period, range) { CustomerReportFrame.pages(period, range) }

@@ -146,6 +146,7 @@ data class AgentStatementCommissionRow(
 }
 @Dao interface WinningNumberDao {
     @Query("SELECT * FROM winning_numbers ORDER BY date DESC, session") fun observeAll(): Flow<List<WinningNumberEntity>>
+    @Query("SELECT * FROM winning_numbers ORDER BY date DESC, session") suspend fun getAll(): List<WinningNumberEntity>
     /** Engine-only bounded snapshot; does not change existing observers. */
     @Query("SELECT * FROM winning_numbers WHERE date <= :through ORDER BY date DESC, session DESC LIMIT :limit")
     suspend fun newestThrough(through: LocalDate, limit: Int): List<WinningNumberEntity>

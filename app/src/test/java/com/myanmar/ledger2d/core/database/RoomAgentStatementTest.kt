@@ -79,4 +79,33 @@ class RoomAgentStatementTest {
             db.close()
         }
     }
+
+    @Test fun transferredCustomerKeepsHistoricalBetUnderTheAgentSavedOnTheEntry() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val oldAgent = db.agentDao().upsert(AgentEntity(name="Old Agent",rate=80,createdAt=1,updatedAt=1))
+            val newAgent = db.agentDao().upsert(AgentEntity(name="New Agent",rate=90,createdAt=1,updatedAt=1))
+            val customer = db.customerDao().upsert(CustomerEntity(agentId=oldAgent,name="Transferred",createdAt=1,updatedAt=1))
+            val date = LocalDate.of(2026,12,9)
+            val entryId = db.betDao().insertEntry(BetEntryEntity(
+                agentId=oldAgent,customerId=customer,drawDate=date,drawSession=DrawSession.EVENING,
+                sourceText="42 1000",payoutRate=80,commissionAmount=100,
+                createdAt=1,updatedAt=1,
+            ))
+            db.betDao().insertLines(listOf(BetLineEntity(betEntryId=entryId,digit="42",amount=1000)))
+
+            db.customerDao().upsert(db.customerDao().get(customer)!!.copy(agentId=newAgent,updatedAt=2))
+
+            val oldAgentRows = db.betDao().agentStatementRatedRows(oldAgent,date,date)
+            val newAgentRows = db.betDao().agentStatementRatedRows(newAgent,date,date)
+            assertEquals(1,oldAgentRows.size)
+            assertEquals(customer,oldAgentRows.single().customerId)
+            assertEquals(oldAgent,oldAgentRows.single().agentId)
+            assertTrue(newAgentRows.isEmpty())
+            assertEquals("Transferred",db.customerDao().get(customer)!!.name)
+        } finally {
+            db.close()
+        }
+    }
 }
