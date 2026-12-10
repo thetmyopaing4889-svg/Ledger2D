@@ -9,11 +9,14 @@ internal object CherrySuccessfulShelf {
         books:List<TwoDReaderBook>,
         offered:Map<String,CherryLibrarySuccessScore>,
         original:Map<String,List<CherryLibrarySourceEvidence.Component>>,
+        presentationKey: (TwoDReaderBook, TwoDReaderBookEntry) -> String = { book, rule ->
+            CherryLibrarySuccessBridge.entryScoreKey(book.id, rule.id)
+        },
     ):List<Entry> {
         // Keep existing source book order. Cross-listed 021 projections retain
         // independent wheel and born keys; every other canonical ID appears once.
         val keys=books.flatMap{book->book.rules.map{rule->
-            CherryLibrarySuccessBridge.entryScoreKey(book.id,rule.id)
+            presentationKey(book,rule)
         }}.distinct()
         return keys.mapNotNull{key->
             val kinds=linkedSetOf<Kind>()

@@ -163,19 +163,23 @@ internal fun TwoDRulesLibraryScreen(
         CherryLibrarySuccessBridge.scoredCompleted(completedEvidence, allowedIds)
     }
     val sourceEvidence = remember(completedEvidence, allowedIds) {
-        CherryLibrarySourceEvidence.scoredCompleted(completedEvidence, allowedIds)
+        CherryLibraryPresentation.projected(CherryLibrarySourceEvidence.scoredCompleted(completedEvidence, allowedIds))
     }
     // A derived display shelf: no copied source rules and no new saved score
     // table. The canonical 10 books and 98 rules remain exactly as shipped.
     val successEntries=remember(books,scores,sourceEvidence) {
-        CherrySuccessfulShelf.entries(books,scores,sourceEvidence)
+        CherryLibraryPresentation.ranked(
+            CherrySuccessfulShelf.entries(books, scores, sourceEvidence) { book, entry ->
+                CherryLibraryPresentation.key(book.id, entry)
+            }, scores, sourceEvidence,
+        )
     }
     val shelfBooks = remember(books, successEntries) {
         if (books.isEmpty()) emptyList()
         else {
             val originalByScoreKey = books.flatMap { book ->
                 book.rules.map { rule ->
-                    CherryLibrarySuccessBridge.entryScoreKey(book.id, rule.id) to rule
+                    CherryLibraryPresentation.key(book.id, rule) to rule
                 }
             }.toMap()
             val awarded = successEntries.map { originalByScoreKey.getValue(it.key) }
@@ -879,7 +883,7 @@ internal fun TwoDRulesLibraryScreen(
 
     selectedSourceEvidence?.let { key ->
         val original=books.flatMap{book->book.rules.map{rule->
-            CherryLibrarySuccessBridge.entryScoreKey(book.id,rule.id) to rule
+            CherryLibraryPresentation.key(book.id, rule) to rule
         }}.firstOrNull{it.first==key}?.second
         AlertDialog(onDismissRequest={selectedSourceEvidence=null},
             title={Text(original?.title?:key,color=colors.accent)},
@@ -888,6 +892,10 @@ internal fun TwoDRulesLibraryScreen(
                     verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     Text(tr("မူရင်းမူခွဲအလိုက် မှတ်တမ်း","Original component evidence"),
                         fontWeight=FontWeight.Bold,color=colors.ink)
+                    if (sourceEvidence[key].orEmpty().size > 1)
+                        Text(tr("* အမှတ်သည် မူခွဲတစ်ခု၏ အောင်ချက်ဖြစ်သည်။",
+                            "* Score is one component, not a combined rule score."),
+                            color=colors.softInk,style=MaterialTheme.typography.labelSmall)
                     sourceEvidence[key].orEmpty().forEach{component->
                         Text(component.name,fontWeight=FontWeight.SemiBold,color=colors.ink)
                         val metric=when(component.metric) {
@@ -912,7 +920,7 @@ internal fun TwoDRulesLibraryScreen(
         scores[id]?.let { score ->
             val original = books.flatMap { book ->
                 book.rules.map { entry ->
-                    CherryLibrarySuccessBridge.entryScoreKey(book.id, entry.id) to entry
+                    CherryLibraryPresentation.key(book.id, entry) to entry
                 }
             }.firstOrNull { it.first == id }?.second
             AlertDialog(
@@ -1540,7 +1548,7 @@ private fun RulesOpenedBook(
 ) {
     val isSuccess = book.id == "category-success"
     val readerListState = rememberLazyListState()
-    var selected by rememberSaveable(book.id) { mutableIntStateOf(focusedRuleIndex ?: -1) }
+    var selectedKey by rememberSaveable(book.id) { mutableStateOf<String?>(null) }
     val view = LocalView.current
     val dark = colors.paper.luminance() < 0.5f
     val readerInk = if (dark) Color(0xFFBBD6FF) else Color(0xFF234C7D)
@@ -1548,14 +1556,12 @@ private fun RulesOpenedBook(
     val readingColors = colors.copy(ink = readerInk, accent = digits)
     fun keyAt(index: Int): String = if (isSuccess)
         successRuleKeys.getOrNull(index) ?: book.rules[index].id
-    else CherryLibrarySuccessBridge.entryScoreKey(book.id, book.rules[index].id)
+    else CherryLibraryPresentation.key(book.id, book.rules[index])
     LaunchedEffect(book.id, focusedRuleIndex) {
-        focusedRuleIndex?.takeIf { it in book.rules.indices }?.let { selected = it }
+        focusedRuleIndex?.takeIf { it in book.rules.indices }?.let { selectedKey = keyAt(it) }
     }
-    LaunchedEffect(book.rules.size) {
-        if (selected !in book.rules.indices && selected != -1) selected = -1
-    }
-    BackHandler(enabled = selected >= 0) { selected = -1 }
+    val selected = book.rules.indices.firstOrNull { keyAt(it) == selectedKey } ?: -1
+    BackHandler(enabled = selected >= 0) { selectedKey = null }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
@@ -1568,7 +1574,7 @@ private fun RulesOpenedBook(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { if (selected >= 0) selected = -1 else onClose() }) {
+                IconButton(onClick = { if (selected >= 0) selectedKey = null else onClose() }) {
                     Icon(Icons.Default.ArrowBack, if (en) "Back" else "နောက်သို့", tint = colors.accent)
                 }
                 Text(book.title, Modifier.weight(1f), color = colors.accent,
@@ -1580,15 +1586,16 @@ private fun RulesOpenedBook(
             }
             HorizontalDivider(color = colors.border)
             AnimatedContent(
-                targetState = selected,
+                targetState = selectedKey,
                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                 transitionSpec = {
-                    val forward = targetState >= 0
+                    val forward = targetState != null
                     slideInHorizontally(tween(400)) { if (forward) it else -it } togetherWith
                         slideOutHorizontally(tween(400)) { if (forward) -it else it }
                 },
                 label = "rule reader horizontal slide",
-            ) { page ->
+            ) { pageKey ->
+                val page = book.rules.indices.firstOrNull { keyAt(it) == pageKey } ?: -1
                 val rule = book.rules.getOrNull(page)
                 if (rule == null) {
                     val pulse = rememberInfiniteTransition(label = "decorative cherry pulse")
@@ -1612,11 +1619,14 @@ private fun RulesOpenedBook(
                             val score = scores[key]
                             val components = sourceEvidence[key].orEmpty()
                             // Never label a collection of independent components as a whole-rule score.
-                            val single = components.singleOrNull()?.takeIf {
-                                it.evaluated > 0 && entry.id != "cherry-008"
-                            }
-                            val count = score?.let { "${it.correct}/${it.eligible}" }
+                            val single = components.singleOrNull()?.takeIf { it.evaluated > 0 }
+                            val rank = if (isSuccess) CherryLibraryPresentation.rankEvidence(score, components) else null
+                            val componentScore = rank?.component != null ||
+                                (rank == null && score == null && single != null)
+                            val count = rank?.let { "${it.correct}/${it.evaluated}" }
+                                ?: score?.let { "${it.correct}/${it.eligible}" }
                                 ?: single?.let { "${it.correct}/${it.evaluated}" }
+                            val componentMark = componentScore && components.size > 1
                             val interaction = remember { MutableInteractionSource() }
                             val pressed by interaction.collectIsPressedAsState()
                             val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "rule press")
@@ -1624,7 +1634,7 @@ private fun RulesOpenedBook(
                                 Modifier.fillMaxWidth().heightIn(min = 57.dp).scale(scale)
                                     .clickable(interactionSource = interaction, indication = null) {
                                         view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                                        selected = index
+                                        selectedKey = key
                                     }.padding(vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1635,9 +1645,9 @@ private fun RulesOpenedBook(
                                     highlightQuery = highlightedQuery)
                                 if (count != null) {
                                     TextButton(onClick = {
-                                        if (score != null) onScoreSelected(key) else onSourceEvidence(key)
+                                        if (score != null && !componentScore) onScoreSelected(key) else onSourceEvidence(key)
                                     }, contentPadding = PaddingValues(horizontal = 3.dp)) {
-                                        Text(count, color = digits, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        Text(count + if (componentMark) "*" else "", color = digits, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 } else if (components.isNotEmpty()) {
                                     IconButton(onClick = { onSourceEvidence(key) }, modifier = Modifier.size(36.dp)) {
@@ -1685,7 +1695,7 @@ private fun RulesOpenedBook(
                 Modifier.fillMaxWidth().height(49.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selected >= 0) TextButton(onClick = { selected = -1 }) {
+                if (selected >= 0) TextButton(onClick = { selectedKey = null }) {
                     Text(if (en) "Rules" else "မူစာရင်း", color = colors.accent)
                 }
                 Spacer(Modifier.weight(1f))

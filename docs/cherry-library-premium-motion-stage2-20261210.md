@@ -1,0 +1,4 @@
+# Stage 2 — table projection and rank
+Five 008 table columns now have separate presentation identities; source assets unchanged. Verified extra follow rows (6-tail and 8-head) belong to the original follow column. The legacy canonical evidence API remains intact.
+Ranking uses 95% Wilson lower bounds within comparable metric groups; group order offered, raw draw, completed born, cut, coverage-only. No cross-unit combined percentage or predictive claim. A multi-component selected count is marked with * and opens original evidence. Coverage-only records remain in stable source order without a fabricated rate. This is not a global comparable accuracy ordering.
+Remaining: complete mapping/accessible evidence for unmatched engine records (including math and other cut rules), archived versions, verify device UI and CI.
