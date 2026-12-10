@@ -1,0 +1,8 @@
+# Settings compact first-view — explicit user layout exception
+Parent #2143 2db31fe8874183580cd5a9a2cd23c2963e53e02f (CI failed one avatar source-contract assertion after adding a modifier; last green #2142 plan-only over #2141). User screenshot 2026-12-10 shows language controls below the first viewport. User explicitly authorizes rearranging Settings to fit first view, beyond the earlier decoration-only contract.
+- Keep header/cherry orb, all four sections in existing order, selected real profiles and full-width selectors (avoid clipping names). Reduce vertical spacing and card padding locally, shorten redundant helper text.
+- History action and status remain visible; concise idle hint, complete working/success/error states.
+- Backup and Restore share one horizontal row on ordinary widths; stacked fallback for narrow or enlarged type. Keep lock notice; move detailed archive-contents explanation to backup password dialog. Preserve all password, confirmation, restore warning and restart safeguards, callbacks and busy/error states.
+- Myanmar/English side by side on normal width; retain both radio semantics and callbacks, stack when needed. No new navigation or actions; no new global style change. Keep natural scrolling fallback, never clip content or reduce font scale. Aim all normal idle controls within first view, not guarantee on every device/font scale.
+- Repair #2143 profile regression test by preserving actual selector id and avatar callback assertion (no suppression of tests); retain existing correct premium modifications.
+- Plan committed first on feature branch; only settings local UI, scoped helper, source regression tests. No backup/history engine, commission engine, Research or main changes. Combined handset QA only after CI green.
