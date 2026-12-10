@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <!-- Granted only by the user's explicit local Wireless Debugging setup flow. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions"/>
     <queries><package android:name="com.viber.voip"/><package android:name="com.facebook.orca"/></queries>
     <application android:label="@string/app_name" tools:replace="android:label">
         <activity android:name="com.myanmar.cherrydirectcapture.BatchActivity"
@@ -13,5 +15,8 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/direct_capture_service"/>
         </service>
+        <service android:name="com.myanmar.cherrydirectcapture.SmartSetupService" android:exported="false"
+            android:process=":setup" android:foregroundServiceType="shortService" android:stopWithTask="true"/>
+        <receiver android:name="com.myanmar.cherrydirectcapture.SmartSetupReply" android:exported="false" android:process=":setup"/>
     </application>
 </manifest>
