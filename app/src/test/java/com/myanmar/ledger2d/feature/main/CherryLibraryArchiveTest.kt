@@ -50,6 +50,31 @@ class CherryLibraryArchiveTest {
         assertEquals(setOf("current","cut","all-birth","weekly"),merged.map{it.id}.toSet())
     }
 
+    @Test fun bornDrawChecksAreLinkedAndEachInstanceRetainsItsOwnOutcome() {
+        val hit=pair("s6-04@2026-11-23-MORNING",CherryTab.BORN,"14",listOf(target))
+        val miss=pair("s6-04@2026-11-20-EVENING",CherryTab.BORN,"11",listOf(target))
+        val snapshot=CherrySuccessSnapshot(target,time,listOf(hit,miss),v,rawRules=listOf(hit,miss))
+        val draws=CherrySuccessEngine.completed(listOf(snapshot),mapOf(target to "14"))
+        val records=CherryLibraryArchive.build(draws,setOf("cherry-033")).getValue("cherry-033")
+        val offered=records.single { it.mode==CherryLibraryArchive.Mode.OFFERED_DRAW }
+        assertEquals(1,offered.correct)
+        assertEquals(1,offered.evaluated)
+        assertTrue(offered.events.single().detail.contains(hit.id+" • မှန်"))
+        assertTrue(offered.events.single().detail.contains(miss.id+" • လွဲ"))
+        assertEquals(CherrySuccessfulShelf.Kind.OFFERED,CherryLibraryArchive.sourceKind(offered))
+        val mark=CherryLibraryPresentation.displayEvidence(null,emptyList(),records)!!
+        assertEquals(offered,CherryLibraryPresentation.matchingArchive(mark,records))
+    }
+
+    @Test fun weeklyCoverageOnlyExtrasRemainVisibleWithoutFakeRate() {
+        val weekly=CherryLibraryArchive.Record("engine:BORN:weekly","weekly","weekly",
+            CherryLibraryArchive.Mode.OFFERED_WEEK,"BORN","PAIR",v,true,
+            listOf(CherryLibraryArchive.Event("2026-11-23",null,coverage="2/2",targetMet=true)))
+        assertEquals(listOf(weekly.owner),CherryLibraryArchive.successfulExtras(
+            mapOf(weekly.owner to listOf(weekly))).map{it.first})
+        assertNull(CherryLibraryPresentation.bestArchiveEvidence(listOf(weekly)))
+    }
+
     @Test fun legacyDoesNotBecomeCurrentSourceAndMissingBirthIsNotMiss() {
         val birth=pair("s6-04@2026-11-23-MORNING",CherryTab.BORN,"11",
             listOf(target,DrawIdentity(date.plusDays(1),DrawSession.MORNING)))

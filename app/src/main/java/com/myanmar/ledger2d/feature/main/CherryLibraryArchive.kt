@@ -73,7 +73,8 @@ internal object CherryLibraryArchive {
                         detail = checks.joinToString("\n") { (_, check) ->
                             val r = check.rule
                             // Preserve each original offered/raw prediction and triggered instance.
-                            r.predictions.joinToString(" / ") +
+                            r.id + " • " + (if (check.correct) "မှန်" else "လွဲ") + " • " +
+                                r.predictions.joinToString(" / ") +
                                 (if (r.sourceOrigin.isNotBlank()) " • " + r.sourceOrigin else "") +
                                 (if (r.detail.isNotBlank()) "\n" + r.detail else "") +
                                 (if (r.id != g.id) "\n" + r.id else "")
@@ -135,8 +136,13 @@ internal object CherryLibraryArchive {
     fun sourceKind(record: Record): CherrySuccessfulShelf.Kind? {
         if (!record.current || !record.achieved) return null
         return when(record.mode) {
-            Mode.OFFERED_DRAW -> if (record.tab == CherryTab.CURRENT.name) CherrySuccessfulShelf.Kind.OFFERED else null
-            Mode.RAW_DRAW -> if (record.tab == CherryTab.CURRENT.name) CherrySuccessfulShelf.Kind.DRAW else null
+            Mode.OFFERED_DRAW -> when(record.tab) {
+                CherryTab.CURRENT.name, CherryTab.BORN.name -> CherrySuccessfulShelf.Kind.OFFERED
+                CherryTab.MATH.name -> CherrySuccessfulShelf.Kind.DRAW
+                else -> null
+            }
+            Mode.RAW_DRAW -> if (record.tab == CherryTab.CURRENT.name || record.tab == CherryTab.BORN.name)
+                CherrySuccessfulShelf.Kind.DRAW else null
             Mode.OFFERED_BIRTH, Mode.RAW_BIRTH -> CherrySuccessfulShelf.Kind.BIRTH
             Mode.CUT_DRAW -> CherrySuccessfulShelf.Kind.CUT
             Mode.OFFERED_WEEK, Mode.RAW_WEEK -> CherrySuccessfulShelf.Kind.WEEK
@@ -179,7 +185,9 @@ internal object CherryLibraryArchive {
 
     fun successfulExtras(index: Map<String,List<Record>>): List<Pair<String,Record>> =
         index.filterKeys { it.startsWith("engine:") }.mapNotNull { (key, records) ->
-            primary(records,true)?.let { key to it }
-        }.sortedWith(compareByDescending<Pair<String,Record>>{it.second.confidence}
-            .thenByDescending{it.second.evaluated}.thenBy{modeTie(it.second)}.thenBy{it.first})
+            val best = CherryLibraryPresentation.bestArchiveEvidence(records)
+            val selected = best?.let { CherryLibraryPresentation.matchingArchive(it,records) }
+                ?: records.firstOrNull { sourceKind(it) == CherrySuccessfulShelf.Kind.WEEK }
+            selected?.let { key to it }
+        }.sortedBy { it.first }
 }

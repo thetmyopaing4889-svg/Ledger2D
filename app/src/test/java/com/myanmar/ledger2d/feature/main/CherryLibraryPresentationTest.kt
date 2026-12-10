@@ -47,7 +47,7 @@ class CherryLibraryPresentationTest {
         assertNull(CherryLibraryPresentation.displayEvidence(null,emptyList()))
     }
 
-    @Test fun wilsonRankingBeatsEvidenceTypePriorityAndKeepsBestComponent() {
+    @Test fun differentMetricsUseDeclaredOrderRatherThanCrossUnitConfidence() {
         val target=com.myanmar.ledger2d.core.model.DrawIdentity(
             java.time.LocalDate.of(2026,11,23),
             com.myanmar.ledger2d.core.model.DrawSession.MORNING)
@@ -56,11 +56,41 @@ class CherryLibraryPresentationTest {
         fun c(id:String,hits:Int,n:Int)=CherryLibrarySourceEvidence.Component(
             id,id,CherryLibrarySourceEvidence.Metric.DRAW,hits,n,0,emptyList())
         val best=CherryLibraryPresentation.rankEvidence(offered,listOf(c("large-raw",45,50)))!!
-        assertEquals("large-raw",best.component)
-        assertEquals(45,best.correct)
-        assertEquals(50,best.evaluated)
+        assertNull(best.component)
+        assertEquals(1,best.correct)
+        assertEquals(1,best.evaluated)
+        assertEquals(CherryLibraryPresentation.ComparisonGroup.OFFERED_PAIR,best.group)
         assertTrue(CherryLibraryPresentation.wilson(45,50)>
             CherryLibraryPresentation.wilson(1,1))
+    }
+
+    @Test fun bornDrawMathAndLifetimeEvidenceHaveIndependentGroupsAndExactProof() {
+        fun record(id:String,mode:CherryLibraryArchive.Mode,tab:String,criterion:String,hits:Int,n:Int) =
+            CherryLibraryArchive.Record("owner",id,id,mode,tab,criterion,"v",true,
+                (0 until n).map { CherryLibraryArchive.Event("day"+it,it<hits) })
+        val born=record("s6-04",CherryLibraryArchive.Mode.OFFERED_DRAW,"BORN","PAIR",3,7)
+        val life=record("s6-04",CherryLibraryArchive.Mode.OFFERED_BIRTH,"BORN","PAIR",2,2)
+        val math=record("LONE:x",CherryLibraryArchive.Mode.OFFERED_DRAW,"MATH","LONE",6,7)
+        val mark=CherryLibraryPresentation.displayEvidence(null,emptyList(),listOf(life,born,math))!!
+        assertEquals(3,mark.correct)
+        assertEquals(7,mark.evaluated)
+        assertEquals(CherryLibraryPresentation.ComparisonGroup.OFFERED_PAIR,mark.group)
+        assertEquals(born,CherryLibraryPresentation.matchingArchive(mark,listOf(life,born,math)))
+        assertEquals(CherryLibraryPresentation.ComparisonGroup.MATH_LONE,
+            CherryLibraryPresentation.bestArchiveEvidence(listOf(math))!!.group)
+        assertEquals(CherryLibraryPresentation.ComparisonGroup.OFFERED_LIFETIME,
+            CherryLibraryPresentation.bestArchiveEvidence(listOf(life))!!.group)
+        assertNull(CherryLibraryPresentation.matchingArchive(mark,listOf(life,math)))
+    }
+
+    @Test fun sameGroupRanksQualifiedSamplesBeforeOneHit() {
+        fun component(id:String,hits:Int,n:Int)=CherryLibrarySourceEvidence.Component(
+            id,id,CherryLibrarySourceEvidence.Metric.DRAW,hits,n,0,emptyList())
+        val a=CherrySuccessfulShelf.Entry("small",setOf(CherrySuccessfulShelf.Kind.DRAW))
+        val b=CherrySuccessfulShelf.Entry("large",setOf(CherrySuccessfulShelf.Kind.DRAW))
+        val ranked=CherryLibraryPresentation.ranked(listOf(a,b),emptyMap(),mapOf(
+            a.key to listOf(component("x",1,1)),b.key to listOf(component("y",1,3))))
+        assertEquals(listOf(b,a),ranked)
     }
 
     @Test fun differentComponentUnitsAreNotSummed() {

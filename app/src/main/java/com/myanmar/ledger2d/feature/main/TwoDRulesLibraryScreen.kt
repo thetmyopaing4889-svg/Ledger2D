@@ -218,7 +218,7 @@ internal fun TwoDRulesLibraryScreen(
             if (kinds.isEmpty()) null else CherrySuccessfulShelf.Entry(key,kinds)
         }
         val extraEntries = engineExtras.mapNotNull { (key,record) ->
-            CherryLibraryPresentation.archiveKind(record)?.let { CherrySuccessfulShelf.Entry(key,setOf(it)) }
+            CherryLibraryArchive.sourceKind(record)?.let { CherrySuccessfulShelf.Entry(key,setOf(it)) }
         }
         CherryLibraryPresentation.ranked(canonical + more + extraEntries, scores, sourceEvidence, rankEngineRecords)
     }
@@ -283,6 +283,7 @@ internal fun TwoDRulesLibraryScreen(
     var selectedSourceEvidence by remember { mutableStateOf<String?>(null) }
     val successRuleKeys = remember(successItems) { successItems.map { it.first } }
     var selectedEngineEvidence by remember { mutableStateOf<String?>(null) }
+    var selectedMarkKey by remember { mutableStateOf<String?>(null) }
     var showEngineArchive by remember { mutableStateOf(false) }
     val openedBook = shelfBooks.firstOrNull { it.id == openedBookId }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -608,6 +609,7 @@ internal fun TwoDRulesLibraryScreen(
                     onEngineEvidence = { selectedEngineEvidence = it },
                     onAllEvidence = { showEngineArchive = true },
                     onScoreSelected = { selectedScoreRuleId = it },
+                    onMarkSelected = { selectedMarkKey = it },
                     en = en,
                     favorite = "book:" + openedBook.id in favorites,
                     onClose = {
@@ -943,6 +945,64 @@ internal fun TwoDRulesLibraryScreen(
             onSelect = { showEngineArchive = false; selectedEngineEvidence = it },
             onClose = { showEngineArchive = false })
     }
+    selectedMarkKey?.let { key ->
+        val mark = CherryLibraryPresentation.displayEvidence(
+            scores[key], sourceEvidence[key].orEmpty(), rankEngineRecords[key].orEmpty())
+        if (mark != null) {
+            val record = CherryLibraryPresentation.matchingArchive(mark,rankEngineRecords[key].orEmpty())
+            val component = CherryLibraryPresentation.matchingComponent(mark,sourceEvidence[key].orEmpty())
+            if (mark.component == null) {
+                // The direct offered-score dialog already uses the selected period.
+                LaunchedEffect(key) {
+                    selectedMarkKey = null
+                    selectedScoreRuleId = key
+                }
+            } else {
+                AlertDialog(
+                    onDismissRequest = { selectedMarkKey = null },
+                    title = { Text(originalByScoreKey[key]?.title ?: record?.name ?: key,color=colors.accent) },
+                    text = {
+                        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text(tr("ပြထားသောအမှတ်","Displayed score") + "  " +
+                                mark.correct + "/" + mark.evaluated,
+                                color=colors.accent,fontWeight=FontWeight.Bold)
+                            Text(if (mark.kind == CherrySuccessfulShelf.Kind.BIRTH)
+                                tr("သက်တမ်းမှတ်တမ်းအပြည့်အစုံ","Complete lifetime evidence")
+                                else tr("နောက်ဆုံး " + successPeriod + " ပွဲ","Latest " + successPeriod + " confirmed draws"),
+                                color=colors.softInk,style=MaterialTheme.typography.labelSmall)
+                            if (record != null) {
+                                RulesEngineRecordList(listOf(record),colors,en,Modifier.heightIn(max=330.dp))
+                            } else if (component != null) {
+                                Column(Modifier.heightIn(max=330.dp).verticalScroll(rememberScrollState()),
+                                    verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    Text(component.name,color=colors.ink,fontWeight=FontWeight.SemiBold)
+                                    Text(when(component.metric) {
+                                        CherryLibrarySourceEvidence.Metric.DRAW -> tr("မူရင်း ပွဲအလိုက်","Raw per draw")
+                                        CherryLibrarySourceEvidence.Metric.BIRTH -> tr("မူရင်း မွေးမူသက်တမ်း","Raw birth lifetime")
+                                        CherryLibrarySourceEvidence.Metric.CUT -> tr("အသေမူ","Exclusion")
+                                        CherryLibrarySourceEvidence.Metric.WEEK -> tr("အပတ်စဉ်","Weekly coverage")
+                                    },color=colors.softInk)
+                                    component.events.forEach { event ->
+                                        Text(event.date.toString() + " • " + event.label + " • " + event.detail,
+                                            color=colors.ink,style=MaterialTheme.typography.bodySmall)
+                                        HorizontalDivider(color=colors.border)
+                                    }
+                                }
+                            }
+                            TextButton(onClick={
+                                selectedMarkKey=null
+                                if (engineRecords[key].orEmpty().isNotEmpty()) selectedEngineEvidence=key
+                                else selectedSourceEvidence=key
+                            }) { Text(tr("မှတ်တမ်းအားလုံး","All history"),color=colors.accent) }
+                        }
+                    },
+                    confirmButton={TextButton(onClick={selectedMarkKey=null}){Text(tr("ပိတ်","Close"))}},
+                )
+            }
+        } else {
+            LaunchedEffect(key) { selectedMarkKey = null }
+        }
+    }
     selectedEngineEvidence?.let { key ->
         AlertDialog(onDismissRequest={selectedEngineEvidence=null},
             title={Text(originalByScoreKey[key]?.title ?: engineRecords[key]?.firstOrNull()?.name.orEmpty(),color=colors.accent)},
@@ -1010,7 +1070,8 @@ internal fun TwoDRulesLibraryScreen(
                                 Text(tr("အောင်ချက်မှတ်တမ်းအပြည့်အစုံ","All linked success records"),color=colors.accent)
                             }
                         Text(
-                            tr("ဖြတ်ပြီးအောင်ချက်", "Offered-pair checks") +
+                            tr("နောက်ဆုံး " + successPeriod + " ပွဲ • ဖြတ်ပြီးအောင်ချက်",
+                                "Latest " + successPeriod + " confirmed draws • Offered-pair checks") +
                                 "  ${score.correct}/${score.eligible}  (${score.percent}%)",
                             fontWeight = FontWeight.Bold, color = colors.ink,
                         )
@@ -1594,7 +1655,8 @@ private fun RulesEngineRecordList(
                         CherryLibraryArchive.Mode.OFFERED_WEEK -> tr("ဖြတ်ပြီး အပတ်စဉ်","Offered weekly coverage")
                         CherryLibraryArchive.Mode.RAW_WEEK -> tr("မူရင်း အပတ်စဉ်","Raw weekly coverage")
                     }
-                    Text(label + if(r.weekly) "" else " • ${r.correct}/${r.evaluated}",
+                    Text(label + (if (r.tab == "MATH") " • " + r.criterion else "") +
+                        if(r.weekly) "" else " • ${r.correct}/${r.evaluated}",
                         color=colors.accent,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.Bold)
                     if (!r.current) Text(tr("ယခင်မူဗားရှင်း • ","Previous rule version • ")+r.version,
                         color=colors.softInk,style=MaterialTheme.typography.labelSmall)
@@ -1709,6 +1771,7 @@ private fun RulesOpenedBook(
     onEngineEvidence: (String) -> Unit,
     onAllEvidence: () -> Unit,
     onScoreSelected: (String) -> Unit,
+    onMarkSelected: (String) -> Unit,
     favorite: Boolean,
     onClose: () -> Unit,
     highlightedQuery: String,
@@ -1801,6 +1864,12 @@ private fun RulesOpenedBook(
                                 }
                             }
                         }
+                        if (isSuccess && book.rules.isNotEmpty()) item {
+                            Text(if(en) "Ranked within comparable evidence; not across different units."
+                                else "အောင်ချက်အမျိုးအစားတူများကိုသာ အဆင့်စီထားသည်။",
+                                color=colors.softInk,style=MaterialTheme.typography.labelSmall,
+                                modifier=Modifier.padding(vertical=5.dp))
+                        }
                         listItemsIndexed(book.rules, key = { index, entry -> "$index:${entry.id}" }) { index, entry ->
                             val key = keyAt(index)
                             val score = scores[key]
@@ -1810,7 +1879,6 @@ private fun RulesOpenedBook(
                             val allRecords = engineRecords[key].orEmpty()
                             val display = CherryLibraryPresentation.displayEvidence(score,components,records)
                             val count = display?.let { it.correct.toString() + "/" + it.evaluated }
-                            val archiveRank = display?.component?.startsWith("archive:") == true
                             val componentMark = display?.component != null
                             val hasPeriodEvidence = (score?.eligible ?: 0) > 0 ||
                                 components.any { it.evaluated > 0 || it.events.isNotEmpty() || it.unresolved > 0 } ||
@@ -1847,13 +1915,8 @@ private fun RulesOpenedBook(
                                     }
                                 }
                                 if (count != null) {
-                                    TextButton(onClick = {
-                                        when {
-                                            archiveRank -> onEngineEvidence(key)
-                                            display?.kind == CherrySuccessfulShelf.Kind.OFFERED && score != null -> onScoreSelected(key)
-                                            else -> onSourceEvidence(key)
-                                        }
-                                    }, contentPadding = PaddingValues(horizontal = 3.dp)) {
+                                    TextButton(onClick = { onMarkSelected(key) },
+                                        contentPadding = PaddingValues(horizontal = 3.dp)) {
                                         Text(count + if (componentMark) "*" else "", color = digits, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 } else if (allComponents.isNotEmpty() || allRecords.isNotEmpty()) {

@@ -1,0 +1,6 @@
+# Library score proof and comparable ranking — 2026-12-10
+Baseline #2175 (3bd44bc9), approved feature branch only.
+- Include recorded offered/raw BORN draw-level evidence with exact canonical IDs and independent lifetime/weekly records; each underlying check preserves its own hit/miss and ID. Preserve any-hit-per-draw denominator used by Better Data's rule ranking.
+- One shared mark selection for both book and success shelf. Mark click opens exactly the selected component/record and its display window; separate All history action preserves all archive records. Weekly coverage never receives invented binary rate.
+- Comparable ranking groups in a single list (no tag/filter chips): offered pairs, raw pairs, Math criteria separately, offered/raw completed lifetimes separately, exclusions. Fixed group order is not an overall accuracy rank. Within each group, >=3 evaluations first, then Wilson lower bound, sample size, hit rate and stable tie. Coverage-only entries last. Historical marks are not forecasts.
+- No changes to canonical source assets, Better Data engine, Research, main, snapshot storage or approved motion styling. New tests cover exact proof, BORN instances, weekly-only extras and group ordering. Device QA still required.
