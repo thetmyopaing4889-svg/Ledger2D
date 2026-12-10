@@ -31,6 +31,38 @@ class CherryLibraryPresentationTest {
         assertEquals(0.0, CherryLibraryPresentation.wilson(0,0), 0.0)
     }
 
+    @Test fun displayUsesRealZeroDenominatorsAndNeverInventsZeroOverZero() {
+        val misses = (0 until 8).map { index ->
+            CherryLibrarySuccessEvent(
+                com.myanmar.ledger2d.core.model.DrawIdentity(
+                    java.time.LocalDate.of(2026,11,1).plusDays(index.toLong()),
+                    com.myanmar.ledger2d.core.model.DrawSession.MORNING),
+                "00",false,1,setOf(com.myanmar.ledger2d.core.domain.CherryTab.CURRENT))
+        }
+        val validZero = CherryLibrarySuccessScore("rule",0,8,misses)
+        val shown = CherryLibraryPresentation.displayEvidence(validZero,emptyList())
+        assertNotNull(shown)
+        assertEquals(0,shown!!.correct)
+        assertEquals(8,shown.evaluated)
+        assertNull(CherryLibraryPresentation.displayEvidence(null,emptyList()))
+    }
+
+    @Test fun wilsonRankingBeatsEvidenceTypePriorityAndKeepsBestComponent() {
+        val target=com.myanmar.ledger2d.core.model.DrawIdentity(
+            java.time.LocalDate.of(2026,11,23),
+            com.myanmar.ledger2d.core.model.DrawSession.MORNING)
+        val offered=CherryLibrarySuccessScore("small",1,1,listOf(
+            CherryLibrarySuccessEvent(target,"11",true,1,setOf(com.myanmar.ledger2d.core.domain.CherryTab.CURRENT))))
+        fun c(id:String,hits:Int,n:Int)=CherryLibrarySourceEvidence.Component(
+            id,id,CherryLibrarySourceEvidence.Metric.DRAW,hits,n,0,emptyList())
+        val best=CherryLibraryPresentation.rankEvidence(offered,listOf(c("large-raw",45,50)))!!
+        assertEquals("large-raw",best.component)
+        assertEquals(45,best.correct)
+        assertEquals(50,best.evaluated)
+        assertTrue(CherryLibraryPresentation.wilson(45,50)>
+            CherryLibraryPresentation.wilson(1,1))
+    }
+
     @Test fun differentComponentUnitsAreNotSummed() {
         val metric = CherryLibrarySourceEvidence.Metric.DRAW
         fun c(id: String,hits: Int,n: Int) =

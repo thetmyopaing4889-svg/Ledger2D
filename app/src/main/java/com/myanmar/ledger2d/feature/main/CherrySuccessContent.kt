@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ internal fun CherrySuccessContent(
     en: Boolean,
     sourceText: String? = null,
 ) {
+    val context = LocalContext.current
     val confirmed = remember(confirmedHistory) {
         CherryVerifiedHistory.normalize(confirmedHistory).asReversed()
     }
@@ -61,7 +63,7 @@ internal fun CherrySuccessContent(
     val draw = showing?.let { byCompleted[it] }
     val stored = showing?.let { target -> snapshots.firstOrNull { it.target==target } }
     val tabs = listOf(CherryTab.CURRENT,CherryTab.BORN,CherryTab.MATH)
-    var period by rememberSaveable { mutableIntStateOf(10) }
+    var period by rememberSaveable { mutableIntStateOf(CherrySuccessPeriodPreference.read(context)) }
     var openedSection by rememberSaveable(showing) { mutableStateOf<String?>(null) }
     var openedRule by remember { mutableStateOf<CherrySuccessRank?>(null) }
     var openedCheck by remember(showing) { mutableStateOf<CherrySuccessCheck?>(null) }
@@ -121,7 +123,10 @@ internal fun CherrySuccessContent(
                 Text(if(en) "Draw success" else "ပွဲအလိုက် အောင်ချက်",
                     fontWeight=FontWeight.Bold,color=AppColors.PrimaryDeep,modifier=Modifier.weight(1f))
                 listOf(10,20).forEach { count ->
-                    FilterChip(selected=period==count,onClick={period=count},
+                    FilterChip(selected=period==count,onClick={
+                        period=count
+                        CherrySuccessPeriodPreference.write(context,count)
+                    },
                         label={Text(if(en) "$count draws" else "$count ပွဲ",
                             style=MaterialTheme.typography.labelSmall)})
                     Spacer(Modifier.width(3.dp))

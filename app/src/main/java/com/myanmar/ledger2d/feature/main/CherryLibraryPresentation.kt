@@ -35,8 +35,26 @@ internal object CherryLibraryPresentation {
         val split = components.mapNotNull { component ->
             digitColumn(component.id)?.let { "cherry-008#$it" to component }
         }.groupBy({ it.first }, { it.second })
-        // Keep the canonical index available for auditing; reader keys are distinct.
         return raw + split
+    }
+
+    /** Draw/cut scores follow Better Data's selected 10/20-draw window.
+     * Birth lifetimes and weekly coverage retain their complete historical evidence. */
+    fun mergeForPresentation(
+        period: Map<String,List<CherryLibrarySourceEvidence.Component>>,
+        all: Map<String,List<CherryLibrarySourceEvidence.Component>>,
+    ): Map<String,List<CherryLibrarySourceEvidence.Component>> {
+        val keys = period.keys + all.keys
+        return keys.associateWith { key ->
+            (period[key].orEmpty().filter {
+                it.metric == CherryLibrarySourceEvidence.Metric.DRAW ||
+                    it.metric == CherryLibrarySourceEvidence.Metric.CUT
+            } + all[key].orEmpty().filter {
+                it.metric == CherryLibrarySourceEvidence.Metric.BIRTH ||
+                    it.metric == CherryLibrarySourceEvidence.Metric.WEEK
+            }).distinctBy { it.metric to it.id }
+                .sortedWith(compareBy<CherryLibrarySourceEvidence.Component>{it.metric.ordinal}.thenBy{it.id})
+        }
     }
 
     data class RankedEvidence(
@@ -46,9 +64,9 @@ internal object CherryLibraryPresentation {
         val component: String? = null,
     ) {
         val confidence: Double get() = wilson(correct, evaluated)
+        val percent: Double get() = if (evaluated <= 0) 0.0 else correct.toDouble() / evaluated
     }
 
-    // 95% Wilson lower bound; never combine different component denominators.
     fun wilson(correct: Int, evaluated: Int): Double {
         if (evaluated <= 0 || correct !in 0..evaluated) return 0.0
         val n = evaluated.toDouble()
@@ -59,28 +77,59 @@ internal object CherryLibraryPresentation {
             (1 + z2 / n)
     }
 
-    fun rankEvidence(
-        offered: CherryLibrarySuccessScore?,
-        original: List<CherryLibrarySourceEvidence.Component>,
-    ): RankedEvidence? {
-        // Prefer verified offered draws, then raw draws, completed born lifetimes,
-        // exclusion checks. Weekly coverage is NOT a binary hit rate.
-        if (offered != null && offered.correct > 0)
-            return RankedEvidence(CherrySuccessfulShelf.Kind.OFFERED, offered.correct, offered.eligible)
-        val candidates = original.filter { it.correct > 0 && it.evaluated > 0 }
-            .mapNotNull {
-                val kind = when (it.metric) {
-                    CherryLibrarySourceEvidence.Metric.DRAW -> CherrySuccessfulShelf.Kind.DRAW
-                    CherryLibrarySourceEvidence.Metric.BIRTH -> CherrySuccessfulShelf.Kind.BIRTH
-                    CherryLibrarySourceEvidence.Metric.CUT -> CherrySuccessfulShelf.Kind.CUT
-                    CherryLibrarySourceEvidence.Metric.WEEK -> null
-                } ?: return@mapNotNull null
-                RankedEvidence(kind, it.correct, it.evaluated, it.id)
+    private fun metricKind(metric: CherryLibrarySourceEvidence.Metric): CherrySuccessfulShelf.Kind? =
+        when (metric) {
+            CherryLibrarySourceEvidence.Metric.DRAW -> CherrySuccessfulShelf.Kind.DRAW
+            CherryLibrarySourceEvidence.Metric.BIRTH -> CherrySuccessfulShelf.Kind.BIRTH
+            CherryLibrarySourceEvidence.Metric.CUT -> CherrySuccessfulShelf.Kind.CUT
+            CherryLibrarySourceEvidence.Metric.WEEK -> null
+        }
+
+    /** Map archived records to the same units used by the live reader. */
+    fun archiveKind(record: CherryLibraryArchive.Record): CherrySuccessfulShelf.Kind? {
+        if (!record.current) return null
+        return when (record.mode) {
+            CherryLibraryArchive.Mode.OFFERED_DRAW -> when (record.tab) {
+                "CURRENT" -> CherrySuccessfulShelf.Kind.OFFERED
+                "MATH" -> CherrySuccessfulShelf.Kind.DRAW
+                else -> null
             }
-        return candidates.sortedWith(rankComparator).firstOrNull()
+            CherryLibraryArchive.Mode.RAW_DRAW ->
+                if (record.tab == "CURRENT") CherrySuccessfulShelf.Kind.DRAW else null
+            CherryLibraryArchive.Mode.CUT_DRAW -> CherrySuccessfulShelf.Kind.CUT
+            CherryLibraryArchive.Mode.OFFERED_BIRTH,
+            CherryLibraryArchive.Mode.RAW_BIRTH -> CherrySuccessfulShelf.Kind.BIRTH
+            CherryLibraryArchive.Mode.OFFERED_WEEK,
+            CherryLibraryArchive.Mode.RAW_WEEK -> null
+        }
     }
 
-    private fun group(kind: CherrySuccessfulShelf.Kind): Int = when (kind) {
+    private fun candidates(
+        offered: CherryLibrarySuccessScore?,
+        original: List<CherryLibrarySourceEvidence.Component>,
+        archive: List<CherryLibraryArchive.Record>,
+        hitsOnly: Boolean,
+    ): List<RankedEvidence> {
+        val result = mutableListOf<RankedEvidence>()
+        if (offered != null && offered.eligible > 0 && (!hitsOnly || offered.correct > 0)) {
+            result += RankedEvidence(CherrySuccessfulShelf.Kind.OFFERED,
+                offered.correct, offered.eligible)
+        }
+        original.filter { it.evaluated > 0 && (!hitsOnly || it.correct > 0) }
+            .forEach { component ->
+                val kind = metricKind(component.metric) ?: return@forEach
+                result += RankedEvidence(kind, component.correct, component.evaluated, component.id)
+            }
+        archive.filter { it.evaluated > 0 && (!hitsOnly || it.correct > 0) }
+            .forEach { record ->
+                val kind = archiveKind(record) ?: return@forEach
+                result += RankedEvidence(kind, record.correct, record.evaluated,
+                    "archive:" + record.id + ":" + record.mode.name)
+            }
+        return result
+    }
+
+    private fun kindTie(kind: CherrySuccessfulShelf.Kind): Int = when (kind) {
         CherrySuccessfulShelf.Kind.OFFERED -> 0
         CherrySuccessfulShelf.Kind.DRAW -> 1
         CherrySuccessfulShelf.Kind.BIRTH -> 2
@@ -88,10 +137,40 @@ internal object CherryLibraryPresentation {
         CherrySuccessfulShelf.Kind.WEEK -> 4
     }
 
-    private val rankComparator = compareBy<RankedEvidence> { group(it.kind) }
-        .thenByDescending { it.confidence }
+    /** Wilson lower bound first, then sample size and raw rate. Evidence type is only a tie-break. */
+    private val rankComparator = compareByDescending<RankedEvidence> { it.confidence }
         .thenByDescending { it.evaluated }
+        .thenByDescending { it.percent }
+        .thenBy { kindTie(it.kind) }
         .thenBy { it.component.orEmpty() }
+
+    fun compareEvidence(a: RankedEvidence, b: RankedEvidence): Int = rankComparator.compare(a,b)
+
+    /** Display one real denominator; never sum independent components. */
+    fun displayEvidence(
+        offered: CherryLibrarySuccessScore?,
+        original: List<CherryLibrarySourceEvidence.Component>,
+        archive: List<CherryLibraryArchive.Record> = emptyList(),
+    ): RankedEvidence? {
+        val all = candidates(offered, original, archive, hitsOnly=false)
+        val hits = all.filter { it.correct > 0 }
+        if (hits.isNotEmpty()) return hits.minWithOrNull(rankComparator)
+        // If every observed unit missed, show Better Data's offered draw score first.
+        if (offered != null && offered.eligible > 0)
+            return RankedEvidence(CherrySuccessfulShelf.Kind.OFFERED,offered.correct,offered.eligible)
+        return all.minWithOrNull(rankComparator)
+    }
+
+    fun rankEvidence(
+        offered: CherryLibrarySuccessScore?,
+        original: List<CherryLibrarySourceEvidence.Component>,
+        archive: List<CherryLibraryArchive.Record> = emptyList(),
+    ): RankedEvidence? = candidates(offered,original,archive,hitsOnly=true).minWithOrNull(rankComparator)
+
+    fun bestArchiveEvidence(
+        records: List<CherryLibraryArchive.Record>,
+        hitsOnly: Boolean = true,
+    ): RankedEvidence? = candidates(null,emptyList(),records,hitsOnly).minWithOrNull(rankComparator)
 
     fun ranked(
         entries: List<CherrySuccessfulShelf.Entry>,
@@ -99,16 +178,16 @@ internal object CherryLibraryPresentation {
         original: Map<String, List<CherryLibrarySourceEvidence.Component>>,
         archive: Map<String, List<CherryLibraryArchive.Record>> = emptyMap(),
     ): List<CherrySuccessfulShelf.Entry> {
-        val evidence = entries.associate { it.key to (rankEvidence(scores[it.key], original[it.key].orEmpty())
-            ?: CherryLibraryArchive.sourceRank(archive[it.key].orEmpty())) }
+        val evidence = entries.associate { it.key to rankEvidence(
+            scores[it.key],original[it.key].orEmpty(),archive[it.key].orEmpty()) }
         return entries.sortedWith { a, b ->
             val x = evidence[a.key]
             val y = evidence[b.key]
             when {
-                x == null && y == null -> 0 // Stable source order for coverage-only records.
+                x == null && y == null -> 0
                 x == null -> 1
                 y == null -> -1
-                else -> rankComparator.compare(x, y)
+                else -> rankComparator.compare(x,y)
             }
         }
     }

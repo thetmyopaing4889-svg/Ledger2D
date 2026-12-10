@@ -34,6 +34,22 @@ class CherryLibraryArchiveTest {
         assertEquals(listOf("engine:MATH:LONE:test"),CherryLibraryArchive.successfulExtras(index).map{it.first})
     }
 
+    @Test fun presentationWindowUsesPeriodDrawsAndCompleteLifetimeRecords() {
+        fun rec(mode:CherryLibraryArchive.Mode,id:String) =
+            CherryLibraryArchive.Record("owner",id,id,mode,"CURRENT","PAIR",v,true,
+                listOf(CherryLibraryArchive.Event("2026-11-23",true)))
+        val period=mapOf("owner" to listOf(
+            rec(CherryLibraryArchive.Mode.OFFERED_DRAW,"current"),
+            rec(CherryLibraryArchive.Mode.CUT_DRAW,"cut"),
+            rec(CherryLibraryArchive.Mode.OFFERED_BIRTH,"recent-birth")))
+        val all=mapOf("owner" to listOf(
+            rec(CherryLibraryArchive.Mode.OFFERED_DRAW,"old-current"),
+            rec(CherryLibraryArchive.Mode.OFFERED_BIRTH,"all-birth"),
+            rec(CherryLibraryArchive.Mode.OFFERED_WEEK,"weekly")))
+        val merged=CherryLibraryArchive.mergeForPresentation(period,all).getValue("owner")
+        assertEquals(setOf("current","cut","all-birth","weekly"),merged.map{it.id}.toSet())
+    }
+
     @Test fun legacyDoesNotBecomeCurrentSourceAndMissingBirthIsNotMiss() {
         val birth=pair("s6-04@2026-11-23-MORNING",CherryTab.BORN,"11",
             listOf(target,DrawIdentity(date.plusDays(1),DrawSession.MORNING)))

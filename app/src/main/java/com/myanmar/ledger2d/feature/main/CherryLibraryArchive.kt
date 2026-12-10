@@ -143,34 +143,43 @@ internal object CherryLibraryArchive {
         }
     }
 
-    fun sourceRank(records: List<Record>): CherryLibraryPresentation.RankedEvidence? {
-        val candidates = records.mapNotNull { r ->
-            val kind = sourceKind(r) ?: return@mapNotNull null
-            if (r.evaluated == 0) null else
-                CherryLibraryPresentation.RankedEvidence(kind,r.correct,r.evaluated,"archive:"+r.id)
-        }
-        return candidates.sortedWith(compareBy<CherryLibraryPresentation.RankedEvidence>{
-            when(it.kind) {
-                CherrySuccessfulShelf.Kind.OFFERED -> 0
-                CherrySuccessfulShelf.Kind.DRAW -> 1
-                CherrySuccessfulShelf.Kind.BIRTH -> 2
-                CherrySuccessfulShelf.Kind.CUT -> 3
-                CherrySuccessfulShelf.Kind.WEEK -> 4
-            }
-        }.thenByDescending { it.confidence }.thenByDescending { it.evaluated }.thenBy { it.component }).firstOrNull()
+    fun sourceRank(records: List<Record>): CherryLibraryPresentation.RankedEvidence? =
+        CherryLibraryPresentation.bestArchiveEvidence(records, hitsOnly=true)
+
+    private fun modeTie(record: Record): Int = when(record.mode) {
+        Mode.OFFERED_DRAW -> 0
+        Mode.RAW_DRAW -> 1
+        Mode.OFFERED_BIRTH -> 2
+        Mode.RAW_BIRTH -> 3
+        Mode.CUT_DRAW -> 4
+        Mode.OFFERED_WEEK -> 5
+        Mode.RAW_WEEK -> 6
     }
 
-    // Keep unmatched records grouped by metric and criterion. No pooling of
-    // e.g. Math digit accuracy with a canonical pair or exclusion rate.
-    private fun group(r: Record): String = "${r.mode.ordinal}:${r.tab}:${r.criterion}"
     fun primary(records: List<Record>, hitsOnly: Boolean): Record? =
         records.filter { it.current && it.evaluated > 0 && (!hitsOnly || it.correct > 0) }
-            .sortedWith(compareBy<Record>{group(it)}.thenByDescending{it.confidence}
-                .thenByDescending{it.evaluated}.thenBy{it.id}).firstOrNull()
+            .sortedWith(compareByDescending<Record>{it.confidence}
+                .thenByDescending{it.evaluated}.thenBy{modeTie(it)}.thenBy{it.id})
+            .firstOrNull()
+
+    /** Period draw/cut evidence follows Better Data; lifetime evidence remains complete. */
+    fun mergeForPresentation(
+        period: Map<String,List<Record>>,
+        all: Map<String,List<Record>>,
+    ): Map<String,List<Record>> {
+        val drawModes = setOf(Mode.OFFERED_DRAW,Mode.RAW_DRAW,Mode.CUT_DRAW)
+        val lifetimeModes = setOf(Mode.OFFERED_BIRTH,Mode.RAW_BIRTH,Mode.OFFERED_WEEK,Mode.RAW_WEEK)
+        return (period.keys + all.keys).associateWith { key ->
+            (period[key].orEmpty().filter { it.mode in drawModes } +
+                all[key].orEmpty().filter { it.mode in lifetimeModes })
+                .distinctBy { listOf(it.mode,it.id,it.tab,it.criterion,it.version) }
+                .sortedWith(compareBy<Record>{it.mode.ordinal}.thenBy{it.id}.thenBy{it.version})
+        }
+    }
 
     fun successfulExtras(index: Map<String,List<Record>>): List<Pair<String,Record>> =
         index.filterKeys { it.startsWith("engine:") }.mapNotNull { (key, records) ->
             primary(records,true)?.let { key to it }
-        }.sortedWith(compareBy<Pair<String,Record>>{group(it.second)}
-            .thenByDescending{it.second.confidence}.thenByDescending{it.second.evaluated}.thenBy{it.first})
+        }.sortedWith(compareByDescending<Pair<String,Record>>{it.second.confidence}
+            .thenByDescending{it.second.evaluated}.thenBy{modeTie(it.second)}.thenBy{it.first})
 }
