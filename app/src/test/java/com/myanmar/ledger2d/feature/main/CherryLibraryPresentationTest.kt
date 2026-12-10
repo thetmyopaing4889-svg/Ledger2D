@@ -5,10 +5,14 @@ import org.junit.Test
 
 class CherryLibraryPresentationTest {
     @Test fun realTableColumnsRetainIndependentIdentity() {
-        val books = TwoDReaderCatalog.booksFromJson(
-            java.io.File("src/main/assets/two_d_rules_reader.json").readText(Charsets.UTF_8))
-        val keys = books.flatMap { b -> b.rules.filter { it.id == "cherry-008" }
-            .map { CherryLibraryPresentation.key(b.id, it) } }
+        // Plain JVM test: Android org.json is not available in local unit tests.
+        val source = TwoDReaderRule("cherry-008","ဇယား",2,"",emptyList(),null)
+        val headings = listOf("+7 အသေ","+4 ပတ်သီး","တည်ဘော/ထိပ်စီး","ပျောက်ပြီးပြန်လာ","လိုက်ရမည့်အတွဲ")
+        val keys = headings.map { heading ->
+            val table = TwoDReaderTable(listOf("ဂဏန်း",heading),emptyList())
+            CherryLibraryPresentation.key("category-follow",
+                TwoDReaderBookEntry(source,heading,"",table,emptyList()))
+        }
         assertEquals(setOf("cherry-008#tail", "cherry-008#fruit", "cherry-008#head",
             "cherry-008#return", "cherry-008#follow"), keys.toSet())
         assertEquals(5, keys.size)
