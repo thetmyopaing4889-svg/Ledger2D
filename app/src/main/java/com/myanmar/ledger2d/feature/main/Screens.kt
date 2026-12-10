@@ -531,7 +531,7 @@ fun transactionDisplayText(format: String, raw: String): String {
 
 @Composable private fun HomeWeeklyResults(vm:LedgerViewModel,modifier:Modifier=Modifier){
     val l=LocalLanguage.current
-    val agents by vm.agents.collectAsStateWithLifecycle(); val winners by vm.winners.collectAsStateWithLifecycle(); val history by vm.historyResults.collectAsStateWithLifecycle(); val closedDays by vm.closedDays.collectAsStateWithLifecycle()
+    val winners by vm.winners.collectAsStateWithLifecycle(); val history by vm.historyResults.collectAsStateWithLifecycle(); val closedDays by vm.closedDays.collectAsStateWithLifecycle()
     val recoveredDaily by vm.dailyResults.collectAsStateWithLifecycle()
     val recoveryLocks by vm.historyManualLocks.collectAsStateWithLifecycle()
     val priorDaily=priorDailyDisplayDigits(recoveredDaily,recoveryLocks,java.time.LocalDate.now(java.time.ZoneId.of("Asia/Yangon")))
@@ -545,8 +545,7 @@ fun transactionDisplayText(format: String, raw: String): String {
         recoveryLocks.forEach{remove(it.date to it.session)}
         winners.forEach { put(it.date to it.session, it.digit) }
     }; val closedSet=closedDays.map{it.date}.toSet(); val revision by vm.revision.collectAsStateWithLifecycle()
-    data class DigitDetail(val date:LocalDate,val session:DrawSession,val digit:String,val stake:Long,val commission:Long); var selectedDigit by remember{mutableStateOf<DigitDetail?>(null)}
-    val totals by produceState(emptyMap<Pair<LocalDate,DrawSession>,Pair<Long,Long>>(),agents,monday,revision){value=(0L..4L).flatMap{offset->DrawSession.entries.map{session->val date=monday.plusDays(offset);var stake=0L;var commission=0L;agents.forEach{agent->val report=vm.agentReport(agent.id,date,session,true);stake+=report.calculation.totalBet;commission+=report.calculation.commission};(date to session) to(stake to commission)}}.toMap()}
+    var selectedDraw by remember { mutableStateOf<Pair<LocalDate, DrawSession>?>(null) }
     val weekEnd=monday.plusDays(4); val weekLabel="${monday.format(java.time.format.DateTimeFormatter.ofPattern("d MMM",Locale.ENGLISH))} – ${weekEnd.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy",Locale.ENGLISH))}"
     // Draw the transparent weekly grid on one glass pane, not a nested Card surface.
     Box(
@@ -566,10 +565,16 @@ fun transactionDisplayText(format: String, raw: String): String {
     ) {
         Column(Modifier.background(Color.Transparent).padding(horizontal=10.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Surface(Modifier.size(42.dp),shape=CircleShape,color=AppColors.Blush){Icon(Icons.Default.BarChart,null,tint=AppColors.PrimaryDeep,modifier=Modifier.padding(9.dp))};Column(Modifier.weight(1f).padding(start=8.dp)){Text(l.translate("အပတ်စဉ် ရလဒ်အချက်အလက်"),style=HomeTypography.weeklyHeading(l.code),color=AppColors.Ink);Text(weekLabel,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,color=AppColors.PrimaryDeep)};HomeWeekArrows({weekOffset--},{weekOffset++})}
-            AnimatedContent(targetState=monday,transitionSpec={val forward=targetState.isAfter(initialState);(slideInHorizontally(tween(260)){if(forward)it else -it}+fadeIn(tween(180))) togetherWith(slideOutHorizontally(tween(260)){if(forward)-it else it}+fadeOut(tween(180)))},label="weekly-page"){pageMonday->HomeWeeklyPage(pageMonday,winnerMap,closedSet,totals){date,session,digit,stake,commission->selectedDigit=DigitDetail(date,session,digit,stake,commission)}}
+            AnimatedContent(targetState=monday,transitionSpec={val forward=targetState.isAfter(initialState);(slideInHorizontally(tween(260)){if(forward)it else -it}+fadeIn(tween(180))) togetherWith(slideOutHorizontally(tween(260)){if(forward)-it else it}+fadeOut(tween(180)))},label="weekly-page"){pageMonday->HomeWeeklyPage(pageMonday,winnerMap,closedSet){date,session->selectedDraw=date to session}}
         }
     }
-    selectedDigit?.let{item->AlertDialog(containerColor=finalPremiumDialogColor,tonalElevation=0.dp,onDismissRequest={selectedDigit=null},confirmButton={FinalPremiumTextButton(onClick={selectedDigit=null}){Text(l.translate("ပိတ်မည်"))}},title={Text("${item.date.displayDate()} • ${l.translate(if(item.session == DrawSession.MORNING) "မနက်" else "ညနေ")}")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(l.translate("ပေါက်ဂဏန်း"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(item.digit,style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary);HorizontalDivider();Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(l.translate("ထိုးကြေး"));Text(item.stake.mmk(),fontWeight=FontWeight.Bold)};Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(l.translate("ကော်မရှင်"));Text(item.commission.mmk(),fontWeight=FontWeight.Bold)}}})}
+    selectedDraw?.let { (date, session) ->
+        val closed = date in closedSet
+        val visibleWinner = winnerMap[date to session]?.takeIf { !closed && BetParser.validDigit(it) }
+        HomeWeeklyQuickSummaryDialog(vm, date, session, visibleWinner, closed, revision) {
+            selectedDraw = null
+        }
+    }
 }
 
 @Composable private fun HomeWeekArrows(onPrev:()->Unit,onNext:()->Unit){Surface(shape=RoundedCornerShape(22.dp),color=Color.White.copy(alpha=.70f),border=BorderStroke(1.dp,Color.White.copy(alpha=.95f)),shadowElevation=3.dp){Row(verticalAlignment=Alignment.CenterVertically){HomeWeekArrow(Icons.Default.ChevronLeft,onPrev);Box(Modifier.size(1.dp,18.dp).background(AppColors.Stone.copy(alpha=.8f)));HomeWeekArrow(Icons.Default.ChevronRight,onNext)}}}
@@ -581,7 +586,7 @@ fun transactionDisplayText(format: String, raw: String): String {
     }
 }
 
-@Composable private fun HomeWeeklyPage(monday:LocalDate,winnerMap:Map<Pair<LocalDate,DrawSession>,String>,closedSet:Set<LocalDate>,totals:Map<Pair<LocalDate,DrawSession>,Pair<Long,Long>>,onSelect:(LocalDate,DrawSession,String,Long,Long)->Unit){
+@Composable private fun HomeWeeklyPage(monday:LocalDate,winnerMap:Map<Pair<LocalDate,DrawSession>,String>,closedSet:Set<LocalDate>,onSelect:(LocalDate,DrawSession)->Unit){
     val l=LocalLanguage.current
     val today=DeviceCalendar.today()
     val dates=(0L..4L).map(monday::plusDays); val dateFormat=java.time.format.DateTimeFormatter.ofPattern("d",Locale.ENGLISH)
@@ -599,11 +604,11 @@ fun transactionDisplayText(format: String, raw: String): String {
             Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically){
                 Text(l.translate(if(session == DrawSession.MORNING) "မနက်" else "ညနေ"),Modifier.width(48.dp).padding(start=2.dp),style=HomeTypography.drawLabel(l.code),maxLines=1,softWrap=false)
                 dates.forEach { date ->
-                    val stats=totals[date to session] ?: (0L to 0L); val digit=winnerMap[date to session] ?: "--"; val shown=if(date in closedSet) l.translate("ပိတ်") else digit
+                    val digit=winnerMap[date to session] ?: "--"; val shown=if(date in closedSet) l.translate("ပိတ်") else digit
                     val morning=session == DrawSession.MORNING
                     val digitColor=when { date in closedSet -> AppColors.PrimaryDeep; digit=="--" -> MaterialTheme.colorScheme.onSurfaceVariant; morning -> AppColors.Primary; else -> AppColors.Ink }
                     val (digitInteraction, digitScale) = rememberHomePressScale("weeklyDigit")
-                    Box(Modifier.weight(1f).fillMaxHeight().background(if(date==today) Color(0xFFFFF3F7) else Color.Transparent).border(1.dp,AppColors.Stone.copy(alpha=.35f)).clickable(interactionSource=digitInteraction,indication=null){onSelect(date,session,digit,stats.first,stats.second)},contentAlignment=Alignment.Center){
+                    Box(Modifier.weight(1f).fillMaxHeight().background(if(date==today) Color(0xFFFFF3F7) else Color.Transparent).border(1.dp,AppColors.Stone.copy(alpha=.35f)).clickable(interactionSource=digitInteraction,indication=null){onSelect(date,session)},contentAlignment=Alignment.Center){
                         Box(Modifier.size(40.dp).graphicsLayer { scaleX=digitScale; scaleY=digitScale }, contentAlignment=Alignment.Center) {
                             Canvas(Modifier.matchParentSize()) {
                                 val radius=size.minDimension/2f-1.dp.toPx()

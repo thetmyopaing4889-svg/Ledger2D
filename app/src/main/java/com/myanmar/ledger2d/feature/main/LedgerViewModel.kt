@@ -2,6 +2,7 @@ package com.myanmar.ledger2d.feature.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.myanmar.ledger2d.AppContainer
 import com.myanmar.ledger2d.core.database.*
 import com.myanmar.ledger2d.core.domain.*
@@ -497,6 +498,29 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
             .filter { range.contains(it.date) }
             .associate { (it.date to it.session) to it.digit }
         return AgentStatementCalculator.build(stakes, commission, savedWinners, selectedSession)
+    }
+
+    /** One selected draw, read-only snapshot. Same saved commissionAmount as Home's gross ledger. */
+    internal suspend fun homeWeeklyQuickSummary(
+        date: LocalDate, session: DrawSession, visibleWinner: String?,
+    ): WeeklyQuickSummary = container.database.withTransaction {
+        val bets = container.database.betDao()
+        val stakes = bets.agentStatementRatedRows(-1L, date, date)
+            .filter { it.drawSession == session }
+            .map { AgentRatedStake(it.agentId, it.customerId, it.drawDate, it.drawSession,
+                it.digit, it.amount, it.payoutRate, it.slotCount) }
+        val commissions = bets.agentStatementCommissionRows(-1L, date, date)
+            .filter { it.drawSession == session }
+            .map { AgentSavedCommission(it.agentId, it.customerId, it.drawDate, it.drawSession, it.commission) }
+        val savedWinner = container.winners.get(date, session)?.digit
+        val agentNames = stakes.map { it.agentId }.distinct().associateWith { id ->
+            container.agents.get(id)?.name ?: "#$id"
+        }
+        val customerNames = stakes.map { it.customerId }.distinct().associateWith { id ->
+            container.customers.get(id)?.name ?: "#$id"
+        }
+        buildWeeklyQuickSummary(date, session, visibleWinner, savedWinner,
+            stakes, commissions, agentNames, customerNames)
     }
 
     /** Agent JPEG: single agent, one customer TOTAL per period; Agent Report parity enforced. */

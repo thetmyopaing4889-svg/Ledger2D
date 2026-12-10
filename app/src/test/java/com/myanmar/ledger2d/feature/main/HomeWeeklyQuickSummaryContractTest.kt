@@ -1,0 +1,34 @@
+package com.myanmar.ledger2d.feature.main
+
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+
+class HomeWeeklyQuickSummaryContractTest {
+    private fun src(name: String) = File("src/main/java/com/myanmar/ledger2d/feature/main/" + name).readText()
+    @Test fun homeLoadsOnlySelectedDrawAndKeepsGrid() {
+        val weekly = src("Screens.kt").substringAfter("private fun HomeWeeklyResults(").substringBefore("private fun HomeBottomBar(")
+        assertTrue(weekly.contains("HomeWeeklyQuickSummaryDialog(vm, date, session, visibleWinner, closed, revision)"))
+        assertTrue(weekly.contains("onSelect(date,session)"))
+        assertTrue(weekly.contains("rememberHomePressScale(\"weeklyDigit\")"))
+        assertTrue(weekly.contains("val digit=winnerMap[date to session]"))
+        assertTrue(weekly.contains("slideInHorizontally"))
+        assertFalse(weekly.contains("vm.agentReport("))
+    }
+    @Test fun fixedDialogAndReadOnlySavedSnapshot() {
+        val dialog = src("HomeWeeklyQuickSummaryDialog.kt")
+        assertTrue(dialog.contains(".height(dialogHeight)"))
+        assertTrue(dialog.contains("Box(Modifier.weight(1f).fillMaxWidth()"))
+        assertEquals(1, Regex("LazyColumn\\(").findAll(dialog).count())
+        assertFalse(dialog.contains("verticalScroll("))
+        assertTrue(dialog.contains("money(row.grossCommission)"))
+        assertTrue(dialog.contains("money(row.winningStake)"))
+        assertTrue(dialog.contains("money(row.payout)"))
+        val vm = src("LedgerViewModel.kt").substringAfter("internal suspend fun homeWeeklyQuickSummary(").substringBefore("/** Agent JPEG")
+        assertTrue(vm.contains("container.database.withTransaction"))
+        assertTrue(vm.contains("agentStatementRatedRows(-1L, date, date)"))
+        assertTrue(vm.contains("agentStatementCommissionRows(-1L, date, date)"))
+        assertTrue(vm.contains("container.winners.get(date, session)?.digit"))
+        assertFalse(vm.contains("netCommission"))
+    }
+}
