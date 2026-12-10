@@ -1,14 +1,22 @@
 package com.myanmar.ledger2d.feature.main
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import android.content.Context
 
-class CherrySuccessPeriodPreferenceTest {
-    @Test fun onlyBetterDataSupportedPeriodsAreAccepted() {
-        assertEquals(10,CherrySuccessPeriodPreference.normalize(10))
-        assertEquals(20,CherrySuccessPeriodPreference.normalize(20))
-        assertEquals(10,CherrySuccessPeriodPreference.normalize(0))
-        assertEquals(10,CherrySuccessPeriodPreference.normalize(15))
-        assertEquals(10,CherrySuccessPeriodPreference.normalize(100))
+/** Shared period selector for Better Data success and the Rules Library score marks. */
+internal object CherrySuccessPeriodPreference {
+    const val DEFAULT_PERIOD = 10
+    private const val PREFS = "cherry_success_period"
+    private const val KEY = "draw_period"
+
+    fun normalize(value: Int): Int = if (value == 20) 20 else DEFAULT_PERIOD
+
+    fun read(context: Context): Int = normalize(
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY, DEFAULT_PERIOD)
+    )
+
+    fun write(context: Context, value: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt(KEY, normalize(value)).apply()
     }
 }
