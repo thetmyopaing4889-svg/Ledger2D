@@ -171,8 +171,9 @@ class TwoDReaderCatalogTest {
             assertTrue(!mainManifest.contains("WRITE_SECURE_SETTINGS"))
             assertTrue(!mainManifest.contains("cherrydirectcapture"))
             val setup = File("src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java").readText()
-            assertTrue(setup.contains("\"com.myanmar.ledger2d.messengerevidence\".equals(getPackageName())"))
-            assertTrue(setup.contains("shell:pm grant com.myanmar.ledger2d.messengerevidence android.permission.WRITE_SECURE_SETTINGS"))
+            assertTrue(setup.contains("\"com.myanmar.ledger2d\".equals(packageName)"))
+            assertTrue(setup.contains("\"com.myanmar.ledger2d.messengerevidence\".equals(packageName)"))
+            assertTrue(setup.contains("shell:pm grant \"+getPackageName()+\" android.permission.WRITE_SECURE_SETTINGS"))
             assertTrue(!setup.contains("shell:pm grant com.myanmar.ledger2d.directimportpreview "))
             return
         }
