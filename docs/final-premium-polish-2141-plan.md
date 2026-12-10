@@ -1,0 +1,10 @@
+# Final premium polish — approved baseline #2141
+Base 702be5d6f7ce02f25699725a111680b1db1c2e7d; branch feature/cherry-messenger-repair-from-43bb5e-20261203; never main. Follow Home-first design consistency contract and net commission master plan. User approved including Settings in the final pass.
+## Scope
+- Commission selection: polish existing period/session chips, date controls, agent selector and primary action with local cherry glass, light rim and subtle press/haptic feedback. Do not modify shared controls globally.
+- Gross and net detail: unify blush canvas, summary, agent/date panels and existing mode/filter controls with local glass/ruby decoration; keep existing breakdown, layouts, paddings, order, money and callbacks. Keep net reconciliation/loading/error behavior. No new card wrappers around transaction rows or per-row heavy blur.
+- Home commission: retain manual two-page pager, persisted mode, header/footer geometry, four amounts, wide fallback, closed day and rolling animations. Refine subtle glass accent only; verify same frame and click/swipe behavior by device QA, not by assumption.
+- Settings: preserve sections/order/geometry and existing default-agent/customer, history, backup/restore and language actions. Match glass/ruby decoration on existing panes, history action, backup/restore card/buttons, password and confirm dialogs, radio controls. Local presentation changes only; no change to backup secrets, encryption, file picker, restore, history engine, data or language logic. Preserve destructive/error/disabled states and accessibility.
+- No changes to Research, other Home controls, other approved screen families, JPEG renderers, data/engine, global theme/navigation or shared control defaults.
+## Gate
+Read source first; exact diff and regression tests, unit/lint/debug/release CI. No claim of optical acceptance until combined real-device QA. Keep #2141 as fallback.
