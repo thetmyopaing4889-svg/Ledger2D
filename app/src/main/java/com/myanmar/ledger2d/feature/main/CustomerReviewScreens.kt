@@ -35,14 +35,20 @@ internal fun LocalDate.reviewDate() = format(DateTimeFormatter.ofPattern("dd MMM
 
 /** Unlike the bet-entry date field, a report range must not skip or shift weekends. */
 @Composable
-internal fun ReviewDatePicker(value: String, title: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+internal fun ReviewDatePicker(value: String, title: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) =
+    ReviewDatePicker(value, title, modifier, premiumTouch = false, onChange = onChange)
+
+@Composable
+internal fun ReviewDatePicker(value: String, title: String, modifier: Modifier = Modifier,
+    premiumTouch: Boolean, onChange: (String) -> Unit) {
+    val feedback = finalPremiumFeedback { }
     var open by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = runCatching { LocalDate.parse(value).reviewDate() }.getOrDefault(value),
         onValueChange = {}, modifier = modifier.fillMaxWidth(), readOnly = true,
         singleLine = true, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(title)) },
         shape = premiumSelectorShape, colors = premiumSelectorColors(),
-        trailingIcon = { TextButton(onClick = { open = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေး")) } },
+        trailingIcon = { TextButton(onClick = { if (premiumTouch) feedback(); open = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေး")) } },
     )
     if (open) {
         val selected = runCatching { LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
@@ -51,13 +57,14 @@ internal fun ReviewDatePicker(value: String, title: String, modifier: Modifier =
             onDismissRequest = { open = false },
             confirmButton = {
                 TextButton(onClick = {
+                    if (premiumTouch) feedback()
                     picker.selectedDateMillis?.let {
                         onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString())
                     }
                     open = false
                 }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးမည်")) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
+            dismissButton = { TextButton(onClick = { if (premiumTouch) feedback(); open = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
         ) { DatePicker(picker) }
     }
 }

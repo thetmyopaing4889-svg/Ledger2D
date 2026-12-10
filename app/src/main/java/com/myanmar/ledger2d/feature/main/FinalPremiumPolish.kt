@@ -109,3 +109,12 @@ internal fun FinalPremiumOutlinedButton(onClick: () -> Unit, modifier: Modifier 
         border = if (enabled) BorderStroke(1.dp, Color(0xFFD8A0B7)) else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .12f)),
         content = content)
 }
+
+/** Small local actions retain their original content padding and enabled state. */
+@Composable
+internal fun FinalPremiumTextButton(onClick: () -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    TextButton(onClick = finalPremiumFeedback(onClick), modifier = modifier.finalPremiumPress(interaction),
+        enabled = enabled, interactionSource = interaction, content = content)
+}

@@ -179,7 +179,7 @@ internal fun CherryBackupSettings() {
                 "Close the app to activate restored data, then reopen Cherry 2D " +
                     "from your home screen."))},
             confirmButton={
-                Button(onClick={
+                FinalPremiumSelectionButton(onClick={
                     (context as? android.app.Activity)?.finishAffinity()
                     android.os.Process.killProcess(android.os.Process.myPid())
                 }) {
@@ -221,7 +221,7 @@ internal fun CherryBackupSettings() {
                 }
             },
             confirmButton={
-                TextButton(
+                FinalPremiumTextButton(
                     enabled=!busy && password.length>=8 &&
                         (!backingUp || password==repeatPassword),
                     onClick={
@@ -233,7 +233,7 @@ internal fun CherryBackupSettings() {
                 ) { Text(if(backingUp) tr("ဖိုင်သိမ်းရန်","Choose save location")
                     else tr("ဖိုင်ရွေးရန်","Choose backup file")) }
             },
-            dismissButton={TextButton(onClick={resetSecrets()}) {
+            dismissButton={FinalPremiumTextButton(onClick={resetSecrets()}) {
                 Text(tr("မလုပ်တော့ပါ","Cancel"))
             }}
         )
@@ -258,8 +258,8 @@ internal fun CherryBackupSettings() {
                 }
             },
             confirmButton={
-                TextButton(enabled=!busy,onClick={
-                    val uri=restoreUri ?: return@TextButton
+                FinalPremiumTextButton(enabled=!busy,onClick={
+                    val uri=restoreUri ?: return@FinalPremiumTextButton
                     val secret=password.toCharArray()
                     busy=true
                     scope.launch {
@@ -279,7 +279,7 @@ internal fun CherryBackupSettings() {
                     }
                 }) { Text(tr("Restore လုပ်မည်","Restore now")) }
             },
-            dismissButton={TextButton(enabled=!busy,onClick={resetSecrets()}) {
+            dismissButton={FinalPremiumTextButton(enabled=!busy,onClick={resetSecrets()}) {
                 Text(tr("မလုပ်တော့ပါ","Cancel"))
             }}
         )

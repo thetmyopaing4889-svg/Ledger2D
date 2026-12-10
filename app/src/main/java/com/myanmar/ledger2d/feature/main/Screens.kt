@@ -569,11 +569,17 @@ fun transactionDisplayText(format: String, raw: String): String {
             AnimatedContent(targetState=monday,transitionSpec={val forward=targetState.isAfter(initialState);(slideInHorizontally(tween(260)){if(forward)it else -it}+fadeIn(tween(180))) togetherWith(slideOutHorizontally(tween(260)){if(forward)-it else it}+fadeOut(tween(180)))},label="weekly-page"){pageMonday->HomeWeeklyPage(pageMonday,winnerMap,closedSet,totals){date,session,digit,stake,commission->selectedDigit=DigitDetail(date,session,digit,stake,commission)}}
         }
     }
-    selectedDigit?.let{item->AlertDialog(onDismissRequest={selectedDigit=null},confirmButton={TextButton(onClick={selectedDigit=null}){Text(l.translate("ပိတ်မည်"))}},title={Text("${item.date.displayDate()} • ${l.translate(if(item.session == DrawSession.MORNING) "မနက်" else "ညနေ")}")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(l.translate("ပေါက်ဂဏန်း"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(item.digit,style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary);HorizontalDivider();Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(l.translate("ထိုးကြေး"));Text(item.stake.mmk(),fontWeight=FontWeight.Bold)};Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(l.translate("ကော်မရှင်"));Text(item.commission.mmk(),fontWeight=FontWeight.Bold)}}})}
+    selectedDigit?.let{item->AlertDialog(containerColor=finalPremiumDialogColor,tonalElevation=0.dp,onDismissRequest={selectedDigit=null},confirmButton={FinalPremiumTextButton(onClick={selectedDigit=null}){Text(l.translate("ပိတ်မည်"))}},title={Text("${item.date.displayDate()} • ${l.translate(if(item.session == DrawSession.MORNING) "မနက်" else "ညနေ")}")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(l.translate("ပေါက်ဂဏန်း"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(item.digit,style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.Black,color=MaterialTheme.colorScheme.primary);HorizontalDivider();Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(l.translate("ထိုးကြေး"));Text(item.stake.mmk(),fontWeight=FontWeight.Bold)};Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(l.translate("ကော်မရှင်"));Text(item.commission.mmk(),fontWeight=FontWeight.Bold)}}})}
 }
 
 @Composable private fun HomeWeekArrows(onPrev:()->Unit,onNext:()->Unit){Surface(shape=RoundedCornerShape(22.dp),color=Color.White.copy(alpha=.70f),border=BorderStroke(1.dp,Color.White.copy(alpha=.95f)),shadowElevation=3.dp){Row(verticalAlignment=Alignment.CenterVertically){HomeWeekArrow(Icons.Default.ChevronLeft,onPrev);Box(Modifier.size(1.dp,18.dp).background(AppColors.Stone.copy(alpha=.8f)));HomeWeekArrow(Icons.Default.ChevronRight,onNext)}}}
-@Composable private fun HomeWeekArrow(icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit){Box(Modifier.size(38.dp).clickable(onClick=onClick),contentAlignment=Alignment.Center){Icon(icon,null,tint=AppColors.PrimaryDeep,modifier=Modifier.size(22.dp))}}
+@Composable private fun HomeWeekArrow(icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit){
+    val (interaction, scale) = rememberHomePressScale("homeWeekArrow")
+    Box(Modifier.size(38.dp).clickable(interactionSource=interaction, indication=null, onClick=onClick),
+        contentAlignment=Alignment.Center) {
+        Icon(icon,null,tint=AppColors.PrimaryDeep,modifier=Modifier.size(22.dp).graphicsLayer { scaleX=scale; scaleY=scale })
+    }
+}
 
 @Composable private fun HomeWeeklyPage(monday:LocalDate,winnerMap:Map<Pair<LocalDate,DrawSession>,String>,closedSet:Set<LocalDate>,totals:Map<Pair<LocalDate,DrawSession>,Pair<Long,Long>>,onSelect:(LocalDate,DrawSession,String,Long,Long)->Unit){
     val l=LocalLanguage.current
@@ -596,8 +602,9 @@ fun transactionDisplayText(format: String, raw: String): String {
                     val stats=totals[date to session] ?: (0L to 0L); val digit=winnerMap[date to session] ?: "--"; val shown=if(date in closedSet) l.translate("ပိတ်") else digit
                     val morning=session == DrawSession.MORNING
                     val digitColor=when { date in closedSet -> AppColors.PrimaryDeep; digit=="--" -> MaterialTheme.colorScheme.onSurfaceVariant; morning -> AppColors.Primary; else -> AppColors.Ink }
-                    Box(Modifier.weight(1f).fillMaxHeight().background(if(date==today) Color(0xFFFFF3F7) else Color.Transparent).border(1.dp,AppColors.Stone.copy(alpha=.35f)).clickable{onSelect(date,session,digit,stats.first,stats.second)},contentAlignment=Alignment.Center){
-                        Box(Modifier.size(40.dp), contentAlignment=Alignment.Center) {
+                    val (digitInteraction, digitScale) = rememberHomePressScale("weeklyDigit")
+                    Box(Modifier.weight(1f).fillMaxHeight().background(if(date==today) Color(0xFFFFF3F7) else Color.Transparent).border(1.dp,AppColors.Stone.copy(alpha=.35f)).clickable(interactionSource=digitInteraction,indication=null){onSelect(date,session,digit,stats.first,stats.second)},contentAlignment=Alignment.Center){
+                        Box(Modifier.size(40.dp).graphicsLayer { scaleX=digitScale; scaleY=digitScale }, contentAlignment=Alignment.Center) {
                             Canvas(Modifier.matchParentSize()) {
                                 val radius=size.minDimension/2f-1.dp.toPx()
                                 // Match the original Nov 6 Home screen precisely:
@@ -814,7 +821,7 @@ fun transactionDisplayText(format: String, raw: String): String {
     val (pressInteraction, pressScale) = rememberHomePressScale("homeQuickAction")
     val tapModifier = if (onClick == null) Modifier else Modifier.clickable(
         interactionSource = pressInteraction,
-        indication = LocalIndication.current,
+        indication = null, // Only the round icon sinks in; no rectangular stock ripple.
         onClick = onClick,
     )
     Column(
@@ -1862,7 +1869,7 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
 }
 @Composable fun WinningHubScreen(onInput: () -> Unit, onView: () -> Unit, onBack: () -> Unit) {
     AppScaffold(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ထီပေါက်စဉ်"), onBack) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(AppDimens.screen), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground().padding(AppDimens.screen), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ResultViewCard("ပေါက်ဂဏန်းထည့်ရန်", "ထွက်ဂဏန်းကို ရက်နှင့်အချိန်အလိုက် ထည့်ရန်", Icons.Default.Edit, onInput, Modifier.fillMaxWidth())
             ResultViewCard("ထီပေါက်စဉ်ကြည့်ရန်", "ရက်အလိုက်၊ အပတ်စဉ်၊ လစဉ် ကြည့်ရန်", Icons.Default.CalendarMonth, onView, Modifier.fillMaxWidth())
         }
@@ -1903,19 +1910,19 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
 
     pendingDelete?.let { winner ->
         AlertDialog(
+            containerColor = finalPremiumDialogColor, tonalElevation = 0.dp,
             onDismissRequest = { pendingDelete = null },
             title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပေါက်ဂဏန်းဖျက်မည်လား")) },
             text = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("${winner.date} ${winner.session.label} မှ ${winner.digit} ကို ဖျက်မလား?", "Delete ${winner.digit} for ${winner.date} • ${com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(winner.session.label)}?")) },
-            confirmButton = { TextButton(onClick = { vm.deleteWinner(winner) { notice = it }; pendingDelete = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်")) } },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
+            confirmButton = { FinalPremiumTextButton(onClick = { vm.deleteWinner(winner) { notice = it }; pendingDelete = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်")) } },
+            dismissButton = { FinalPremiumTextButton(onClick = { pendingDelete = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
         )
     }
 
     AppScaffold(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ထီပေါက်စဉ်"), onBack) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(AppDimens.screen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground(), contentPadding = PaddingValues(AppDimens.screen), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ထီပေါက်စဉ်"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရက်စွဲနှင့် အချိန်အလိုက် ရလဒ်များကို စီမံပါ"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -1931,13 +1938,12 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
             }
             if (mode == "input" && showForm && resultView.isBlank()) {
                 item {
-                    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = Color(0xEBFFFFFF))) {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    FinalPremiumPane(contentPadding = 20.dp, itemSpacing = 13.dp) {
                             Text(if (existing == null) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပေါက်ဂဏန်းအသစ်") else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပေါက်ဂဏန်းပြင်ရန်"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             PremiumDateInput(date, { date = it; language.setDate(it) }, "ရက်စွဲ")
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                 DrawSession.entries.forEachIndexed { index, draw ->
-                                    SegmentedButton(session == draw, { session = draw; language.setSession(draw) }, SegmentedButtonDefaults.itemShape(index, 2), colors = SegmentedButtonDefaults.colors(activeContainerColor = AppColors.PrimaryDeep, activeContentColor = Color.White, inactiveContainerColor = Color(0xEBFFFFFF), inactiveContentColor = AppColors.PrimaryDeep)) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(draw.label)) }
+                                    SegmentedButton(session == draw, finalPremiumFeedback { session = draw; language.setSession(draw) }, SegmentedButtonDefaults.itemShape(index, 2), colors = SegmentedButtonDefaults.colors(activeContainerColor = AppColors.PrimaryDeep, activeContentColor = Color.White, inactiveContainerColor = Color(0xEBFFFFFF), inactiveContentColor = AppColors.PrimaryDeep)) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(draw.label)) }
                                 }
                             }
                             if (existing != null) {
@@ -1947,8 +1953,8 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                             Input(digit, { digit = it.filter { ch -> ch in '0'..'9' }.take(2) }, "ပေါက်ဂဏန်း 00–99", true, KeyboardType.Number)
                             if (notice.isNotBlank()) Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(notice), color = MaterialTheme.colorScheme.primary)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedButton({ digit = "" }, Modifier.weight(1f)) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရှင်းမည်")) }
-                                PremiumSelectionButton(
+                                FinalPremiumOutlinedButton({ digit = "" }, Modifier.weight(1f)) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရှင်းမည်")) }
+                                FinalPremiumSelectionButton(
                                     onClick = {
                                         runCatching { LocalDate.parse(date) }.getOrNull()?.let { parsedDate ->
                                             if (existing == null) vm.saveWinner(parsedDate, session, digit, { digit = ""; notice = "သိမ်းပြီးပါပြီ" }) { notice = it }
@@ -1959,12 +1965,11 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                                     modifier = Modifier.weight(1f),
                                 ) { Text(if (existing == null) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("သိမ်းမည်") else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်ဆင်မည်")) }
                             }
-                        }
                     }
                 }
             } else if (mode == "view" && resultView.isNotBlank()) {
                 val selected = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
-                item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(when(resultView) { "daily" -> "ရက်အလိုက်ရလဒ်"; "weekly" -> "အပတ်စဉ်ရလဒ်"; else -> "လစဉ်ရလဒ်" }), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); TextButton({ resultView = ""; showForm = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြန်ထည့်ရန်")) } } }
+                item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(when(resultView) { "daily" -> "ရက်အလိုက်ရလဒ်"; "weekly" -> "အပတ်စဉ်ရလဒ်"; else -> "လစဉ်ရလဒ်" }), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); FinalPremiumTextButton({ resultView = ""; showForm = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြန်ထည့်ရန်")) } } }
                 item {
                     when (resultView) {
                         "daily" -> WinningDayCard(selected, displayWinners.filter { it.date == selected }, closedDays.any { it.date == selected })
@@ -1997,8 +2002,8 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                                         if (winner != null) {
                                             val isLocalWinner = winners.any { it.date == winner.date && it.session == winner.session }
                                             if (isLocalWinner) {
-                                                TextButton({ date = winner.date.toString(); session = winner.session; digit = winner.digit; showForm = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်မည်")) }
-                                                TextButton({ pendingDelete = winner }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်")) }
+                                                FinalPremiumTextButton({ date = winner.date.toString(); session = winner.session; digit = winner.digit; showForm = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်မည်")) }
+                                                FinalPremiumTextButton({ pendingDelete = winner }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်")) }
                                             } else {
                                                 Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("History Result"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
@@ -2014,7 +2019,12 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
     }
 }
 @Composable private fun ResultViewCard(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    ElevatedCard(onClick = onClick, modifier = modifier.border(1.5.dp, Color.White, premiumSelectorShape), colors = CardDefaults.elevatedCardColors(containerColor = Color(0xEBFFFFFF)), shape = premiumSelectorShape, elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp)) {
+    val interaction = remember { MutableInteractionSource() }
+    ElevatedCard(onClick = finalPremiumFeedback(onClick),
+        interactionSource = interaction,
+        modifier = modifier.finalPremiumPress(interaction).finalPremiumGlass(premiumSelectorShape, 3.dp, 1.5.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = Color.Transparent), shape = premiumSelectorShape,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, null, tint = AppColors.Primary, modifier = Modifier.size(22.dp))
             Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(title), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -2042,7 +2052,12 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
 
 @Composable private fun RowScope.WinningGridCell(date: LocalDate, winners: List<WinningNumberEntity>, closed: Boolean) {
     val dateLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))
-    Surface(Modifier.weight(1f).height(112.dp), color = if (closed) MaterialTheme.colorScheme.errorContainer.copy(alpha = .45f) else Color.White, shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, AppColors.Stone)) {
+    val shape = MaterialTheme.shapes.small
+    Surface(Modifier.weight(1f).height(112.dp).clip(shape)
+        .background(Brush.verticalGradient(if (closed)
+            listOf(Color(0xFFFFF0F2), Color(0xFFFAD7DD))
+            else listOf(Color.White, Color(0xFFFCEAF2)))),
+        color = Color.Transparent, shape = shape, border = BorderStroke(1.dp, if (closed) AppColors.Stone else Color.White)) {
         Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(dateLabel, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
             DrawSession.entries.forEach { draw -> val winner = winners.firstOrNull { it.session == draw }; Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text(if (draw == DrawSession.MORNING) com.myanmar.ledger2d.core.design.LocalLanguage.current.text("မနက်","AM") else com.myanmar.ledger2d.core.design.LocalLanguage.current.text("ည","PM"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(winner?.digit ?: if (closed) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်") else "—", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = if (winner == null) MaterialTheme.colorScheme.onSurfaceVariant else AppColors.Primary) } }
@@ -2053,10 +2068,10 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
 @Composable private fun WinningDayCard(date: LocalDate, winners: List<WinningNumberEntity>, closed: Boolean, compact: Boolean = false) {
     val dateLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH))
     ElevatedCard(
-        modifier = Modifier.fillMaxWidth().border(1.dp, if (closed) AppColors.Stone else AppColors.Stone.copy(alpha = .7f), MaterialTheme.shapes.small),
+        modifier = Modifier.fillMaxWidth().finalPremiumGlass(MaterialTheme.shapes.small, 1.dp),
         shape = MaterialTheme.shapes.small,
-        colors = CardDefaults.elevatedCardColors(containerColor = Color.White),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = if (compact) 7.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(if (compact) 92.dp else 110.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -2227,14 +2242,14 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
     var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var notice by rememberSaveable { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<ClosedDayEntity?>(null) }
-    pendingDelete?.let { day -> AlertDialog(onDismissRequest={pendingDelete=null}, title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်ရက်ဖျက်မည်လား"))}, text={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("${day.date.displayDate()} ကို ပြန်ဖွင့်မည်လား?","Reopen ${day.date.displayDate()}?"))}, confirmButton={TextButton({vm.removeClosedDay(day);pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်"))}}, dismissButton={TextButton({pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}) }
+    pendingDelete?.let { day -> AlertDialog(containerColor=finalPremiumDialogColor,tonalElevation=0.dp,onDismissRequest={pendingDelete=null}, title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်ရက်ဖျက်မည်လား"))}, text={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("${day.date.displayDate()} ကို ပြန်ဖွင့်မည်လား?","Reopen ${day.date.displayDate()}?"))}, confirmButton={FinalPremiumTextButton({vm.removeClosedDay(day);pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်"))}}, dismissButton={FinalPremiumTextButton({pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}) }
     AppScaffold(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်ရက်"), onBack) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(AppDimens.screen), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground().padding(AppDimens.screen), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("သတ်မှတ်ထားသော ပိတ်ရက်များတွင် စာရင်းအသစ် လက်မခံပါ"), style=MaterialTheme.typography.bodyMedium, color=MaterialTheme.colorScheme.onSurfaceVariant)
             PremiumDateInput(dateText, { dateText = it }, "ရက်စွဲ")
-            PremiumSelectionButton(onClick = { runCatching { LocalDate.parse(dateText) }.getOrNull()?.let { vm.addClosedDay(it) { notice = it } } }, modifier=Modifier.fillMaxWidth()) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်ရက်သတ်မှတ်မည်")) }
+            FinalPremiumSelectionButton(onClick = { runCatching { LocalDate.parse(dateText) }.getOrNull()?.let { vm.addClosedDay(it) { notice = it } } }, modifier=Modifier.fillMaxWidth()) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်ရက်သတ်မှတ်မည်")) }
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.error)
-            if(days.isEmpty()) EmptyState(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်ရက် မရှိသေးပါ"), "ရက်စွဲတစ်ခုရွေးပြီး ပိတ်ရက်သတ်မှတ်ပါ") else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) { items(days, key = { it.id }) { day -> ElevatedCard(shape=premiumSelectorShape, colors=CardDefaults.elevatedCardColors(containerColor=Color(0xEBFFFFFF))) { ListItem(colors=ListItemDefaults.colors(containerColor=Color.Transparent), headlineContent = { Text(day.date.displayDate(), fontWeight=FontWeight.Bold) }, supportingContent={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းအသစ် လက်မခံပါ"))}, trailingContent = { TextButton(onClick = { pendingDelete = day }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖယ်ရှားမည်")) } }) } } }
+            if(days.isEmpty()) EmptyState(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်ရက် မရှိသေးပါ"), "ရက်စွဲတစ်ခုရွေးပြီး ပိတ်ရက်သတ်မှတ်ပါ") else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) { items(days, key = { it.id }) { day -> ElevatedCard(modifier=Modifier.fillMaxWidth().finalPremiumGlass(premiumSelectorShape, 2.dp), shape=premiumSelectorShape, colors=CardDefaults.elevatedCardColors(containerColor=Color.Transparent), elevation=CardDefaults.elevatedCardElevation(defaultElevation=0.dp)) { ListItem(colors=ListItemDefaults.colors(containerColor=Color.Transparent), headlineContent = { Text(day.date.displayDate(), fontWeight=FontWeight.Bold) }, supportingContent={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းအသစ် လက်မခံပါ"))}, trailingContent = { FinalPremiumTextButton(onClick = { pendingDelete = day }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖယ်ရှားမည်")) } }) } } }
         }
     }
 }
@@ -2352,6 +2367,7 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
     val language = LocalLanguage.current
     val sectionTypography = LedgerTypographyStandard.style(LedgerTextRole.SECTION_TITLE, language.code)
     val helperTypography = LedgerTypographyStandard.style(LedgerTextRole.HELPER, language.code)
+    val selectorFeedback = finalPremiumFeedback { }
     val agents by vm.agents.collectAsStateWithLifecycle()
     val defaultAgent = agents.firstOrNull { it.id == language.defaultAgentId }
     val customers by vm.customers(language.defaultAgentId).collectAsStateWithLifecycle(initialValue = emptyList())
@@ -2382,7 +2398,7 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                     agents.map { it.id to it.name }, language.defaultAgentId,
                     Modifier.fillMaxWidth(), compact = true,
                     avatar = { photoId -> CherryProfileAvatar(vm.profilePhotos, ProfileKind.AGENT, photoId, Modifier.size(32.dp)) },
-                ) { language.setDefaultAgent(it) }
+                ) { selectorFeedback(); language.setDefaultAgent(it) }
                 PremiumScopeDropdown(
                     language.text("Customer ရွေးရန်", "Select customer"),
                     defaultCustomer?.name ?: if (language.defaultAgentId > 0)
@@ -2392,7 +2408,7 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                     language.defaultCustomerId, Modifier.fillMaxWidth(),
                     enabled = language.defaultAgentId > 0, compact = true,
                     avatar = { photoId -> CherryProfileAvatar(vm.profilePhotos, ProfileKind.CUSTOMER, photoId, Modifier.size(32.dp)) },
-                ) { language.setDefaultCustomer(it) }
+                ) { selectorFeedback(); language.setDefaultCustomer(it) }
             }
 
             Text(

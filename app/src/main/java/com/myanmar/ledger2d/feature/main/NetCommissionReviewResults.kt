@@ -92,10 +92,11 @@ internal fun NetCommissionReviewResults(
     vm: LedgerViewModel, rows: List<NetCommissionLine>?, agentId: Long, selectedName: String,
     range: StatementRange, draw: DrawSession?, onReselect: () -> Unit, onGross: () -> Unit,
     modifier: Modifier = Modifier,
+    view: String,
+    onViewChange: (String) -> Unit,
 ) {
     val lang = LocalLanguage.current
     val scope = rememberCoroutineScope()
-    var view by rememberSaveable { mutableStateOf("agents") }
     var pending by remember { mutableStateOf<NetCommissionLine?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -104,8 +105,8 @@ internal fun NetCommissionReviewResults(
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             PremiumCompactScope(vm, CherryScopePerson(ProfileKind.AGENT, agentId, selectedName),
-                null, range.start.toString() + if (range.start == range.end) "" else " – " + range.end,
-                compactScopeSessionLabel(draw), onReselect)
+                null, range.start.reviewDate() + if (range.start == range.end) "" else " – " + range.end.reviewDate(),
+                compactScopeSessionLabel(draw), finalPremiumFeedback(onReselect))
         }
         item { CommissionReviewModeControl(true, onGross) }
         if (rows == null) {
@@ -129,9 +130,9 @@ internal fun NetCommissionReviewResults(
             if (agentId == -1L && rows.isNotEmpty()) item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    FinalPremiumSelectionChip(view == "agents", { view = "agents" },
+                    FinalPremiumSelectionChip(view == "agents", { onViewChange("agents") },
                         label = { Text(lang.text("ဒိုင်တစ်ယောက်ချင်း", "By agent")) })
-                    FinalPremiumSelectionChip(view == "combined", { view = "combined" },
+                    FinalPremiumSelectionChip(view == "combined", { onViewChange("combined") },
                         label = { Text(lang.text("အားလုံးစုစုပေါင်း", "Combined")) })
                 }
             }
@@ -158,7 +159,7 @@ internal fun NetCommissionReviewResults(
                 lang.text("မူလစာရင်းမရှိတော့ပါ။ ပြန်ပေးငွေမှတ်တမ်းကိုသာ ၀ သတ်မှတ်မည်။",
                     "The original draw entry is gone. Set only this confirmed rebate to zero?")) },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = {
+                FinalPremiumTextButton(enabled = !busy, onClick = {
                     busy = true
                     scope.launch {
                         try {
@@ -173,7 +174,7 @@ internal fun NetCommissionReviewResults(
                     }
                 }) { Text(lang.text("အတည်ပြုမည်", "Confirm")) }
             }, dismissButton = {
-                TextButton(enabled = !busy, onClick = { pending = null }) { Text(lang.text("မလုပ်တော့ပါ", "Cancel")) }
+                FinalPremiumTextButton(enabled = !busy, onClick = { pending = null }) { Text(lang.text("မလုပ်တော့ပါ", "Cancel")) }
             })
     }
 }
@@ -210,7 +211,7 @@ private fun NetDayGroup(day: LocalDate, lines: List<NetCommissionLine>, showAgen
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().finalPremiumPress(interaction).clickable(interactionSource = interaction,
                 indication = null, onClick = finalPremiumFeedback { open = !open }), verticalAlignment = Alignment.CenterVertically) {
-                Text(day.toString(), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text(day.reviewDate(), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
             }
             NetAmounts(lines)
@@ -227,7 +228,7 @@ private fun NetDayGroup(day: LocalDate, lines: List<NetCommissionLine>, showAgen
                             Text(line.customerName, fontWeight = FontWeight.SemiBold)
                             NetAmounts(listOf(line))
                             if (line.orphan && line.requiresReconciliation) {
-                                TextButton(enabled = !busy, onClick = { onCancel(line) }) {
+                                FinalPremiumTextButton(enabled = !busy, onClick = { onCancel(line) }) {
                                     Text(lang.text("ပြန်ပေးမှတ်တမ်း ပယ်ဖျက်ရန်", "Cancel orphan rebate"))
                                 }
                             } else if (line.requiresReconciliation) {

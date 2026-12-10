@@ -55,12 +55,14 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
     var toText by rememberSaveable { mutableStateOf(today.toString()) }
     var sessionChoice by rememberSaveable { mutableStateOf("both") }
     var resultPage by rememberSaveable { mutableStateOf(false) }
+    var view by rememberSaveable { mutableStateOf("agents") }
+    val selectorFeedback = finalPremiumFeedback { }
     val anchor = runCatching { LocalDate.parse(dateText) }.getOrNull()
     val customStart = runCatching { LocalDate.parse(fromText) }.getOrNull()
     val customEnd = runCatching { LocalDate.parse(toText) }.getOrNull()
     val range = if (allTime) {
-        if (netMode) StatementRange(allNetRows?.minOfOrNull { it.date } ?: today, today)
-        else StatementRange(allRows.minOfOrNull { it.date } ?: today, today)
+        StatementRange(minOf(allRows.minOfOrNull { it.date } ?: today,
+            allNetRows?.minOfOrNull { it.date } ?: today), today)
     } else if (anchor != null && customStart != null && customEnd != null) {
         runCatching { StatementPeriods.range(period, anchor, customStart, customEnd) }.getOrNull()
     } else null
@@ -107,8 +109,8 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 if (!allTime) item {
                     if (period == StatementPeriod.CUSTOM) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ReviewDatePicker(fromText, "စရက်", Modifier.weight(1f)) { fromText = it }
-                            ReviewDatePicker(toText, "ဆုံးရက်", Modifier.weight(1f)) { toText = it }
+                            ReviewDatePicker(fromText, "စရက်", Modifier.weight(1f), premiumTouch = true) { fromText = it }
+                            ReviewDatePicker(toText, "ဆုံးရက်", Modifier.weight(1f), premiumTouch = true) { toText = it }
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -125,7 +127,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                                 anchor?.let { dateText = StatementPeriods.move(period, it, 1).toString() }
                             }) { Icon(Icons.Default.ChevronRight, "နောက်ကာလ") }
                         }
-                        ReviewDatePicker(dateText, "ရက်စွဲ") { dateText = it }
+                        ReviewDatePicker(dateText, "ရက်စွဲ", premiumTouch = true) { dateText = it }
                     }
                 }
                 if (allTime) item {
@@ -137,7 +139,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                     PremiumScopeDropdown(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်ရွေးရန်"), selectedName,
                         listOf(-1L to com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်အားလုံး")) + agents.map { it.id to it.name },
                         agentId, avatar = { photoId -> CherryProfileAvatar(vm.profilePhotos,com.myanmar.ledger2d.core.profile.ProfileKind.AGENT,photoId,Modifier.size(32.dp)) },
-                        modifier = Modifier.finalPremiumGlass(premiumSelectorShape, 1.dp)) { agentId = it }
+                        modifier = Modifier.finalPremiumGlass(premiumSelectorShape, 1.dp)) { selectorFeedback(); agentId = it }
                 }
                 item {
                     Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကြိမ်ရွေးရန်"), fontWeight = FontWeight.SemiBold)
@@ -167,13 +169,13 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                     agentId, selectedName, range, draw, { resultPage = false }, {
                         netMode = false
                         vm.selectHomeCommissionNetMode(false)
-                    }, Modifier.fillMaxSize().padding(padding))
+                    }, Modifier.fillMaxSize().padding(padding), view = view, onViewChange = { view = it })
             } else {
                 CommissionReviewResults(vm, filtered, agentId, selectedName, range, draw,
                     { resultPage = false }, {
                         netMode = true
                         vm.selectHomeCommissionNetMode(true)
-                    }, Modifier.fillMaxSize().padding(padding))
+                    }, Modifier.fillMaxSize().padding(padding), view = view, onViewChange = { view = it })
             }
         }
     }
@@ -190,8 +192,9 @@ private fun CommissionReviewResults(
     onReselect: () -> Unit,
     onNet: () -> Unit,
     modifier: Modifier = Modifier,
+    view: String,
+    onViewChange: (String) -> Unit,
 ) {
-    var view by rememberSaveable { mutableStateOf("agents") }
     val groups = rows.groupBy { it.agentId }.toList().sortedBy { it.second.first().agentName }
     LazyColumn(modifier.cherryFinancialBackground(), contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -202,7 +205,7 @@ private fun CommissionReviewResults(
                 customer = null,
                 dateText = range.start.reviewDate() + (if (range.start == range.end) "" else " – " + range.end.reviewDate()),
                 sessionLabel = compactScopeSessionLabel(draw),
-                onReselect = onReselect,
+                onReselect = finalPremiumFeedback(onReselect),
             )
         }
         item { CommissionReviewModeControl(false, onNet) }
@@ -229,9 +232,9 @@ private fun CommissionReviewResults(
             if (agentId == -1L) item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    FinalPremiumSelectionChip(view == "agents", onClick = { view = "agents" },
+                    FinalPremiumSelectionChip(view == "agents", onClick = { onViewChange("agents") },
                         label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်တစ်ယောက်ချင်း")) })
-                    FinalPremiumSelectionChip(view == "combined", onClick = { view = "combined" },
+                    FinalPremiumSelectionChip(view == "combined", onClick = { onViewChange("combined") },
                         label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အားလုံးစုစုပေါင်း")) })
                 }
             }

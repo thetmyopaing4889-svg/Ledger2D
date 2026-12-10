@@ -30,6 +30,6 @@ class PremiumRemainingResultsContractTest {
         val closed = s.substringAfter("fun ClosedDayScreen(").substringBefore("fun BetHistoryScreen(")
         assertTrue(closed.contains("vm.addClosedDay(it)"))
         assertTrue(closed.contains("vm.removeClosedDay(day)"))
-        assertTrue(closed.contains("PremiumSelectionButton("))
+        assertTrue(closed.contains("FinalPremiumSelectionButton("))
     }
 }
