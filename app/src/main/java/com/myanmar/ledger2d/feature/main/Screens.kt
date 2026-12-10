@@ -77,7 +77,6 @@ import com.myanmar.ledger2d.core.profile.ProfilePhotoChange
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.util.Locale
 
 fun Long.mmk()="${NumberFormat.getIntegerInstance(Locale.US).format(this)} MMK"
@@ -1199,7 +1198,7 @@ fun CustomerFormScreen(vm:LedgerViewModel,id:Long,agentId:Long,onBack:()->Unit){
         shape = if (LocalPremiumSelector.current) premiumSelectorShape else MaterialTheme.shapes.medium,
         colors = if (LocalPremiumSelector.current) premiumSelectorColors() else OutlinedTextFieldDefaults.colors(),
     )
-    if(open){val initial=runCatching{LocalDate.parse(value).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()}.getOrNull();val state=rememberDatePickerState(initialSelectedDateMillis=initial);DatePickerDialog(onDismissRequest={open=false},confirmButton={TextButton(onClick={state.selectedDateMillis?.let{var picked=java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate();while(!DrawSchedule.isWeekday(picked)) picked=picked.plusDays(1);onValue(picked.toString())};open=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးမည်"))}},dismissButton={TextButton(onClick={open=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}){DatePicker(state)}}
+    if(open){val initial=runCatching{DatePickerDatePolicy.toPickerMillis(LocalDate.parse(value))}.getOrNull();val state=rememberDatePickerState(initialSelectedDateMillis=initial);DatePickerDialog(onDismissRequest={open=false},confirmButton={TextButton(onClick={state.selectedDateMillis?.let{var picked=DatePickerDatePolicy.fromPickerMillis(it);while(!DrawSchedule.isWeekday(picked)) picked=picked.plusDays(1);onValue(picked.toString())};open=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးမည်"))}},dismissButton={TextButton(onClick={open=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}){DatePicker(state)}}
 }
 @Composable private fun FormActions(cancel:()->Unit,save:()->Unit,enabled:Boolean){val l=LocalLanguage.current;Spacer(Modifier.height(10.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){OutlinedButton(cancel,Modifier.weight(1f)){Text(l.text("မလုပ်တော့ပါ","Cancel"))};Button(save,Modifier.weight(1f),enabled=enabled){Text(l.text("သိမ်းမည်","Save"))}}}
 @Composable fun AgentDetailScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit, onRoute: (String) -> Unit) {
@@ -1941,7 +1940,7 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
             if (mode == "view") item {
                 PremiumDateInput(date, { date = it; language.setDate(it) }, when (resultView) { "weekly" -> "ကြည့်မည့်အပတ်"; "monthly" -> "ကြည့်မည့်လ"; else -> "ကြည့်မည့်ရက်" })
             }
-            if (mode == "input" && showForm && resultView.isBlank()) {
+            if (shouldShowWinningNumberForm(showForm, resultView)) {
                 item {
                     FinalPremiumPane(contentPadding = 20.dp, itemSpacing = 13.dp) {
                             Text(if (existing == null) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပေါက်ဂဏန်းအသစ်") else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပေါက်ဂဏန်းပြင်ရန်"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -2007,7 +2006,7 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                                         if (winner != null) {
                                             val isLocalWinner = winners.any { it.date == winner.date && it.session == winner.session }
                                             if (isLocalWinner) {
-                                                FinalPremiumTextButton({ date = winner.date.toString(); session = winner.session; digit = winner.digit; showForm = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်မည်")) }
+                                                FinalPremiumTextButton({ date = winner.date.toString(); session = winner.session; digit = winner.digit; resultView = ""; showForm = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်မည်")) }
                                                 FinalPremiumTextButton({ pendingDelete = winner }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်")) }
                                             } else {
                                                 Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("History Result"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

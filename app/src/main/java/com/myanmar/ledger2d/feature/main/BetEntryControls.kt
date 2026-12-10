@@ -27,10 +27,9 @@ import com.myanmar.ledger2d.core.design.AppColors
 import com.myanmar.ledger2d.core.design.LocalLanguage
 import com.myanmar.ledger2d.core.domain.QuickFormat
 import com.myanmar.ledger2d.core.domain.DrawSchedule
+import com.myanmar.ledger2d.core.domain.DatePickerDatePolicy
 import com.myanmar.ledger2d.core.model.DrawSession
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 
 /** UI-only grouping; enum identities and parser remain unchanged. */
 internal val betEntryFormatRows = listOf(
@@ -123,14 +122,14 @@ private fun BetEntryCompactDate(value: String, onValue: (String) -> Unit, enable
     // Same date picker and weekday adjustment as the existing DateInput.
     if (open && enabled) {
         val initial = runCatching {
-            LocalDate.parse(value).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            DatePickerDatePolicy.toPickerMillis(LocalDate.parse(value))
         }.getOrNull()
         val state = rememberDatePickerState(initialSelectedDateMillis = initial)
         DatePickerDialog(onDismissRequest = { open = false },
             confirmButton = {
                 TextButton(onClick = {
                     state.selectedDateMillis?.let {
-                        var picked = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+                        var picked = DatePickerDatePolicy.fromPickerMillis(it)
                         while (!DrawSchedule.isWeekday(picked)) picked = picked.plusDays(1)
                         onValue(picked.toString())
                     }
