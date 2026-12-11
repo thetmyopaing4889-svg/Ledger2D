@@ -95,7 +95,7 @@ internal fun AnalysisDigitDrilldown(
                         Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("${rows.size} ကွက် • ဂဏန်းကိုနှိပ်၍ ငွေစာရင်းကြည့်နိုင်သည်", "${rows.size} digits • Tap one to view amounts"),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = onClose) {
+                    Cherry3DIconButton(onClick = onClose) {
                         Icon(Icons.Default.Close, contentDescription = "Analysis သို့ပြန်ရန်")
                     }
                 }
@@ -162,7 +162,7 @@ internal fun AnalysisDigitDrilldown(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selected = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဂဏန်းစာရင်းသို့ပြန်ရန်")) }
+                Cherry3DCompactPrimaryButton(onClick = { selected = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဂဏန်းစာရင်းသို့ပြန်ရန်")) }
             }
         )
     }

@@ -399,37 +399,27 @@ fun Historical2DTimelineScreen(
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium)
                     }
-                    Surface(modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        color = scheme.surfaceVariant) {
-                        Row(Modifier.padding(2.dp)) {
-                            listOf(
-                                DrawSession.MORNING to tr("မနက်", "AM"),
-                                DrawSession.EVENING to tr("ညနေ", "PM"),
-                            ).forEach { (session, label) ->
-                                val active = target.session == session
-                                Surface(
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (active) scheme.primaryContainer else Color.Transparent,
-                                    shadowElevation = if (active) 2.dp else 0.dp,
-                                    onClick = {
-                                        // Snapshot the *visible* default date before switching
-                                        // to an explicit user selection.
-                                        selectedDate = date.toString()
-                                        selectedSession = session.name
-                                        userChosen = true
-                                    },
-                                ) {
-                                    Box(Modifier.defaultMinSize(minHeight = 42.dp),
-                                        contentAlignment = Alignment.Center) {
-                                        Text(label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 1)
-                                    }
-                                }
-                            }
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            DrawSession.MORNING to tr("မနက်", "AM"),
+                            DrawSession.EVENING to tr("ညနေ", "PM"),
+                        ).forEach { (session, label) ->
+                            val active = target.session == session
+                            Cherry3DSelectionChip(
+                                selected = active,
+                                onClick = {
+                                    // Snapshot the *visible* default date before switching
+                                    // to an explicit user selection.
+                                    selectedDate = date.toString()
+                                    selectedSession = session.name
+                                    userChosen = true
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 42.dp),
+                                label = {
+                                    Text(label, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1)
+                                },
+                            )
                         }
                     }
                 }
