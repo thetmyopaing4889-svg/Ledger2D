@@ -29,7 +29,8 @@ class UnifiedQuickEntryContractTest {
         assertTrue(ui.contains("LocalDensity.current.fontScale <= 1.25f"))
         assertTrue(ui.contains("while (!DrawSchedule.isWeekday(picked)) picked = picked.plusDays(1)"))
         assertTrue(ui.contains("Modifier.weight(1f).heightIn(min = 48.dp)"))
-        assertTrue(ui.contains("DrawSession.entries.forEachIndexed"))
+        assertTrue(ui.contains("DrawSession.entries.forEach { draw ->"))
+        assertTrue(ui.contains("Cherry3DSelectionChip("))
     }
 
     @Test fun scopeAndPreviewMustMatchBeforeConfirmAndSuccessResetsOnlyNewEntry() {
