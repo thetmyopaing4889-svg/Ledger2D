@@ -118,7 +118,7 @@ fun AgentStatementWorkspace(
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { anchor?.let { dateText = StatementPeriods.move(period, it, -1).toString() } }) {
+                            Cherry3DIconButton(onClick = { anchor?.let { dateText = StatementPeriods.move(period, it, -1).toString() } }) {
                                 Icon(Icons.Default.ChevronLeft, "ယခင်ကာလ")
                             }
                             Text(
@@ -128,7 +128,7 @@ fun AgentStatementWorkspace(
                                 Modifier.weight(1f), textAlign = TextAlign.Center,
                                 fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
                             )
-                            IconButton(onClick = { anchor?.let { dateText = StatementPeriods.move(period, it, 1).toString() } }) {
+                            Cherry3DIconButton(onClick = { anchor?.let { dateText = StatementPeriods.move(period, it, 1).toString() } }) {
                                 Icon(Icons.Default.ChevronRight, "နောက်ကာလ")
                             }
                         }
@@ -476,7 +476,7 @@ fun AgentStatementResults(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = onReselect) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြန်ရွေးရန်")) }
+                Cherry3DCompactSecondaryButton(onClick = onReselect) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြန်ရွေးရန်")) }
             }
         }
         val data = statement
@@ -513,8 +513,8 @@ fun AgentStatementResults(
                 if (agentId == -1L) item {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(view == "agents", { view = "agents" }, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်တစ်ယောက်ချင်း")) })
-                        FilterChip(view == "total", { view = "total" }, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အားလုံးစုစုပေါင်း")) })
+                        Cherry3DSelectionChip(view == "agents", { view = "agents" }, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်တစ်ယောက်ချင်း")) })
+                        Cherry3DSelectionChip(view == "total", { view = "total" }, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အားလုံးစုစုပေါင်း")) })
                     }
                 }
                 if (agentId == -1L && view == "agents") {

@@ -42,7 +42,7 @@ internal fun ReviewDatePicker(value: String, title: String, modifier: Modifier =
 private fun ReviewDateActionButton(premiumTouch: Boolean, onClick: () -> Unit, label: String) {
     val title = com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(label)
     if (premiumTouch) FinalPremiumTextButton(onClick = onClick) { Text(title) }
-    else TextButton(onClick = onClick) { Text(title) }
+    else Cherry3DCompactSecondaryButton(onClick = onClick) { Text(title) }
 }
 
 @Composable
@@ -194,7 +194,7 @@ fun CustomerReviewWorkspace(
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = {
+                            Cherry3DIconButton(onClick = {
                                 if (selectedDate != null) dateText =
                                     StatementPeriods.move(if (mode == "analysis") StatementPeriod.DAY else period, selectedDate, -1).toString()
                             }) { Icon(Icons.Default.ChevronLeft, "ယခင်ရက်စွဲ") }
@@ -206,7 +206,7 @@ fun CustomerReviewWorkspace(
                                 Modifier.weight(1f), textAlign = TextAlign.Center,
                                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                             )
-                            IconButton(onClick = {
+                            Cherry3DIconButton(onClick = {
                                 if (selectedDate != null) dateText =
                                     StatementPeriods.move(if (mode == "analysis") StatementPeriod.DAY else period, selectedDate, 1).toString()
                             }) { Icon(Icons.Default.ChevronRight, "နောက်ရက်စွဲ") }

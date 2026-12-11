@@ -264,7 +264,7 @@ private fun DigitTotalsSummary(rows: List<AgentDigitLine>, title: String) {
     CherryFinancialPanel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(language.translate(title), Modifier.weight(1f), fontWeight = FontWeight.Bold, color = AppColors.PrimaryDeep)
-            IconButton(onClick = { showInfo = true }, modifier = Modifier.size(40.dp)) {
+            Cherry3DIconButton(onClick = { showInfo = true }, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.Info, contentDescription = language.text("အချက်အလက်", "Information"), tint = AppColors.PrimaryDeep)
             }
         }
@@ -281,7 +281,7 @@ private fun DigitTotalsSummary(rows: List<AgentDigitLine>, title: String) {
                 "Commission is the saved net commission, not the amount payable to or receivable from an agent." +
                     if (title == "ဒိုင်အားလုံး စာရင်းချုပ်") "\n\nAll-agent totals include Self and forwarded records; they are not de-duplicated sales." else ""
             )) },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(language.translate("ပိတ်မည်")) } })
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { showInfo = false }) { Text(language.translate("ပိတ်မည်")) } })
     }
 }
 
@@ -340,7 +340,7 @@ private fun AgentDigitGrid(rows: List<AgentDigitLine>) {
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text(language.translate("ဂဏန်းရှာရန် (3 သို့မဟုတ် 33)"), style = MaterialTheme.typography.bodySmall) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = { if (search.isNotEmpty()) IconButton(onClick = { search = "" }) {
+            trailingIcon = { if (search.isNotEmpty()) Cherry3DIconButton(onClick = { search = "" }) {
                 Icon(Icons.Default.Close, contentDescription = language.translate("ရှာဖွေမှုရှင်းရန်"))
             } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

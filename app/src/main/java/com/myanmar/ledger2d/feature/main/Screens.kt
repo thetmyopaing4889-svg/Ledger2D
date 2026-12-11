@@ -1015,8 +1015,8 @@ fun AgentFormScreen(vm:LedgerViewModel,id:Long,onBack:()->Unit){
             com.myanmar.ledger2d.core.design.LocalLanguage.current.text("အဆ: ${selectedRate?:existing?.rate} → $rate ဆ\n", "Rate: ${selectedRate?:existing?.rate} → ${rate}x\\n") +
             if(mode=="DRAW") com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးထားသော Session တစ်ခုတည်းကိုသာ ပြန်တွက်မည်။")
             else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးထားသော Session ကစပြီး နောက်ပိုင်းသက်ဆိုင်ရာစာရင်းတွေကို ပြန်တွက်မည်။"))},
-        confirmButton={TextButton({pendingRateChange=false;applyChange()}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြောင်းမည်"))}},
-        dismissButton={TextButton({pendingRateChange=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်တော့ပါ"))}}
+        confirmButton={Cherry3DCompactPrimaryButton({pendingRateChange=false;applyChange()}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြောင်းမည်"))}},
+        dismissButton={Cherry3DCompactSecondaryButton({pendingRateChange=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်တော့ပါ"))}}
     )
     CherryProfileFormPage(
         if(id==0L)"ဒိုင်အသစ်ထည့်ရန်" else "ဒိုင်အချက်အလက်ပြင်ရန်",
@@ -1040,14 +1040,14 @@ fun AgentFormScreen(vm:LedgerViewModel,id:Long,onBack:()->Unit){
                 color=MaterialTheme.colorScheme.secondary)
         if(id>0L) {
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                FilterChip(mode=="FORWARD",{mode="FORWARD";saveError=""},label={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပုံမှန်နှုန်းပြောင်းရန်"))})
-                FilterChip(mode=="DRAW",{mode="DRAW";saveError=""},label={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("Session သီးသန့်ပြင်ရန်"))})
+                Cherry3DSelectionChip(mode=="FORWARD",{mode="FORWARD";saveError=""},label={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပုံမှန်နှုန်းပြောင်းရန်"))})
+                Cherry3DSelectionChip(mode=="DRAW",{mode="DRAW";saveError=""},label={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("Session သီးသန့်ပြင်ရန်"))})
             }
         }
         if(rateIsChanging) {
             DateInput(effectiveDateText,{effectiveDateText=it},"အဆစတင်မည့်ရက်")
             Row { DrawSession.entries.forEach{draw->
-                FilterChip(effectiveSession==draw,{effectiveSession=draw},label={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(draw.label))})
+                Cherry3DSelectionChip(effectiveSession==draw,{effectiveSession=draw},label={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(draw.label))})
             } }
         }
         CherryProfileField(remark,{remark=it},"မှတ်ချက်",Icons.Default.Description)
@@ -1197,15 +1197,15 @@ fun CustomerFormScreen(vm:LedgerViewModel,id:Long,agentId:Long,onBack:()->Unit){
         singleLine = true,
         readOnly = true,
         enabled = enabled,
-        trailingIcon = { if (enabled) TextButton(onClick = { open = true }) {
+        trailingIcon = { if (enabled) Cherry3DCompactSecondaryButton(onClick = { open = true }) {
             Text(language.translate("ရွေး"), style = LedgerTypographyStandard.style(LedgerTextRole.BUTTON, language.code))
         } },
         shape = if (LocalPremiumSelector.current) premiumSelectorShape else MaterialTheme.shapes.medium,
         colors = if (LocalPremiumSelector.current) premiumSelectorColors() else OutlinedTextFieldDefaults.colors(),
     )
-    if(open){val initial=runCatching{DatePickerDatePolicy.toPickerMillis(LocalDate.parse(value))}.getOrNull();val state=rememberDatePickerState(initialSelectedDateMillis=initial);DatePickerDialog(onDismissRequest={open=false},confirmButton={TextButton(onClick={state.selectedDateMillis?.let{var picked=DatePickerDatePolicy.fromPickerMillis(it);while(!DrawSchedule.isWeekday(picked)) picked=picked.plusDays(1);onValue(picked.toString())};open=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးမည်"))}},dismissButton={TextButton(onClick={open=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}){DatePicker(state)}}
+    if(open){val initial=runCatching{DatePickerDatePolicy.toPickerMillis(LocalDate.parse(value))}.getOrNull();val state=rememberDatePickerState(initialSelectedDateMillis=initial);DatePickerDialog(onDismissRequest={open=false},confirmButton={Cherry3DCompactPrimaryButton(onClick={state.selectedDateMillis?.let{var picked=DatePickerDatePolicy.fromPickerMillis(it);while(!DrawSchedule.isWeekday(picked)) picked=picked.plusDays(1);onValue(picked.toString())};open=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးမည်"))}},dismissButton={Cherry3DCompactSecondaryButton(onClick={open=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}){DatePicker(state)}}
 }
-@Composable private fun FormActions(cancel:()->Unit,save:()->Unit,enabled:Boolean){val l=LocalLanguage.current;Spacer(Modifier.height(10.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){OutlinedButton(cancel,Modifier.weight(1f)){Text(l.text("မလုပ်တော့ပါ","Cancel"))};Button(save,Modifier.weight(1f),enabled=enabled){Text(l.text("သိမ်းမည်","Save"))}}}
+@Composable private fun FormActions(cancel:()->Unit,save:()->Unit,enabled:Boolean){val l=LocalLanguage.current;Spacer(Modifier.height(10.dp));Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){Cherry3DSecondaryActionButton(cancel,Modifier.weight(1f)){Text(l.text("မလုပ်တော့ပါ","Cancel"))};Cherry3DActionButton(save,Modifier.weight(1f),enabled=enabled){Text(l.text("သိမ်းမည်","Save"))}}}
 @Composable fun AgentDetailScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit, onRoute: (String) -> Unit) {
     val agent by vm.agent(id).collectAsState(initial = null); val profile=agent ?: return
     val revision by vm.revision.collectAsStateWithLifecycle()
@@ -1216,7 +1216,7 @@ fun CustomerFormScreen(vm:LedgerViewModel,id:Long,agentId:Long,onBack:()->Unit){
     AppScaffold(profile.name,onBack,action={IconButton({onRoute("agentForm/$id")}){Icon(Icons.Default.Edit,"ပြင်ရန်")}}){p->
         LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
             item{Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=MaterialTheme.shapes.large){Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){CherryProfileAvatar(vm.profilePhotos,ProfileKind.AGENT,id,Modifier.size(64.dp));Column{Text(profile.name,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("လက်ရှိလျော်ကြေးအဆ ${activeRate?:profile.rate} ဆ","Effective payout rate: ${activeRate?:profile.rate}x"),style=MaterialTheme.typography.bodyMedium);if(activeRate!=null&&activeRate!=profile.rate) Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("သတ်မှတ်ထားသော နောက်အဆ ${profile.rate} ဆ","Configured next rate: ${profile.rate}x"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary);if(profile.phone.isNotBlank())Text(profile.phone,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}}
-            item{Button(onClick={onRoute("customers/$id")},modifier=Modifier.fillMaxWidth().height(54.dp),shape=MaterialTheme.shapes.medium){Icon(Icons.Default.People,null);Spacer(Modifier.width(10.dp));Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ထိုးသားများ"),style=MaterialTheme.typography.titleMedium)}}
+            item{Cherry3DActionButton(onClick={onRoute("customers/$id")},modifier=Modifier.fillMaxWidth().height(54.dp),shape=MaterialTheme.shapes.medium){Icon(Icons.Default.People,null);Spacer(Modifier.width(10.dp));Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ထိုးသားများ"),style=MaterialTheme.typography.titleMedium)}}
             item{Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စီမံခန့်ခွဲရန်"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)}
             item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){Column(Modifier.weight(1f)){ActionTile(Icons.Default.ReceiptLong,"စုစုပေါင်းစာရင်း","total/$id",onRoute)};Column(Modifier.weight(1f)){ActionTile(Icons.Default.Assessment,"အစီရင်ခံစာ","report/agent/$id",onRoute)}}}
             item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){Column(Modifier.weight(1f)){ActionTile(Icons.Default.Lock,"ပိတ်ဂဏန်း","closed/$id",onRoute)};Column(Modifier.weight(1f)){ActionTile(Icons.Default.EmojiEvents,"ထီပေါက်စဉ်","winning/agent/$id",onRoute)}}}
@@ -1246,7 +1246,7 @@ fun CustomerFormScreen(vm:LedgerViewModel,id:Long,agentId:Long,onBack:()->Unit){
     AppScaffold(profile.name,onBack,action={IconButton({onRoute("customerForm/${profile.agentId}/$id")}){Icon(Icons.Default.Edit,"ပြင်ရန်")}}){padding->
         LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
             item{ElevatedCard(shape=MaterialTheme.shapes.large){Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){CherryProfileAvatar(vm.profilePhotos,ProfileKind.CUSTOMER,id,Modifier.size(90.dp));Text(profile.name,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold);Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖောက်သည်အချက်အလက်"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary);if(profile.phone.isNotBlank())Text(profile.phone,style=MaterialTheme.typography.bodyMedium);if(profile.address.isNotBlank())Text(profile.address,color=MaterialTheme.colorScheme.onSurfaceVariant);if(profile.remark.isNotBlank())Text(profile.remark,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}}
-            item{Button(onClick={onRoute("bet/${profile.agentId}/$id")},modifier=Modifier.fillMaxWidth().height(56.dp),shape=MaterialTheme.shapes.medium){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းသွင်းရန်"),style=MaterialTheme.typography.titleMedium)}}
+            item{Cherry3DActionButton(onClick={onRoute("bet/${profile.agentId}/$id")},modifier=Modifier.fillMaxWidth().height(56.dp),shape=MaterialTheme.shapes.medium){Icon(Icons.Default.Add,null);Spacer(Modifier.width(8.dp));Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းသွင်းရန်"),style=MaterialTheme.typography.titleMedium)}}
             item{Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("လုပ်ငန်းဆောင်တာများ"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)}
             item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){Column(Modifier.weight(1f)){ActionTile(Icons.Default.ReceiptLong,"သွင်းထားသောစာရင်း","betHistory/$id",onRoute)};Column(Modifier.weight(1f)){ActionTile(Icons.Default.Insights,"အမြန်သုံးသပ်ချက်","analysis/$id",onRoute)}}}
             item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){Column(Modifier.weight(1f)){ActionTile(Icons.Default.Assessment,"အစီရင်ခံစာ","report/customer/$id",onRoute)};Column(Modifier.weight(1f)){ActionTile(Icons.Default.Tune,"ကန့်သတ်ပမာဏ","limit/$id",onRoute)}}}
@@ -1333,11 +1333,11 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
         onDismissRequest = { showLateError = false },
         title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းသွင်း၍ မရပါ")) },
         text = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီ Session အတွက် ပုံမှန်စာရင်းလက်ခံချိန် ကျော်လွန်ပါပြီ။ လက်ကျန်စာရင်းကို နောက်ကြောင်းပြန်သွင်းရန် လိုအပ်ပါက သီးခြားအတည်ပြုပါ။")) },
-        confirmButton = { TextButton({ showLateError = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("OK")) } },
-        dismissButton = { TextButton({ showLateError = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်တော့ပါ")) } }
+        confirmButton = { Cherry3DCompactPrimaryButton({ showLateError = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("OK")) } },
+        dismissButton = { Cherry3DCompactSecondaryButton({ showLateError = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်တော့ပါ")) } }
     )
-    if (receiptId>0L && entryId>0L) AlertDialog(onDismissRequest={receiptId=0L;onBack()},title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းပြင်ပြီးပါပြီ"))},text={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မူရင်း Entry ကို ပြင်ဆင်သိမ်းဆည်းပြီးပါပြီ။"))},confirmButton={TextButton({receiptId=0L;onBack()}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြီးပါပြီ"))}})
-    if (receiptId>0L && entryId==0L) AlertDialog(onDismissRequest={receiptId=0L;onBack()},title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းသွင်းပြီးပါပြီ"))},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("ဒိုင် • ထိုးသား • ${session.label}",fontWeight=FontWeight.Bold);Text("ရက်စွဲ • $dateText");Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းစုစုပေါင်း • ") + receiptTotal);Text("Entry #$receiptId",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},confirmButton={TextButton({receiptId=0L;raw="";format=QuickFormat.MANUAL}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီထိုးသားအတွက် ဆက်သွင်းရန်"))}},dismissButton={TextButton({receiptId=0L;onBack()}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြီးပါပြီ"))}})
+    if (receiptId>0L && entryId>0L) AlertDialog(onDismissRequest={receiptId=0L;onBack()},title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းပြင်ပြီးပါပြီ"))},text={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မူရင်း Entry ကို ပြင်ဆင်သိမ်းဆည်းပြီးပါပြီ။"))},confirmButton={Cherry3DCompactPrimaryButton({receiptId=0L;onBack()}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြီးပါပြီ"))}})
+    if (receiptId>0L && entryId==0L) AlertDialog(onDismissRequest={receiptId=0L;onBack()},title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းသွင်းပြီးပါပြီ"))},text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){Text("ဒိုင် • ထိုးသား • ${session.label}",fontWeight=FontWeight.Bold);Text("ရက်စွဲ • $dateText");Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းစုစုပေါင်း • ") + receiptTotal);Text("Entry #$receiptId",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}},confirmButton={Cherry3DCompactPrimaryButton({receiptId=0L;raw="";format=QuickFormat.MANUAL}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီထိုးသားအတွက် ဆက်သွင်းရန်"))}},dismissButton={Cherry3DCompactSecondaryButton({receiptId=0L;onBack()}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြီးပါပြီ"))}})
     AppScaffold(if (entryId == 0L) "2D Form\nစာရင်းသွင်းရန်" else "2D Form\nစာရင်းပြင်ရန်", { if (!busy) onBack() }, includeQuickEntryFab = !quickEntry && !busy) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground().imePadding()) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = AppDimens.screen, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1541,29 +1541,29 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
                     PremiumScopeDropdown("ထိုးသားရွေးပါ",newCustomer,targetCustomers.filter{it.agentId==selectedAgent}.map{it.id to it.name},selectedCustomer,Modifier.fillMaxWidth(),enabled=selectedAgent>0){selectedCustomer=it}
                 }
             }},
-            confirmButton={TextButton(enabled=valid,onClick={
+            confirmButton={Cherry3DCompactPrimaryButton(enabled=valid,onClick={
                 if(!mismatch&&(selectedAgent!=form.agent||selectedCustomer!=form.customer))mismatch=true else accept()
             }){Text(if(mismatch)"ပြောင်းမည်" else "အတည်ပြုမည်")}},
-            dismissButton={TextButton(onClick={
+            dismissButton={Cherry3DCompactSecondaryButton(onClick={
                 if(mismatch)mismatch=false
                 else persist(form.copy(captureToken=null,reviewed=emptyList(),reviewedChat=""))
             }){Text(if(mismatch)"ပြန်ရွေးမည်" else "မထည့်တော့ပါ")}})
     }
     deleteId?.let{id->AlertDialog(onDismissRequest={deleteId=null},title={Text("စာစောင် ဖယ်ရှားရန်")},
-        text={Text("ရွေးထားသောစာကို ဖယ်ရှားမည်။")},confirmButton={TextButton(onClick={
+        text={Text("ရွေးထားသောစာကို ဖယ်ရှားမည်။")},confirmButton={Cherry3DCompactPrimaryButton(onClick={
             val remain=form.drafts.filterNot{it.id==id}.ifEmpty{listOf(DirectEntryDraft(directId(),""))}
             persist(form.copy(drafts=remain,active=remain.first().id));deleteId=null
-        }){Text("ဖယ်ရှားမည်")}},dismissButton={TextButton(onClick={deleteId=null}){Text("မဖယ်ပါ")}})}
+        }){Text("ဖယ်ရှားမည်")}},dismissButton={Cherry3DCompactSecondaryButton(onClick={deleteId=null}){Text("မဖယ်ပါ")}})}
     if(clearAll)AlertDialog(onDismissRequest={clearAll=false},title={Text(language.text("စာစောင်အားလုံး ဖျက်ရန်","All Clear"))},
         text={Text(language.text("Input Box ထဲရှိ မသိမ်းရသေးသော စာစောင်အားလုံးကို ဖျက်မည်။","Clear all unsaved Input Box entries?"))},
-        confirmButton={TextButton(onClick={
+        confirmButton={Cherry3DCompactPrimaryButton(onClick={
             if(!locked)clearedDirectForm(form)?.let{persist(it)}
             clearAll=false
         }){Text(language.text("ဖျက်မည်","Clear"))}},
-        dismissButton={TextButton(onClick={clearAll=false}){Text(language.text("မဖျက်ပါ","Cancel"))}})
+        dismissButton={Cherry3DCompactSecondaryButton(onClick={clearAll=false}){Text(language.text("မဖျက်ပါ","Cancel"))}})
     if(receipt.isNotEmpty())AlertDialog(onDismissRequest={receipt=emptyList()},title={Text("စာရင်းသွင်းပြီးပါပြီ")},
-        text={Text("စာ ${receipt.size} စောင် သိမ်းပြီးပါပြီ။")},confirmButton={TextButton(onClick={receipt=emptyList()}){Text("ဆက်သွင်းရန်")}},
-        dismissButton={TextButton(onClick={receipt=emptyList();onBack()}){Text("ပြီးပါပြီ")}})
+        text={Text("စာ ${receipt.size} စောင် သိမ်းပြီးပါပြီ။")},confirmButton={Cherry3DCompactPrimaryButton(onClick={receipt=emptyList()}){Text("ဆက်သွင်းရန်")}},
+        dismissButton={Cherry3DCompactSecondaryButton(onClick={receipt=emptyList();onBack()}){Text("ပြီးပါပြီ")}})
     AppScaffold("2D Form\nစာရင်းသွင်းရန်",{if(!saving)onBack()},includeQuickEntryFab=false){padding->
         Column(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground().imePadding()){
             LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=AppDimens.screen,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -1798,12 +1798,12 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
             title = { Text(language.translate("အထူးကန့်သတ်ချက်ဖျက်မည်လား")) },
             text = { Text(value.digit + " အတွက် " + value.amount.mmk() + " ကန့်သတ်ချက်ကို ဖျက်မည်လား?") },
             confirmButton = {
-                TextButton({ vm.removeSpecialLimit(value); pendingSpecial = null }) {
+                Cherry3DCompactPrimaryButton({ vm.removeSpecialLimit(value); pendingSpecial = null }) {
                     Text(language.translate("ဖျက်မည်"))
                 }
             },
             dismissButton = {
-                TextButton({ pendingSpecial = null }) { Text(language.translate("မလုပ်ပါ")) }
+                Cherry3DCompactSecondaryButton({ pendingSpecial = null }) { Text(language.translate("မလုပ်ပါ")) }
             },
         )
     }
@@ -1870,7 +1870,7 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(limit.digit + "  →  " + limit.amount.mmk(), Modifier.weight(1f))
-                    TextButton({ pendingSpecial = limit }) { Text(language.translate("ဖယ်ရှားမည်")) }
+                    Cherry3DCompactSecondaryButton({ pendingSpecial = limit }) { Text(language.translate("ဖယ်ရှားမည်")) }
                 }
             }
         }
@@ -2289,10 +2289,10 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
     val selectedVoucherIds = voucherSelectedEntryIds(entries, customerId, selectedDate, session, voucherIds)
     var pendingDelete by remember { mutableStateOf<BetEntryEntity?>(null) }
     var deleteError by remember { mutableStateOf<String?>(null) }
-    deleteError?.let{msg->AlertDialog(onDismissRequest={deleteError=null},title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်မရပါ"))},text={Text(msg)},confirmButton={TextButton({deleteError=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("OK"))}})}
+    deleteError?.let{msg->AlertDialog(onDismissRequest={deleteError=null},title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်မရပါ"))},text={Text(msg)},confirmButton={Cherry3DCompactPrimaryButton({deleteError=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("OK"))}})}
     var expandedEntry by remember { mutableStateOf<BetEntryWithLines?>(null) }
     expandedEntry?.let { record ->
-        AlertDialog(onDismissRequest = { expandedEntry = null }, confirmButton = { TextButton({ expandedEntry = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်မည်")) } }, title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကွက်အသေးစိတ်ကြည့်ရန်")) }, text = {
+        AlertDialog(onDismissRequest = { expandedEntry = null }, confirmButton = { Cherry3DCompactPrimaryButton({ expandedEntry = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်မည်")) } }, title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကွက်အသေးစိတ်ကြည့်ရန်")) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(transactionDisplayText(record.entry.inputFormat, record.entry.sourceText), fontWeight = FontWeight.Bold)
                 HorizontalDivider()
@@ -2305,7 +2305,7 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
             }
         })
     }
-    pendingDelete?.let { entry -> AlertDialog(onDismissRequest={pendingDelete=null}, title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်မည်လား"))}, text={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီစာရင်းကို အပြီးဖျက်မလား?"))}, confirmButton={TextButton(onClick={vm.deleteBet(entry){deleteError=it};pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်"))}}, dismissButton={TextButton(onClick={pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}) }
+    pendingDelete?.let { entry -> AlertDialog(onDismissRequest={pendingDelete=null}, title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်မည်လား"))}, text={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီစာရင်းကို အပြီးဖျက်မလား?"))}, confirmButton={Cherry3DCompactPrimaryButton(onClick={vm.deleteBet(entry){deleteError=it};pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်"))}}, dismissButton={Cherry3DCompactSecondaryButton(onClick={pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}) }
     AppScaffold(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("သွင်းထားသောစာရင်း"), onBack) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground(), contentPadding = PaddingValues(AppDimens.screen), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -2322,7 +2322,7 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
             }
             if (entries.isNotEmpty()) item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { voucherMode = !voucherMode; voucherIds = arrayListOf() }) {
+                    Cherry3DCompactSecondaryButton(onClick = { voucherMode = !voucherMode; voucherIds = arrayListOf() }) {
                         Text(language.text(
                             if (voucherMode) "မလုပ်တော့ပါ" else "ဘောင်ချာထုတ်ရန်",
                             if (voucherMode) "Cancel" else "Create voucher",
@@ -2332,7 +2332,7 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                 if (voucherMode) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(language.text("စာရင်းများကို ရွေးပါ", "Select transactions"))
-                        TextButton(onClick = {
+                        Cherry3DCompactSecondaryButton(onClick = {
                             voucherIds = if (selectedVoucherIds.size == entries.size) arrayListOf()
                                 else ArrayList(entries.map { it.entry.id })
                         }) {
@@ -2358,9 +2358,9 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                             Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("${record.entry.drawDate} • ${record.entry.drawSession.label}", "${record.entry.drawDate} • ${com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(record.entry.drawSession.label)}"), fontWeight = FontWeight.Bold)
                             Text(transactionDisplayText(record.entry.inputFormat, record.entry.sourceText), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                             Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("${record.lines.sumOf { it.amount }.mmk()} • ${record.lines.size} အကွက်", "${record.lines.sumOf { it.amount }.mmk()} • ${record.lines.size} digits"), fontWeight = FontWeight.Bold)
-                            if (!voucherMode) TextButton(onClick = { expandedEntry = record }, contentPadding = PaddingValues(0.dp)) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကွက်အသေးစိတ်ကြည့်ရန်")) }
+                            if (!voucherMode) Cherry3DCompactSecondaryButton(onClick = { expandedEntry = record }, contentPadding = PaddingValues(0.dp)) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကွက်အသေးစိတ်ကြည့်ရန်")) }
                         }
-                        if (!voucherMode) Column { TextButton(onClick = { onEdit(record) }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်မည်")) }; TextButton(onClick = { pendingDelete = record.entry }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖယ်ရှားမည်")) } }
+                        if (!voucherMode) Column { Cherry3DCompactSecondaryButton(onClick = { onEdit(record) }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်မည်")) }; Cherry3DCompactSecondaryButton(onClick = { pendingDelete = record.entry }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖယ်ရှားမည်")) } }
                     }
                 }
             }
@@ -2370,7 +2370,7 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                     "ရွေးထားသောစာရင်း ${selectedVoucherIds.size} ခု • ထိုးကြေး ${voucherTotal.amount.mmk()}",
                     "${selectedVoucherIds.size} selected • Stake ${voucherTotal.amount.mmk()}",
                 ), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Button(
+                Cherry3DActionButton(
                     onClick = { onVoucherPreview(selectedDate, session, selectedVoucherIds) },
                     enabled = selectedVoucherIds.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),

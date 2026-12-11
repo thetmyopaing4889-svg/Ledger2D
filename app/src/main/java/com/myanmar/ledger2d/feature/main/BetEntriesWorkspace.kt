@@ -105,7 +105,7 @@ fun CustomerBetEntriesWorkspace(
         onDismissRequest = { error = "" },
         title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်၍ မရပါ")) },
         text = { Text(error) },
-        confirmButton = { TextButton({ error = "" }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("OK")) } },
+        confirmButton = { Cherry3DCompactPrimaryButton({ error = "" }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("OK")) } },
     )
     expanded?.let { record ->
         AlertDialog(
@@ -134,7 +134,7 @@ fun CustomerBetEntriesWorkspace(
                     }
                 }
             },
-            confirmButton = { TextButton({ expanded = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်မည်")) } },
+            confirmButton = { Cherry3DCompactPrimaryButton({ expanded = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်မည်")) } },
         )
     }
     actions?.let { record ->
@@ -144,10 +144,10 @@ fun CustomerBetEntriesWorkspace(
             title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းလုပ်ဆောင်ချက်")) },
             text = { Text(transactionDisplayText(record.entry.inputFormat, record.entry.sourceText)) },
             confirmButton = {
-                TextButton({ actions = null; onEditEntry(record.entry.id) }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်မည်")) }
+                Cherry3DCompactPrimaryButton({ actions = null; onEditEntry(record.entry.id) }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပြင်မည်")) }
             },
             dismissButton = {
-                TextButton({ actions = null; pendingDelete = record.entry }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်")) }
+                Cherry3DCompactSecondaryButton({ actions = null; pendingDelete = record.entry }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်")) }
             },
         )
     }
@@ -158,19 +158,19 @@ fun CustomerBetEntriesWorkspace(
             title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်မည်လား")) },
             text = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီစာရင်းကို အပြီးဖျက်မလား?")) },
             confirmButton = {
-                TextButton({
+                Cherry3DCompactPrimaryButton({
                     vm.deleteBet(entry) { message -> error = message }
                     pendingDelete = null
                 }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်")) }
             },
-            dismissButton = { TextButton({ pendingDelete = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
+            dismissButton = { Cherry3DCompactSecondaryButton({ pendingDelete = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
         )
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (customerId > 0L && entries.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(colors = ButtonDefaults.textButtonColors(contentColor = actionInk), onClick = {
+                Cherry3DCompactSecondaryButton(colors = ButtonDefaults.textButtonColors(contentColor = actionInk), onClick = {
                     voucherMode = !voucherMode
                     voucherIds = arrayListOf()
                 }) {
@@ -189,7 +189,7 @@ fun CustomerBetEntriesWorkspace(
                     Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text(
                         "စာရင်းများကို ရွေးပါ", "Select transactions",
                     ), style = MaterialTheme.typography.bodySmall)
-                    TextButton(colors = ButtonDefaults.textButtonColors(contentColor = actionInk), onClick = {
+                    Cherry3DCompactSecondaryButton(colors = ButtonDefaults.textButtonColors(contentColor = actionInk), onClick = {
                         voucherIds = if (selectedVoucherIds.size == entries.size) arrayListOf()
                             else ArrayList(entries.map { it.entry.id })
                     }) {
@@ -267,7 +267,7 @@ fun CustomerBetEntriesWorkspace(
                 "ရွေးထားသောစာရင်း ${selectedVoucherIds.size} ခု • ထိုးကြေး ${voucherTotal.amount.mmk()}",
                 "${selectedVoucherIds.size} selected • Stake ${voucherTotal.amount.mmk()}",
             ), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            Button(
+            Cherry3DActionButton(
                 onClick = { onVoucherPreview(selectedVoucherIds) },
                 enabled = selectedVoucherIds.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -328,7 +328,7 @@ private fun BetEntriesRow(
                 Text(betEntryAmount(record).mmk(), fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, color = AppColors.PrimaryDeep)
                 if (!selectionMode) {
-                    IconButton(onClick = onActions) {
+                    Cherry3DIconButton(onClick = onActions) {
                         Icon(Icons.Default.MoreVert, contentDescription = "စာရင်းပြင်ရန် သို့မဟုတ် ဖျက်ရန်", tint = AppColors.PrimaryDeep)
                     }
                 }

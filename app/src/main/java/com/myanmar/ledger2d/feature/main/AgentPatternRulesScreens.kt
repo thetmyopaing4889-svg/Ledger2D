@@ -33,7 +33,7 @@ private fun RulePatternPicker(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             QuickFormat.entries.forEach { option ->
-                FilterChip(
+                Cherry3DSelectionChip(
                     selected = format == option,
                     onClick = { changeFormat(option); changeSource("") },
                     label = { Text(option.label) },
@@ -108,7 +108,7 @@ fun AgentClosedPatternWorkspace(
                 text = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.text("$agentName • $date • ${session.label} • ${affected.size} ကွက် ", "$agentName • $date • ${com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(session.label)} • ${affected.size} digits ") +
                     if (closing) com.myanmar.ledger2d.core.design.LocalLanguage.current.text("ပိတ်မည်။", "will be closed.") else com.myanmar.ledger2d.core.design.LocalLanguage.current.text("ပြန်ဖွင့်မည်။", "will be reopened.")) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    Cherry3DCompactPrimaryButton(onClick = {
                         pendingAction=null
                         busy=true
                         vm.updateClosedDigitGroup(agentId,date,session,affected,closing,
@@ -116,7 +116,7 @@ fun AgentClosedPatternWorkspace(
                             onError={ busy=false; notice=it })
                     }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အတည်ပြုမည်")) }
                 },
-                dismissButton = { TextButton(onClick = { pendingAction=null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
+                dismissButton = { Cherry3DCompactSecondaryButton(onClick = { pendingAction=null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
             )
         }
         pendingOne?.let { row ->
@@ -124,10 +124,10 @@ fun AgentClosedPatternWorkspace(
                 onDismissRequest = { pendingOne=null },
                 title = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်ဂဏန်းပြန်ဖွင့်ရန်")) },
                 text = { Text("$date • ${com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(session.label)} • ${row.digit}") },
-                confirmButton = { TextButton(onClick={
+                confirmButton = { Cherry3DCompactPrimaryButton(onClick={
                     vm.removeClosedNumber(row); pendingOne=null
                 }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖယ်ရှားမည်")) } },
-                dismissButton = { TextButton(onClick={pendingOne=null}) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
+                dismissButton = { Cherry3DCompactSecondaryButton(onClick={pendingOne=null}) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -146,7 +146,7 @@ fun AgentClosedPatternWorkspace(
                     PremiumSelectionButton(onClick={pendingAction="close"},enabled=!busy && newlyClosed.isNotEmpty()) {
                         Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အုပ်စုလိုက်ပိတ်မည်"))
                     }
-                    OutlinedButton(onClick={pendingAction="open"},enabled=!busy && alreadyClosed.isNotEmpty()) {
+                    Cherry3DSecondaryActionButton(onClick={pendingAction="open"},enabled=!busy && alreadyClosed.isNotEmpty()) {
                         Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးထားတာ ပြန်ဖွင့်မည်"))
                     }
                 }
@@ -162,7 +162,7 @@ fun AgentClosedPatternWorkspace(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     current.forEach { row ->
-                        OutlinedButton(onClick={pendingOne=row},
+                        Cherry3DSecondaryActionButton(onClick={pendingOne=row},
                             contentPadding=PaddingValues(horizontal=9.dp,vertical=3.dp)) {
                             Text("${row.digit} ×")
                         }
@@ -215,24 +215,24 @@ fun AgentLimitPatternWorkspace(
                     if(remove) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အထူး Limit ကို ဖယ်ရှားမည်။") else
                         com.myanmar.ledger2d.core.design.LocalLanguage.current.text("တစ်ကွက်လျှင် ${amountText} ကျပ် သတ်မှတ်မည်။ ", "Set ${amountText} MMK per digit. ") +
                         com.myanmar.ledger2d.core.design.LocalLanguage.current.text("ရှိပြီးသား Limit ${replacements} ကွက် အစားထိုးမည်။", "Replace ${replacements} existing limits.")) },
-                confirmButton={ TextButton(onClick={
+                confirmButton={ Cherry3DCompactPrimaryButton(onClick={
                     action=null
                     busy=true
                     vm.updateAgentLimitGroup(agentId,date,session,selected,amount,remove,
                         onDone={ busy=false; notice="${it} ကွက် ဆောင်ရွက်ပြီး" },
                         onError={ busy=false; notice=it })
                 }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အတည်ပြုမည်")) } },
-                dismissButton={ TextButton(onClick={action=null}) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
+                dismissButton={ Cherry3DCompactSecondaryButton(onClick={action=null}) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
             )
         }
         pendingOne?.let { row ->
             AlertDialog(onDismissRequest={pendingOne=null},
                 title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အထူး Limit ဖယ်ရှားရန်"))},
                 text={Text("$date • ${com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(session.label)} • ${row.digit} • ${row.amount.mmk()}")},
-                confirmButton={TextButton(onClick={
+                confirmButton={Cherry3DCompactPrimaryButton(onClick={
                     vm.removeAgentSpecialLimit(row);pendingOne=null
                 }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖယ်ရှားမည်")) }},
-                dismissButton={TextButton(onClick={pendingOne=null}) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) }})
+                dismissButton={Cherry3DCompactSecondaryButton(onClick={pendingOne=null}) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) }})
         }
         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
             CherryProfileIdentity(vm,com.myanmar.ledger2d.core.profile.ProfileKind.AGENT,agentId,agentName,Modifier.fillMaxWidth())
@@ -267,7 +267,7 @@ fun AgentLimitPatternWorkspace(
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     PremiumSelectionButton(onClick={action="set"},
                         enabled=!busy && amount!=null && needsUpdate>0) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("Limit အုပ်စုလိုက်သိမ်းမည်")) }
-                    OutlinedButton(onClick={action="remove"},
+                    Cherry3DSecondaryActionButton(onClick={action="remove"},
                         enabled=!busy && removable.isNotEmpty()) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးထားတာ ဖယ်ရှားမည်")) }
                 }
             }
@@ -285,7 +285,7 @@ fun AgentLimitPatternWorkspace(
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),
                     verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     specials.forEach { row ->
-                        OutlinedButton(onClick={pendingOne=row},
+                        Cherry3DSecondaryActionButton(onClick={pendingOne=row},
                             contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp)) {
                             Text("${row.digit}: ${row.amount.mmk()} ×")
                         }
