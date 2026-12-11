@@ -41,6 +41,8 @@ internal fun FinalPremiumPane(
 ) {
     Column(Modifier.fillMaxWidth().finalPremiumGlass(RoundedCornerShape(radius), elevation, rim)
         .padding(contentPadding), verticalArrangement = Arrangement.spacedBy(itemSpacing), content = content)
+}
+
 @Composable
 internal fun finalPremiumFeedback(onClick: () -> Unit): () -> Unit {
     val haptic = LocalHapticFeedback.current
@@ -87,5 +89,4 @@ internal fun FinalPremiumTextButton(onClick: () -> Unit, modifier: Modifier = Mo
     enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
     Cherry3DCompactSecondaryButton(onClick = onClick, modifier = modifier,
         enabled = enabled, content = content)
-}
 }
