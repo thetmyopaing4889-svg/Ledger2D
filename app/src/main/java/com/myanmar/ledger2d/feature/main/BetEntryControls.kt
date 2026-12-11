@@ -158,9 +158,6 @@ private fun BetEntrySessionSelector(session: DrawSession, onSession: (DrawSessio
     }
 }
 
-/** Exact profile-form
-}
-
 /** Exact approved profile-form Save surface, scoped to the betting action. */
 @Composable
 internal fun BetEntryConfirmButton(onClick: () -> Unit, modifier: Modifier, enabled: Boolean, saving: Boolean) {

@@ -41,8 +41,6 @@ internal fun FinalPremiumPane(
 ) {
     Column(Modifier.fillMaxWidth().finalPremiumGlass(RoundedCornerShape(radius), elevation, rim)
         .padding(contentPadding), verticalArrangement = Arrangement.spacedBy(itemSpacing), content = content)
-}
-
 @Composable
 internal fun finalPremiumFeedback(onClick: () -> Unit): () -> Unit {
     val haptic = LocalHapticFeedback.current
