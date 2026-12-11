@@ -29,3 +29,6 @@ Build 2191: 1375 tests, 2 failed. Both failing assertions expected the ruby grad
 
 ## Combined candidate verification
 All accumulated 3D UI changes are checked on the isolated candidate branch. Run debug and release compilation, unit tests and lint together. Artifact publication and release signing are withheld pending separate release readiness and consent-flow review; no intermediate demo distribution. Device visual review and actual update/restore remain unverified. Keep stable branches unchanged.
+
+## Combined build 2193 regression follow-up
+Debug unit tests compiled and ran: 1375 total, 2 source-contract failures. The limit-removal trigger changed from TextButton to Cherry3DCompactSecondaryButton; the three gallery-export early-return labels changed from return@Button to return@Cherry3DActionButton. Compared with stable 2190: the limit trigger and gallery permission/duplicate-export guards retain their original callbacks and logic after normalizing component names. Update only the two stale assertions; add explicit confirm/cancel, enabled and permission-order checks. No production source change. Release verification was skipped by CI after debug failure. Re-run combined verification; no signing or publication in this gate.

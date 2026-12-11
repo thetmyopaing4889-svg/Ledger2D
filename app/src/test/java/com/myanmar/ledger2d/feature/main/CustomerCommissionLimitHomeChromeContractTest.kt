@@ -61,7 +61,9 @@ class CustomerCommissionLimitHomeChromeContractTest {
         assertTrue(limit.contains("AlertDialog("))
         assertTrue(limit.contains("items(specials) { limit ->"))
         assertTrue(limit.contains("Text(limit.digit + \"  →  \" + limit.amount.mmk()"))
-        assertTrue(limit.contains("TextButton({ pendingSpecial = limit })"))
+        assertTrue(limit.contains("Cherry3DCompactSecondaryButton({ pendingSpecial = limit })"))
+        assertTrue(limit.contains("Cherry3DCompactPrimaryButton({ vm.removeSpecialLimit(value); pendingSpecial = null })"))
+        assertTrue(limit.contains("Cherry3DCompactSecondaryButton({ pendingSpecial = null })"))
     }
 
     @Test fun sharedFormsAndOtherBusinessScreensAreNotReplacedByFinancialGlass() {
