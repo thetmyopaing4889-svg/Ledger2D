@@ -1,0 +1,22 @@
+# Cherry 3D button consistency — master plan (2026-12-11)
+
+Baseline: successful Build 2190, 6a3d069296820481753b8ebfccaca92826bc4b39. New isolated UI demo branch: fix/cherry-3d-buttons-from-2190-20261211. Never merge automatically. Preserve main, stable release, and Build 2176 backup.
+
+## Approved visual target
+Use the profile Save ruby gradient as the reference. Primary actions ruby 3D; secondary/cancel pearl pink 3D with matching elevation, shape, typography and press response. Main action target 54dp height, 27dp radius; compact/dialog actions scale appropriately with minimum accessible touch targets. Avoid conspicuous white outlines. Selection chips use a compact related design with unmistakable selected state. Disabled and saving states remain readable and noninteractive. Respect reduced-motion settings, use one haptic per actual click, not on canceled touches. Clip press indications to the actual rounded shape. Do not force text links, icon actions, tabs, numeric cells or cards into large buttons.
+
+## Ordered scope
+1. Common action surface and shared wrappers; profile Save/Cancel and entry Confirm. Preserve callbacks, enabled/saving states, layout weights, keyboard and FAB clearance.
+2. Selection screens, ledger entry and review dialogs. Preserve date/session selection, validation, save/delete and navigation.
+3. Statements, commissions and voucher controls only; no JPEG rendering or money calculations.
+4. Result hub card press artifact, holiday button and settings/backup actions. Preserve result and closure behavior.
+5. Analysis and Better Data standalone action controls only; exclude Research workspace, accepted frames, indicators and formula/data logic.
+6. Audit any remaining user-visible controls; review Home and Import UI without changing approved layout, permissions, capture or merge behavior. No privilege changes.
+
+## Gates
+Each batch must compile, run debug unit tests and lint, and produce a demo APK only for review. Check source diff for accidental changes to data, schema, calculations, navigation, permissions, signing, or approved features. Do not deploy or promote release until device visual and functional review and a separate release readiness review. Test disabled/loading, haptics, long Burmese and English labels, keyboard, narrow screens, confirm/cancel hierarchy, square-ripple reproduction, and accessibility. Keep database/backup compatibility work separate. Record failures and incomplete scope honestly.
+
+## Audit evidence
+FinalPremiumSelectionButton uses a .85 alpha white stroke, causing holiday button rim; PremiumSelectionButton and CherryManagementPrimaryButton use flat PrimaryDeep fill; CherryProfileFormUi uses separate flat Cancel and glossy Save; BetEntryConfirmButton duplicates Save styling. ResultViewCard layers clickable ElevatedCard over a clipped custom glass surface; exact pressed artifact requires device verification. Default Material dialogs and selection controls remain across reports/settings/analysis.
+
+No application logic or data changes authorized by this plan.
