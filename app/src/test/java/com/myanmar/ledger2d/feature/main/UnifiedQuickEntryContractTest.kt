@@ -47,6 +47,17 @@ class UnifiedQuickEntryContractTest {
         assertTrue(bet.contains("vm.editConfirm(item, it, session, raw, format)"))
         val ui = File(root + "BetEntryControls.kt").readText()
         assertTrue(ui.contains("language.text(\"အထူး\", \"Special\")"))
-        assertTrue(ui.contains("Color(0xFFF44982), Color(0xFFBC0C50), Color(0xFF820A38)"))
+        val confirm = ui.substringAfter("internal fun BetEntryConfirmButton(")
+        val button = File(root + "Cherry3DActionButton.kt").readText()
+        assertTrue(confirm.contains("Cherry3DActionButton("))
+        assertTrue(confirm.contains("val saveEnabled = enabled && !saving"))
+        assertTrue(confirm.contains("onClick = onClick, enabled = saveEnabled"))
+        assertTrue(confirm.contains("modifier = modifier.height(54.dp)"))
+        assertTrue(confirm.contains("if (saving) CircularProgressIndicator"))
+        assertTrue(confirm.contains("else Text(LocalLanguage.current.translate(\"Confirm\"))"))
+        assertFalse(confirm.contains("Brush.verticalGradient"))
+        assertTrue(button.contains("Color(0xFFF44982), Color(0xFFBC0C50), Color(0xFF820A38)"))
+        assertTrue(button.contains("onClick = finalPremiumFeedback(onClick)"))
+        assertTrue(button.contains("enabled = enabled"))
     }
 }
