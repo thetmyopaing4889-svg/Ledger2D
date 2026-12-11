@@ -28,6 +28,9 @@ class CommissionReviewHomeChromeContractTest {
         assertTrue(selection.contains("sessionChoice = key"))
         assertTrue(selection.contains("if (resultPage) resultPage = false else onBack()"))
         assertTrue(selection.contains("enabled = valid"))
+        // Cherry3DIconButton owns the single haptic callback; callers must not wrap it again.
+        assertFalse(selection.contains("Cherry3DIconButton(onClick = finalPremiumFeedback"))
+        assertEquals(2, Regex("Cherry3DIconButton\\(onClick = \\{").findAll(selection).count())
     }
 
     @Test fun commissionSummaryStillUsesOriginalFilteredTotalsAndNavigation() {

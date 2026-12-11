@@ -114,7 +114,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Cherry3DIconButton(onClick = finalPremiumFeedback {
+                            Cherry3DIconButton(onClick = {
                                 anchor?.let { dateText = StatementPeriods.move(period, it, -1).toString() }
                             }) { Icon(Icons.Default.ChevronLeft, "ယခင်ကာလ") }
                             Text(range?.let {
@@ -123,7 +123,7 @@ fun CommissionReviewScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                             } ?: "ရက်စွဲမှားနေသည်", Modifier.weight(1f),
                                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold)
-                            Cherry3DIconButton(onClick = finalPremiumFeedback {
+                            Cherry3DIconButton(onClick = {
                                 anchor?.let { dateText = StatementPeriods.move(period, it, 1).toString() }
                             }) { Icon(Icons.Default.ChevronRight, "နောက်ကာလ") }
                         }
