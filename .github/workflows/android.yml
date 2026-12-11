@@ -112,7 +112,7 @@ jobs:
           test -s "$release_apk"
           test -s "$debug_apk"
           "$apksigner" verify --verbose --print-certs "$release_apk" | tee "$RUNNER_TEMP/cherry-release-signature.txt"
-          cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/cherry-release-signature.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          cert="$(grep -m1 'certificate SHA-256 digest:' "$RUNNER_TEMP/cherry-release-signature.txt" | sed 's/.*digest: //' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           expected="56B42A9D55455CCC2A37E5CED3C29234AD6BD6366CCE726415A8D5DEA81A72B7"
           test "$cert" = "$expected"
           "$apksigner" verify --verbose "$debug_apk"
