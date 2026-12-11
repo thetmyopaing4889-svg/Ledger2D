@@ -13,6 +13,21 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Android updates need a monotonically increasing versionCode.
+// CI uses this workflow's run number; a local release builder can supply
+// a higher version explicitly. Local development without either stays at 1.
+val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.let { raw ->
+    requireNotNull(raw.toIntOrNull()) { "Invalid CI build number." }
+}
+val requestedVersionCode = providers.environmentVariable("CHERRY_VERSION_CODE").orNull?.let { raw ->
+    requireNotNull(raw.toIntOrNull()) { "Invalid Cherry version code." }
+}
+require(ciVersionCode == null || requestedVersionCode == null || requestedVersionCode >= ciVersionCode) {
+    "Cherry version code must not be lower than the CI build number."
+}
+val cherryVersionCode = requestedVersionCode ?: ciVersionCode ?: 1
+require(cherryVersionCode in 1..2100000000) { "Cherry version code is out of range." }
+
 android {
     namespace = "com.myanmar.ledger2d"
     compileSdk = 35
@@ -21,7 +36,7 @@ android {
         applicationId = "com.myanmar.ledger2d"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = cherryVersionCode
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
