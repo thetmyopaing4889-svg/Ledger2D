@@ -320,7 +320,7 @@ private fun AgentTableHeader(
         Surface(color = AgentLedgerColors.Dark) {
             Row(Modifier.fillMaxWidth().cherryReportSheen(AgentLedgerColors.Dark, deep = true).height(44.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onToggleView, modifier = Modifier.size(42.dp)) {
+                Cherry3DIconButton(onClick = onToggleView, modifier = Modifier.size(42.dp)) {
                     Icon(Icons.Default.ChevronLeft, lang.text("ဇယားပြောင်းရန်", "Switch view"),
                         tint = Color.White, modifier = Modifier.size(22.dp))
                 }
@@ -332,12 +332,12 @@ private fun AgentTableHeader(
                         maxLines = 1)
                 }
                 if (onSearch != null)
-                    IconButton(onClick = onSearch, modifier = Modifier.size(40.dp)) {
+                    Cherry3DIconButton(onClick = onSearch, modifier = Modifier.size(40.dp)) {
                         Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search,
                             lang.text("ဒိုင်ရှာရန်", "Search agents"),
                             tint = Color.White, modifier = Modifier.size(19.dp))
                     }
-                IconButton(onClick = onToggleView, modifier = Modifier.size(42.dp)) {
+                Cherry3DIconButton(onClick = onToggleView, modifier = Modifier.size(42.dp)) {
                     Icon(Icons.Default.ChevronRight, lang.text("ဇယားပြောင်းရန်", "Switch view"),
                         tint = Color.White, modifier = Modifier.size(22.dp))
                 }
@@ -542,7 +542,7 @@ private fun AgentReportTable(
                         .padding(horizontal = 9.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(14.dp),
                     trailingIcon = {
-                        IconButton(onClick = onCloseSearch) {
+                        Cherry3DIconButton(onClick = onCloseSearch) {
                             Icon(Icons.Default.Close, lang.text("ပိတ်ရန်", "Close"))
                         }
                     })
@@ -671,7 +671,7 @@ fun AgentLedgerReportResults(
                     Row(Modifier.fillMaxWidth().height(42.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = {
+                        Cherry3DIconButton(onClick = {
                             if (monthIndex > 0) {
                                 monthIndex--; expandedAgent = -1L; detailDate = null
                             }
@@ -682,7 +682,7 @@ fun AgentLedgerReportResults(
                         }
                         Text(page.start.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)),
                             fontWeight = FontWeight.Bold, color = AgentLedgerColors.Dark)
-                        IconButton(onClick = {
+                        Cherry3DIconButton(onClick = {
                             if (monthIndex < pages.lastIndex) {
                                 monthIndex++; expandedAgent = -1L; detailDate = null
                             }

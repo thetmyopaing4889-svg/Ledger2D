@@ -63,7 +63,7 @@ fun CustomerBulkCommissionWorkspace(
             )
         },
         confirmButton={
-            TextButton({
+            Cherry3DCompactPrimaryButton({
                 pending=false
                 processing=true
                 error=""
@@ -76,7 +76,7 @@ fun CustomerBulkCommissionWorkspace(
                     { message->processing=false;error=message })
             }){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အတည်ပြုမည်"))}
         },
-        dismissButton={TextButton({pending=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်တော့ပါ"))}},
+        dismissButton={Cherry3DCompactSecondaryButton({pending=false}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်တော့ပါ"))}},
     )
     Column(verticalArrangement=Arrangement.spacedBy(11.dp)) {
         Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("Customer အားလုံး၏ ကော်မရှင်နှုန်း"),

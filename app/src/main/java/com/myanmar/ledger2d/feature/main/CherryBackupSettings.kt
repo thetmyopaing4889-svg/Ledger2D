@@ -221,7 +221,7 @@ internal fun CherryBackupSettings() {
                 }
             },
             confirmButton={
-                FinalPremiumTextButton(
+                Cherry3DCompactPrimaryButton(
                     enabled=!busy && password.length>=8 &&
                         (!backingUp || password==repeatPassword),
                     onClick={
@@ -233,7 +233,7 @@ internal fun CherryBackupSettings() {
                 ) { Text(if(backingUp) tr("ဖိုင်သိမ်းရန်","Choose save location")
                     else tr("ဖိုင်ရွေးရန်","Choose backup file")) }
             },
-            dismissButton={FinalPremiumTextButton(onClick={resetSecrets()}) {
+            dismissButton={Cherry3DCompactSecondaryButton(onClick={resetSecrets()}) {
                 Text(tr("မလုပ်တော့ပါ","Cancel"))
             }}
         )
@@ -258,8 +258,8 @@ internal fun CherryBackupSettings() {
                 }
             },
             confirmButton={
-                FinalPremiumTextButton(enabled=!busy,onClick={
-                    val uri=restoreUri ?: return@FinalPremiumTextButton
+                Cherry3DCompactPrimaryButton(enabled=!busy,onClick={
+                    val uri=restoreUri ?: return@Cherry3DCompactPrimaryButton
                     val secret=password.toCharArray()
                     busy=true
                     scope.launch {
@@ -279,7 +279,7 @@ internal fun CherryBackupSettings() {
                     }
                 }) { Text(tr("Restore လုပ်မည်","Restore now")) }
             },
-            dismissButton={FinalPremiumTextButton(enabled=!busy,onClick={resetSecrets()}) {
+            dismissButton={Cherry3DCompactSecondaryButton(enabled=!busy,onClick={resetSecrets()}) {
                 Text(tr("မလုပ်တော့ပါ","Cancel"))
             }}
         )
