@@ -188,7 +188,7 @@ fun Historical2DAnalysisScreen(
                     .height(58.dp).padding(start = 7.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
+                Cherry3DIconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = auroraPlum)
                 }
                 Column(Modifier.weight(1f)) {
@@ -236,7 +236,7 @@ fun Historical2DAnalysisScreen(
                             periods.chunked(2).forEach { options ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     options.forEach { (id, label) ->
-                                        FilterChip(
+                                        Cherry3DSelectionChip(
                                             selected = draftPeriod == id, onClick = { draftPeriod = id },
                                             modifier = Modifier.weight(1f),
                                             label = { Text(label, style = MaterialTheme.typography.labelSmall,
@@ -248,7 +248,7 @@ fun Historical2DAnalysisScreen(
                             }
                             if (draftPeriod == "custom") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(
+                                    Cherry3DSecondaryActionButton(
                                         onClick = { filterOpen = false; editingCustomDate = "start" },
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(horizontal = 6.dp),
@@ -256,7 +256,7 @@ fun Historical2DAnalysisScreen(
                                         Text(draftStart, style = MaterialTheme.typography.labelSmall,
                                             maxLines = 1)
                                     }
-                                    OutlinedButton(
+                                    Cherry3DSecondaryActionButton(
                                         onClick = { filterOpen = false; editingCustomDate = "end" },
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(horizontal = 6.dp),
@@ -274,7 +274,7 @@ fun Historical2DAnalysisScreen(
                                     "am" to tr("မနက်", "AM"),
                                     "pm" to tr("ညနေ", "PM"),
                                 ).forEach { (id, label) ->
-                                    FilterChip(
+                                    Cherry3DSelectionChip(
                                         selected = draftSession == id, onClick = { draftSession = id },
                                         modifier = Modifier.weight(1f),
                                         label = { Text(label, style = MaterialTheme.typography.labelSmall,
@@ -289,12 +289,12 @@ fun Historical2DAnalysisScreen(
                                     style = MaterialTheme.typography.labelSmall)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = {
+                                Cherry3DCompactSecondaryButton(onClick = {
                                     periodKey = "week"; sessionKey = "both"; filterOpen = false
                                 }, modifier = Modifier.weight(1f)) {
                                     Text(tr("မူလ", "Reset"))
                                 }
-                                Button(
+                                Cherry3DActionButton(
                                     onClick = {
                                         periodKey = draftPeriod; sessionKey = draftSession
                                         customStart = draftStart; customEnd = draftEnd
@@ -395,7 +395,7 @@ fun Historical2DAnalysisScreen(
         DatePickerDialog(
             onDismissRequest = { editingCustomDate = null; filterOpen = true },
             confirmButton = {
-                TextButton(onClick = {
+                Cherry3DCompactPrimaryButton(onClick = {
                     picker.selectedDateMillis?.let { millis ->
                         val chosen = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC)
                             .toLocalDate().toString()
@@ -406,7 +406,7 @@ fun Historical2DAnalysisScreen(
                 }) { Text(tr("အတည်ပြု", "OK")) }
             },
             dismissButton = {
-                TextButton(onClick = { editingCustomDate = null; filterOpen = true }) {
+                Cherry3DCompactSecondaryButton(onClick = { editingCustomDate = null; filterOpen = true }) {
                     Text(tr("မလုပ်တော့ပါ", "Cancel"))
                 }
             },
@@ -429,7 +429,7 @@ fun Historical2DAnalysisScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showHistory = false }) {
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { showHistory = false }) {
                 Text(tr("ပိတ်မည်", "Close"))
             } },
         )
@@ -473,7 +473,7 @@ fun Historical2DAnalysisScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showAllMissing = false }) {
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { showAllMissing = false }) {
                 Text(tr("ပိတ်မည်", "Close"))
             } },
         )
@@ -498,7 +498,7 @@ fun Historical2DAnalysisScreen(
                     Text(tr("ပြောင်းပြန်ဂဏန်း", "Reverse") + ": " + digit.reversed())
                 }
             },
-            confirmButton = { TextButton(onClick = { chosenNumber = null }) {
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { chosenNumber = null }) {
                 Text(tr("ပိတ်မည်", "Close"))
             } },
         )
@@ -510,7 +510,7 @@ private fun HistoricDatePicker(label: String, date: String, onChange: (String) -
     var open by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium)
-        OutlinedButton(
+        Cherry3DSecondaryActionButton(
             onClick = { open = true },
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             contentPadding = PaddingValues(horizontal = 8.dp),
@@ -530,7 +530,7 @@ private fun HistoricDatePicker(label: String, date: String, onChange: (String) -
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = {
+                Cherry3DCompactPrimaryButton(onClick = {
                     picker.selectedDateMillis?.let { millis ->
                         onChange(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString())
                     }
@@ -538,7 +538,7 @@ private fun HistoricDatePicker(label: String, date: String, onChange: (String) -
                 }) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = { open = false }) { Text("Cancel") }
+                Cherry3DCompactSecondaryButton(onClick = { open = false }) { Text("Cancel") }
             },
         ) { DatePicker(state = picker) }
     }
@@ -561,7 +561,7 @@ private fun AuroraEmpty(message: String, onSettings: (() -> Unit)?) {
             if (onSettings != null) {
                 Text(LocalLanguage.current.text("အတိတ်ရလဒ်", "History Result"), style = MaterialTheme.typography.labelMedium,
                     color = auroraMuted)
-                TextButton(onClick = onSettings) { Text(LocalLanguage.current.text("ဆက်တင်များ", "Settings")) }
+                Cherry3DCompactSecondaryButton(onClick = onSettings) { Text(LocalLanguage.current.text("ဆက်တင်များ", "Settings")) }
             }
         }
     }
@@ -664,7 +664,7 @@ private fun AuroraInsights(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold, color = auroraInk,
                         modifier = Modifier.weight(1f))
-                    TextButton(onClick = onHistory) {
+                    Cherry3DCompactSecondaryButton(onClick = onHistory) {
                         Text(tr("အားလုံး", "View all"), color = auroraCherry,
                             style = MaterialTheme.typography.labelMedium)
                     }
@@ -763,7 +763,7 @@ private fun AuroraExplorer(
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     listOf(tr("ဂဏန်းစဉ်", "00–99"), tr("အများဆုံး", "Most"),
                         tr("အနည်းဆုံး", "Least")).forEachIndexed { i, label ->
-                        FilterChip(selected = sort == i, onClick = { onSort(i) },
+                        Cherry3DSelectionChip(selected = sort == i, onClick = { onSort(i) },
                             modifier = Modifier.weight(1f),
                             label = { Text(label, style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis) })
@@ -777,10 +777,10 @@ private fun AuroraExplorer(
                 Text(tr("စာမျက်နှာ", "Page") + " " + (page + 1) + " / " + pageCount,
                     style = MaterialTheme.typography.labelMedium, color = auroraMuted)
                 Row {
-                    TextButton(onClick = { page-- }, enabled = page > 0) {
+                    Cherry3DCompactSecondaryButton(onClick = { page-- }, enabled = page > 0) {
                         Text(tr("ရှေ့", "Prev"))
                     }
-                    TextButton(onClick = { page++ }, enabled = page + 1 < pageCount) {
+                    Cherry3DCompactSecondaryButton(onClick = { page++ }, enabled = page + 1 < pageCount) {
                         Text(tr("နောက်", "Next"))
                     }
                 }
@@ -829,7 +829,7 @@ private fun AuroraPatterns(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 names.forEachIndexed { i, label ->
-                    FilterChip(selected = active == i, onClick = { onChange(i) },
+                    Cherry3DSelectionChip(selected = active == i, onClick = { onChange(i) },
                         modifier = Modifier.weight(1f),
                         label = { Text(label, style = MaterialTheme.typography.labelSmall,
                             maxLines = 1, overflow = TextOverflow.Ellipsis) })
@@ -866,7 +866,7 @@ private fun AuroraPatterns(
                             }
                         }
                         if (pairs.size > 4) {
-                            TextButton(onClick = { showAllPairs = true }) {
+                            Cherry3DCompactSecondaryButton(onClick = { showAllPairs = true }) {
                                 Text(tr("အားလုံးကြည့်ရန်", "View all") + " (" + pairs.size + ")",
                                     color = auroraCherry)
                             }
@@ -903,7 +903,7 @@ private fun AuroraPatterns(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showAllPairs = false }) {
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { showAllPairs = false }) {
                 Text(tr("ပိတ်မည်", "Close"))
             } },
         )
@@ -950,7 +950,7 @@ private fun AuroraMissing(
                             style = MaterialTheme.typography.titleMedium,
                             color = auroraInk, fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f))
-                        TextButton(onClick = onAll) {
+                        Cherry3DCompactSecondaryButton(onClick = onAll) {
                             Text(tr("အားလုံး", "View all"), color = auroraCherry)
                         }
                     }

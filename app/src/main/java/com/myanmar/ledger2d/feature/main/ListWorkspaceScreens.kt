@@ -114,7 +114,7 @@ fun AgentListWorkspaceScreen(
                         shape = premiumSelectorShape,
                         colors = premiumSelectorColors(),
                         trailingIcon = {
-                            if (search.isNotEmpty()) IconButton(onClick = { search = "" }) {
+                            if (search.isNotEmpty()) Cherry3DIconButton(onClick = { search = "" }) {
                                 Icon(Icons.Default.Clear, contentDescription = "ရှာဖွေမှုရှင်းရန်")
                             }
                         },
@@ -140,7 +140,7 @@ fun AgentListWorkspaceScreen(
                 }
             }
             item {
-                OutlinedButton(
+                Cherry3DSecondaryActionButton(
                     onClick = onAdd,
                     modifier = Modifier.fillMaxWidth(),
                     shape = premiumSelectorShape,
@@ -229,7 +229,7 @@ fun CustomerListWorkspaceScreen(
                     }
                 }
                 item {
-                    OutlinedButton(
+                    Cherry3DSecondaryActionButton(
                         onClick = { onAdd(selectedAgent) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = premiumSelectorShape,
@@ -290,7 +290,7 @@ fun AgentInformationScreen(
     AppScaffold(
         l.translate("Agent Information"), onBack,
         action = {
-            IconButton(onClick = { onEdit(id) }) {
+            Cherry3DIconButton(onClick = { onEdit(id) }) {
                 Icon(Icons.Default.Edit, contentDescription = l.translate("ပြင်ရန်"))
             }
         },
@@ -331,7 +331,7 @@ fun AgentInformationScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒိုင်စာရင်းရှင်းတမ်းကြည့်ရန်"))
             }
-            OutlinedButton(onClick = { onCustomers(id) }, modifier = Modifier.fillMaxWidth(), shape = premiumSelectorShape,
+            Cherry3DSecondaryActionButton(onClick = { onCustomers(id) }, modifier = Modifier.fillMaxWidth(), shape = premiumSelectorShape,
                 border = BorderStroke(1.dp, AppColors.PrimaryDeep),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.PrimaryDeep)) {
                 Icon(Icons.Default.People, contentDescription = null)
@@ -356,7 +356,7 @@ fun CustomerInformationScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit,
         }
         return
     }
-    AppScaffold(l.translate("Customer Information"), onBack, action = { IconButton({ onEdit(profile.agentId, id) }) { Icon(Icons.Default.Edit, l.translate("ပြင်ရန်")) } }) { padding ->
+    AppScaffold(l.translate("Customer Information"), onBack, action = { Cherry3DIconButton({ onEdit(profile.agentId, id) }) { Icon(Icons.Default.Edit, l.translate("ပြင်ရန်")) } }) { padding ->
         InformationCard(padding, profile.name,
             listOf("Phone" to profile.phone, "Address" to profile.address, "Remark" to profile.remark),
             scrollContent = true,

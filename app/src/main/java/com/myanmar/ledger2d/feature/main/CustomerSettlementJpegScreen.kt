@@ -54,7 +54,7 @@ private fun SettlementDatePicker(label: String, text: String, enabled: Boolean =
     OutlinedTextField(
         value = text, onValueChange = {}, readOnly = true, enabled = enabled,
         label = { Text(label) }, singleLine = true,
-        trailingIcon = { TextButton(enabled = enabled, onClick = { open = true }) { Text("ရွေး") } },
+        trailingIcon = { Cherry3DCompactSecondaryButton(enabled = enabled, onClick = { open = true }) { Text("ရွေး") } },
         modifier = Modifier.fillMaxWidth(),
         shape = premiumSelectorShape, colors = premiumSelectorColors(),
     )
@@ -66,14 +66,14 @@ private fun SettlementDatePicker(label: String, text: String, enabled: Boolean =
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(enabled = enabled, onClick = {
+                Cherry3DCompactPrimaryButton(enabled = enabled, onClick = {
                     state.selectedDateMillis?.let { millis ->
                         onDate(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString())
                     }
                     open = false
                 }) { Text("ရွေးမည်") }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("မလုပ်ပါ") } },
+            dismissButton = { Cherry3DCompactSecondaryButton(onClick = { open = false }) { Text("မလုပ်ပါ") } },
         ) { DatePicker(state = state) }
     }
 }
@@ -255,14 +255,14 @@ fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
                 Text(error!!, color = MaterialTheme.colorScheme.error)
             }
             item {
-                Button(
+                Cherry3DActionButton(
                     enabled = !busy && chosenCustomer != null && range != null && !recovering,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                     shape = premiumSelectorShape,
                     colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = androidx.compose.ui.graphics.Color.White),
                     onClick = {
-                        val customer = chosenCustomer ?: return@Button
-                        val requestedRange = range ?: return@Button
+                        val customer = chosenCustomer ?: return@Cherry3DActionButton
+                        val requestedRange = range ?: return@Cherry3DActionButton
                         val requestedSession = selectedSession
                         busy = true
                         error = null
@@ -434,7 +434,7 @@ private fun CustomerSettlementJpegPreview(
         AlertDialog(
             onDismissRequest = { message = null },
             title = { Text(language.text("JPEG ပုံ သိမ်းဆည်းမှု", "JPEG export")) }, text = { Text(content) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text(language.text("အဆင်ပြေ", "OK")) } },
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { message = null }) { Text(language.text("အဆင်ပြေ", "OK")) } },
         )
     }
     AppScaffold(
@@ -476,7 +476,7 @@ private fun CustomerSettlementJpegPreview(
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(
+                Cherry3DCompactSecondaryButton(
                     enabled = !exporting && !permissionPending,
                     onClick = { commissionEnabled = false; choiceConfirmed = true },
                 ) { Text(language.text("ကော်မရှင်မပေးတော့ (0%)", "No rebate (0%)")) }
@@ -488,7 +488,7 @@ private fun CustomerSettlementJpegPreview(
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(
+                Cherry3DCompactSecondaryButton(
                     enabled = !exporting && !permissionPending && savedRate != null,
                     onClick = { choiceConfirmed = true },
                 ) { Text(language.text("ယခင်နှုန်းကို ကာလတစ်ခုလုံး အသုံးပြုမည်",
@@ -501,7 +501,7 @@ private fun CustomerSettlementJpegPreview(
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(
+                Cherry3DCompactSecondaryButton(
                     enabled = !exporting && !permissionPending,
                     onClick = { commissionEnabled = false; choiceConfirmed = true },
                 ) { Text(language.text("ယခင်ပြန်ပေးငွေကို 0% ဖြင့်ရှင်းမည်",
@@ -577,7 +577,7 @@ private fun CustomerSettlementJpegPreview(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
+                Cherry3DCompactSecondaryButton(
                     enabled = !exporting && pager.currentPage > 0,
                     onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
                     colors = ButtonDefaults.textButtonColors(contentColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep),
@@ -591,21 +591,21 @@ private fun CustomerSettlementJpegPreview(
                     style = MaterialTheme.typography.labelLarge,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                TextButton(
+                Cherry3DCompactSecondaryButton(
                     enabled = !exporting && renderer != null &&
                         pager.currentPage < renderer!!.pageCount - 1,
                     onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
                     colors = ButtonDefaults.textButtonColors(contentColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep),
                 ) { Text(language.text("နောက်", "Next")) }
             }
-            Button(
+            Cherry3DActionButton(
                 shape = premiumSelectorShape,
                 colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = Color.White),
                 enabled = !exporting && renderer != null && !invalidPercent && !permissionPending &&
                     choiceConfirmed && allocationError == null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 onClick = {
-                    if (exporting || permissionPending) return@Button
+                    if (exporting || permissionPending) return@Cherry3DActionButton
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
                         ContextCompat.checkSelfPermission(
                             context, Manifest.permission.WRITE_EXTERNAL_STORAGE,

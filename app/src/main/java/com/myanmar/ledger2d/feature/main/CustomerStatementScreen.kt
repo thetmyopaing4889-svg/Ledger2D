@@ -51,7 +51,7 @@ private fun StatementDateField(value: String, onChange: (String) -> Unit, label:
     OutlinedTextField(
         value = display, onValueChange = {}, readOnly = true,
         modifier = modifier.fillMaxWidth(), label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(label)) },
-        trailingIcon = { TextButton(onClick = { open = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေး")) } },
+        trailingIcon = { Cherry3DCompactSecondaryButton(onClick = { open = true }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေး")) } },
         singleLine = true,
         shape = premiumSelectorShape, colors = premiumSelectorColors(),
     )
@@ -62,14 +62,14 @@ private fun StatementDateField(value: String, onChange: (String) -> Unit, label:
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = {
+                Cherry3DCompactPrimaryButton(onClick = {
                     picker.selectedDateMillis?.let { millis ->
                         onChange(java.time.Instant.ofEpochMilli(millis).atZone(utc).toLocalDate().toString())
                     }
                     open = false
                 }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ရွေးမည်")) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
+            dismissButton = { Cherry3DCompactSecondaryButton(onClick = { open = false }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ")) } },
         ) { DatePicker(state = picker) }
     }
 }
@@ -196,7 +196,7 @@ fun CustomerStatementScreen(
                             }
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                IconButton(onClick = {
+                                Cherry3DIconButton(onClick = {
                                     if (anchor != null) anchorText = StatementPeriods.move(period, anchor, -1).toString()
                                 }) { Icon(Icons.Default.ChevronLeft, "ယခင်ကာလ") }
                                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -208,7 +208,7 @@ fun CustomerStatementScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                 }
-                                IconButton(onClick = {
+                                Cherry3DIconButton(onClick = {
                                     if (anchor != null) anchorText = StatementPeriods.move(period, anchor, 1).toString()
                                 }) { Icon(Icons.Default.ChevronRight, "နောက်ကာလ") }
                             }
@@ -429,8 +429,8 @@ private fun CustomerStatementContent(
         } else {
             if (all) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(view == "summary", { onView("summary") }, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ကာလအလိုက် စုစုပေါင်း")) })
-                    FilterChip(view == "customers", { onView("customers") }, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ထိုးသားတစ်ယောက်ချင်း")) })
+                    Cherry3DSelectionChip(view == "summary", { onView("summary") }, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ကာလအလိုက် စုစုပေါင်း")) })
+                    Cherry3DSelectionChip(view == "customers", { onView("customers") }, label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ထိုးသားတစ်ယောက်ချင်း")) })
                 }
             }
             if (all && view == "customers") {

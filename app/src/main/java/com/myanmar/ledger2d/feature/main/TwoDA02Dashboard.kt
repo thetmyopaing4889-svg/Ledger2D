@@ -75,7 +75,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
             Text(tr("စစ်ထားသောအကြိမ် ", "Verified draws: ") + data.samples,
                 style = LedgerTypographyStandard.style(LedgerTextRole.HELPER, lang),
                 color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            IconButton(onClick = { explanationOpen = true }) {
+            Cherry3DIconButton(onClick = { explanationOpen = true }) {
                 Icon(Icons.Default.Info, contentDescription =
                     tr("စစ်ဆေးချက်ရှင်းလင်းချက်", "About this check"), tint = scheme.primary)
             }
@@ -141,12 +141,12 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
                         ": " + maxPairs.joinToString(" · ") { it.digit },
                     style = LedgerTypographyStandard.style(LedgerTextRole.HELPER, lang),
                     color = scheme.onSurfaceVariant)
-                Button(onClick = { initialPair = null; missingOnly = false; browserOpen = true },
+                Cherry3DActionButton(onClick = { initialPair = null; missingOnly = false; browserOpen = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                     Text(tr("00–99 အားလုံး ကြည့်ရန်", "View all 00–99 pairs"),
                         style = LedgerTypographyStandard.style(LedgerTextRole.BUTTON, lang))
                 }
-                if (data.unseenNumbers.isNotEmpty()) TextButton(
+                if (data.unseenNumbers.isNotEmpty()) Cherry3DCompactSecondaryButton(
                     onClick = { initialPair = null; missingOnly = true; browserOpen = true }) {
                     Text(tr("မထွက်ဖူးသော ဂဏန်းတွဲများ", "Unseen pairs") +
                         " · " + data.unseenNumbers.size,
@@ -161,7 +161,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
                     listOf("both" to tr("ပေါင်း", "Both"),
                         "tens" to tr("ထိပ်", "Tens"),
                         "ones" to tr("ပိတ်", "Ones")).forEach { (key, label) ->
-                        FilterChip(
+                        Cherry3DSelectionChip(
                             modifier = Modifier.weight(1f),
                             selected = position == key, onClick = { position = key },
                             label = { Text(label,
@@ -233,7 +233,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
                             modifier = Modifier.weight(1f))
                         Text(amount.toString() + tr(" ကြိမ်", " times"),
                             style = LedgerTypographyStandard.style(LedgerTextRole.TABLE, lang))
-                        if (amount > 0) TextButton(onClick = {
+                        if (amount > 0) Cherry3DCompactSecondaryButton(onClick = {
                             selectedGroupHistory = "group:" + key
                         }) { Text(tr("မှတ်တမ်း", "History"),
                             style = LedgerTypographyStandard.style(LedgerTextRole.BUTTON, lang)) }
@@ -253,7 +253,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
                             modifier = Modifier.weight(1f))
                         Text(amount.toString() + tr(" ကြိမ်", " times"),
                             style = LedgerTypographyStandard.style(LedgerTextRole.TABLE, lang))
-                        if (amount > 0) TextButton(
+                        if (amount > 0) Cherry3DCompactSecondaryButton(
                             onClick = { selectedGroupHistory = "parity:" + key }) {
                             Text(tr("မှတ်တမ်း", "History"),
                                 style = LedgerTypographyStandard.style(LedgerTextRole.BUTTON, lang))
@@ -296,7 +296,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { topPairChoiceOpen = false }) {
+        confirmButton = { Cherry3DCompactPrimaryButton(onClick = { topPairChoiceOpen = false }) {
             Text(tr("ပိတ်မည်", "Close"))
         } },
     )
@@ -328,7 +328,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { topDigitChoiceOpen = false }) {
+        confirmButton = { Cherry3DCompactPrimaryButton(onClick = { topDigitChoiceOpen = false }) {
             Text(tr("ပိတ်မည်", "Close"))
         } },
     )
@@ -337,7 +337,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
         onDismissRequest = { explanationOpen = false },
         title = { Text(TwoDAnalysisText.title("02", en)) },
         text = { Text(TwoDAnalysisText.description("02", en)) },
-        confirmButton = { TextButton(onClick = { explanationOpen = false }) {
+        confirmButton = { Cherry3DCompactPrimaryButton(onClick = { explanationOpen = false }) {
             Text(tr("ပိတ်မည်", "Close"))
         } })
 
@@ -373,7 +373,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { selectedDigitHistory = null }) {
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { selectedDigitHistory = null }) {
                 Text(tr("ပိတ်မည်", "Close"))
             } })
     }
@@ -406,7 +406,7 @@ internal fun TwoDA02Dashboard(data: TwoDSameSlot, en: Boolean) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { selectedGroupHistory = null }) {
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { selectedGroupHistory = null }) {
                 Text(tr("ပိတ်မည်", "Close"))
             } })
     }
@@ -627,7 +627,7 @@ private fun A02NumberBrowser(
             if (selected != null) {
                 val number = selected.orEmpty()
                 val records = data.numberOccurrences[number].orEmpty().asReversed()
-                TextButton(onClick = { selected = null }) {
+                Cherry3DCompactSecondaryButton(onClick = { selected = null }) {
                     Icon(Icons.Default.ArrowBack, null,
                         modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(5.dp))
@@ -692,7 +692,7 @@ private fun A02NumberBrowser(
                         "seen" to tr("ထွက်ဖူး", "Observed"),
                         "unseen" to tr("မထွက်ဖူး", "Unseen"),
                     ).forEach { (key, label) ->
-                        FilterChip(
+                        Cherry3DSelectionChip(
                             selected = mode == key,
                             onClick = { mode = key; selected = null
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },

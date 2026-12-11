@@ -177,7 +177,7 @@ private fun DL(title: String, answer: String, en: Boolean) {
 
 @Composable
 private fun DB(label: String, en: Boolean, action: () -> Unit) {
-    TextButton(onClick = action, contentPadding = PaddingValues(horizontal = 4.dp)) {
+    Cherry3DCompactSecondaryButton(onClick = action, contentPadding = PaddingValues(horizontal = 4.dp)) {
         DT(label, en, LedgerTextRole.BUTTON, color = MaterialTheme.colorScheme.primary)
     }
 }
@@ -397,7 +397,7 @@ internal fun TwoDAnalysisDetails(
                 val stream = if (chosen in available) chosen else available.first()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     available.forEach { key ->
-                        FilterChip(modifier = Modifier.weight(1f),
+                        Cherry3DSelectionChip(modifier = Modifier.weight(1f),
                             selected = stream == key,
                             onClick = {
                                 if (onStreakStreamChange == null) local = key
@@ -865,7 +865,7 @@ internal fun TwoDAnalysisDetails(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { dialog = null }) {
+        confirmButton = { Cherry3DCompactPrimaryButton(onClick = { dialog = null }) {
             DT(tx(en, "ပိတ်မည်", "Close"), en, LedgerTextRole.BUTTON)
         } },
     )
