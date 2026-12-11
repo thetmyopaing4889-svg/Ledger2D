@@ -126,7 +126,7 @@ private fun BetEntryCompactDate(value: String, onValue: (String) -> Unit, enable
         val state = rememberDatePickerState(initialSelectedDateMillis = initial)
         DatePickerDialog(onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = {
+                Cherry3DCompactPrimaryButton(onClick = {
                     state.selectedDateMillis?.let {
                         var picked = DatePickerDatePolicy.fromPickerMillis(it)
                         while (!DrawSchedule.isWeekday(picked)) picked = picked.plusDays(1)
@@ -136,7 +136,7 @@ private fun BetEntryCompactDate(value: String, onValue: (String) -> Unit, enable
                 }) { Text(language.translate("ရွေးမည်")) }
             },
             dismissButton = {
-                TextButton(onClick = { open = false }) { Text(language.translate("မလုပ်ပါ")) }
+                Cherry3DCompactSecondaryButton(onClick = { open = false }) { Text(language.translate("မလုပ်ပါ")) }
             }) { DatePicker(state) }
     }
 }

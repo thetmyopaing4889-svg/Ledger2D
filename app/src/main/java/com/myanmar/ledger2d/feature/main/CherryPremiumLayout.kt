@@ -305,7 +305,7 @@ internal fun CherryPremiumPairs(all:List<CherryPick>,en:Boolean,expanded:Boolean
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text(if(en)"Excluded ${all.size-eligible.size}" else "ဖြတ်ထား ${all.size-eligible.size} တွဲ",
                 style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
-            TextButton(onClick=onToggle,contentPadding=PaddingValues(horizontal=5.dp)) {
+            Cherry3DCompactSecondaryButton(onClick=onToggle,contentPadding=PaddingValues(horizontal=5.dp)) {
                 Text(if(expanded){if(en)"Hide" else "ပိတ်"} else {if(en)"All ${all.size}" else "အားလုံး ${all.size} တွဲ"},
                     style=MaterialTheme.typography.labelMedium)
             }

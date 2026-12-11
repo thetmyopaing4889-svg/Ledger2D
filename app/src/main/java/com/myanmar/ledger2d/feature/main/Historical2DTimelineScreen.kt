@@ -386,7 +386,7 @@ fun Historical2DTimelineScreen(
                 Row(Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
+                    Cherry3DSecondaryActionButton(
                         onClick = { datePickerMode = "target" },
                         modifier = Modifier.weight(1.05f).heightIn(min = 44.dp),
                         contentPadding = PaddingValues(horizontal = 5.dp),
@@ -459,7 +459,7 @@ fun Historical2DTimelineScreen(
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f))
                         Box {
-                            TextButton(onClick = { rangeMenu = true },
+                            Cherry3DCompactSecondaryButton(onClick = { rangeMenu = true },
                                 contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
                                 Text(lookbackLabel,
                                     style = MaterialTheme.typography.labelMedium,
@@ -489,14 +489,14 @@ fun Historical2DTimelineScreen(
                     if (lookback == "custom") {
                         Row(Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            OutlinedButton(onClick = { datePickerMode = "start" },
+                            Cherry3DSecondaryActionButton(onClick = { datePickerMode = "start" },
                                 modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                                 contentPadding = PaddingValues(horizontal = 5.dp)) {
                                 Text(customStart,
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            OutlinedButton(onClick = { datePickerMode = "end" },
+                            Cherry3DSecondaryActionButton(onClick = { datePickerMode = "end" },
                                 modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                                 contentPadding = PaddingValues(horizontal = 5.dp)) {
                                 Text(customEnd,
@@ -643,7 +643,7 @@ fun Historical2DTimelineScreen(
         DatePickerDialog(
             onDismissRequest = { datePickerMode = null },
             confirmButton = {
-                TextButton(onClick = {
+                Cherry3DCompactPrimaryButton(onClick = {
                     picker.selectedDateMillis?.let {
                         val value = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()
                         when (mode) {
@@ -655,7 +655,7 @@ fun Historical2DTimelineScreen(
                     datePickerMode = null
                 }) { Text(tr("အတည်ပြု", "OK")) }
             },
-            dismissButton = { TextButton(onClick = { datePickerMode = null }) {
+            dismissButton = { Cherry3DCompactSecondaryButton(onClick = { datePickerMode = null }) {
                 Text(tr("မလုပ်တော့ပါ", "Cancel"))
             } },
         ) { DatePicker(state = picker) }
