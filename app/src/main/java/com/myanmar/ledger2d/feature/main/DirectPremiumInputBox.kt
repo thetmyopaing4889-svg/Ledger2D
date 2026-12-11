@@ -137,7 +137,7 @@ internal fun DirectPremiumInputBox(
             Text("Input Box",Modifier.weight(1f),fontWeight=FontWeight.Bold,
                 style=MaterialTheme.typography.titleMedium,color=AppColors.PrimaryDeep)
             if(drafts.size>1||drafts.any{it.body.isNotBlank()}){
-                TextButton(onClick=onClear,enabled=editable,contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)){
+                Cherry3DCompactSecondaryButton(onClick=onClear,enabled=editable,contentPadding=PaddingValues(horizontal=6.dp,vertical=0.dp)){
                     Icon(Icons.Default.DeleteOutline,contentDescription=null,modifier=Modifier.size(15.dp))
                     Spacer(Modifier.width(3.dp))
                     Text("All Clear",fontSize=11.sp,maxLines=1)
@@ -220,7 +220,7 @@ internal fun DirectPremiumInputBox(
                             }
                         })
                     if(drafts.size>1||active.body.isNotBlank()){
-                        IconButton(onClick=onDelete,enabled=editable,modifier=Modifier.size(36.dp)){
+                        Cherry3DIconButton(onClick=onDelete,enabled=editable,modifier=Modifier.size(36.dp)){
                             Icon(Icons.Default.DeleteOutline,contentDescription=language.text("စာစောင် ဖယ်ရှားရန်","Remove entry"),
                                 tint=AppColors.PrimaryDeep.copy(alpha=if(editable)1f else .4f),modifier=Modifier.size(19.dp))
                         }
@@ -252,7 +252,7 @@ internal fun DirectPremiumInputBox(
                         }
                     }
                 }
-            },confirmButton={TextButton(onClick={showAll=false}){Text(language.text("ပိတ်မည်","Close"))}})
+            },confirmButton={Cherry3DCompactPrimaryButton(onClick={showAll=false}){Text(language.text("ပိတ်မည်","Close"))}})
     }
 }
 

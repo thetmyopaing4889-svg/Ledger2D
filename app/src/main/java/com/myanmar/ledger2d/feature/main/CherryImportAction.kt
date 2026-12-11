@@ -187,12 +187,12 @@ import kotlinx.coroutines.launch
             Text("Accessibility Settings → $serviceLabel → Allow ကို ဖွင့်ပါ။")
             Text("ရွေးထားတဲ့ Chat မှာ 🍒 နှိပ်မှသာ မြင်ရတဲ့စာကို ဖုန်းထဲ ရယူမယ်။ Settings မှာ ပြန်ပိတ်နိုင်ပါတယ်။",style=MaterialTheme.typography.bodySmall)
             if(android.os.Build.VERSION.SDK_INT>=30&&!snapshot.special)
-                TextButton(onClick={dialog="";if(!DirectImportPlatform.advanced(c))unavailable()}){
+                Cherry3DCompactSecondaryButton(onClick={dialog="";if(!DirectImportPlatform.advanced(c))unavailable()}){
                     Text("အထူး Setup")
                 }
         }},
-        confirmButton={Button(onClick={dialog="";if(!DirectImportPlatform.settings(c))unavailable()}){Text("Settings ဖွင့်မည်")}},
-        dismissButton={TextButton(onClick={dialog=""}){Text("မလုပ်သေးပါ")}})
+        confirmButton={Cherry3DCompactPrimaryButton(onClick={dialog="";if(!DirectImportPlatform.settings(c))unavailable()}){Text("Settings ဖွင့်မည်")}},
+        dismissButton={Cherry3DCompactSecondaryButton(onClick={dialog=""}){Text("မလုပ်သေးပါ")}})
 }
 
 @Composable private fun SourceBubble(name:String,pkg:String?,color:Color,enabled:Boolean,expanded:Boolean,

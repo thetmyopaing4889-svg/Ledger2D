@@ -114,7 +114,7 @@ internal fun CherrySuccessContent(
             } else {
                 if(en) "No pre-draw record" else "ကြိုတင်မှတ်တမ်းမရှိပါ။"
             },style=MaterialTheme.typography.labelSmall)
-            if(selectedDraw!=null) TextButton(onClick=onLatest) {
+            if(selectedDraw!=null) Cherry3DCompactSecondaryButton(onClick=onLatest) {
                 Text(if(en) "Back to latest draw" else "နောက်ဆုံးပွဲသို့ ပြန်မည်")
             }
         }
@@ -123,7 +123,7 @@ internal fun CherrySuccessContent(
                 Text(if(en) "Draw success" else "ပွဲအလိုက် အောင်ချက်",
                     fontWeight=FontWeight.Bold,color=AppColors.PrimaryDeep,modifier=Modifier.weight(1f))
                 listOf(10,20).forEach { count ->
-                    FilterChip(selected=period==count,onClick={
+                    Cherry3DSelectionChip(selected=period==count,onClick={
                         period=count
                         CherrySuccessPeriodPreference.write(context,count)
                     },
@@ -233,7 +233,7 @@ internal fun CherrySuccessContent(
                             checks.filter{it.correct}.forEach{check->SuccessRuleRow(check,en){openedCheck=check}}
                             val misses=checks.filterNot{it.correct}
                             if(misses.isNotEmpty()) {
-                                TextButton(onClick={showMisses=!showMisses}) {
+                                Cherry3DCompactSecondaryButton(onClick={showMisses=!showMisses}) {
                                     Text(if(en) "Missed rules: ${misses.size}" else "လွဲခဲ့သောမူ ${misses.size} ခု")
                                     Icon(if(showMisses) Icons.Default.ExpandLess else Icons.Default.ExpandMore,null)
                                 }
@@ -288,7 +288,7 @@ internal fun CherrySuccessContent(
                         }
                     }
                 }
-            },confirmButton={TextButton(onClick={openedSection=null}){Text(if(en)"Close" else "ပိတ်")}})
+            },confirmButton={Cherry3DCompactPrimaryButton(onClick={openedSection=null}){Text(if(en)"Close" else "ပိတ်")}})
     }
     openedCheck?.let { check ->
         val rule=check.rule
@@ -331,14 +331,14 @@ internal fun CherrySuccessContent(
                             }
                         }
                         if(source!=null) {
-                            TextButton(onClick={showSource=!showSource}) {
+                            Cherry3DCompactSecondaryButton(onClick={showSource=!showSource}) {
                                 Text(if(en) "Read source" else "မူရင်းမူ ကြည့်ရန်")
                             }
                             if(showSource) Text(source.quote,style=MaterialTheme.typography.bodySmall)
                         }
                     } else Text(rule.predictions.joinToString(" / "))
                 }
-            },confirmButton={TextButton(onClick={openedCheck=null}) { Text(if(en)"Close" else "ပိတ်") }})
+            },confirmButton={Cherry3DCompactPrimaryButton(onClick={openedCheck=null}) { Text(if(en)"Close" else "ပိတ်") }})
     }
     openedRule?.let { rank ->
         val proof = CherrySuccessEngine.rankEvidence(recentDraws,rank.id)
@@ -359,7 +359,7 @@ internal fun CherrySuccessContent(
                     }
                 }
             },
-            confirmButton={TextButton(onClick={openedRule=null}) {
+            confirmButton={Cherry3DCompactPrimaryButton(onClick={openedRule=null}) {
                 Text(if(en) "Close" else "ပိတ်")
             }})
     }
@@ -550,7 +550,7 @@ internal fun CherrySuccessHistoryDialog(
                 }
             }
         },
-        confirmButton={TextButton(onClick=onDismiss) {
+        confirmButton={Cherry3DCompactPrimaryButton(onClick=onDismiss) {
             Text(if(en) "Close" else "ပိတ်")
         }})
 }

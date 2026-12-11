@@ -1440,7 +1440,7 @@ private fun CherryMysteryHeader(
                         modifier = Modifier.clickable(onClick = onPickDate)
                             .padding(vertical = 5.dp),
                     )
-                    IconButton(
+                    Cherry3DIconButton(
                         modifier = Modifier.size(25.dp),
                         onClick = {
                             onChangeSession(
@@ -1645,7 +1645,7 @@ private fun DemoAlignedMethod(
                         .display(en),fontSize=11.sp,lineHeight=16.sp,
                         color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick=onRealDetail,
+                Cherry3DCompactSecondaryButton(onClick=onRealDetail,
                     modifier=Modifier.align(Alignment.End).heightIn(min=40.dp)) {
                     Text(words("စစ်ဆေးမှုအသေးစိတ် ကြည့်ရန်",
                         "Open analysis details").display(en),

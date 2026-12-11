@@ -75,11 +75,11 @@ internal fun CherryProfileCropDialog(
                 Text("ချဲ့ရန် / Zoom",style=MaterialTheme.typography.labelMedium)
                 Slider(value=zoom,onValueChange={zoom=it},valueRange=1f..3f)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
+                    Cherry3DSecondaryActionButton(
                         onClick=onCancel,modifier=Modifier.weight(1f),
                         shape=RoundedCornerShape(24.dp)
                     ) { Text("မလုပ်တော့ပါ") }
-                    Button(
+                    Cherry3DActionButton(
                         onClick={onConfirm(zoom,panX,panY)},
                         enabled=bitmap!=null,
                         modifier=Modifier.weight(1f),

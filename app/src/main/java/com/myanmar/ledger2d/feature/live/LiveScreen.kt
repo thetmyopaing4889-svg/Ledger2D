@@ -437,7 +437,7 @@ private fun LiveCalendar(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
+                Cherry3DActionButton(
                     onClick = { if (canPrevious) monthText = month.minusMonths(1).toString() },
                     enabled = canPrevious,
                     modifier = Modifier.size(46.dp),
@@ -453,7 +453,7 @@ private fun LiveCalendar(
                     fontWeight = FontWeight.Black,
                     color = AppColors.Ink,
                 )
-                Button(
+                Cherry3DActionButton(
                     onClick = { if (canNext) monthText = month.plusMonths(1).toString() },
                     enabled = canNext,
                     modifier = Modifier.size(46.dp),
@@ -565,7 +565,7 @@ private fun LiveCalendarDetail(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Button(
+            Cherry3DActionButton(
                 onClick = onBackToCalendar,
                 modifier = Modifier.size(44.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
@@ -909,7 +909,7 @@ private fun LiveUnavailableState(loading: Boolean, onRetry: () -> Unit, modifier
         }
         Text(l.text("ချိတ်ဆက်မှု မရှိပါ", "No connection"), Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = AppColors.Ink)
         Text(l.text("လိုင်းဒေတာ ရယူ၍ မရပါ။ ပြန်စမ်းကြည့်ပါ။", "Could not fetch live data. Try again."), Modifier.padding(top = 4.dp).padding(horizontal = 24.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        Button(
+        Cherry3DActionButton(
             onClick = onRetry,
             Modifier.padding(top = 16.dp).width(160.dp).height(44.dp),
             shape = RoundedCornerShape(22.dp),

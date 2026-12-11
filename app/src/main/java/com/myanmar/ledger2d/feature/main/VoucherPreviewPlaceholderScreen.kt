@@ -103,7 +103,7 @@ fun VoucherPreviewScreen(
                         "ရွေးထားသောစာရင်းအချို့ မရှိတော့ပါ။ စာရင်းကို ပြန်ရွေးပါ။",
                         "Some selected transactions are no longer available. Select them again.",
                     ))
-                    TextButton(onClick = onBack) { Text(language.text("နောက်သို့", "Back")) }
+                    Cherry3DCompactSecondaryButton(onClick = onBack) { Text(language.text("နောက်သို့", "Back")) }
                 }
             }
         }
@@ -164,7 +164,7 @@ private fun VoucherPreviewPages(renderer: VoucherRenderer, onBack: () -> Unit) {
             title = { Text(language.text("JPEG ပုံ သိမ်းဆည်းမှု", "JPEG export")) },
             text = { Text(text) },
             confirmButton = {
-                TextButton(onClick = { message = null }) {
+                Cherry3DCompactPrimaryButton(onClick = { message = null }) {
                     Text(language.text("အဆင်ပြေ", "OK"))
                 }
             },
@@ -211,7 +211,7 @@ private fun VoucherPreviewPages(renderer: VoucherRenderer, onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
+                Cherry3DCompactSecondaryButton(
                     enabled = pagerState.currentPage > 0 && !exporting,
                     onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
                     colors = ButtonDefaults.textButtonColors(contentColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep),
@@ -225,18 +225,18 @@ private fun VoucherPreviewPages(renderer: VoucherRenderer, onBack: () -> Unit) {
                     style = MaterialTheme.typography.labelLarge,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                TextButton(
+                Cherry3DCompactSecondaryButton(
                     enabled = pagerState.currentPage < renderer.pageCount - 1 && !exporting,
                     onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
                     colors = ButtonDefaults.textButtonColors(contentColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep),
                 ) { Text(language.text("နောက်", "Next")) }
             }
-            Button(
+            Cherry3DActionButton(
                 shape = premiumSelectorShape,
                 colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = Color.White),
                 enabled = !exporting && !permissionPending,
                 onClick = {
-                    if (exporting || permissionPending) return@Button
+                    if (exporting || permissionPending) return@Cherry3DActionButton
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
                         ContextCompat.checkSelfPermission(
                             context, Manifest.permission.WRITE_EXTERNAL_STORAGE,

@@ -312,7 +312,7 @@ internal fun TwoDRulesLibraryScreen(
                         leadingIcon = { Icon(Icons.Default.Search, null) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
+                                Cherry3DIconButton(onClick = { searchQuery = "" }) {
                                     Icon(Icons.Default.Close,
                                         tr("ရှာဖွေမှုရှင်းရန်", "Clear search"))
                                 }
@@ -497,7 +497,7 @@ internal fun TwoDRulesLibraryScreen(
                         tint = colors.accent, modifier = Modifier.size(18.dp))
                 }
             }
-            IconButton(onClick = { sheet = "saved" }, modifier = Modifier.size(40.dp)) {
+            Cherry3DIconButton(onClick = { sheet = "saved" }, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.BookmarkBorder,
                     tr("မှတ်သားထားသော မူများ", "Saved rules"),
                     tint = colors.accent, modifier = Modifier.size(21.dp))
@@ -911,7 +911,7 @@ internal fun TwoDRulesLibraryScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(
+                            Cherry3DIconButton(
                                 onClick = {
                                     val lines = if (numberCategory == "digits") digitRules
                                     else pairRules
@@ -989,14 +989,14 @@ internal fun TwoDRulesLibraryScreen(
                                     }
                                 }
                             }
-                            TextButton(onClick={
+                            Cherry3DCompactSecondaryButton(onClick={
                                 selectedMarkKey=null
                                 if (engineRecords[key].orEmpty().isNotEmpty()) selectedEngineEvidence=key
                                 else selectedSourceEvidence=key
                             }) { Text(tr("မှတ်တမ်းအားလုံး","All history"),color=colors.accent) }
                         }
                     },
-                    confirmButton={TextButton(onClick={selectedMarkKey=null}){Text(tr("ပိတ်","Close"))}},
+                    confirmButton={Cherry3DCompactPrimaryButton(onClick={selectedMarkKey=null}){Text(tr("ပိတ်","Close"))}},
                 )
             }
         } else {
@@ -1007,7 +1007,7 @@ internal fun TwoDRulesLibraryScreen(
         AlertDialog(onDismissRequest={selectedEngineEvidence=null},
             title={Text(originalByScoreKey[key]?.title ?: engineRecords[key]?.firstOrNull()?.name.orEmpty(),color=colors.accent)},
             text={ RulesEngineRecordList(engineRecords[key].orEmpty(), colors, en, Modifier.heightIn(max=450.dp)) },
-            confirmButton={TextButton(onClick={selectedEngineEvidence=null}){Text(tr("ပိတ်","Close"))}})
+            confirmButton={Cherry3DCompactPrimaryButton(onClick={selectedEngineEvidence=null}){Text(tr("ပိတ်","Close"))}})
     }
     selectedSourceEvidence?.let { key ->
         val original=books.flatMap{book->book.rules.map{rule->
@@ -1019,7 +1019,7 @@ internal fun TwoDRulesLibraryScreen(
                 Column(Modifier.heightIn(max=430.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     if (engineRecords[key].orEmpty().isNotEmpty())
-                        TextButton(onClick={selectedSourceEvidence=null;selectedEngineEvidence=key}) {
+                        Cherry3DCompactSecondaryButton(onClick={selectedSourceEvidence=null;selectedEngineEvidence=key}) {
                             Text(tr("အောင်ချက်မှတ်တမ်းအပြည့်အစုံ","All linked success records"),color=colors.accent)
                         }
                     Text(tr("မူရင်းမူခွဲအလိုက် မှတ်တမ်း","Original component evidence"),
@@ -1046,7 +1046,7 @@ internal fun TwoDRulesLibraryScreen(
                         }
                     }
                 }
-            },confirmButton={TextButton(onClick={selectedSourceEvidence=null}){Text(tr("ပိတ်","Close"))}})
+            },confirmButton={Cherry3DCompactPrimaryButton(onClick={selectedSourceEvidence=null}){Text(tr("ပိတ်","Close"))}})
     }
     selectedScoreRuleId?.let { id ->
         scores[id]?.let { score ->
@@ -1066,7 +1066,7 @@ internal fun TwoDRulesLibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (engineRecords[id].orEmpty().isNotEmpty())
-                            TextButton(onClick={selectedScoreRuleId=null;selectedEngineEvidence=id}) {
+                            Cherry3DCompactSecondaryButton(onClick={selectedScoreRuleId=null;selectedEngineEvidence=id}) {
                                 Text(tr("အောင်ချက်မှတ်တမ်းအပြည့်အစုံ","All linked success records"),color=colors.accent)
                             }
                         Text(
@@ -1102,7 +1102,7 @@ internal fun TwoDRulesLibraryScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { selectedScoreRuleId = null }) {
+                    Cherry3DCompactPrimaryButton(onClick = { selectedScoreRuleId = null }) {
                         Text(tr("ပိတ်", "Close"))
                     }
                 },
@@ -1235,7 +1235,7 @@ private fun NumberFirstLookupScreen(
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
                     if (pairInput.isNotEmpty()) {
-                        IconButton(onClick = { onPairInputChanged("") }) {
+                        Cherry3DIconButton(onClick = { onPairInputChanged("") }) {
                             Icon(Icons.Default.Close,
                                 tr("ဂဏန်းတွဲရှင်းရန်", "Clear pair"))
                         }
@@ -1308,7 +1308,7 @@ private fun NumberFirstLookupScreen(
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
-                            IconButton(onClick = {
+                            Cherry3DIconButton(onClick = {
                                 val oldText = (result.direct + result.mentioned)
                                     .joinToString("\n\n") {
                                         it.groupTitle + "\n" + it.rule.original
@@ -1719,7 +1719,7 @@ private fun RulesEngineArchiveDialog(
                     }
                 }
             }
-        },confirmButton={TextButton(onClick=onClose){Text(if(en)"Close" else "ပိတ်")}})
+        },confirmButton={Cherry3DCompactPrimaryButton(onClick=onClose){Text(if(en)"Close" else "ပိတ်")}})
 }
 
 @Composable
@@ -1808,13 +1808,13 @@ private fun RulesOpenedBook(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { if (selected >= 0) selectedKey = null else onClose() }) {
+                Cherry3DIconButton(onClick = { if (selected >= 0) selectedKey = null else onClose() }) {
                     Icon(Icons.Default.ArrowBack, if (en) "Back" else "နောက်သို့", tint = colors.accent)
                 }
                 Text(book.title, Modifier.weight(1f), color = colors.accent,
                     fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 24.sp,
                     textAlign = TextAlign.Center)
-                IconButton(onClick = onClose) {
+                Cherry3DIconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, if (en) "Close" else "ပိတ်ရန်", tint = colors.accent)
                 }
             }
@@ -1915,12 +1915,12 @@ private fun RulesOpenedBook(
                                     }
                                 }
                                 if (count != null) {
-                                    TextButton(onClick = { onMarkSelected(key) },
+                                    Cherry3DCompactSecondaryButton(onClick = { onMarkSelected(key) },
                                         contentPadding = PaddingValues(horizontal = 3.dp)) {
                                         Text(count + if (componentMark) "*" else "", color = digits, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 } else if (allComponents.isNotEmpty() || allRecords.isNotEmpty()) {
-                                    IconButton(onClick = {
+                                    Cherry3DIconButton(onClick = {
                                         if (allComponents.isNotEmpty()) onSourceEvidence(key) else onEngineEvidence(key)
                                     }, modifier = Modifier.size(36.dp)) {
                                         Icon(Icons.Default.History, if (en) "Evidence" else "အောင်ချက်မှတ်တမ်း", tint = digits)
@@ -1952,11 +1952,11 @@ private fun RulesOpenedBook(
                             ReaderRuleExample(rule.exampleLines, readingColors, highlightedQuery)
                         if (scores[key] != null || allSourceEvidence[key].orEmpty().isNotEmpty() || engineRecords[key].orEmpty().isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                if (scores[key] != null) TextButton(onClick = { onScoreSelected(key) }) {
+                                if (scores[key] != null) Cherry3DCompactSecondaryButton(onClick = { onScoreSelected(key) }) {
                                     Text(if (en) "Offered record" else "အောင်ချက်", color = digits)
                                 }
                                 if (allSourceEvidence[key].orEmpty().isNotEmpty() || engineRecords[key].orEmpty().isNotEmpty())
-                                    IconButton(onClick = { if (allSourceEvidence[key].orEmpty().isNotEmpty()) onSourceEvidence(key) else onEngineEvidence(key) }) {
+                                    Cherry3DIconButton(onClick = { if (allSourceEvidence[key].orEmpty().isNotEmpty()) onSourceEvidence(key) else onEngineEvidence(key) }) {
                                         Icon(Icons.Default.History, if (en) "Evidence" else "အောင်ချက်မှတ်တမ်း", tint = digits)
                                     }
                             }
@@ -1969,18 +1969,18 @@ private fun RulesOpenedBook(
                 Modifier.fillMaxWidth().height(49.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selected >= 0) TextButton(onClick = { selectedKey = null }) {
+                if (selected >= 0) Cherry3DCompactSecondaryButton(onClick = { selectedKey = null }) {
                     Text(if (en) "Rules" else "မူစာရင်း", color = colors.accent)
                 }
                 Spacer(Modifier.weight(1f))
-                if (isSuccess) IconButton(onClick = onAllEvidence) {
+                if (isSuccess) Cherry3DIconButton(onClick = onAllEvidence) {
                     Icon(Icons.Default.History, if (en) "All success records" else "အောင်ချက်မှတ်တမ်းအားလုံး", tint = colors.accent)
                 }
-                IconButton(onClick = onFavorite) {
+                Cherry3DIconButton(onClick = onFavorite) {
                     Icon(if (favorite) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                         if (en) "Save book" else "စာအုပ်မှတ်သားရန်", tint = colors.accent)
                 }
-                IconButton(onClick = onCopy) {
+                Cherry3DIconButton(onClick = onCopy) {
                     Icon(Icons.Default.ContentCopy, if (en) "Copy full book" else "မူအပြည့်အစုံ ကူးယူရန်",
                         tint = colors.accent)
                 }
