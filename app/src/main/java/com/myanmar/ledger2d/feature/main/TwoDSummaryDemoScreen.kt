@@ -1263,22 +1263,19 @@ internal fun TwoDSummaryScreen(
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
             tabs.forEachIndexed { index,t ->
                 val active=tab==index
-                Surface(onClick={tab=index;open=""},
-                    modifier=Modifier.weight(1f),
-                    shape=RoundedCornerShape(8.dp),
-                    color=if(active)ReportWine else ReportPale,
-                    border=BorderStroke(1.dp,if(active)ReportWine else ReportLine)) {
-                    Column(Modifier.fillMaxWidth().padding(vertical=9.dp),
-                        horizontalAlignment=Alignment.CenterHorizontally,
-                        verticalArrangement=Arrangement.spacedBy(1.dp)) {
-                        Text(t.display(en),fontWeight=FontWeight.SemiBold,
-                            fontSize=11.sp,color=if(active)Color.White else ReportLabelInk,
-                            maxLines=1)
-                        Text(if(index==0)"4" else "2",
-                            fontSize=10.sp,color=if(active)Color.White.copy(alpha=.84f)
-                            else ReportLabelInk.copy(alpha=.72f))
-                    }
-                }
+                Cherry3DSelectionChip(
+                    selected=active,
+                    onClick={tab=index;open=""},
+                    modifier=Modifier.weight(1f).heightIn(min=54.dp),
+                    label={
+                        Column(horizontalAlignment=Alignment.CenterHorizontally,
+                            verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                            Text(t.display(en),fontWeight=FontWeight.SemiBold,
+                                fontSize=11.sp,maxLines=1)
+                            Text(if(index==0)"4" else "2",fontSize=10.sp)
+                        }
+                    },
+                )
             }
         }
 

@@ -30,23 +30,16 @@ internal fun TwoDAnalysisGroupTag(
     text: String, selected: Boolean, modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val c = MaterialTheme.colorScheme
-    Surface(
+    Cherry3DSelectionChip(
+        selected = selected,
+        onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = 48.dp),
-        shape = RoundedCornerShape(13.dp), onClick = onClick,
-        color = if (selected) c.secondaryContainer else c.surface,
-        shadowElevation = if (selected) 5.dp else 2.dp,
-        border = BorderStroke(1.dp, if (selected) c.secondary.copy(alpha = .45f)
-            else c.outlineVariant.copy(alpha = .75f)),
-    ) {
-        Box(Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center) {
+        label = {
             Text(text, style = MaterialTheme.typography.labelMedium,
-                color = if (selected) c.onSecondaryContainer else c.onSurfaceVariant,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
+        },
+    )
 }
 
 @Composable
