@@ -117,16 +117,16 @@ jobs:
           test "$cert" = "$expected"
           "$apksigner" verify --verbose "$debug_apk"
           release_badging="$("$aapt" dump badging "$release_apk")"
-          release_package="$(printf '%s\\n' "$release_badging" | grep '^package:')"
+          release_package="$(printf '%s\n' "$release_badging" | grep '^package:')"
           grep -F "name='com.myanmar.ledger2d'" <<< "$release_package"
           grep -F "versionCode='${GITHUB_RUN_NUMBER}'" <<< "$release_package"
-          if printf '%s\\n' "$release_badging" | grep -q 'application-debuggable'; then
+          if printf '%s\n' "$release_badging" | grep -q 'application-debuggable'; then
             echo "::error::Release APK must not be debuggable."
             exit 1
           fi
           "$aapt" dump permissions "$release_apk" | grep -F "android.permission.WRITE_SECURE_SETTINGS"
           debug_badging="$("$aapt" dump badging "$debug_apk")"
-          debug_package="$(printf '%s\\n' "$debug_badging" | grep '^package:')"
+          debug_package="$(printf '%s\n' "$debug_badging" | grep '^package:')"
           grep -F "name='com.myanmar.ledger2d.messengerevidence'" <<< "$debug_package"
           grep -F "versionCode='${GITHUB_RUN_NUMBER}'" <<< "$debug_package"
           sha256sum "$debug_apk" "$release_apk"
