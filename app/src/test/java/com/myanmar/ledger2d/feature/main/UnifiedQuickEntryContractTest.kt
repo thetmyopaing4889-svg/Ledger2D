@@ -53,7 +53,7 @@ class UnifiedQuickEntryContractTest {
         assertTrue(confirm.contains("Cherry3DActionButton("))
         assertTrue(confirm.contains("val saveEnabled = enabled && !saving"))
         assertTrue(confirm.contains("onClick = onClick, enabled = saveEnabled"))
-        assertTrue(confirm.contains("modifier = modifier.height(54.dp)"))
+        assertTrue(confirm.contains("modifier = modifier.heightIn(min = 48.dp)"))
         assertTrue(confirm.contains("if (saving) CircularProgressIndicator"))
         assertTrue(confirm.contains("else Text(LocalLanguage.current.translate(\"Confirm\"))"))
         assertFalse(confirm.contains("Brush.verticalGradient"))

@@ -48,7 +48,7 @@ internal fun TwoDCategoryTabs(
             val gradient = if (active) {
                 listOf(Color(0xFFF44982), Color(0xFFBC0C50), Color(0xFF820A38))
             } else {
-                listOf(Color(0xFFFFFAFD), Color(0xFFF3DCE5), Color(0xFFDAB0C1))
+                listOf(Color(0xFFF8E4ED), Color(0xFFF0D6E1), Color(0xFFDBB1C3))
             }
             val ink = if (active) Color.White else Color(0xFF820A38)
             Box(
@@ -58,7 +58,7 @@ internal fun TwoDCategoryTabs(
                         ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
                     .clip(shape)
                     .background(Brush.verticalGradient(gradient))
-                    .border(1.dp, if (active) Color(0xFFD15A85) else Color(0xFFD2A1B6), shape)
+                    .border(0.5.dp, (if (active) Color(0xFFD15A85) else Color(0xFFD2A1B6)).copy(alpha = .55f), shape)
                     .clickable(
                         interactionSource = interaction,
                         indication = null,

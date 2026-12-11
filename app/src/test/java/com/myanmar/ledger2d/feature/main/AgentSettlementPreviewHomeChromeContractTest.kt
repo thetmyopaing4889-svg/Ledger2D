@@ -24,7 +24,7 @@ class AgentSettlementPreviewHomeChromeContractTest {
         assertTrue(s.contains("ProfileKind.AGENT, photoId"))
         assertTrue(s.contains("enabled = !busy && selectedAgent != null && range != null"))
         assertTrue(s.contains("vm.agentSettlementJpeg(chosen.id, chosen.name, dates, selectedSession)"))
-        assertTrue(s.contains("Modifier.fillMaxWidth().heightIn(min = 54.dp)"))
+        assertTrue(s.contains("Modifier.fillMaxWidth().heightIn(min = 48.dp)"))
     }
 
     @Test fun previewPreservesNeutralBitmapAndPagination() {

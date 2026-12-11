@@ -512,8 +512,8 @@ private fun HistoricDatePicker(label: String, date: String, onChange: (String) -
         Text(label, style = MaterialTheme.typography.labelMedium)
         Cherry3DSecondaryActionButton(
             onClick = { open = true },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         ) {
             Icon(Icons.Default.CalendarMonth, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))

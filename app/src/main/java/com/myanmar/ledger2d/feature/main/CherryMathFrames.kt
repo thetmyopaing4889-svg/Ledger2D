@@ -249,7 +249,7 @@ private fun producedBy(f:CherryMathFormula,all:List<CherryPick>):List<CherryPick
                     repeat(3-selections.take(3).size){Spacer(Modifier.weight(1f))}
                 }
             }
-            TextButton(onClick={expanded=!expanded},
+            Cherry3DCompactSecondaryButton(onClick={expanded=!expanded},
                 modifier=Modifier.fillMaxWidth()){
                 Icon(if(expanded)Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription=null)
@@ -446,7 +446,7 @@ internal fun cherryMathCategoryKinds():List<String> = listOf("LONE","WAM","BREAK
             Text(if(en)"Separate from original DOC methods."
                 else "မူရင်း DOC နည်းများနှင့် သီးခြားဖြစ်သည်။",
                 style=MaterialTheme.typography.bodySmall)
-            TextButton(onClick={poolOpen=!poolOpen}){
+            Cherry3DCompactSecondaryButton(onClick={poolOpen=!poolOpen}){
                 Text(if(poolOpen){
                     if(en)"Hide variants" else "နည်းကွဲများ ပိတ်ရန်"
                 }else{

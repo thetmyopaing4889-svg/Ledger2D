@@ -1266,7 +1266,7 @@ internal fun TwoDSummaryScreen(
                 Cherry3DSelectionChip(
                     selected=active,
                     onClick={tab=index;open=""},
-                    modifier=Modifier.weight(1f).heightIn(min=54.dp),
+                    modifier=Modifier.weight(1f).heightIn(min=48.dp),
                     label={
                         Column(horizontalAlignment=Alignment.CenterHorizontally,
                             verticalArrangement=Arrangement.spacedBy(1.dp)) {

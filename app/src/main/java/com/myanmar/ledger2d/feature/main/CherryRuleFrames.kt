@@ -92,7 +92,7 @@ internal fun CherryRuleFrameOverview(
             Text(if(en)"${eligible.size} eligible • $conflicted excluded"
                 else "အကျုံးဝင် ${eligible.size} တွဲ • ရှောင်ရန် $conflicted တွဲ",
                 style=MaterialTheme.typography.labelMedium,color=AppColors.PrimaryDeep)
-            TextButton(onClick=onToggle,modifier=Modifier.fillMaxWidth()){
+            Cherry3DCompactSecondaryButton(onClick=onToggle,modifier=Modifier.fillMaxWidth()){
                 Icon(if(expanded)Icons.Default.ExpandLess else Icons.Default.ExpandMore,null)
                 Spacer(Modifier.width(5.dp))
                 Text(if(expanded){
