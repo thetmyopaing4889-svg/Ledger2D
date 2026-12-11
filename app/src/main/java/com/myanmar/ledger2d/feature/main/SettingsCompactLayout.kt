@@ -2,7 +2,6 @@ package com.myanmar.ledger2d.feature.main
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -55,7 +54,7 @@ internal fun SettingsLanguageChoice(label: String, selected: Boolean, modifier: 
     onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(14.dp)
-    val gradient = if (selected) controlRuby else controlGlass
+    val gradient = if (selected) listOf(Color(0xFFE45A87), Color(0xFFC42A60), Color(0xFF98123F)) else listOf(Color.White, Color(0xFFFFF7FA), Color(0xFFFBE6EE))
     val ink = if (selected) Color.White else AppColors.PrimaryDeep
     Row(modifier.heightIn(min = 48.dp).finalPremiumPress(interaction)
         .shadow(2.dp, shape, ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
