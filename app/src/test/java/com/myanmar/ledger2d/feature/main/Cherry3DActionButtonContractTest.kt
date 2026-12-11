@@ -10,8 +10,8 @@ class Cherry3DActionButtonContractTest {
 
     @Test fun commonSurfaceUsesOneClippedGradientAndOneClickFeedback() {
         val s = src("Cherry3DActionButton.kt")
-        assertTrue(s.contains("minHeight: Dp = 54.dp"))
-        assertTrue(s.contains("RoundedCornerShape(50)"))
+        assertTrue(s.contains("minHeight: Dp = 48.dp"))
+        assertTrue(s.contains("shape ?: RoundedCornerShape(50)"))
         val primary = s.substringAfter("internal fun Cherry3DActionButton(")
             .substringBefore("@Suppress(\"UNUSED_PARAMETER\")\n@Composable\ninternal fun Cherry3DSecondaryActionButton")
         assertTrue(s.contains("private val cherryRubyStops"))
@@ -24,7 +24,13 @@ class Cherry3DActionButtonContractTest {
         assertTrue(primary.contains(".finalPremiumPress(interaction)"))
         assertTrue(primary.indexOf(".clip(buttonShape)") < primary.indexOf(".background(Brush.verticalGradient"))
         assertFalse(s.contains("Color.White.copy(alpha = .85f)"))
-        assertTrue(s.contains("elevation = null"))
+        assertTrue(primary.contains("minimumInteractiveComponentSize()"))
+        assertTrue(primary.contains("role = Role.Button"))
+        assertTrue(primary.contains("indication = null"))
+        assertTrue(primary.contains(".border(0.5.dp, rim.copy(alpha = .55f)"))
+        assertTrue(primary.contains("MaterialTheme.typography.bodySmall"))
+        assertTrue(s.contains("minHeight = 36.dp"))
+        assertFalse(primary.contains("ButtonDefaults.buttonColors("))
     }
 
     @Test fun pairedProfileActionsAndEntryConfirmPreserveGuardsAndCallbacks() {

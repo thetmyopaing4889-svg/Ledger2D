@@ -257,7 +257,7 @@ fun CustomerSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
             item {
                 Cherry3DActionButton(
                     enabled = !busy && chosenCustomer != null && range != null && !recovering,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = premiumSelectorShape,
                     colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = androidx.compose.ui.graphics.Color.White),
                     onClick = {
@@ -603,7 +603,7 @@ private fun CustomerSettlementJpegPreview(
                 colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = Color.White),
                 enabled = !exporting && renderer != null && !invalidPercent && !permissionPending &&
                     choiceConfirmed && allocationError == null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 onClick = {
                     if (exporting || permissionPending) return@Cherry3DActionButton
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&

@@ -288,11 +288,8 @@ internal fun DirectPremiumInputBox(
         Box(Modifier.width(width).height(height).graphicsLayer{scaleX=press;scaleY=press}
             .shadow(if(selected)3.dp else 1.dp,shape)
             .clip(shape).background(Brush.verticalGradient(listOf(p.shine,p.mid,p.deep)))
-            .border(if(selected)1.5.dp else .6.dp,Color.White.copy(alpha=if(selected).96f else .55f),shape),
+            .border(0.5.dp,p.deep.copy(alpha=if(selected).8f else .45f),shape),
             contentAlignment=Alignment.Center){
-            Box(Modifier.align(Alignment.TopCenter).padding(horizontal=3.dp,vertical=2.dp)
-                .fillMaxWidth().height(if(selected)9.dp else 6.dp).clip(RoundedCornerShape(5.dp))
-                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha=.36f),Color.Transparent))))
             Text(number.toString(),color=Color.White,fontSize=font.sp,lineHeight=(font+2).sp,
                 fontWeight=FontWeight.Bold,maxLines=1,textAlign=TextAlign.Center)
         }

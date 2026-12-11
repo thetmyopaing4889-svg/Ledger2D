@@ -36,7 +36,7 @@ import com.myanmar.ledger2d.core.design.LocalLanguage
 internal data class RiskControlOption(val id: String, val label: String, val description: String = label)
 
 private val controlRuby = listOf(Color(0xFFE45A87), Color(0xFFC42A60), Color(0xFF98123F))
-private val controlGlass = listOf(Color.White, Color(0xFFFFF7FA), Color(0xFFFBE6EE))
+private val controlGlass = listOf(Color(0xFFF8E4ED), Color(0xFFF0D6E1), Color(0xFFE5BFD0))
 
 /** Main tabs share one glass rail; no extra panel or new state. */
 @Composable
@@ -98,7 +98,7 @@ private fun RiskControlTile(option: RiskControlOption, selected: Boolean, onClic
             .shadow(2.dp, shape, ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
             .clip(shape)
             .background(Brush.verticalGradient(gradient))
-            .border(1.dp, if (selected) Color(0xFFD15A85) else Color(0xFFD2A1B6), shape)
+            .border(0.5.dp, (if (selected) Color(0xFFD15A85) else Color(0xFFD2A1B6)).copy(alpha = .55f), shape)
             .selectable(selected = selected, role = Role.Tab, onClick = finalPremiumFeedback(onClick),
                 interactionSource = interaction, indication = null)
             .semantics { contentDescription = option.description }

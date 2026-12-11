@@ -55,13 +55,13 @@ internal fun SettingsLanguageChoice(label: String, selected: Boolean, modifier: 
     onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(14.dp)
-    val gradient = if (selected) listOf(Color(0xFFE45A87), Color(0xFFC42A60), Color(0xFF98123F)) else listOf(Color.White, Color(0xFFFFF7FA), Color(0xFFFBE6EE))
+    val gradient = if (selected) listOf(Color(0xFFE45A87), Color(0xFFC42A60), Color(0xFF98123F)) else listOf(Color(0xFFF8E4ED), Color(0xFFF0D6E1), Color(0xFFE5BFD0))
     val ink = if (selected) Color.White else AppColors.PrimaryDeep
     Row(modifier.heightIn(min = 48.dp).finalPremiumPress(interaction)
         .shadow(2.dp, shape, ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
         .clip(shape)
         .background(Brush.verticalGradient(gradient))
-        .border(1.dp, if (selected) Color(0xFFD15A85) else Color(0xFFD2A1B6), shape)
+        .border(0.5.dp, (if (selected) Color(0xFFD15A85) else Color(0xFFD2A1B6)).copy(alpha = .55f), shape)
         .selectable(selected = selected, onClick = finalPremiumFeedback(onClick), role = Role.RadioButton,
             interactionSource = interaction, indication = null)
         .padding(horizontal = 8.dp, vertical = 4.dp),

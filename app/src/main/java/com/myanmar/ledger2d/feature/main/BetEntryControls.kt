@@ -164,7 +164,7 @@ internal fun BetEntryConfirmButton(onClick: () -> Unit, modifier: Modifier, enab
     val saveEnabled = enabled && !saving
     Cherry3DActionButton(
         onClick = onClick, enabled = saveEnabled,
-        modifier = modifier.height(54.dp),
+        modifier = modifier.heightIn(min = 48.dp),
     ) {
         if (saving) CircularProgressIndicator(Modifier.size(18.dp),
             strokeWidth = 2.dp, color = Color(0xFF756870))

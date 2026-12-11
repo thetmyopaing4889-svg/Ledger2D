@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.myanmar.ledger2d.core.design.AppColors
 
 private val cherryRubyStops = listOf(Color(0xFFF44982), Color(0xFFBC0C50), Color(0xFF820A38))
-private val cherryPearlStops = listOf(Color(0xFFFFFAFD), Color(0xFFF3DCE5), Color(0xFFDAB0C1))
+private val cherryPearlStops = listOf(Color(0xFFF8E4ED), Color(0xFFF0D6E1), Color(0xFFDBB1C3))
 private val cherryDisabledStops = listOf(Color(0xFFE9E1E5), Color(0xFFDAD1D6), Color(0xFFCAC0C7))
 
 /** Shared action surface. Legacy Material style arguments are accepted for source compatibility,
@@ -41,8 +41,8 @@ internal fun Cherry3DActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     secondary: Boolean = false,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
-    minHeight: Dp = 54.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+    minHeight: Dp = 48.dp,
     shape: Shape? = null,
     colors: ButtonColors? = null,
     elevation: ButtonElevation? = null,
@@ -52,7 +52,7 @@ internal fun Cherry3DActionButton(
 ) {
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val buttonShape = RoundedCornerShape(50)
+    val buttonShape = shape ?: RoundedCornerShape(50)
     val stops = when {
         !enabled -> cherryDisabledStops
         secondary -> cherryPearlStops
@@ -63,30 +63,40 @@ internal fun Cherry3DActionButton(
         secondary -> Color(0xFFD2A1B6)
         else -> Color(0xFFD15A85)
     }
-    val lift = if (!enabled) 0.dp else if (pressed) 1.dp else 4.dp
-    Button(
-        onClick = finalPremiumFeedback(onClick),
-        enabled = enabled,
-        modifier = modifier.heightIn(min = minHeight)
+    val lift = if (!enabled) 0.dp else if (pressed) 1.dp else 3.dp
+    // Reserve the touch target outside the single painted surface.
+    // Do not paint behind Material Button's internal minimum-touch inset.
+    Row(
+        modifier = modifier.minimumInteractiveComponentSize()
+            .heightIn(min = minHeight)
             .finalPremiumPress(interaction)
-            .shadow(lift, buttonShape, ambientColor = Color(0x30880E4F),
-                spotColor = Color(0x40880E4F))
+            .shadow(lift, buttonShape, ambientColor = Color(0x22880E4F),
+                spotColor = Color(0x33880E4F))
             .clip(buttonShape)
-            .background(Brush.verticalGradient(stops)),
-        interactionSource = interaction,
-        shape = buttonShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            contentColor = if (secondary) AppColors.PrimaryDeep else Color.White,
-            disabledContentColor = Color(0xFF756870),
-        ),
-        border = BorderStroke(1.dp, rim),
-        elevation = null,
-        contentPadding = contentPadding,
+            .background(Brush.verticalGradient(stops))
+            .border(0.5.dp, rim.copy(alpha = .55f), buttonShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = finalPremiumFeedback(onClick),
+            )
+            .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) {
-            content()
+        val ink = when {
+            !enabled -> Color(0xFF756870)
+            secondary -> AppColors.PrimaryDeep
+            else -> Color.White
+        }
+        val typography = if (minHeight <= 38.dp) MaterialTheme.typography.bodySmall
+            else MaterialTheme.typography.labelLarge
+        CompositionLocalProvider(LocalContentColor provides ink) {
+            ProvideTextStyle(typography.copy(fontWeight = FontWeight.SemiBold)) {
+                content()
+            }
         }
     }
 }
@@ -97,8 +107,8 @@ internal fun Cherry3DSecondaryActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
-    minHeight: Dp = 54.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+    minHeight: Dp = 48.dp,
     shape: Shape? = null,
     colors: ButtonColors? = null,
     elevation: ButtonElevation? = null,
@@ -107,7 +117,7 @@ internal fun Cherry3DSecondaryActionButton(
     content: @Composable RowScope.() -> Unit,
 ) = Cherry3DActionButton(
     onClick = onClick, modifier = modifier, enabled = enabled, secondary = true,
-    contentPadding = contentPadding, minHeight = minHeight, interactionSource = interactionSource,
+    contentPadding = contentPadding, minHeight = minHeight, shape = shape, interactionSource = interactionSource,
     content = content,
 )
 
@@ -117,7 +127,7 @@ internal fun Cherry3DCompactPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
     shape: Shape? = null,
     colors: ButtonColors? = null,
     elevation: ButtonElevation? = null,
@@ -125,8 +135,8 @@ internal fun Cherry3DCompactPrimaryButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) = Cherry3DActionButton(
-    onClick = onClick, modifier = modifier, enabled = enabled, minHeight = 40.dp,
-    contentPadding = contentPadding, interactionSource = interactionSource, content = content,
+    onClick = onClick, modifier = modifier, enabled = enabled, minHeight = 36.dp,
+    contentPadding = contentPadding, shape = shape, interactionSource = interactionSource, content = content,
 )
 
 @Suppress("UNUSED_PARAMETER")
@@ -135,7 +145,7 @@ internal fun Cherry3DCompactSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
     shape: Shape? = null,
     colors: ButtonColors? = null,
     elevation: ButtonElevation? = null,
@@ -144,7 +154,7 @@ internal fun Cherry3DCompactSecondaryButton(
     content: @Composable RowScope.() -> Unit,
 ) = Cherry3DActionButton(
     onClick = onClick, modifier = modifier, enabled = enabled, secondary = true,
-    minHeight = 40.dp, contentPadding = contentPadding,
+    minHeight = 36.dp, contentPadding = contentPadding, shape = shape,
     interactionSource = interactionSource, content = content,
 )
 
@@ -168,13 +178,13 @@ internal fun Cherry3DSelectionChip(
     }
     val ink = if (selected && enabled) Color.White else AppColors.PrimaryDeep
     Row(
-        modifier = modifier.heightIn(min = 40.dp)
+        modifier = modifier.minimumInteractiveComponentSize().heightIn(min = 36.dp)
             .finalPremiumPress(interaction)
             .shadow(if (enabled) 2.dp else 0.dp, shape,
                 ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
             .clip(shape)
             .background(Brush.verticalGradient(stops))
-            .border(1.dp, if (selected && enabled) Color(0xFFD15A85) else Color(0xFFD2A1B6), shape)
+            .border(0.5.dp, (if (selected && enabled) Color(0xFFD15A85) else Color(0xFFD2A1B6)).copy(alpha = .55f), shape)
             .selectable(
                 selected = selected,
                 enabled = enabled,
@@ -183,7 +193,7 @@ internal fun Cherry3DSelectionChip(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 5.dp, vertical = 6.dp),
+            .padding(horizontal = 5.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
     ) {
@@ -213,7 +223,7 @@ internal fun Cherry3DIconButton(
     val shape = CircleShape
     val stops = if (enabled) cherryPearlStops else cherryDisabledStops
     Box(
-        modifier = modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+        modifier = modifier.minimumInteractiveComponentSize().defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
             .finalPremiumPress(interaction)
             .shadow(if (!enabled) 0.dp else if (pressed) 1.dp else 3.dp, shape,
                 ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))

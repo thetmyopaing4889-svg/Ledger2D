@@ -126,18 +126,11 @@ private fun ScopeDateAction(dateText: String, sessionLabel: String, onReselect: 
                     textAlign = TextAlign.Center)
             }
         }
-        val interaction = remember { MutableInteractionSource() }
-        Button(
-            onClick = finalPremiumFeedback(onReselect),
-            interactionSource = interaction,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .finalPremiumPress(interaction)
-                .clip(scopeActionShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFFDA4276), Color(0xFF98123F)))),
+        Cherry3DCompactPrimaryButton(
+            onClick = onReselect,
+            modifier = Modifier.fillMaxWidth(),
             shape = scopeActionShape,
-            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = .85f)),
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
         ) {
             Text(lang.text("ပြန်ရွေးရန်", "Reselect"), style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)

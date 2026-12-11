@@ -209,7 +209,7 @@ internal fun CherryProfileFormPage(
             ) {
                 Cherry3DActionButton(
                     onClick=onBack,
-                    modifier=Modifier.weight(1f).height(54.dp),
+                    modifier=Modifier.weight(1f).heightIn(min=48.dp),
                     secondary=true,
                 ) {
                     Text(LocalLanguage.current.text("မလုပ်တော့ပါ","Cancel"))
@@ -217,7 +217,7 @@ internal fun CherryProfileFormPage(
                 val saveEnabled=canSave&&!saving
                 Cherry3DActionButton(
                     onClick=onSave,enabled=saveEnabled,
-                    modifier=Modifier.weight(1f).height(54.dp),
+                    modifier=Modifier.weight(1f).heightIn(min=48.dp),
                 ) {
                     if(saving) CircularProgressIndicator(Modifier.size(18.dp),
                         strokeWidth=2.dp,color=Color(0xFF756870))

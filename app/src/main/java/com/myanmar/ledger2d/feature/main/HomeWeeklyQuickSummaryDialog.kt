@@ -137,8 +137,8 @@ internal fun HomeWeeklyQuickSummaryDialog(
                     }
                 }
             }
-            FinalPremiumSelectionButton(onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+            Cherry3DCompactPrimaryButton(onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()) {
                 Text(language.text("ပိတ်မည်", "Close"))
             }
         }
