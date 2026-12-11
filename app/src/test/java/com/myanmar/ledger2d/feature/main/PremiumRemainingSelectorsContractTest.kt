@@ -44,7 +44,8 @@ class PremiumRemainingSelectorsContractTest {
         }
         val winning = screens.substringAfter("fun WinningNumberScreen(").substringBefore("fun ScopedWinningScreen(")
         assertTrue(winning.contains("PremiumDateInput("))
-        assertTrue(winning.contains("SegmentedButton(session == draw, finalPremiumFeedback { session = draw; language.setSession(draw) }"))
+        assertTrue(winning.contains("Cherry3DSelectionChip("))
+        assertTrue(winning.contains("onClick = finalPremiumFeedback { session = draw; language.setSession(draw) }"))
         val closed = screens.substringAfter("fun ClosedDayScreen(").substringBefore("fun BetHistoryScreen(")
         assertTrue(closed.contains("PremiumDateInput("))
         assertTrue(closed.contains("vm.addClosedDay(it)"))

@@ -1954,9 +1954,14 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
                     FinalPremiumPane(contentPadding = 20.dp, itemSpacing = 13.dp) {
                             Text(if (existing == null) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပေါက်ဂဏန်းအသစ်") else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပေါက်ဂဏန်းပြင်ရန်"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             PremiumDateInput(date, { date = it; language.setDate(it) }, "ရက်စွဲ")
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                DrawSession.entries.forEachIndexed { index, draw ->
-                                    SegmentedButton(session == draw, finalPremiumFeedback { session = draw; language.setSession(draw) }, SegmentedButtonDefaults.itemShape(index, 2), colors = SegmentedButtonDefaults.colors(activeContainerColor = AppColors.PrimaryDeep, activeContentColor = Color.White, inactiveContainerColor = Color(0xEBFFFFFF), inactiveContentColor = AppColors.PrimaryDeep)) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(draw.label)) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                DrawSession.entries.forEach { draw ->
+                                    Cherry3DSelectionChip(
+                                        selected = session == draw,
+                                        onClick = finalPremiumFeedback { session = draw; language.setSession(draw) },
+                                        modifier = Modifier.weight(1f),
+                                        label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(draw.label)) },
+                                    )
                                 }
                             }
                             if (existing != null) {
