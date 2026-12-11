@@ -262,8 +262,8 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
                             color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
-                navigationIcon={IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,tr("နောက်သို့","Back"),tint=AppColors.PrimaryDeep)}},
-                actions={IconButton(onClick={showHistory=true}) {
+                navigationIcon={Cherry3DIconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,tr("နောက်သို့","Back"),tint=AppColors.PrimaryDeep)}},
+                actions={Cherry3DIconButton(onClick={showHistory=true}) {
                     Icon(Icons.Default.History,tr("မှတ်တမ်း","History"),tint=AppColors.PrimaryDeep)
                 }},
                 colors=TopAppBarDefaults.topAppBarColors(containerColor=Color(0xFFFFF3F7)),
@@ -440,9 +440,9 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
                         style=MaterialTheme.typography.bodySmall)
                 }
             },
-            dismissButton={TextButton(onClick={modernOverride="";internetOverride="";edit930=false}){
+            dismissButton={Cherry3DCompactSecondaryButton(onClick={modernOverride="";internetOverride="";edit930=false}){
                 Text(tr("မူလဒေတာ","Reset"))}},
-            confirmButton={TextButton(onClick={edit930=false}){Text(tr("ပိတ်","Close"))}})
+            confirmButton={Cherry3DCompactPrimaryButton(onClick={edit930=false}){Text(tr("ပိတ်","Close"))}})
     }
     openedRule?.let{id->
         val pool=if(tab==CherryTab.CURRENT)report?.current.orEmpty() else report?.born.orEmpty()
@@ -470,7 +470,7 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
                         sourceText=originalSource,onOriginal={openedRule=null;selectedOriginal=it})
                 }
             },
-            confirmButton={TextButton(onClick={openedRule=null}){Text(tr("ပိတ်","Close"))}})
+            confirmButton={Cherry3DCompactPrimaryButton(onClick={openedRule=null}){Text(tr("ပိတ်","Close"))}})
     }
     openedCut?.let{kind->
         cutGroups.firstOrNull{it.kind==kind}?.let{group->
@@ -488,7 +488,7 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
                         }
                     }
                 },
-                confirmButton={TextButton(onClick={openedCut=null}){Text(tr("ပိတ်","Close"))}})
+                confirmButton={Cherry3DCompactPrimaryButton(onClick={openedCut=null}){Text(tr("ပိတ်","Close"))}})
         }
     }
     selectedPick?.let{p->
@@ -539,7 +539,7 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
                                 style=MaterialTheme.typography.bodySmall,
                                 color=MaterialTheme.colorScheme.onSurfaceVariant)
                             CherryRuleSources.lookup(originalSource,ev.id,ev.detail)?.let{ref->
-                                TextButton(
+                                Cherry3DCompactSecondaryButton(
                                     onClick={
                                         selectedPick=null
                                         selectedOriginal=ref
@@ -580,7 +580,7 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                 }
             },
-            confirmButton={TextButton(onClick={selectedPick=null}){Text(tr("ပိတ်","Close"))}}
+            confirmButton={Cherry3DCompactPrimaryButton(onClick={selectedPick=null}){Text(tr("ပိတ်","Close"))}}
         )
     }
     selectedOriginal?.let{ref->
@@ -600,7 +600,7 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             },
             confirmButton={
-                TextButton(onClick={selectedOriginal=null}){Text(tr("ပိတ်","Close"))}
+                Cherry3DCompactPrimaryButton(onClick={selectedOriginal=null}){Text(tr("ပိတ်","Close"))}
             }
         )
     }
@@ -708,7 +708,7 @@ fun CherryBetterDataScreen(container: AppContainer, onBack: () -> Unit) {
             CherryV3PairTiles(plan.main, true)
         }
         if (plan.remaining.isNotEmpty()) {
-            TextButton(onClick=onToggle) {
+            Cherry3DCompactSecondaryButton(onClick=onToggle) {
                 Text(if(expanded) {
                     if(en) "Hide other pairs" else "ကျန်အကွက်များ ပိတ်ရန်"
                 } else {

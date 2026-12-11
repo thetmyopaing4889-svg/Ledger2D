@@ -279,7 +279,7 @@ internal fun CherryV3DiscoveryPanel(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 CherryDiscoveryKind.entries.forEach { item ->
-                    FilterChip(
+                    Cherry3DSelectionChip(
                         selected = controller.kind == item,
                         onClick = { controller.choose(item) },
                         enabled = !controller.busy && !controller.loading,
@@ -316,14 +316,14 @@ internal fun CherryV3DiscoveryPanel(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                OutlinedButton(
+                Cherry3DSecondaryActionButton(
                     onClick = { controller.cancel() },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(if (en) "Cancel" else "ရပ်မည်")
                 }
             } else {
-                Button(
+                Cherry3DActionButton(
                     onClick = { controller.search() },
                     enabled = !controller.loading,
                     modifier = Modifier.fillMaxWidth(),
@@ -400,7 +400,7 @@ internal fun CherryV3DiscoveryPanel(
                     cherryV3HistoricalStars(pending.historicalStreak))
             },
             confirmButton = {
-                TextButton(onClick = {
+                Cherry3DCompactPrimaryButton(onClick = {
                     if (pending.target == target && !controller.busy) {
                         if (isSelected) onFormulaDeselected(pending)
                         else onFormulaSelected(pending)
@@ -415,7 +415,7 @@ internal fun CherryV3DiscoveryPanel(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingSelection = null }) {
+                Cherry3DCompactSecondaryButton(onClick = { pendingSelection = null }) {
                     Text(if (en) "Cancel" else "မလုပ်တော့ပါ")
                 }
             },
@@ -467,7 +467,7 @@ internal fun CherryV3DiscoveryPanel(
                             Text(controller.detailError.orEmpty(),
                                 color = MaterialTheme.colorScheme.error)
                     }
-                    TextButton(
+                    Cherry3DCompactSecondaryButton(
                         onClick = { controller.dismissDetails() },
                         modifier = Modifier.align(Alignment.End),
                     ) {
@@ -535,7 +535,7 @@ private fun CherryV3FormulaCard(
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelSmall)
             }
-            TextButton(
+            Cherry3DCompactSecondaryButton(
                 onClick = { controller.openDetails(formula) },
                 enabled = !controller.busy && !controller.loading,
                 contentPadding = PaddingValues(0.dp),

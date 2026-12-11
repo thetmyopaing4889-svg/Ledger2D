@@ -158,7 +158,7 @@ internal fun CherryDiscoveryPanel(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 CherryDiscoveryKind.entries.forEach { item ->
-                    FilterChip(
+                    Cherry3DSelectionChip(
                         selected = kind == item,
                         onClick = { kind = item; message = null },
                         enabled = !busy && !loading,
@@ -199,7 +199,7 @@ internal fun CherryDiscoveryPanel(
                         Text(if (en) "Working off the UI thread…" else "နောက်ခံစနစ်မှာ ရှာဖွေနေသည်…",
                             style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { running?.cancel() }) {
+                        Cherry3DCompactSecondaryButton(onClick = { running?.cancel() }) {
                             Text(if (en) "Cancel" else "ရပ်မည်")
                         }
                     }
@@ -208,9 +208,9 @@ internal fun CherryDiscoveryPanel(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
+                    Cherry3DActionButton(
                         onClick = {
-                            if (busy) return@Button
+                            if (busy) return@Cherry3DActionButton
                             val requestedKind = kind
                             busy = true
                             error = null
@@ -262,7 +262,7 @@ internal fun CherryDiscoveryPanel(
                         )
                     }
                     if (cursor != null) {
-                        OutlinedButton(
+                        Cherry3DSecondaryActionButton(
                             onClick = { uiState = uiState.select(kind, null) },
                             enabled = !busy && lock == null,
                         ) { Text(if (en) "None" else "မရွေး") }
@@ -299,7 +299,7 @@ internal fun CherryDiscoveryPanel(
                     val shown = visibleEvidence
                     CherryDiscoveryFormulaCard(shown, en)
                     if (lock == null) {
-                        Button(
+                        Cherry3DActionButton(
                             enabled = !busy && !loading && !previewLoading,
                             onClick = { uiState = uiState.select(kind, shown.formula.id) },
                             modifier = Modifier.fillMaxWidth(),
@@ -323,7 +323,7 @@ internal fun CherryDiscoveryPanel(
                             "${best.historicalStreak} · ${best.expression}",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    TextButton(
+                    Cherry3DCompactSecondaryButton(
                         onClick = { uiState = uiState.select(kind, best.id) },
                         enabled = !busy && lock == null,
                     ) {
@@ -400,9 +400,9 @@ internal fun CherryDiscoveryPanel(
                     color = discoveryGreen,
                 )
             } else {
-                Button(
+                Cherry3DActionButton(
                     onClick = {
-                        if (busy) return@Button
+                        if (busy) return@Cherry3DActionButton
                         busy = true
                         error = null
                         running = scope.launch {
@@ -464,9 +464,9 @@ internal fun CherryDiscoveryPanel(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            OutlinedButton(
+            Cherry3DSecondaryActionButton(
                 onClick = {
-                    if (busy) return@OutlinedButton
+                    if (busy) return@Cherry3DSecondaryActionButton
                     busy = true
                     error = null
                     running = scope.launch {
@@ -545,7 +545,7 @@ internal fun CherryDiscoveryPanel(
                 }
             },
             confirmButton = {
-                TextButton(
+                Cherry3DCompactPrimaryButton(
                     enabled = !busy && canLockNow &&
                         picked.all { (category, id) ->
                             id == null || lockEvidence[category]?.formula?.id == id
@@ -571,7 +571,7 @@ internal fun CherryDiscoveryPanel(
                 ) { Text(if (en) "Lock" else "Lock လုပ်မည်") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLock = false }) {
+                Cherry3DCompactSecondaryButton(onClick = { confirmLock = false }) {
                     Text(if (en) "Cancel" else "မလုပ်တော့")
                 }
             },

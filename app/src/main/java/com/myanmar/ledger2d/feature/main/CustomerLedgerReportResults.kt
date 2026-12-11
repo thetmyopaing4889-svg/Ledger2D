@@ -329,7 +329,7 @@ private fun LedgerHeader(
         Surface(color=ReportPalette.WineDark) {
             Row(Modifier.fillMaxWidth().cherryReportSheen(ReportPalette.WineDark, deep = true).height(44.dp).padding(horizontal=4.dp),
                 verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick=onToggleView,modifier=Modifier.size(42.dp)) {
+                Cherry3DIconButton(onClick=onToggleView,modifier=Modifier.size(42.dp)) {
                     Icon(Icons.Default.ChevronLeft,
                         lang.text("ထိုးစာရင်း/ပေါက်စာရင်း ပြောင်းရန်","Switch stake/results view"),
                         tint=Color.White,modifier=Modifier.size(22.dp))
@@ -342,14 +342,14 @@ private fun LedgerHeader(
                         maxLines=1)
                 }
                 if(onSearch!=null) {
-                    IconButton(onClick=onSearch,modifier=Modifier.size(40.dp)) {
+                    Cherry3DIconButton(onClick=onSearch,modifier=Modifier.size(40.dp)) {
                         Icon(
                             if(searchOpen)Icons.Default.Close else Icons.Default.Search,
                             lang.text("ထိုးသားရှာရန်","Search customers"),
                             tint=Color.White,modifier=Modifier.size(19.dp))
                     }
                 }
-                IconButton(onClick=onToggleView,modifier=Modifier.size(42.dp)) {
+                Cherry3DIconButton(onClick=onToggleView,modifier=Modifier.size(42.dp)) {
                     Icon(Icons.Default.ChevronRight,
                         lang.text("ထိုးစာရင်း/ပေါက်စာရင်း ပြောင်းရန်","Switch stake/results view"),
                         tint=Color.White,modifier=Modifier.size(22.dp))
@@ -613,7 +613,7 @@ private fun CustomerGroupLedger(
                         .padding(horizontal=9.dp,vertical=4.dp),
                     shape=RoundedCornerShape(14.dp),
                     trailingIcon={
-                        IconButton(onClick=onCloseSearch) {
+                        Cherry3DIconButton(onClick=onCloseSearch) {
                             Icon(Icons.Default.Close,lang.text("ပိတ်ရန်","Close"))
                         }
                     }
@@ -901,7 +901,7 @@ fun CustomerLedgerReportResults(
                     Row(Modifier.fillMaxWidth().height(42.dp),
                         horizontalArrangement=Arrangement.SpaceBetween,
                         verticalAlignment=Alignment.CenterVertically) {
-                        IconButton(
+                        Cherry3DIconButton(
                             onClick={ if(monthIndex>0) {
                                 monthIndex--;detailDate=null;expandedCustomer=-1L
                             } },
@@ -911,7 +911,7 @@ fun CustomerLedgerReportResults(
                                 tint=if(monthIndex>0)ReportPalette.Wine else ReportPalette.Muted)
                         }
                         PageCaption(page,period)
-                        IconButton(
+                        Cherry3DIconButton(
                             onClick={ if(monthIndex<pages.lastIndex) {
                                 monthIndex++;detailDate=null;expandedCustomer=-1L
                             } },

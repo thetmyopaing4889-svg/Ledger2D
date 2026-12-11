@@ -177,7 +177,7 @@ internal fun CustomerRiskAnalysisWorkspace(
                                     }
                                 }
                                 if (warnings.size > 10) {
-                                    TextButton(onClick = { expandedWarnings = !expandedWarnings }) {
+                                    Cherry3DCompactSecondaryButton(onClick = { expandedWarnings = !expandedWarnings }) {
                                         Text(if (expandedWarnings) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပထမ ၁၀ ယောက်သာ ပြရန်")
                                             else com.myanmar.ledger2d.core.design.LocalLanguage.current.text("ကျန် " + (warnings.size - 10) + " ယောက်ကိုပါ ကြည့်ရန်", "Show remaining " + (warnings.size - 10) + " customers"))
                                     }
@@ -250,13 +250,13 @@ internal fun CustomerRiskAnalysisWorkspace(
                             }
                         }
                         if (!decision.alreadyGuaranteed && winner == null) {
-                            Button(onClick = { tab = "balance"; details = false }, Modifier.fillMaxWidth()) {
+                            Cherry3DActionButton(onClick = { tab = "balance"; details = false }, Modifier.fillMaxWidth()) {
                                 Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ကာနည်းတွေ နှိုင်းယှဉ်ကြည့်ရန်"))
                                 Spacer(Modifier.width(7.dp))
                                 Icon(Icons.Default.ArrowForward, null, Modifier.size(17.dp))
                             }
                         }
-                        TextButton(onClick = { details = !details }) {
+                        Cherry3DCompactSecondaryButton(onClick = { details = !details }) {
                             Text(if (details) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အချက်အလက်အသေးစိတ် ပိတ်ရန်") else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဂဏန်းနှင့် Limit အသေးစိတ်"))
                             Icon(if (details) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
                         }
@@ -283,10 +283,10 @@ internal fun CustomerRiskAnalysisWorkspace(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 decision.plans.forEach { plan ->
-                                    FilterChip(planId == plan.id, onClick = { planId = plan.id; details = false },
+                                    Cherry3DSelectionChip(planId == plan.id, onClick = { planId = plan.id; details = false },
                                         label = { Text(plan.title) })
                                 }
-                                FilterChip(planId == "budget", onClick = { planId = "budget"; details = false },
+                                Cherry3DSelectionChip(planId == "budget", onClick = { planId = "budget"; details = false },
                                     label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စိတ်ကြိုက်အရှုံးကန့်သတ်")) })
                             }
                             if (planId == "budget") {
@@ -300,7 +300,7 @@ internal fun CustomerRiskAnalysisWorkspace(
                                     label = { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အများဆုံး ရှုံးခံနိုင်ငွေ (ကျပ်)")) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth())
-                                Button(onClick = {
+                                Cherry3DActionButton(onClick = {
                                     val budget = budgetText.toLongOrNull()
                                     if (budget == null) {
                                         budgetRequest = null
@@ -324,7 +324,7 @@ internal fun CustomerRiskAnalysisWorkspace(
                                          else decision.plans.firstOrNull { it.id == planId } ?: decision.plans.firstOrNull()
                             if (picked != null) {
                                 RiskPlanSummary(base.bestProfit, base.worstLoss, base.profitableDigits, picked)
-                                TextButton(onClick = { details = !details }) {
+                                Cherry3DCompactSecondaryButton(onClick = { details = !details }) {
                                     Text(if (details) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ကာစာရင်းပိတ်ရန်") else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဘယ်ဂဏန်းကို ဘယ်လောက်ကာရမလဲ"))
                                     Icon(if (details) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
                                 }
@@ -358,7 +358,7 @@ internal fun CustomerRiskAnalysisWorkspace(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                OutlinedButton(onClick = { tab = "balance" }, modifier = Modifier.fillMaxWidth()) {
+                                Cherry3DSecondaryActionButton(onClick = { tab = "balance" }, modifier = Modifier.fillMaxWidth()) {
                                     Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အစားထိုး 50/50 ကာနည်းကြည့်ရန်"))
                                 }
                             } else {
@@ -375,7 +375,7 @@ internal fun CustomerRiskAnalysisWorkspace(
                                 RiskDetailRow("ကိုယ်တိုင်ကျန်ငွေ", "${guaranteed.keptCash.riskMoney()} ကျပ်")
                                 Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီ Plan သည် ဂဏန်း 100 လုံး အမြတ်ကျန်နိုင်သည့်နည်းများထဲမှ ကာကြေးအနည်းဆုံးနည်းဖြစ်သည်။"),
                                     style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { details = !details }) {
+                                Cherry3DCompactSecondaryButton(onClick = { details = !details }) {
                                     Text(if (details) com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ကာစာရင်းပိတ်ရန်") else com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အမြတ်သေချာကာစာရင်းကြည့်ရန်"))
                                     Icon(if (details) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
                                 }
@@ -509,7 +509,7 @@ internal fun CustomerRiskAnalysisWorkspace(
                 plan.hedges.forEach { hedge ->
                     RiskDetailRow(hedge.digit, "${hedge.amount.riskMoney()} ကျပ်")
                 }
-                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(copyText)) },
+                Cherry3DSecondaryActionButton(onClick = { clipboard.setText(AnnotatedString(copyText)) },
                     enabled = allowCopy,
                     modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.ContentCopy, null, Modifier.size(17.dp))

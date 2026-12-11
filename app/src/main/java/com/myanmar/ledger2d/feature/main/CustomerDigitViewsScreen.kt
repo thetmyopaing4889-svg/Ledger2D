@@ -119,7 +119,7 @@ internal fun CustomerDigitViewsWorkspace(
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (search.isNotEmpty()) {
-                    IconButton(onClick = { search = "" }) {
+                    Cherry3DIconButton(onClick = { search = "" }) {
                         Icon(Icons.Default.Close, contentDescription = "ရှာဖွေမှုရှင်းရန်")
                     }
                 }
@@ -228,7 +228,7 @@ internal fun CustomerDigitViewsWorkspace(
                     if (winner?.digit == digit) Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပေါက်ဂဏန်း ဖြစ်သည်"))
                 }
             },
-            confirmButton = { TextButton(onClick = { selectedDigit = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်မည်")) } },
+            confirmButton = { Cherry3DCompactPrimaryButton(onClick = { selectedDigit = null }) { Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ပိတ်မည်")) } },
         )
     }
 }
