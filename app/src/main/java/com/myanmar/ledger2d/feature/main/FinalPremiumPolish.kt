@@ -64,17 +64,8 @@ internal fun Modifier.finalPremiumPress(interaction: MutableInteractionSource): 
 @Composable
 internal fun FinalPremiumSelectionChip(selected: Boolean, onClick: () -> Unit,
     label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val interaction = remember { MutableInteractionSource() }
-    FilterChip(selected = selected, onClick = finalPremiumFeedback(onClick),
-        label = label, modifier = modifier.finalPremiumPress(interaction),
-        enabled = enabled, interactionSource = interaction,
-        shape = RoundedCornerShape(13.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color(0xFFFFF9FC), labelColor = AppColors.PrimaryDeep,
-            selectedContainerColor = AppColors.PrimaryDeep, selectedLabelColor = Color.White),
-        border = FilterChipDefaults.filterChipBorder(enabled = enabled, selected = selected,
-            borderColor = Color(0xFFF1CEDC), selectedBorderColor = Color.White,
-            borderWidth = 1.dp, selectedBorderWidth = 1.dp))
+    Cherry3DSelectionChip(selected = selected, onClick = finalPremiumFeedback(onClick),
+        label = label, modifier = modifier, enabled = enabled)
 }
 
 @Composable
@@ -92,11 +83,11 @@ internal fun FinalPremiumOutlinedButton(onClick: () -> Unit, modifier: Modifier 
         secondary = true, contentPadding = contentPadding, content = content)
 }
 
-/** Small local actions retain their original content padding and enabled state. */
+/** Compact secondary actions share the same pearl 3D family as Cancel buttons. */
 @Composable
 internal fun FinalPremiumTextButton(onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    TextButton(onClick = finalPremiumFeedback(onClick), modifier = modifier.finalPremiumPress(interaction),
-        enabled = enabled, interactionSource = interaction, content = content)
+    Cherry3DCompactSecondaryButton(onClick = onClick, modifier = modifier,
+        enabled = enabled, content = content)
+}
 }

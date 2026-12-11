@@ -87,16 +87,18 @@ internal fun PremiumRiskOptions(options: List<RiskControlOption>, selected: Stri
 private fun RiskControlTile(option: RiskControlOption, selected: Boolean, onClick: () -> Unit,
     modifier: Modifier, icon: ImageVector?, segmented: Boolean) {
     val shape = RoundedCornerShape(if (segmented) 12.dp else 13.dp)
+    val interaction = remember { MutableInteractionSource() }
     val ink = if (selected) Color.White else AppColors.PrimaryDeep
+    val gradient = if (selected) controlRuby else controlGlass
     Box(
         modifier.heightIn(min = 48.dp)
-            .shadow(if (selected || !segmented) 2.dp else 0.dp, shape,
-                ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
+            .finalPremiumPress(interaction)
+            .shadow(2.dp, shape, ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
             .clip(shape)
-            .then(if (selected || !segmented) Modifier.background(
-                Brush.verticalGradient(if (selected) controlRuby else controlGlass)
-            ).border(1.dp, Color.White.copy(alpha = .85f), shape) else Modifier)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .background(Brush.verticalGradient(gradient))
+            .border(1.dp, if (selected) Color(0xFFD15A85) else Color(0xFFD2A1B6), shape)
+            .selectable(selected = selected, role = Role.Tab, onClick = finalPremiumFeedback(onClick),
+                interactionSource = interaction, indication = null)
             .semantics { contentDescription = option.description }
             .padding(horizontal = 3.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
@@ -107,6 +109,9 @@ private fun RiskControlTile(option: RiskControlOption, selected: Boolean, onClic
                 color = ink, textAlign = TextAlign.Center)
         }
     }
+}
+
+/**
 }
 
 @Composable

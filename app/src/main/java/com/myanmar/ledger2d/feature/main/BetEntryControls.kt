@@ -53,21 +53,20 @@ internal fun BetEntryFormatGrid(selected: QuickFormat, enabled: Boolean, onSelec
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         row.forEach { format ->
                             val active = selected == format
-                            val shape = RoundedCornerShape(12.dp)
-                            Box(
-                                Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
-                                    .background(if (active) AppColors.PrimaryDeep else Color(0xFFFFF5F8))
-                                    .border(1.dp, if (active) Color.White else Color(0xFFEFC4D2), shape)
-                                    .selectable(selected = active, enabled = enabled, role = Role.RadioButton,
-                                        onClick = { onSelect(format) })
-                                    .padding(horizontal = 3.dp, vertical = 5.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(if (format == QuickFormat.MANUAL) language.text("အထူး", "Special") else language.translate(format.label),
-                                    color = if (active) Color.White else AppColors.PrimaryDeep,
-                                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center)
-                            }
+                            Cherry3DSelectionChip(
+                                selected = active,
+                                onClick = { onSelect(format) },
+                                enabled = enabled,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                label = {
+                                    Text(
+                                        if (format == QuickFormat.MANUAL) language.text("အထူး", "Special")
+                                        else language.translate(format.label),
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                },
+                            )
                         }
                     }
                 }
@@ -146,19 +145,20 @@ private fun BetEntryCompactDate(value: String, onValue: (String) -> Unit, enable
 private fun BetEntrySessionSelector(session: DrawSession, onSession: (DrawSession) -> Unit,
     enabled: Boolean, modifier: Modifier) {
     val language = LocalLanguage.current
-    SingleChoiceSegmentedButtonRow(modifier) {
-        DrawSession.entries.forEachIndexed { i, draw ->
-            SegmentedButton(
-                selected = session == draw, onClick = { onSession(draw) },
-                shape = SegmentedButtonDefaults.itemShape(i, DrawSession.entries.size), enabled = enabled,
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = AppColors.PrimaryDeep, activeContentColor = Color.White,
-                    inactiveContainerColor = Color(0xEBFFFFFF), inactiveContentColor = AppColors.PrimaryDeep),
-                icon = {},
-            ) { Text(language.translate(draw.label), style = MaterialTheme.typography.labelLarge,
-                textAlign = TextAlign.Center) }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DrawSession.entries.forEach { draw ->
+            Cherry3DSelectionChip(
+                selected = session == draw,
+                onClick = { onSession(draw) },
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+                label = { Text(language.translate(draw.label), textAlign = TextAlign.Center) },
+            )
         }
     }
+}
+
+/** Exact profile-form
 }
 
 /** Exact approved profile-form Save surface, scoped to the betting action. */

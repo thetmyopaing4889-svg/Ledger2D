@@ -2,6 +2,10 @@ package com.myanmar.ledger2d.feature.main
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -51,17 +55,22 @@ internal fun SettingsLanguageChoice(label: String, selected: Boolean, modifier: 
     onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(14.dp)
-    val feedback = finalPremiumFeedback(onClick)
+    val gradient = if (selected) controlRuby else controlGlass
+    val ink = if (selected) Color.White else AppColors.PrimaryDeep
     Row(modifier.heightIn(min = 48.dp).finalPremiumPress(interaction)
-        .background(if (selected) Color(0xFFF5D6E2) else Color(0xFFFFF9FC), shape)
-        .border(1.dp, if (selected) AppColors.PrimaryDeep else Color.White, shape)
-        .selectable(selected = selected, onClick = feedback, role = Role.RadioButton,
+        .shadow(2.dp, shape, ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
+        .clip(shape)
+        .background(Brush.verticalGradient(gradient))
+        .border(1.dp, if (selected) Color(0xFFD15A85) else Color(0xFFD2A1B6), shape)
+        .selectable(selected = selected, onClick = finalPremiumFeedback(onClick), role = Role.RadioButton,
             interactionSource = interaction, indication = null)
         .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RadioButton(selected = selected, onClick = null,
-            colors = RadioButtonDefaults.colors(selectedColor = AppColors.PrimaryDeep))
-        Text(label, color = AppColors.Ink, style = MaterialTheme.typography.bodyMedium)
+            colors = RadioButtonDefaults.colors(selectedColor = if (selected) Color.White else AppColors.PrimaryDeep,
+                unselectedColor = AppColors.PrimaryDeep))
+        Text(label, color = ink, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
+}
 }

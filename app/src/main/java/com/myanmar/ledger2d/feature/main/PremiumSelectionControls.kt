@@ -3,15 +3,12 @@
 package com.myanmar.ledger2d.feature.main
 
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.myanmar.ledger2d.core.design.AppColors
 
 /** Explicitly opt in at a selection call site, never restyle protected forms
  * or unrelated uses of ScopeDropdown/DateInput through the global theme. */
@@ -44,15 +41,8 @@ internal fun PremiumScopeDropdown(label: String, selected: String, options: List
 @Composable
 internal fun PremiumSelectionChip(selected: Boolean, onClick: () -> Unit,
     label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    FilterChip(selected = selected, onClick = onClick, label = label, modifier = modifier, enabled = enabled,
-        shape = RoundedCornerShape(13.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = Color(0xEBFFFFFF),
-            labelColor = AppColors.PrimaryDeep,
-            selectedContainerColor = AppColors.PrimaryDeep,
-            selectedLabelColor = Color.White,
-        ),
-    )
+    Cherry3DSelectionChip(selected = selected, onClick = finalPremiumFeedback(onClick),
+        label = label, modifier = modifier, enabled = enabled)
 }
 
 @Composable
