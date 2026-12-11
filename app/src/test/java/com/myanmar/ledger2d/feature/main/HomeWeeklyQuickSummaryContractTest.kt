@@ -27,7 +27,7 @@ class HomeWeeklyQuickSummaryContractTest {
         assertTrue(dialog.contains("FinalPremiumSelectionButton(onClick = onDismiss"))
         val primary = src("Cherry3DActionButton.kt")
             .substringAfter("internal fun Cherry3DActionButton(")
-            .substringBefore("@Suppress(\"UNUSED_PARAMETER\")\\n@Composable\\ninternal fun Cherry3DSecondaryActionButton")
+            .substringBefore("@Suppress(\"UNUSED_PARAMETER\")\n@Composable\ninternal fun Cherry3DSecondaryActionButton")
         assertTrue(primary.contains("border = BorderStroke(1.dp, rim)"))
         assertTrue(primary.contains("else -> Color(0xFFD15A85)"))
         assertFalse(primary.contains("BorderStroke(1.dp, Color.White)"))
