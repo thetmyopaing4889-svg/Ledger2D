@@ -2,7 +2,6 @@
 
 package com.myanmar.ledger2d.feature.main
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -59,10 +58,7 @@ internal fun PremiumSelectionChip(selected: Boolean, onClick: () -> Unit,
 @Composable
 internal fun PremiumSelectionButton(onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    Button(onClick = onClick, modifier = modifier, enabled = enabled,
-        shape = RoundedCornerShape(19.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = AppColors.PrimaryDeep, contentColor = Color.White),
-        border = if (enabled) BorderStroke(1.dp, Color.White.copy(alpha = .85f)) else null,
+    Cherry3DActionButton(onClick = onClick, modifier = modifier, enabled = enabled,
         content = content)
 }
 

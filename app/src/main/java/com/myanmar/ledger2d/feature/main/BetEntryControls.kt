@@ -165,25 +165,12 @@ private fun BetEntrySessionSelector(session: DrawSession, onSession: (DrawSessio
 @Composable
 internal fun BetEntryConfirmButton(onClick: () -> Unit, modifier: Modifier, enabled: Boolean, saving: Boolean) {
     val saveEnabled = enabled && !saving
-    val actionShape = RoundedCornerShape(27.dp)
-    Button(
+    Cherry3DActionButton(
         onClick = onClick, enabled = saveEnabled,
-        modifier = modifier.height(54.dp)
-            .homeRubyShadow(radius = 27.dp, blur = 10.dp, offsetY = 4.dp,
-                tint = if (saveEnabled) Color(0x52880E4F) else Color(0x16880E4F))
-            .clip(actionShape)
-            .background(Brush.verticalGradient(
-                if (saveEnabled) listOf(Color(0xFFF44982), Color(0xFFBC0C50), Color(0xFF820A38))
-                else listOf(Color(0xFFE9E1E5), Color(0xFFDAD1D6), Color(0xFFCAC0C7))))
-            .border(1.dp, if (saveEnabled) Color(0xBBFFD7E5) else Color(0xA6FFFFFF), actionShape),
-        shape = actionShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
-            contentColor = Color.White, disabledContentColor = Color(0xFF857782)),
-        elevation = null,
+        modifier = modifier.height(54.dp),
     ) {
-        if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-        else Text(LocalLanguage.current.translate("Confirm"), style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Black)
+        if (saving) CircularProgressIndicator(Modifier.size(18.dp),
+            strokeWidth = 2.dp, color = Color(0xFF756870))
+        else Text(LocalLanguage.current.translate("Confirm"))
     }
 }

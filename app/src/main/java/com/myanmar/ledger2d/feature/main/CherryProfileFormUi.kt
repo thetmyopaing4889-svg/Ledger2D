@@ -207,43 +207,21 @@ internal fun CherryProfileFormPage(
                 Modifier.fillMaxWidth().padding(horizontal=17.dp,vertical=10.dp),
                 horizontalArrangement=Arrangement.spacedBy(12.dp),
             ) {
-                val actionShape=RoundedCornerShape(27.dp)
-                OutlinedButton(
+                Cherry3DActionButton(
                     onClick=onBack,
                     modifier=Modifier.weight(1f).height(54.dp),
-                    shape=actionShape,
-                    border=androidx.compose.foundation.BorderStroke(1.3.dp,cherryWine),
+                    secondary=true,
                 ) {
-                    Text(LocalLanguage.current.text("မလုပ်တော့ပါ","Cancel"),
-                        color=cherryWine,fontWeight=FontWeight.Bold)
+                    Text(LocalLanguage.current.text("မလုပ်တော့ပါ","Cancel"))
                 }
                 val saveEnabled=canSave&&!saving
-                Button(
+                Cherry3DActionButton(
                     onClick=onSave,enabled=saveEnabled,
-                    modifier=Modifier.weight(1f).height(54.dp)
-                        .homeRubyShadow(radius=27.dp,blur=10.dp,offsetY=4.dp,
-                            tint=if(saveEnabled) Color(0x52880E4F) else Color(0x16880E4F))
-                        .clip(actionShape)
-                        .background(Brush.verticalGradient(
-                            if(saveEnabled) listOf(
-                                Color(0xFFF44982),Color(0xFFBC0C50),Color(0xFF820A38))
-                            else listOf(
-                                Color(0xFFE9E1E5),Color(0xFFDAD1D6),Color(0xFFCAC0C7))))
-                        .border(1.dp,if(saveEnabled) Color(0xBBFFD7E5)
-                            else Color(0xA6FFFFFF),actionShape),
-                    shape=actionShape,
-                    colors=ButtonDefaults.buttonColors(
-                        containerColor=Color.Transparent,
-                        disabledContainerColor=Color.Transparent,
-                        contentColor=Color.White,
-                        disabledContentColor=Color(0xFF857782)),
-                    elevation=null,
+                    modifier=Modifier.weight(1f).height(54.dp),
                 ) {
                     if(saving) CircularProgressIndicator(Modifier.size(18.dp),
-                        strokeWidth=2.dp,color=Color.White)
-                    else Text(LocalLanguage.current.text("သိမ်းမည်","Save"),
-                        style=MaterialTheme.typography.titleMedium,
-                        fontWeight=FontWeight.Black)
+                        strokeWidth=2.dp,color=Color(0xFF756870))
+                    else Text(LocalLanguage.current.text("သိမ်းမည်","Save"))
                 }
             }
             // Small FAB clearance, not an extra 104dp inside the form scroller.

@@ -2034,11 +2034,13 @@ fun LimitScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
 }
 @Composable private fun ResultViewCard(title: String, description: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
-    ElevatedCard(onClick = finalPremiumFeedback(onClick),
-        interactionSource = interaction,
-        modifier = modifier.finalPremiumPress(interaction).finalPremiumGlass(premiumSelectorShape, 3.dp, 1.5.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = Color.Transparent), shape = premiumSelectorShape,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp)) {
+    Box(
+        modifier = modifier.finalPremiumPress(interaction)
+            .finalPremiumGlass(premiumSelectorShape, 3.dp, 1.5.dp)
+            .clickable(interactionSource = interaction, indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = finalPremiumFeedback(onClick)),
+    ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, null, tint = AppColors.Primary, modifier = Modifier.size(22.dp))
             Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate(title), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)

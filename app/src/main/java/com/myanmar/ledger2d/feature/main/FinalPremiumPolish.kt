@@ -3,7 +3,6 @@ package com.myanmar.ledger2d.feature.main
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -81,16 +80,7 @@ internal fun FinalPremiumSelectionChip(selected: Boolean, onClick: () -> Unit,
 @Composable
 internal fun FinalPremiumSelectionButton(onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(19.dp)
-    val decorated = if (enabled) modifier.finalPremiumPress(interaction)
-        .shadow(3.dp, shape, ambientColor = Color(0x30880E4F), spotColor = Color(0x40880E4F))
-        .background(Brush.verticalGradient(listOf(Color(0xFFD64A77), Color(0xFFB81C50), Color(0xFF8E1039))), shape)
-        else modifier
-    Button(onClick = finalPremiumFeedback(onClick), modifier = decorated, enabled = enabled,
-        interactionSource = interaction, shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
-        border = if (enabled) BorderStroke(1.dp, Color.White.copy(alpha = .85f)) else null,
+    Cherry3DActionButton(onClick = onClick, modifier = modifier, enabled = enabled,
         content = content)
 }
 
@@ -98,16 +88,8 @@ internal fun FinalPremiumSelectionButton(onClick: () -> Unit, modifier: Modifier
 internal fun FinalPremiumOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(50)
-    val decorated = if (enabled) modifier.finalPremiumPress(interaction)
-        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFFCE9F1))), shape) else modifier
-    OutlinedButton(onClick = finalPremiumFeedback(onClick), modifier = decorated,
-        enabled = enabled, interactionSource = interaction, shape = shape,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.PrimaryDeep),
-        contentPadding = contentPadding,
-        border = if (enabled) BorderStroke(1.dp, Color(0xFFD8A0B7)) else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .12f)),
-        content = content)
+    Cherry3DActionButton(onClick = onClick, modifier = modifier, enabled = enabled,
+        secondary = true, contentPadding = contentPadding, content = content)
 }
 
 /** Small local actions retain their original content padding and enabled state. */
