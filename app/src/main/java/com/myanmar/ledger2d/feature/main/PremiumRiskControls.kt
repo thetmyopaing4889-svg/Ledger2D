@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,9 +111,6 @@ private fun RiskControlTile(option: RiskControlOption, selected: Boolean, onClic
                 color = ink, textAlign = TextAlign.Center)
         }
     }
-}
-
-/**
 }
 
 @Composable

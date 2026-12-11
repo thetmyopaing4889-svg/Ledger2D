@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.myanmar.ledger2d.core.design.AppColors
 
@@ -71,5 +72,4 @@ internal fun SettingsLanguageChoice(label: String, selected: Boolean, modifier: 
                 unselectedColor = AppColors.PrimaryDeep))
         Text(label, color = ink, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
-}
 }

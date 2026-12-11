@@ -2,6 +2,7 @@ package com.myanmar.ledger2d.feature.main
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -173,7 +174,7 @@ internal fun Cherry3DSelectionChip(
                 ambientColor = Color(0x22880E4F), spotColor = Color(0x33880E4F))
             .clip(shape)
             .background(Brush.verticalGradient(stops))
-            .then(Modifier)
+            .border(1.dp, if (selected && enabled) Color(0xFFD15A85) else Color(0xFFD2A1B6), shape)
             .selectable(
                 selected = selected,
                 enabled = enabled,
@@ -182,9 +183,9 @@ internal fun Cherry3DSelectionChip(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+            .padding(horizontal = 5.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
     ) {
         if (leadingIcon != null) CompositionLocalProvider(LocalContentColor provides ink) { leadingIcon() }
         CompositionLocalProvider(LocalContentColor provides ink) {

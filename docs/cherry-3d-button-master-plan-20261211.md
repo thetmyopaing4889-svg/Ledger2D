@@ -26,3 +26,6 @@ No application logic or data changes authorized by this plan.
 
 ## Batch 1 regression follow-up
 Build 2191: 1375 tests, 2 failed. Both failing assertions expected the ruby gradient / old shadow to be inline in the caller, which now delegates to Cherry3DActionButton. Verified the entire BettingScreen block and all BetEntryControls code before BetEntryConfirmButton match baseline 2190 byte-for-byte. Retain all existing scope, preview, validation, callback, photo, keyboard and FAB assertions. Update only the obsolete presentation assertions to follow the shared surface, and add explicit delegation, height, loading, single-gradient, secondary style, transparent-container and enabled guards. No production code change in this follow-up. Re-run CI; device validation remains open.
+
+## Combined candidate verification
+All accumulated 3D UI changes are checked on the isolated candidate branch. Run debug and release compilation, unit tests and lint together. Artifact publication and release signing are withheld pending separate release readiness and consent-flow review; no intermediate demo distribution. Device visual review and actual update/restore remain unverified. Keep stable branches unchanged.
