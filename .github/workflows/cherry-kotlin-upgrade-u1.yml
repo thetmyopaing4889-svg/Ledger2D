@@ -1,0 +1,102 @@
+name: Cherry Kotlin U1 controlled toolchain upgrade
+on:
+  push:
+    branches: [upgrade/cherry-kotlin-from-2204-20261212]
+    paths:
+      - 'gradle/libs.versions.toml'
+      - 'gradle/wrapper/gradle-wrapper.properties'
+      - '.github/workflows/cherry-kotlin-upgrade-u1.yml'
+      - 'tools/cherry-upgrade-audit/**'
+      - 'docs/cherry-kotlin-upgrade-*'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  u1:
+    if: github.ref == 'refs/heads/upgrade/cherry-kotlin-from-2204-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      CHERRY_BASELINE_SHA: def3350963eb015f112490930ef2ff01ec46c7ae
+      CHERRY_AUDIT_PHASE: U1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify U1 is toolchain-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$CHERRY_BASELINE_SHA" HEAD -- app/ settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
+          python3 - <<'PY'
+          import os, subprocess
+          allowed = (
+              "gradle/libs.versions.toml",
+              "gradle/wrapper/gradle-wrapper.properties",
+              ".github/workflows/cherry-kotlin-upgrade-",
+              "tools/cherry-upgrade-audit/",
+              "docs/cherry-kotlin-upgrade-",
+          )
+          changed = subprocess.check_output(["git","diff","--name-only",os.environ["CHERRY_BASELINE_SHA"],"HEAD"], text=True).splitlines()
+          unexpected = [p for p in changed if not any(p == a or p.startswith(a) for a in allowed)]
+          assert not unexpected, f"Unexpected non-toolchain changes: {unexpected}"
+          print("U1 changed files:", changed)
+          PY
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Download immutable U0 baseline evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: cherry-kotlin-u0-baseline-evidence
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 48957846896
+          path: baseline-evidence
+      - name: Verify pinned toolchain and wrapper checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fx 'agp = "8.13.2"' gradle/libs.versions.toml
+          grep -Fx 'kotlin = "2.3.21"' gradle/libs.versions.toml
+          grep -Fx 'ksp = "2.3.15"' gradle/libs.versions.toml
+          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          java -version 2>&1 | tee upgrade-evidence/java.txt
+          ./gradlew --no-daemon --version | tee upgrade-evidence/gradle.txt
+      - name: Resolve debug and release dependency graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for configuration in debugCompileClasspath debugRuntimeClasspath releaseCompileClasspath releaseRuntimeClasspath debugUnitTestRuntimeClasspath releaseUnitTestRuntimeClasspath; do
+            ./gradlew --no-daemon :app:dependencies --configuration "$configuration" > "upgrade-evidence/deps-$configuration.txt"
+          done
+      - name: U1 debug tests, lint and APK
+        shell: bash
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug 2>&1 | tee upgrade-evidence/debug-build.log
+      - name: U1 release tests, lint and unsigned APK
+        shell: bash
+        run: ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease 2>&1 | tee upgrade-evidence/release-build.log
+      - name: Capture generated Cherry orb outputs
+        shell: bash
+        run: ./gradlew --no-daemon --rerun-tasks --init-script tools/cherry-upgrade-audit/capture-orbs.init.gradle :app:captureCherryUpgradeOrbEvidence
+      - name: Collect U1 evidence
+        shell: bash
+        run: python3 tools/cherry-upgrade-audit/collect.py
+      - name: Compare candidate against immutable U0
+        shell: bash
+        run: python3 tools/cherry-upgrade-audit/compare-u1.py baseline-evidence/upgrade-evidence upgrade-evidence
+      - name: Upload U1 evidence, never a signed release APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cherry-kotlin-u1-candidate-evidence
+          path: |
+            upgrade-evidence/
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/test-results/testReleaseUnitTest/*.xml
+            app/build/reports/lint-results-*.xml
+          if-no-files-found: error
+          retention-days: 30

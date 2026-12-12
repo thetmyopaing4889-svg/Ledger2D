@@ -27,7 +27,7 @@ def run(args):
 def version_key(path):
     return tuple(int(x) if x.isdigit() else 0 for x in path.parent.name.split("."))
 
-summary = {"phase": "U0", "device_tested": False, "release_signed": False}
+summary = {"phase": os.environ.get("CHERRY_AUDIT_PHASE", "U0"), "device_tested": False, "release_signed": False}
 for variant in ("Debug", "Release"):
     files = sorted((app / "build/test-results" / f"test{variant}UnitTest").glob("*.xml"))
     assert files, f"No {variant} test reports"
