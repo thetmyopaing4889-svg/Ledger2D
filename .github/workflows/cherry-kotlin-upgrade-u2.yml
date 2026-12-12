@@ -1,0 +1,118 @@
+name: Cherry Kotlin U2 cross-toolchain regression
+on:
+  push:
+    branches: [upgrade/cherry-kotlin-from-2204-20261212]
+    paths:
+      - '.github/workflows/cherry-kotlin-upgrade-u2.yml'
+      - 'tools/cherry-upgrade-u2/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  regression:
+    if: github.ref == 'refs/heads/upgrade/cherry-kotlin-from-2204-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: audit
+          fetch-depth: 0
+      - name: Guard exact U1 product and build sources
+        working-directory: audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code b89d27e7ddf63a07c13993815ef2ad680af61977 HEAD -- app/ gradle/ gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
+      - uses: actions/download-artifact@v4
+        with:
+          name: cherry-kotlin-u0-baseline-evidence
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48957846896
+          path: u0
+      - uses: actions/download-artifact@v4
+        with:
+          name: cherry-kotlin-u1-candidate-evidence
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48962217503
+          path: u1
+      - name: Compare full CI evidence and preserve deltas
+        shell: bash
+        run: python3 audit/tools/cherry-upgrade-u2/compare-evidence.py u0/upgrade-evidence u1/upgrade-evidence u2-evidence
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/checkout@v4
+        with:
+          ref: def3350963eb015f112490930ef2ff01ec46c7ae
+          path: original
+      - uses: actions/checkout@v4
+        with:
+          ref: b89d27e7ddf63a07c13993815ef2ad680af61977
+          path: candidate
+      - name: Stage identical test-only fixture into temporary checkouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for d in original candidate; do
+            chmod +x "$d/gradlew"
+            dest="$d/app/src/test/java/com/myanmar/ledger2d/core/backup/CherryUpgradeCrossToolchainTest.kt"
+            test ! -e "$dest"
+            cp audit/tools/cherry-upgrade-u2/CherryUpgradeCrossToolchainTest.kt "$dest"
+          done
+          mkdir -p u2-evidence/fixtures/original u2-evidence/fixtures/candidate
+          sha256sum original/app/src/test/java/com/myanmar/ledger2d/core/backup/CherryUpgradeCrossToolchainTest.kt candidate/app/src/test/java/com/myanmar/ledger2d/core/backup/CherryUpgradeCrossToolchainTest.kt
+      - name: Create actual 2204 database and encrypted test backup
+        working-directory: original
+        shell: bash
+        env:
+          CHERRY_U2_FIXTURES: ${{ github.workspace }}/u2-evidence/fixtures/original
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest --tests '*.CherryUpgradeCrossToolchainTest.produce'
+          cp app/build/test-results/testDebugUnitTest/*CherryUpgradeCrossToolchainTest.xml ../u2-evidence/original-produce.xml
+      - name: Open 2204 database and restore its backup using U1
+        working-directory: candidate
+        shell: bash
+        env:
+          CHERRY_U2_FIXTURES: ${{ github.workspace }}/u2-evidence/fixtures/original
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest --tests '*.CherryUpgradeCrossToolchainTest.consume'
+          cp app/build/test-results/testDebugUnitTest/*CherryUpgradeCrossToolchainTest.xml ../u2-evidence/candidate-consume.xml
+      - name: Create actual U1 database and encrypted test backup
+        working-directory: candidate
+        shell: bash
+        env:
+          CHERRY_U2_FIXTURES: ${{ github.workspace }}/u2-evidence/fixtures/candidate
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest --tests '*.CherryUpgradeCrossToolchainTest.produce'
+          cp app/build/test-results/testDebugUnitTest/*CherryUpgradeCrossToolchainTest.xml ../u2-evidence/candidate-produce.xml
+      - name: Open U1 database and restore its backup using 2204
+        working-directory: original
+        shell: bash
+        env:
+          CHERRY_U2_FIXTURES: ${{ github.workspace }}/u2-evidence/fixtures/candidate
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest --tests '*.CherryUpgradeCrossToolchainTest.consume'
+          cp app/build/test-results/testDebugUnitTest/*CherryUpgradeCrossToolchainTest.xml ../u2-evidence/original-consume.xml
+      - name: Verify four independent fixture tests
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          paths=sorted(Path("u2-evidence").glob("*-*.xml"))
+          assert len(paths)==4,paths
+          for p in paths:
+              cases=list(ET.parse(p).getroot().iter("testcase"))
+              assert len(cases)==1 and not any(cases[0].find(tag) is not None for tag in ("failure","error","skipped")),p
+              print("CHERRY_U2_CROSS_PASS",p.name,cases[0].get("name"))
+          PY
+      - name: Upload regression evidence (no installable APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cherry-kotlin-u2-regression-evidence
+          path: u2-evidence/
+          if-no-files-found: error
+          retention-days: 30
