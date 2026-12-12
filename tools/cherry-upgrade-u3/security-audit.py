@@ -26,7 +26,7 @@ def component(app,tag,name,path):
         if node.get(A+"name")==name: return node
     need(False,f"{path}: {tag} {name} missing")
 manifest_report={}
-for name,app in [("debug",debug_app),("release",release_app)]:
+for name,manifest_root,app in [("debug",debug,debug_app),("release",release,release_app)]:
     service=component(app,"service","com.myanmar.cherrydirectcapture.SmartSetupService",name)
     receiver=component(app,"receiver","com.myanmar.cherrydirectcapture.SmartSetupReply",name)
     capture=component(app,"service","com.myanmar.cherrydirectcapture.CaptureService",name)
@@ -40,7 +40,7 @@ for name,app in [("debug",debug_app),("release",release_app)]:
     need(capture.get(A+"exported")=="true",f"{name}: accessibility service must be system-bindable")
     need(capture.get(A+"permission")=="android.permission.BIND_ACCESSIBILITY_SERVICE",f"{name}: missing BIND_ACCESSIBILITY_SERVICE")
     need(batch.get(A+"exported")=="false",f"{name}: BatchActivity must be non-exported")
-    q=app.find("queries"); qn=set() if q is None else {x.get(A+"name") for x in q.findall("package")}
+    q=manifest_root.find("queries"); qn=set() if q is None else {x.get(A+"name") for x in q.findall("package")}
     need({"com.viber.voip","com.facebook.orca"}.issubset(qn),f"{name}: Viber/Messenger queries missing")
     manifest_report[name]={"setup_service_exported":False,"setup_receiver_exported":False,"setup_process":":setup","accessibility_service_protected":True,"protected_permission_declared":True,"viber_messenger_queries":True}
 smart=read("app/src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java")

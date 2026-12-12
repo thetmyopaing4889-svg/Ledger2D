@@ -28,3 +28,5 @@ U2 scope: compare full dependency/lint/manifest/resource/formula logs and native
 2026-12-12 — U3 workflow attempt 48972981474 failed before runner startup; GitHub created the run but scheduled zero jobs, so no static audit, Gradle task or APK build ran. This is a workflow configuration failure, not an app/security test failure. Simplified the QA versionCode to a fixed high test-only value and made the job ref condition explicit; rerun pending.
 
 2026-12-12 — U3 workflow retry 48973137891 started correctly and passed the U1 product-source guard, but the static audit script had a Python quote typo in its expected-call tuple (SyntaxError before any security assertion). No product code or Gradle task ran. Corrected the audit script syntax; rerun pending.
+
+2026-12-12 — U3 static audit retry 48973269522 passed Python parsing and U1 source guard, then failed because the audit looked for Android <queries> inside <application>; Android places it as a direct child of <manifest>. Corrected the XML traversal to inspect the manifest root. No product code or Gradle tasks ran.
