@@ -40,13 +40,67 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/cherry-upgrade-u3/security-audit.py . u3-evidence/security-audit.json
-      - name: Run both variants, lint and assemble
+      - name: Run exact U1 source tests and lint
         shell: bash
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest lintDebug lintRelease assembleDebug assembleRelease 2>&1 | tee u3-evidence/build.log
-      - name: Verify QA debug APK package, version and signature
+          ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest lintDebug lintRelease 2>&1 | tee u3-evidence/build.log
+      - name: Apply temporary QA-only package isolation overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import difflib, hashlib, json, subprocess
+          changes = {
+              "app/build.gradle.kts": [
+                  ('applicationIdSuffix = ".messengerevidence"', 'applicationIdSuffix = ".u3qa"'),
+                  ('versionNameSuffix = "-messenger-evidence-test"', 'versionNameSuffix = "-kotlin-u3-qa"'),
+              ],
+              "app/src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java": [
+                  ('!"com.myanmar.ledger2d.messengerevidence".equals(packageName)',
+                   '!"com.myanmar.ledger2d.u3qa".equals(packageName)'),
+              ],
+          }
+          report = {"purpose":"CI-only isolated QA package; never committed to product source",
+                    "package":"com.myanmar.ledger2d.u3qa",
+                    "versionName":"1.0.0-kotlin-u3-qa",
+                    "changed_files":[]}
+          patches=[]
+          for name, pairs in changes.items():
+              p=Path(name); before=p.read_text(); after=before
+              for old,new in pairs:
+                  assert after.count(old)==1, f"{name}: expected exactly one occurrence of {old!r}"
+                  after=after.replace(old,new,1)
+              p.write_text(after)
+              report["changed_files"].append({
+                  "path":name,
+                  "original_sha256":hashlib.sha256(before.encode()).hexdigest(),
+                  "overlay_sha256":hashlib.sha256(after.encode()).hexdigest()
+              })
+              patches.extend(difflib.unified_diff(before.splitlines(True),after.splitlines(True),
+                                                  fromfile="a/"+name,tofile="b/"+name))
+          names=subprocess.check_output(["git","diff","--name-only"],text=True).splitlines()
+          expected=sorted(changes)
+          assert sorted(names)==expected, f"unexpected workspace changes: {names}"
+          setup=Path("app/src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java").read_text()
+          gradle=Path("app/build.gradle.kts").read_text()
+          assert 'applicationIdSuffix = ".u3qa"' in gradle
+          assert 'versionNameSuffix = "-kotlin-u3-qa"' in gradle
+          assert '!"com.myanmar.ledger2d".equals(packageName)&&' in setup
+          assert '!"com.myanmar.ledger2d.u3qa".equals(packageName)' in setup
+          assert 'shell:pm grant "+getPackageName()+" android.permission.WRITE_SECURE_SETTINGS' in setup
+          Path("u3-evidence/qa-overlay.patch").write_text("".join(patches))
+          Path("u3-evidence/qa-overlay.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          PY
+      - name: Assemble isolated QA debug and unsigned release
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon assembleDebug assembleRelease 2>&1 | tee -a u3-evidence/build.log
+      - name: Verify isolated QA package, version and signature
         shell: bash
         run: |
           set -euo pipefail
@@ -60,13 +114,24 @@ jobs:
           release_apk="app/build/outputs/apk/release/app-release-unsigned.apk"
           test -s "$debug_apk"
           test -s "$release_apk"
-          "$apksigner" verify --verbose "$debug_apk"
+          "$apksigner" verify --verbose --print-certs "$debug_apk" | tee u3-evidence/debug-signature.txt
           badging="$("$aapt" dump badging "$debug_apk")"
-          grep -F "name='com.myanmar.ledger2d.messengerevidence'" <<< "$badging"
+          grep -F "name='com.myanmar.ledger2d.u3qa'" <<< "$badging"
           grep -F "versionCode='$CHERRY_VERSION_CODE'" <<< "$badging"
+          grep -F "versionName='1.0.0-kotlin-u3-qa'" <<< "$badging"
+          if grep -q "com.myanmar.ledger2d.messengerevidence" <<< "$badging"; then
+            echo "::error::QA package must not reuse the existing debug package."
+            exit 1
+          fi
+          release_badging="$("$aapt" dump badging "$release_apk")"
+          grep -F "name='com.myanmar.ledger2d'" <<< "$release_badging"
+          grep -F "versionCode='$CHERRY_VERSION_CODE'" <<< "$release_badging"
+          "$aapt" dump permissions "$debug_apk" | grep -F "android.permission.WRITE_SECURE_SETTINGS"
+          "$aapt" dump permissions "$release_apk" | grep -F "android.permission.WRITE_SECURE_SETTINGS"
           sha256sum "$debug_apk" "$release_apk" | tee u3-evidence/apk-sha256.txt
           printf '%s\n' "$badging" > u3-evidence/debug-badging.txt
-          echo "Debug APK is an isolated QA package; release APK remains unsigned."
+          printf '%s\n' "$release_badging" > u3-evidence/release-badging.txt
+          echo "QA APK package is isolated as com.myanmar.ledger2d.u3qa; release APK remains unsigned."
       - name: Upload U3 audit and test evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -83,7 +148,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: cherry-kotlin-u3-debug-qa
+          name: cherry-kotlin-u3-debug-qa-isolated
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
