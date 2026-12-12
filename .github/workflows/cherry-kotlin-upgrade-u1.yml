@@ -63,7 +63,12 @@ jobs:
           grep -Fx 'agp = "8.13.2"' gradle/libs.versions.toml
           grep -Fx 'kotlin = "2.3.21"' gradle/libs.versions.toml
           grep -Fx 'ksp = "2.3.15"' gradle/libs.versions.toml
-          grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("gradle/wrapper/gradle-wrapper.properties").read_text()
+          assert "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.13-bin.zip" in p
+          assert "distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78" in p
+          PY
           java -version 2>&1 | tee upgrade-evidence/java.txt
           ./gradlew --no-daemon --version | tee upgrade-evidence/gradle.txt
       - name: Resolve debug and release dependency graphs
