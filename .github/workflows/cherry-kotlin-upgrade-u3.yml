@@ -13,11 +13,11 @@ permissions:
   contents: read
 jobs:
   u3:
-    if: github.ref == 'refs/heads/upgrade/cherry-kotlin-from-2204-20261212'
+    if: ${{ github.ref == 'refs/heads/upgrade/cherry-kotlin-from-2204-20261212' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
-      CHERRY_VERSION_CODE: ${{ 30000 + github.run_number }}
+      CHERRY_VERSION_CODE: '30001'
     steps:
       - uses: actions/checkout@v4
         with:
