@@ -72,7 +72,15 @@ def overlay():
                     +"// Compile-only. No caller, initializer, model, UI, service or permission changes.\n"
                     +"internal object RuntimeApiContract {"+probe.split("internal object RuntimeApiContract {",1)[1])
     (evidence/"temporary-contract.kt").write_text(dest.read_text())
-    (evidence/"build-overlay.diff").write_text(run(["git","diff","--","app/build.gradle.kts"]).stdout)
+    # Explicit receiver is semantically identical to the original implicit receiver.
+    # This is a temporary CI experiment, not a tracked product modification.
+    decoration=Path("app/src/main/java/com/myanmar/ledger2d/feature/main/CherryReportDecoration.kt")
+    original_decoration=decoration.read_text()
+    old="return background(Brush.verticalGradient(listOf(upper, base, lower)))"
+    new="return this.background(Brush.verticalGradient(listOf(upper, base, lower)))"
+    assert original_decoration.count(old)==1
+    decoration.write_text(original_decoration.replace(old,new,1))
+    (evidence/"build-overlay.diff").write_text(run(["git","diff","--","app/build.gradle.kts",str(decoration)]).stdout)
 
 def compare():
     original=Path("u1/upgrade-evidence")
@@ -80,6 +88,42 @@ def compare():
     before=json.loads((original/"summary.json").read_text())
     after=json.loads((current/"summary.json").read_text())
     checks={}
+    import difflib
+    from collections import defaultdict
+    def coordinates(text):
+        result=defaultdict(set)
+        for line in text.splitlines():
+            m=re.match(r"^[\s|]*[+\\]---\s+([\w.\-]+:[\w.\-]+)(?::([^\s]+))?(?:\s+->\s+([^\s]+))?",line)
+            if m and (m[3] or m[2]):
+                version=m[3] or m[2]
+                if version.startswith("{"):
+                    resolved=re.search(r"->\s*([^\s]+)",line)
+                    if not resolved: continue
+                    version=resolved[1]
+                result[m[1]].add(version)
+        return {k:sorted(v) for k,v in result.items()}
+    expected={
+        "com.google.ai.edge.litertlm:litertlm-android":"0.18.0",
+        "com.google.code.gson:gson":"2.14.0",
+        "com.google.errorprone:error_prone_annotations":"2.48.0",
+        "org.jetbrains.kotlin:kotlin-reflect":"2.4.0",
+        "org.jetbrains.kotlin:kotlin-stdlib":"2.4.0",
+        "org.jetbrains.kotlin:kotlin-stdlib-common":"2.4.0",
+        **{"org.jetbrains.kotlinx:kotlinx-coroutines-"+k:"1.11.0" for k in
+           ("android","bom","core","core-jvm","test","test-jvm")}
+    }
+    deltas={}
+    for f in sorted(current.glob("deps-*.txt")):
+        old=(original/f.name).read_text()
+        new=f.read_text()
+        a,b=coordinates(old),coordinates(new)
+        delta={k:[a.get(k,[]),b.get(k,[])] for k in sorted(a.keys()|b.keys()) if a.get(k)!=b.get(k)}
+        deltas[f.name]=delta
+        checks[f.name+"_expected_deltas_only"]=all(k in expected and values[1]==[expected[k]] for k,values in delta.items())
+        checks[f.name+"_exact_runtime"]=b.get("com.google.ai.edge.litertlm:litertlm-android")==["0.18.0"]
+        (evidence/(f.stem+".diff")).write_text("".join(difflib.unified_diff(old.splitlines(True),new.splitlines(True),fromfile="U1",tofile="U4")))
+    assert len(deltas)==6
+    write("dependency-deltas.json",deltas)
     for v,count in (("debug",1384),("release",1381)):
         checks[v+"_tests_exact"]=json.loads((original/f"test-cases-{v}.json").read_text())==json.loads((current/f"test-cases-{v}.json").read_text())
         checks[v+"_test_count"]=after[v]["passed"]==count and all(after[v][k]==0 for k in ("failure","error","skipped"))
