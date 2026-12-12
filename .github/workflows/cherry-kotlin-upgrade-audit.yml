@@ -23,7 +23,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --exit-code "$CHERRY_BASELINE_SHA" HEAD -- . ':!docs/cherry-kotlin-upgrade-master-plan-from-2204.md' ':!docs/cherry-kotlin-upgrade-status.md' ':!.github/workflows/cherry-kotlin-upgrade-audit.yml' ':!tools/cherry-upgrade-audit/collect.py'
+          git diff --exit-code "$CHERRY_BASELINE_SHA" HEAD -- . ':!docs/cherry-kotlin-upgrade-master-plan-from-2204.md' ':!docs/cherry-kotlin-upgrade-status.md' ':!.github/workflows/cherry-kotlin-upgrade-audit.yml' ':!tools/cherry-upgrade-audit/collect.py' ':!tools/cherry-upgrade-audit/capture-orbs.init.gradle'
           mkdir -p upgrade-evidence
           git rev-parse HEAD > upgrade-evidence/commit.txt
           git rev-parse "$CHERRY_BASELINE_SHA" > upgrade-evidence/baseline.txt
@@ -56,6 +56,9 @@ jobs:
       - name: Original release tests, lint and unsigned APK
         shell: bash
         run: ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease 2>&1 | tee upgrade-evidence/release-build.log
+      - name: Capture actual Gradle generator outputs
+        shell: bash
+        run: ./gradlew --no-daemon --rerun-tasks --init-script tools/cherry-upgrade-audit/capture-orbs.init.gradle :app:captureCherryUpgradeOrbEvidence
       - name: Collect and verify baseline evidence
         shell: bash
         run: python3 tools/cherry-upgrade-audit/collect.py

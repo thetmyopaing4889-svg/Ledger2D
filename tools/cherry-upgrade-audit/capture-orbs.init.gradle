@@ -1,0 +1,31 @@
+// Audit-only Gradle init script: resolve outputs via existing registered tasks.
+// No modifications to the application build script, resource generator or APK.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    app.tasks.register('captureCherryUpgradeOrbEvidence') {
+        def variants = ['debug', 'release']
+        def names = ['cherry_rule_ruby.png', 'cherry_rule_rose.png', 'cherry_rule_pearl.png']
+        def generators = variants.collect { v -> app.tasks.named("generate${v.capitalize()}CherryRuleOrbs") }
+        dependsOn generators
+        doLast {
+            variants.eachWithIndex { v, i ->
+                def generator = generators[i].get()
+                def roots = generator.outputs.files.files
+                println("CHERRY_ORB_OUTPUT ${v}: ${roots}")
+                def dest = new File(gradle.rootProject.projectDir, "upgrade-evidence/generated-orbs/${v}")
+                dest.mkdirs()
+                names.each { name ->
+                    def candidates = roots.collectMany { root ->
+                        root.isDirectory() ? app.fileTree(root).matching { include "**/${name}" }.files.toList() :
+                            (root.isFile() && root.name == name ? [root] : [])
+                    }.unique()
+                    if (candidates.size() != 1) {
+                        throw new GradleException("Expected one ${v}/${name}; found ${candidates}; declared roots ${roots}")
+                    }
+                    java.nio.file.Files.copy(candidates[0].toPath(), new File(dest, name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    println("CHERRY_ORB_CAPTURE ${v}/${name}: ${candidates[0]}")
+                }
+            }
+        }
+    }
+}

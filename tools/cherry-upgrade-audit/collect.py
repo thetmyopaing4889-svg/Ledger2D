@@ -2,6 +2,8 @@
 import hashlib
 import json
 import os
+import re
+import struct
 from pathlib import Path
 import shutil
 import subprocess
@@ -63,6 +65,14 @@ assert sdk_value, "Android SDK unavailable"
 sdk = Path(sdk_value)
 aapt = max((sdk / "build-tools").glob("*/aapt"), key=version_key)
 apksigner = max((sdk / "build-tools").glob("*/apksigner"), key=version_key)
+aapt2 = max((sdk / "build-tools").glob("*/aapt2"), key=version_key)
+orb_evidence = []
+orb_names = ("cherry_rule_ruby", "cherry_rule_rose", "cherry_rule_pearl")
+
+def png_size(data):
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR", "Not a PNG image"
+    return list(struct.unpack(">II", data[16:24]))
+
 for variant, expected in (("debug", "com.myanmar.ledger2d.messengerevidence"), ("release", "com.myanmar.ledger2d")):
     candidates = list((app / "build/outputs/apk" / variant).glob("*.apk"))
     assert len(candidates) == 1, candidates
@@ -79,15 +89,36 @@ for variant, expected in (("debug", "com.myanmar.ledger2d.messengerevidence"), (
         assert "android.permission.WRITE_SECURE_SETTINGS" in permissions
     else:
         (out / "debug-signature.txt").write_text(run([apksigner, "verify", "--verbose", "--print-certs", apk]))
+    # Inspect actual resource-table mapping, rather than guessing the APK path.
+    resources = run([aapt2, "dump", "resources", apk])
+    (out / f"{variant}-resources.txt").write_text(resources)
     with zipfile.ZipFile(apk) as z:
+        for name in orb_names:
+            generated = out / "generated-orbs" / variant / (name + ".png")
+            assert generated.is_file(), f"Missing captured generator output: {generated}"
+            # aapt2 lists a resource header, followed by configuration/file lines.
+            headers = list(re.finditer(r"(?m)^\s*resource\s+0x[0-9a-fA-F]+\s+[^\n]+", resources))
+            matches = [i for i, h in enumerate(headers) if re.search(r"(?:^|\s|:)drawable/" + name + r"(?=\s|$)", h.group(0))]
+            assert len(matches) == 1, f"{variant}: resource-table entry missing or ambiguous: {name}"
+            i = matches[0]
+            block = resources[headers[i].start():headers[i + 1].start() if i + 1 < len(headers) else len(resources)]
+            paths = sorted(set(re.findall(r"res/[^\s\"')]+\.png", block)))
+            assert len(paths) == 1, f"{variant}: expected one packaged PNG for {name}: {block}"
+            packaged = z.read(paths[0])
+            source_size = png_size(generated.read_bytes())
+            assert png_size(packaged) == source_size, f"{variant}: dimensions changed for {name}"
+            orb_evidence.append({"variant": variant, "name": name, "generated_sha256": sha(generated), "apk_path": paths[0], "apk_sha256": hashlib.sha256(packaged).hexdigest(), "dimensions": source_size})
         entries = sorted([{"name": x.filename, "size": x.file_size, "crc": x.CRC} for x in z.infolist()], key=lambda x: x["name"])
         assert not any(x["name"].endswith(".litertlm") for x in entries)
     write(f"{variant}-apk-entries.json", entries)
     summary[variant]["apk"] = {"file": apk.name, "bytes": apk.stat().st_size, "sha256": sha(apk), "package": expected}
 
-orbs = sorted((app / "build/generated/cherryRuleOrbs").rglob("*.png"))
-assert len(orbs) == 6, f"Expected three generated orb variants for each build variant: {orbs}"
-write("generated-orbs.json", [{"path": str(p), "sha256": sha(p)} for p in orbs])
+assert len(orb_evidence) == 6, orb_evidence
+for name in orb_names:
+    pair = [o for o in orb_evidence if o["name"] == name]
+    assert len(pair) == 2 and pair[0]["generated_sha256"] == pair[1]["generated_sha256"], f"Generator differs between variants: {pair}"
+write("generated-orbs.json", orb_evidence)
+summary["orb_resources_verified"] = len(orb_evidence)
 lint_files = sorted((app / "build/reports").glob("lint-results-*.xml"))
 summary["lint"] = {}
 for f in lint_files:
