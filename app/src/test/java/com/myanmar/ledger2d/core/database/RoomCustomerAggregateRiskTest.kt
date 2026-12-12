@@ -74,6 +74,12 @@ class RoomCustomerAggregateRiskTest {
             assertEquals(247_000L,hedge.baseline.worstLoss)
             assertEquals(2_988L,CustomerRiskPlanner()
                 .planForLossBudget(morning,80L,11_000L)!!.upstreamTotal)
+            val rounded = CustomerRiskPlanner(hedgeStep = 50L)
+                .planForLossBudget(morning,80L,11_000L)!!
+            assertEquals(3_000L, rounded.upstreamTotal)
+            assertEquals(0L, rounded.keptCash)
+            assertEquals(10_000L, rounded.worstLoss)
+            assertTrue(rounded.hedges.all { it.amount % 50L == 0L })
 
             val otherAgent=vm.aggregateAnalysis(agentB,day,DrawSession.MORNING)
             assertEquals(10_000L,otherAgent.totalBet)

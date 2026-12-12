@@ -57,7 +57,7 @@ internal fun CustomerRiskAnalysisWorkspace(
         val rate = vm.agentRateForDraw(agentId, date, session) ?: 0L
         val warnings = if (customerId == -1L) vm.customerLimitWarnings(agentId,date,session) else emptyList()
         val plan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            CustomerRiskPlanner().calculate(result, rate)
+            CustomerRiskPlanner(hedgeStep = 50L).calculate(result, rate)
         }
         val savedRates = vm.analysisSavedPayoutRates(agentId,customerId,date,session)
         value = RiskUiLoaded(result, plan, warnings, savedRates)
@@ -79,7 +79,7 @@ internal fun CustomerRiskAnalysisWorkspace(
         val data = loaded
         if (request != null && data != null) {
             val plan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                CustomerRiskPlanner().planForLossBudget(
+                CustomerRiskPlanner(hedgeStep = 50L).planForLossBudget(
                     data.source, data.decision.hedgeRate, request
                 )
             }

@@ -61,8 +61,9 @@ data class CustomerRiskDecision(
     val missingHedgeRate: Boolean,
 )
 
-/** Pure integer-math calculator; a 1-kyat hedge granularity is a modelling assumption. */
-class CustomerRiskPlanner {
+/** Read-only integer-math calculator; retain the original 1-MMK regression mode. */
+class CustomerRiskPlanner(private val hedgeStep: Long = 1L) {
+    init { require(hedgeStep == 1L || hedgeStep == 50L) }
     fun calculate(source: AnalysisResult, hedgeRate: Long): CustomerRiskDecision {
         val rows = source.scenarios.sortedBy { it.digit }
         // A customer can be deleted between UI selection and the repository read.
@@ -113,7 +114,8 @@ class CustomerRiskPlanner {
             planForStakeCap(id, pair.first, rows, source.totalBet, hedgeRate, pair.second)
         }.filter { plan -> seen.add(plan.hedges.map { it.digit to it.amount }) }
 
-        val guaranteed = findCheapestGuaranteed(rows, source.totalBet, hedgeRate)
+        val guaranteed = if (hedgeStep == 1L) findCheapestGuaranteed(rows, source.totalBet, hedgeRate)
+            else gridPlan(rows, source.totalBet, hedgeRate, null)
         return CustomerRiskDecision(baseline, rows, plans, guaranteed, false, hedgeRate, false)
     }
 
@@ -139,6 +141,7 @@ class CustomerRiskPlanner {
         val noHedge = evaluate("budget", "စိတ်ကြိုက်အရှုံးကန့်သတ်", rows, total,
             hedgeRate, emptyList()) ?: return null
         if (noHedge.worstLoss <= budget) return noHedge
+        if (hedgeStep != 1L) return gridPlan(rows, total, hedgeRate, budget)
 
         val minCap = rows.maxOf { row ->
             val excess = java.math.BigInteger.valueOf(row.payout)
@@ -238,10 +241,118 @@ class CustomerRiskPlanner {
                                 total: Long, rate: Long, cap: Long): RiskHedgePlan? {
         if (cap < 0L) return null
         val hedges = rows.mapNotNull { row ->
-            val amount = max(0L, row.stake - cap)
+            val amount = roundedWithinStake(max(0L, row.stake - cap), row.stake)
             if (amount > 0L) SuggestedHedge(row.digit, amount, row.stake) else null
         }
         return evaluate(id, title, rows, total, rate, hedges)
+    }
+
+    /** Round upward without overflow; the original stake is a hard upper bound. */
+    private fun roundedWithinStake(amount: Long, stake: Long): Long {
+        if (amount == 0L || hedgeStep == 1L) return amount
+        val maximum = stake - stake % hedgeStep
+        if (amount >= maximum) return maximum
+        return ((amount - 1L) / hedgeStep + 1L) * hedgeStep
+    }
+
+    /**
+     * Search legal monetary increments directly. For residual payout ceiling C,
+     * the cheapest hedge on a digit is step * ceil((payout-C)/(rate*step)).
+     * Its upper bound is floor(stake/step)*step. Every actual maximum
+     * residual payout is congruent to an original payout modulo rate*step.
+     * Within each residue class C + totalHedge(C) is convex: the slope changes
+     * sign when the active digit count falls to rate. Find affordability, then
+     * the minimum, then the rightmost feasible ceiling (minimum cost).
+     * A negative ceiling is legal when every outcome has negative liability.
+     * BigInteger avoids overflow in search bounds and rate*step.
+     */
+    private fun gridPlan(rows: List<DigitScenario>, total: Long, rate: Long,
+                         budget: Long?): RiskHedgePlan? {
+        val zero = java.math.BigInteger.ZERO
+        val one = java.math.BigInteger.ONE
+        fun bi(value: Long) = java.math.BigInteger.valueOf(value)
+        val step = bi(hedgeStep)
+        val stride = bi(rate).multiply(step)
+        val cash = bi(total)
+        val threshold = cash.add(bi(budget ?: 0L))
+        val payouts = rows.map { bi(it.payout) }
+        val maximums = rows.map { bi(it.stake / hedgeStep) }
+        val minimumCap = payouts.indices.maxOf { i ->
+            payouts[i].subtract(stride.multiply(maximums[i]))
+        }
+        // Division truncates toward zero; only a positive remainder needs +1.
+        fun ceilDiv(n: java.math.BigInteger, d: java.math.BigInteger): java.math.BigInteger {
+            val qr = n.divideAndRemainder(d)
+            return if (qr[1].signum() > 0) qr[0].add(one) else qr[0]
+        }
+        fun units(i: Int, cap: java.math.BigInteger): java.math.BigInteger =
+            ceilDiv(payouts[i].subtract(cap), stride).max(zero)
+        fun cost(cap: java.math.BigInteger): java.math.BigInteger? {
+            var sum = zero
+            for (i in rows.indices) {
+                val u = units(i, cap)
+                if (u > maximums[i]) return null
+                sum = sum.add(u.multiply(step))
+                if (sum > cash) return null
+            }
+            return sum
+        }
+        val classes = payouts.groupBy { it.mod(stride) }
+        var best: RiskHedgePlan? = null
+        for ((residue, group) in classes) {
+            val start = ceilDiv(minimumCap.subtract(residue), stride)
+            val end = group.maxOrNull()!!.subtract(residue).divide(stride)
+            if (start > end) continue
+            fun ceiling(q: java.math.BigInteger) = residue.add(q.multiply(stride))
+            if (cost(ceiling(end)) == null) continue
+            var lo = start
+            var hi = end
+            while (lo < hi) {
+                val mid = lo.add(hi.subtract(lo).shiftRight(1))
+                if (cost(ceiling(mid)) != null) hi = mid else lo = mid.add(one)
+            }
+            hi = end
+            while (lo < hi) {
+                val mid = lo.add(hi.subtract(lo).shiftRight(1))
+                val cap = ceiling(mid)
+                if (payouts.count { it > cap }.toLong() > rate) lo = mid.add(one)
+                else hi = mid
+            }
+            val peak = lo
+            fun feasible(q: java.math.BigInteger): Boolean {
+                val cap = ceiling(q)
+                val spent = cost(cap) ?: return false
+                val bound = cap.add(spent)
+                return if (budget == null) bound < threshold else bound <= threshold
+            }
+            if (!feasible(peak)) continue
+            lo = peak
+            hi = end
+            while (lo < hi) {
+                val mid = lo.add(hi.subtract(lo).add(one).shiftRight(1))
+                if (feasible(mid)) lo = mid else hi = mid.subtract(one)
+            }
+            val cap = ceiling(lo)
+            val hedges = rows.indices.mapNotNull { i ->
+                val amount = units(i, cap).multiply(step).toString().toLong()
+                if (amount == 0L) null else SuggestedHedge(rows[i].digit, amount, rows[i].stake)
+            }
+            val candidate = evaluate(
+                if (budget == null) "guaranteed" else "budget",
+                if (budget == null) "အမြတ်သေချာ" else "စိတ်ကြိုက်အရှုံးကန့်သတ်",
+                rows, total, rate, hedges
+            ) ?: continue
+            if (budget == null && candidate.worstProfit <= 0L) continue
+            if (budget != null && candidate.worstLoss > budget) continue
+            val prior = best
+            if (prior == null || candidate.upstreamTotal < prior.upstreamTotal ||
+                (candidate.upstreamTotal == prior.upstreamTotal &&
+                    (if (budget == null) candidate.worstProfit > prior.worstProfit
+                     else candidate.worstLoss < prior.worstLoss))) {
+                best = candidate
+            }
+        }
+        return best
     }
 
     private fun planForLiabilityCap(rows: List<DigitScenario>, total: Long, rate: Long,
@@ -259,6 +370,9 @@ class CustomerRiskPlanner {
 
     private fun evaluate(id: String, title: String, rows: List<DigitScenario>,
                          total: Long, rate: Long, hedges: List<SuggestedHedge>): RiskHedgePlan? {
+        if (hedgeStep != 1L && hedges.any {
+                it.amount <= 0L || it.amount % hedgeStep != 0L || it.amount > it.originalStake
+            }) return null
         val hedgeByDigit = hedges.associate { it.digit to it.amount }
         val upstream = hedges.fold(0L) { sum, hedge -> Math.addExact(sum, hedge.amount) }
         if (upstream > total) return null

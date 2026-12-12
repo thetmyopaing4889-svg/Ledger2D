@@ -197,7 +197,7 @@ fun CustomerRiskReviewResults(
                      else vm.analysis(customerId, date, session)
         val rate = vm.agentRateForDraw(agentId, date, session) ?: 0L
         val decision = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            CustomerRiskPlanner().calculate(source, rate)
+            CustomerRiskPlanner(hedgeStep = 50L).calculate(source, rate)
         }
         val rates = vm.analysisSavedPayoutRates(agentId, customerId, date, session)
         val warnings = if (customerId == -1L) vm.customerLimitWarnings(agentId, date, session) else emptyList()
@@ -223,7 +223,7 @@ fun CustomerRiskReviewResults(
         val requested = budgetAmount
         if (requested != null && data != null) {
             val plan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                CustomerRiskPlanner().planForLossBudget(data.source, data.decision.hedgeRate, requested)
+                CustomerRiskPlanner(hedgeStep = 50L).planForLossBudget(data.source, data.decision.hedgeRate, requested)
             }
             value = BudgetLoad(requested, plan)
         }
