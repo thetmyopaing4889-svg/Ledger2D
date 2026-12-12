@@ -1,0 +1,89 @@
+name: Cherry Kotlin U3 security and device QA preparation
+on:
+  push:
+    branches: [upgrade/cherry-kotlin-from-2204-20261212]
+    paths:
+      - '.github/workflows/cherry-kotlin-upgrade-u3.yml'
+      - 'tools/cherry-upgrade-u3/**'
+      - 'docs/cherry-kotlin-u3-device-security-checklist.md'
+      - 'docs/cherry-kotlin-upgrade-master-plan-from-2204.md'
+      - 'docs/cherry-kotlin-upgrade-status.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  u3:
+    if: github.ref == 'refs/heads/upgrade/cherry-kotlin-from-2204-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      CHERRY_VERSION_CODE: ${{ 30000 + github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Guard product source and build files against U1 checkpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code b89d27e7ddf63a07c13993815ef2ad680af61977 HEAD -- app/ gradle/ gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
+          mkdir -p u3-evidence
+          git rev-parse HEAD > u3-evidence/commit.txt
+          git rev-parse b89d27e7ddf63a07c13993815ef2ad680af61977 > u3-evidence/u1-source-checkpoint.txt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Run Smart Setup static security boundary audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/cherry-upgrade-u3/security-audit.py . u3-evidence/security-audit.json
+      - name: Run both variants, lint and assemble
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest lintDebug lintRelease assembleDebug assembleRelease 2>&1 | tee u3-evidence/build.log
+      - name: Verify QA debug APK package, version and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -d "$sdk/platforms/android-35"
+          apksigner="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$sdk/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          test -x "$aapt"
+          debug_apk="app/build/outputs/apk/debug/app-debug.apk"
+          release_apk="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$debug_apk"
+          test -s "$release_apk"
+          "$apksigner" verify --verbose "$debug_apk"
+          badging="$("$aapt" dump badging "$debug_apk")"
+          grep -F "name='com.myanmar.ledger2d.messengerevidence'" <<< "$badging"
+          grep -F "versionCode='$CHERRY_VERSION_CODE'" <<< "$badging"
+          sha256sum "$debug_apk" "$release_apk" | tee u3-evidence/apk-sha256.txt
+          printf '%s\n' "$badging" > u3-evidence/debug-badging.txt
+          echo "Debug APK is an isolated QA package; release APK remains unsigned."
+      - name: Upload U3 audit and test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cherry-kotlin-u3-security-evidence
+          path: |
+            u3-evidence/
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/test-results/testReleaseUnitTest/*.xml
+            app/build/reports/lint-results-*.xml
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload isolated debug QA APK only
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cherry-kotlin-u3-debug-qa
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
