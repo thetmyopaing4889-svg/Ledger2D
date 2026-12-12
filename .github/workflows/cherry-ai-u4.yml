@@ -1,0 +1,102 @@
+name: Cherry AI Gate A and U4 compatibility
+on:
+  push:
+    branches: [feature/cherry-ai-from-2205-20261212]
+    paths:
+      - 'experiments/cherry-ai-probe/**'
+      - 'tools/cherry-ai-u4/**'
+      - '.github/workflows/cherry-ai-u4.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compatibility:
+    if: github.ref == 'refs/heads/feature/cherry-ai-from-2205-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      CHERRY_AUDIT_PHASE: U4-compile-only
+      CHERRY_VERSION_CODE: '2205'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Guard approved 2205 and U1 product files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code 4d17d85097f3f14f0f2f368e1b1e9076797b3255 HEAD -- app/ gradle/ gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
+          git diff --exit-code b89d27e7ddf63a07c13993815ef2ad680af61977 HEAD -- app/ gradle/ gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties
+          mkdir -p ai-evidence upgrade-evidence
+          git rev-parse HEAD > ai-evidence/commit.txt
+          chmod +x gradlew
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Locate Android SDK and ensure isolated probe platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -d "$sdk/platforms/android-35"
+          if [[ ! -d "$sdk/platforms/android-36" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+            test -x "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-36"
+          fi
+          test -d "$sdk/platforms/android-36"
+          java -version 2>&1 | tee ai-evidence/java.txt
+          ./gradlew --version | tee ai-evidence/gradle.txt
+      - name: Standalone pinned runtime compile and package only
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew -p experiments/cherry-ai-probe --no-daemon :app:dependencies --configuration debugRuntimeClasspath :app:assembleDebug 2>&1 | tee ai-evidence/standalone-build.log
+          python3 tools/cherry-ai-u4/audit.py standalone
+      - uses: actions/download-artifact@v4
+        with:
+          name: cherry-kotlin-u1-candidate-evidence
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48962217503
+          path: u1
+      - name: Apply temporary same-APK compile-only overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/cherry-ai-u4/audit.py overlay
+          for c in debugCompileClasspath debugRuntimeClasspath releaseCompileClasspath releaseRuntimeClasspath debugUnitTestRuntimeClasspath releaseUnitTestRuntimeClasspath; do
+            ./gradlew --no-daemon :app:dependencies --configuration "$c" > "upgrade-evidence/deps-$c.txt"
+            if grep -F ' FAILED' "upgrade-evidence/deps-$c.txt"; then exit 1; fi
+          done
+      - name: Original debug and release tests lint and assemble with exact AI runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug 2>&1 | tee ai-evidence/debug-build.log
+          ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease 2>&1 | tee ai-evidence/release-build.log
+          ./gradlew --no-daemon --rerun-tasks --init-script tools/cherry-upgrade-audit/capture-orbs.init.gradle :app:captureCherryUpgradeOrbEvidence
+          python3 tools/cherry-upgrade-audit/collect.py
+          python3 tools/cherry-ai-u4/audit.py compare
+      - name: Restore production workspace
+        if: always()
+        shell: bash
+        run: |
+          git restore -- app/build.gradle.kts
+          rm -f app/src/main/java/com/myanmar/ledger2d/ai/compatibility/RuntimeApiContract.kt
+          git diff --exit-code -- app/src app/build.gradle.kts
+      - name: Upload evidence only — not a phone APK or signed release
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cherry-ai-u4-compile-evidence
+          path: |
+            ai-evidence/
+            upgrade-evidence/
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/test-results/testReleaseUnitTest/*.xml
+            app/build/reports/lint-results-*.xml
+          if-no-files-found: warn
+          retention-days: 30
