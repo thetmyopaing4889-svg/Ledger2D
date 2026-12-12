@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
-      CHERRY_VERSION_CODE: '30001'
+      CHERRY_VERSION_CODE: '30002'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,6 +46,10 @@ jobs:
           set -euo pipefail
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest lintDebug lintRelease 2>&1 | tee u3-evidence/build.log
+          mkdir -p u3-evidence/baseline-test-results
+          cp -a app/build/test-results/testDebugUnitTest u3-evidence/baseline-test-results/
+          cp -a app/build/test-results/testReleaseUnitTest u3-evidence/baseline-test-results/
+          cp app/build/reports/lint-results-*.xml u3-evidence/baseline-test-results/
       - name: Apply temporary QA-only package isolation overlay
         shell: bash
         run: |
@@ -55,17 +59,21 @@ jobs:
           import difflib, hashlib, json, subprocess
           changes = {
               "app/build.gradle.kts": [
-                  ('applicationIdSuffix = ".messengerevidence"', 'applicationIdSuffix = ".u3qa"'),
-                  ('versionNameSuffix = "-messenger-evidence-test"', 'versionNameSuffix = "-kotlin-u3-qa"'),
+                  ('applicationIdSuffix = ".messengerevidence"', 'applicationIdSuffix = ".u3qa2"'),
+                  ('versionNameSuffix = "-messenger-evidence-test"', 'versionNameSuffix = "-kotlin-u3-qa2"'),
               ],
               "app/src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java": [
                   ('!"com.myanmar.ledger2d.messengerevidence".equals(packageName)',
-                   '!"com.myanmar.ledger2d.u3qa".equals(packageName)'),
+                   '!"com.myanmar.ledger2d.messengerevidence".equals(packageName)&&\n                        !"com.myanmar.ledger2d.u3qa2".equals(packageName)'),
+              ],
+              "app/src/main/java/com/myanmar/ledger2d/feature/main/ImportPermissionPolicy.kt": [
+                  ('applicationId == "com.myanmar.ledger2d.messengerevidence"',
+                   'applicationId == "com.myanmar.ledger2d.messengerevidence" ||\n            applicationId == "com.myanmar.ledger2d.u3qa2"'),
               ],
           }
           report = {"purpose":"CI-only isolated QA package; never committed to product source",
-                    "package":"com.myanmar.ledger2d.u3qa",
-                    "versionName":"1.0.0-kotlin-u3-qa",
+                    "package":"com.myanmar.ledger2d.u3qa2",
+                    "versionName":"1.0.0-kotlin-u3-qa2",
                     "changed_files":[]}
           patches=[]
           for name, pairs in changes.items():
@@ -86,20 +94,71 @@ jobs:
           assert sorted(names)==expected, f"unexpected workspace changes: {names}"
           setup=Path("app/src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java").read_text()
           gradle=Path("app/build.gradle.kts").read_text()
-          assert 'applicationIdSuffix = ".u3qa"' in gradle
-          assert 'versionNameSuffix = "-kotlin-u3-qa"' in gradle
+          assert 'applicationIdSuffix = ".u3qa2"' in gradle
+          assert 'versionNameSuffix = "-kotlin-u3-qa2"' in gradle
           assert '!"com.myanmar.ledger2d".equals(packageName)&&' in setup
-          assert '!"com.myanmar.ledger2d.u3qa".equals(packageName)' in setup
+          assert '!"com.myanmar.ledger2d.messengerevidence".equals(packageName)&&' in setup
+          assert '!"com.myanmar.ledger2d.u3qa2".equals(packageName)' in setup
+          policy=Path("app/src/main/java/com/myanmar/ledger2d/feature/main/ImportPermissionPolicy.kt").read_text()
+          assert 'applicationId == "com.myanmar.ledger2d.u3qa2"' in policy
+          assert '} else applicationId == "com.myanmar.ledger2d"' in policy
           assert 'shell:pm grant "+getPackageName()+" android.permission.WRITE_SECURE_SETTINGS' in setup
           Path("u3-evidence/qa-overlay.patch").write_text("".join(patches))
           Path("u3-evidence/qa-overlay.json").write_text(json.dumps(report,indent=2)+"\n")
           print(json.dumps(report,indent=2))
           PY
-      - name: Assemble isolated QA debug and unsigned release
+      - name: Test actual QA application ID and Import screen route
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon assembleDebug assembleRelease 2>&1 | tee -a u3-evidence/build.log
+          test_file=app/src/test/java/com/myanmar/ledger2d/feature/main/U3QaImportRouteTest.kt
+          test ! -e "$test_file"
+          cat > "$test_file" <<'KOTLIN'
+          package com.myanmar.ledger2d.feature.main
+          import com.myanmar.ledger2d.BuildConfig
+          import java.io.File
+          import org.junit.Assert.*
+          import org.junit.Test
+          class U3QaImportRouteTest {
+              @Test fun actualQaBuildExposesOriginalImportRoute() {
+                  assertTrue(BuildConfig.DEBUG)
+                  assertEquals("com.myanmar.ledger2d.u3qa2", BuildConfig.APPLICATION_ID)
+                  assertTrue(useDirectQuickEntry(true, 0L, BuildConfig.DEBUG, BuildConfig.APPLICATION_ID))
+                  assertFalse(useDirectQuickEntry(false, 0L, true, BuildConfig.APPLICATION_ID))
+                  assertFalse(useDirectQuickEntry(true, 1L, true, BuildConfig.APPLICATION_ID))
+                  assertFalse(useDirectQuickEntry(true, 0L, false, BuildConfig.APPLICATION_ID))
+                  assertFalse(useDirectQuickEntry(true, 0L, true, "com.myanmar.ledger2d.u3qa"))
+                  assertFalse(useDirectQuickEntry(true, 0L, true, "other.u3qa2"))
+                  assertTrue(useDirectQuickEntry(true, 0L, false, "com.myanmar.ledger2d"))
+                  val screen=File("src/main/java/com/myanmar/ledger2d/feature/main/Screens.kt").readText()
+                  assertTrue(screen.contains("if (useDirectQuickEntry(quickEntry, entryId,"))
+                  assertTrue(screen.contains("DirectQuickEntryScreen(vm,onBack)"))
+                  assertTrue(File("src/main/java/com/myanmar/ledger2d/feature/main/DirectPremiumInputBox.kt")
+                      .readText().contains("CherryImportAction(importEnabled,resuming,onImport)"))
+              }
+          }
+          KOTLIN
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug 2>&1 | tee u3-evidence/qa-build.log
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          p=Path("app/build/test-results/testDebugUnitTest/TEST-com.myanmar.ledger2d.feature.main.U3QaImportRouteTest.xml")
+          assert p.is_file(), "Actual QA route test did not run"
+          r=ET.parse(p).getroot()
+          assert int(r.attrib["tests"])==1
+          assert all(int(r.attrib.get(k,0))==0 for k in ("failures","errors","skipped"))
+          print("Actual QA Import route test PASS")
+          PY
+          cp "$test_file" u3-evidence/U3QaImportRouteTest.kt
+          rm "$test_file"
+      - name: Restore exact product sources before assembling release
+        shell: bash
+        run: |
+          set -euo pipefail
+          git restore -- app/build.gradle.kts app/src/main/java/com/myanmar/ledger2d/feature/main/ImportPermissionPolicy.kt app/src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java
+          git diff --exit-code b89d27e7ddf63a07c13993815ef2ad680af61977 HEAD -- app/ gradle/ gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
+          git diff --exit-code -- app/
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee -a u3-evidence/build.log
       - name: Verify isolated QA package, version and signature
         shell: bash
         run: |
@@ -116,9 +175,9 @@ jobs:
           test -s "$release_apk"
           "$apksigner" verify --verbose --print-certs "$debug_apk" | tee u3-evidence/debug-signature.txt
           badging="$("$aapt" dump badging "$debug_apk")"
-          grep -F "name='com.myanmar.ledger2d.u3qa'" <<< "$badging"
+          grep -F "name='com.myanmar.ledger2d.u3qa2'" <<< "$badging"
           grep -F "versionCode='$CHERRY_VERSION_CODE'" <<< "$badging"
-          grep -F "versionName='1.0.0-kotlin-u3-qa'" <<< "$badging"
+          grep -F "versionName='1.0.0-kotlin-u3-qa2'" <<< "$badging"
           if grep -q "com.myanmar.ledger2d.messengerevidence" <<< "$badging"; then
             echo "::error::QA package must not reuse the existing debug package."
             exit 1
@@ -131,7 +190,7 @@ jobs:
           sha256sum "$debug_apk" "$release_apk" | tee u3-evidence/apk-sha256.txt
           printf '%s\n' "$badging" > u3-evidence/debug-badging.txt
           printf '%s\n' "$release_badging" > u3-evidence/release-badging.txt
-          echo "QA APK package is isolated as com.myanmar.ledger2d.u3qa; release APK remains unsigned."
+          echo "QA2 APK has verified Import route and distinct package; release APK remains unsigned."
       - name: Upload U3 audit and test evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -148,7 +207,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: cherry-kotlin-u3-debug-qa-isolated
+          name: cherry-kotlin-u3-debug-qa2-import
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
