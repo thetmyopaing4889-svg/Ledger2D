@@ -1,0 +1,6 @@
+# Cherry Kotlin upgrade execution status
+
+2026-12-12 — U0 baseline reproducibility started from plan commit 13005f0ec8a26763c49d9e20c0e8a7cccb770d7f.
+Protected 2204: def3350963eb015f112490930ef2ff01ec46c7ae; original signed CI run 48921000190 (job 150459908557) completed successfully, both unit-test/lint/APK steps and package/signing/import permission verification passed. Original release public certificate SHA-256: 56B42A9D55455CCC2A37E5CED3C29234AD6BD6366CCE726415A8D5DEA81A72B7.
+This checkpoint adds only a branch-specific audit workflow, evidence collector and this status document. The workflow checks that every other file matches 2204; runs unchanged debug/release tasks without release signing credentials; stores test case names/outcomes, formula-audit outputs, generated Room v14 schema, resolved dependency graphs, lint issues, APK manifest/package/permissions/inventory, debug signature and generated orb hashes. It does not distribute a release APK. U0 release build is intentionally unsigned; signed upgrade is a separate owner-authorized gate. No real data or device test.
+U0: in progress until exact CI result and evidence verified. Original historical migration fixtures and physical-device checks may still have gaps. U1–U4: not started. Do not change toolchain before U0 acceptance or mix in AI.
