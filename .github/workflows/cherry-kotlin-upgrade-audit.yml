@@ -4,13 +4,12 @@ on:
     branches: [upgrade/cherry-kotlin-from-2204-20261212]
     paths:
       - '.github/workflows/cherry-kotlin-upgrade-audit.yml'
-      - 'tools/cherry-upgrade-audit/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   baseline:
-    if: github.ref == 'refs/heads/upgrade/cherry-kotlin-from-2204-20261212'
+    if: github.ref == 'refs/heads/upgrade/cherry-kotlin-from-2204-20261212' && github.sha == 'cf511bbf7529d5950ee23a6f6e9775d6a02b0240'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

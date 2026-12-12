@@ -7,7 +7,6 @@ on:
       - 'gradle/wrapper/gradle-wrapper.properties'
       - '.github/workflows/cherry-kotlin-upgrade-u1.yml'
       - 'tools/cherry-upgrade-audit/**'
-      - 'docs/cherry-kotlin-upgrade-*'
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +27,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p upgrade-evidence
           git diff --exit-code "$CHERRY_BASELINE_SHA" HEAD -- app/ settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
           python3 - <<'PY'
           import os, subprocess
