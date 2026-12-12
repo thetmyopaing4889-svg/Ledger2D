@@ -2,6 +2,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.*
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.awt.image.BufferedImage
 import javax.imageio.ImageIO
 import kotlin.math.roundToInt
@@ -102,7 +103,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+
     buildFeatures { compose = true; buildConfig = true }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -196,6 +197,14 @@ abstract class GenerateCherryRuleOrbs : DefaultTask() {
             }
             check(ImageIO.write(out,"png",dir.resolve("cherry_rule_"+variant+".png")))
         }
+    }
+}
+
+// Keep Kotlin bytecode aligned with the unchanged Java 17 target.
+// Kotlin 2.3+ requires the typed compilerOptions DSL; this changes no app logic.
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

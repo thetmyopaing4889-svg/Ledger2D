@@ -5,6 +5,7 @@ on:
     paths:
       - 'gradle/libs.versions.toml'
       - 'gradle/wrapper/gradle-wrapper.properties'
+      - 'app/build.gradle.kts'
       - '.github/workflows/cherry-kotlin-upgrade-u1.yml'
       - 'tools/cherry-upgrade-audit/**'
   workflow_dispatch:
@@ -28,10 +29,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p upgrade-evidence
-          git diff --exit-code "$CHERRY_BASELINE_SHA" HEAD -- app/ settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
+          git diff --exit-code "$CHERRY_BASELINE_SHA" HEAD -- app/src app/schemas settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
           python3 - <<'PY'
           import os, subprocess
           allowed = (
+              "app/build.gradle.kts",
               "gradle/libs.versions.toml",
               "gradle/wrapper/gradle-wrapper.properties",
               ".github/workflows/cherry-kotlin-upgrade-",
