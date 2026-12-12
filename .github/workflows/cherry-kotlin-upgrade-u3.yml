@@ -71,6 +71,19 @@ jobs:
                    'applicationId == "com.myanmar.ledger2d.messengerevidence" ||\n            applicationId == "com.myanmar.ledger2d.u3qa2"'),
               ],
           }
+          # Keep the original launcher/permission contract intact for the QA-only package.
+          # The exact original test already ran unchanged before this overlay.
+          catalog=Path("app/src/test/java/com/myanmar/ledger2d/feature/main/TwoDReaderCatalogTest.kt")
+          before=catalog.read_text()
+          old='if (gradle.contains("applicationIdSuffix = \\".messengerevidence\\"")) {'
+          new='if (gradle.contains("applicationIdSuffix = \\".messengerevidence\\"") || gradle.contains("applicationIdSuffix = \\".u3qa2\\"")) {'
+          assert before.count(old)==1, "Expected original launcher package contract"
+          after=before.replace(old,new,1)
+          anchor='            assertTrue(setup.contains("\\"com.myanmar.ledger2d.messengerevidence\\".equals(packageName)"))'
+          assert after.count(anchor)==1, "Expected original Smart Setup assertion"
+          after=after.replace(anchor,anchor+'\n            if (gradle.contains("applicationIdSuffix = \\".u3qa2\\"")) {\n                assertTrue(setup.contains("\\"com.myanmar.ledger2d.u3qa2\\".equals(packageName)"))\n            }',1)
+          # Reuse the existing checked overlay machinery, including the full diff.
+          changes[str(catalog)]=[(before,after)]
           report = {"purpose":"CI-only isolated QA package; never committed to product source",
                     "package":"com.myanmar.ledger2d.u3qa2",
                     "versionName":"1.0.0-kotlin-u3-qa2",
@@ -155,7 +168,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git restore -- app/build.gradle.kts app/src/main/java/com/myanmar/ledger2d/feature/main/ImportPermissionPolicy.kt app/src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java
+          git restore -- app/build.gradle.kts app/src/main/java/com/myanmar/ledger2d/feature/main/ImportPermissionPolicy.kt app/src/debug/java/com/myanmar/cherrydirectcapture/SmartSetupService.java app/src/test/java/com/myanmar/ledger2d/feature/main/TwoDReaderCatalogTest.kt
           git diff --exit-code b89d27e7ddf63a07c13993815ef2ad680af61977 HEAD -- app/ gradle/ gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
           git diff --exit-code -- app/
           ./gradlew --no-daemon assembleRelease 2>&1 | tee -a u3-evidence/build.log
