@@ -52,7 +52,8 @@ batch=read("app/src/debug/java/com/myanmar/cherrydirectcapture/BatchActivity.jav
 platform=read("app/src/debug/java/com/myanmar/cherrydirectcapture/DirectImportPlatform.kt")
 gradle=read("app/build.gradle.kts")
 calls=re.findall(r'adb\.(pair|connect)\(([^)]*)\)',smart)
-need(calls==[("pair",'"127.0.0.1",pairing,request.code'),("connect",'"127.0.0.1",connect)],f"ADB must use loopback only; got {calls}")
+expected_calls=[("pair", '"127.0.0.1",pairing,request.code'), ("connect", '"127.0.0.1",connect')]
+need(calls==expected_calls,f"ADB must use loopback only; got {calls}")
 need("setHostAddress(" not in smart and "http://" not in smart and "https://" not in smart,"external host/URL added to Smart Setup")
 need("raw.length()>40" in request and 'matches("[0-9]{6}")' in request,"six-digit code validation missing")
 need('matches("[0-9]{1,5}")' in request and "p>0&&p<=65535&&n>0&&n<=65535&&p!=n" in request,"port validation missing")
