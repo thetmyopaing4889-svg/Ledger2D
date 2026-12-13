@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           TEST_ADMIN_SECRET="$(printf 'a%.0s' {1..64})"
-          printf 'DEV_GATEWAY_ENABLED=true\\nFREE_ACCOUNTS_CONFIRMED=true\\nOWNER_ADMIN_SECRET=%s\\n' "$TEST_ADMIN_SECRET" > .dev.vars
+          printf 'DEV_GATEWAY_ENABLED=true\nFREE_ACCOUNTS_CONFIRMED=true\nOWNER_ADMIN_SECRET=%s\n' "$TEST_ADMIN_SECRET" > .dev.vars
           wrangler dev --local --ip 127.0.0.1 --port 8787 --inspector-port 9230 --persist-to "$RUNNER_TEMP/cherry-gateway-runtime-state" > "$RUNNER_TEMP/cherry-gateway-runtime.log" 2>&1 &
           WORKER_PID=$!
           cleanup() {
