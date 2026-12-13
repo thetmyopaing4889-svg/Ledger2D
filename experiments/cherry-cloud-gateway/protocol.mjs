@@ -62,7 +62,7 @@ export function classifyHttp(status) {
 
 export function classifyCloudflareError(error) {
   const raw = error?.code ?? error?.cause?.code ?? error?.error?.code;
-  const code = typeof raw === "number" || (typeof raw === "string" && /^\\d+$/.test(raw)) ? Number(raw) : NaN;
+  const code = typeof raw === "number" || (typeof raw === "string" && /^\d+$/.test(raw)) ? Number(raw) : NaN;
   // Documented Workers AI codes: 3036 daily allocation, 3040 capacity,
   // 3007 timeout, 3008 aborted.
   if (code === 3036) return "quota_exhausted";
