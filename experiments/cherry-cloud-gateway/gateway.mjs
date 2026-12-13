@@ -1,7 +1,7 @@
 // B1b development gateway. Real provider traffic disabled unless explicitly enabled
 // after account review; this file has no credentials and is not automatically deployed.
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback} from "./protocol.mjs";
-import {SecurityGate,durableAtomic,digestSecret} from "./security.mjs";
+import {SecurityGate,durableAtomic} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
@@ -12,10 +12,18 @@ const statusOf=c=>({unauthorized:401,consent_required:403,invalid_request:400,in
   quota_exhausted:429,busy:409,duplicate_request:409,device_limit:409,rate_limited:429,
   disabled:503,state_unavailable:503,not_found:404,method_not_allowed:405,body_timeout:408}[c]??503);
 const bearer=r=>{const m=/^Bearer ([0-9a-f]{64})$/.exec(r.headers.get("Authorization")??"");requireOk(m,"unauthorized");return m[1];};
+// Generated owner secrets may contain uppercase letters, digits and punctuation.
+// Keep device credentials and pairing codes on their original strict hex contract.
+const OWNER_FORMAT=/^[\x21-\x7e]{16,256}$/;
+const ownerBearer=r=>{
+  const m=/^Bearer (.+)$/.exec(r.headers.get("Authorization")??"");
+  requireOk(m&&OWNER_FORMAT.test(m[1]),"unauthorized");
+  return m[1];
+};
 async function equalSecret(a,b){
-  if(!HEX.test(a??"")||!HEX.test(b??""))return false;
-  const x=await digestSecret(a),y=await digestSecret(b);
-  let d=0;for(let i=0;i<x.length;i++)d|=x.charCodeAt(i)^y.charCodeAt(i);return d===0;
+  if(typeof a!=="string"||typeof b!=="string"||!OWNER_FORMAT.test(a)||!OWNER_FORMAT.test(b))return false;
+  const [x,y]=await Promise.all([a,b].map(s=>crypto.subtle.digest("SHA-256",enc.encode(s)).then(v=>new Uint8Array(v))));
+  let d=0;for(let i=0;i<x.length;i++)d|=x[i]^y[i];return d===0;
 }
 function bounded(p,signal,ms,code){
   return new Promise((resolve,reject)=>{
@@ -92,7 +100,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,dead
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
       if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"){
-        requireOk(await equalSecret(bearer(r),ownerSecret),"unauthorized");
+        requireOk(await equalSecret(ownerBearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
         if(path==="/v1/pairing"){
           fields(v,Object.hasOwn(v,"diagnosticProvider")?["secondaryAllowed","diagnosticProvider"]:["secondaryAllowed"]);

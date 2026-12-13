@@ -140,3 +140,34 @@ test("static owner page has no credentials and remains behind gateway enable fla
  assert.equal((await gateway.fetch(req,{})).status,503);
  assert.equal(ownerPage(new Request("https://dev.example/owner",{method:"POST"})),null);
 });
+
+test("generated owner secrets work without changing hex device authentication",async()=>{
+ for(const admin of ["Ab9!zQ@7_kL#2xP$","G3n+Secret/With=Symbols_And-MixedCase!","A".repeat(96)+"!"]){
+  const f=await fixture(undefined,true,{ownerSecret:admin});
+  assert.equal((await f.send("devices",{},admin+"x")).status,401);
+  assert.equal((await f.send("devices",{})).status,401);
+  assert.equal((await f.send("devices",{},admin)).status,200);
+  const paired=await f.send("pairing",{secondaryAllowed:false,diagnosticProvider:"cloudflare"},admin);
+  assert.equal(paired.status,200);
+  const {pairing}=await paired.json();assert.match(pairing,/^[0-9a-f]{64}$/);
+  const enrolled=await f.send("enroll",{pairing});assert.equal(enrolled.status,200);
+  const d=await enrolled.json();assert.match(d.credential,/^[0-9a-f]{64}$/);
+  assert.equal((await f.send("enroll",{pairing})).status,401);
+  assert.equal((await f.send("chat",{request:base,consent},admin,d.deviceId)).status,401);
+  assert.equal((await f.send("revoke",{deviceId:d.deviceId},admin)).status,200);
+  assert.equal((await f.send("chat",{request:base,consent},d.credential,d.deviceId)).status,401);
+  assert.deepEqual(f.calls,[]);
+ }
+ for(const admin of ["short-secret","with spaces in the secret","a".repeat(257)]){
+  const f=await fixture(undefined,true,{ownerSecret:admin});
+  assert.equal((await f.send("devices",{},admin)).status,401);
+ }
+});
+test("owner console does not truncate existing generated secrets and explains invalid format",async()=>{
+ const page=await ownerPage(new Request("https://dev.example/owner")).text();
+ assert.ok(!page.includes('maxlength="64"'));
+ const script=await ownerPage(new Request("https://dev.example/owner.js")).text();
+ assert.ok(script.includes("16–256 printable ASCII characters"));
+ assert.ok(script.includes("Owner secret did not match"));
+ assert.ok(script.includes('if(!/^[0-9a-f]{64}$/.test(r.pairing))'));
+});
