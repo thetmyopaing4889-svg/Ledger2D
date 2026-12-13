@@ -1,0 +1,22 @@
+name = "cherry-ai-gateway-dev"
+main = "gateway.mjs"
+compatibility_date = "2026-12-13"
+workers_dev = false
+
+[vars]
+DEV_GATEWAY_ENABLED = "false"
+FREE_ACCOUNTS_CONFIRMED = "false"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "GATEWAY_STATE"
+class_name = "CherryGatewayState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CherryGatewayState"]
+
+[observability]
+enabled = false

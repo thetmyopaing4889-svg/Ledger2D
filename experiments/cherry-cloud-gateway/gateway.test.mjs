@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHandler,providers} from "./gateway.mjs";
+import {SecurityGate,randomSecret} from "./security.mjs";
+import {ProtocolError} from "./protocol.mjs";
+const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
+const encoder=new TextEncoder();
+const frame=(content,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta:{content},finish_reason}]})+"\n\n";
+function stream(s){return new ReadableStream({start(c){c.enqueue(encoder.encode(s));c.close();}});}
+const ok=()=>stream(frame("ချယ်ရီ")+frame("","stop")+"data: [DONE]\n\n");
+const consent={version:1,cloudflare:true,groq:true,scope:"synthetic-development-only"};
+async function fixture(open=async()=>ok(),enabled=true,opts={}){
+ let state,attempts=0;
+ const gate=new SecurityGate(cb=>{const r=cb(structuredClone(state));state=structuredClone(r.state);return r.value;});
+ const admin=randomSecret(),calls=[];
+ const h=createHandler({gate,ownerSecret:admin,enabled,open:async(...args)=>{calls.push(args[0]);return open(...args);},
+  throttle:()=>{if(++attempts>5)throw new ProtocolError("rate_limited");},...opts});
+ const send=(path,data,token,device,signal)=>h(new Request("https://dev.example/v1/"+path,{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(device?{"X-Cherry-Device":device}:{})},body:JSON.stringify(data),signal}));
+ const d=await gate.enroll(await gate.issuePairing(true));
+ const chat=(c=consent,r=base,signal)=>send("chat",{request:r,consent:c},d.credential,d.deviceId,signal);
+ return {gate,h,send,chat,d,admin,calls,state:()=>state};
+}
+const events=async r=>(await r.text()).split("\n").filter(s=>s.startsWith("data: ")).map(s=>JSON.parse(s.slice(6)));
+test("disabled and unknown paths never invoke provider",async()=>{
+ const f=await fixture(undefined,false);assert.equal((await f.chat()).status,503);assert.deepEqual(f.calls,[]);
+ const g=await fixture();assert.equal((await g.send("unknown",{})).status,404);assert.deepEqual(g.calls,[]);
+});
+test("owner-only pairing, one-time enroll and global throttle",async()=>{
+ const f=await fixture();
+ assert.equal((await f.send("pairing",{secondaryAllowed:true},randomSecret())).status,401);
+ const r=await f.send("pairing",{secondaryAllowed:true},f.admin);assert.equal(r.status,200);
+ const {pairing}=await r.json();
+ assert.equal((await f.send("enroll",{pairing})).status,200);
+ for(let i=0;i<4;i++)assert.equal((await f.send("enroll",{pairing})).status,401);
+ assert.equal((await f.send("enroll",{pairing})).status,429);
+});
+test("auth and consent failures have zero upstream spend",async()=>{
+ const f=await fixture();
+ assert.equal((await f.send("chat",{request:base,consent},randomSecret(),f.d.deviceId)).status,401);
+ assert.equal((await f.chat({...consent,cloudflare:false})).status,403);
+ assert.equal((await f.chat({...consent,scope:"ledger"})).status,403);
+ assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,0);
+});
+test("normal stream releases lease, no-store, duplicate ID blocked",async()=>{
+ const f=await fixture(),r=await f.chat();assert.equal(r.headers.get("Cache-Control"),"no-store");
+ const e=await events(r);assert.equal(e.at(-1).status,"complete");assert.equal(e[0].text,"ချယ်ရီ");
+ assert.equal(f.state().lease,null);assert.equal((await f.chat()).status,409);assert.deepEqual(f.calls,["cloudflare"]);
+});
+test("confirmed pre-response 503 fallback exactly once, consent enforced",async()=>{
+ const open=async p=>{if(p==="cloudflare")throw new ProtocolError("upstream_unavailable");return ok();};
+ const f=await fixture(open);const e=await events(await f.chat());assert.equal(e.at(-1).status,"complete");
+ assert.deepEqual(f.calls,["cloudflare","groq"]);assert.equal(f.state().attempts.length,2);
+ const g=await fixture(open);assert.equal((await events(await g.chat({...consent,groq:false}))).at(-1).code,"upstream_unavailable");
+ assert.deepEqual(g.calls,["cloudflare"]);
+});
+test("ambiguous 429 and partial stream never fallback",async()=>{
+ const f=await fixture(async()=>{throw new ProtocolError("rate_limited");});
+ assert.equal((await events(await f.chat())).at(-1).code,"rate_limited");assert.equal(f.calls.length,1);
+ const g=await fixture(async()=>stream(frame("partial")));
+ const e=await events(await g.chat());assert.equal(e.at(-1).partial,true);assert.equal(g.calls.length,1);
+ assert.ok(g.state().lease);
+});
+test("deadline stops waiting and retains unknown upstream lease",async()=>{
+ const f=await fixture(async()=>new Promise(()=>{}),true,{firstMs:10,deadlineMs:100});
+ const e=await events(await f.chat());assert.equal(e.at(-1).code,"upstream_timeout");
+ assert.equal(f.calls.length,1);assert.ok(f.state().lease);
+});
+test("request cancel during generation never falls back",async()=>{
+ const f=await fixture(async()=>new ReadableStream({pull(){return new Promise(()=>{});}}),true,{firstMs:1000});
+ const a=new AbortController(),r=await f.chat(consent,base,a.signal);
+ setTimeout(()=>a.abort(),10);
+ const e=await events(r);assert.equal(e.at(-1).type,"canceled");assert.equal(f.calls.length,1);
+});
+test("owner revoke blocks next call",async()=>{
+ const f=await fixture();assert.equal((await f.send("revoke",{deviceId:f.d.deviceId},f.admin)).status,200);
+ assert.equal((await f.chat()).status,401);assert.deepEqual(f.calls,[]);
+});
+test("real adapter uses fixed Groq URL, rejects redirects and propagates HTTP category (mock fetch)",async()=>{
+ let called;
+ const open=providers({GROQ_API_KEY:"test-only"},async(url,init)=>{called={url,init};return new Response("",{status:503});});
+ await assert.rejects(()=>open("groq",{},new AbortController().signal),e=>e.code==="upstream_unavailable");
+ assert.equal(called.url,"https://api.groq.com/openai/v1/chat/completions");assert.equal(called.init.redirect,"error");
+});

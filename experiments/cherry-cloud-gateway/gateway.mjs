@@ -1,0 +1,217 @@
+// B1b development gateway. Real provider traffic disabled unless explicitly enabled
+// after account review; this file has no credentials and is not automatically deployed.
+import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,canFallback} from "./protocol.mjs";
+import {SecurityGate,durableAtomic,digestSecret} from "./security.mjs";
+const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
+const err=(code)=>new ProtocolError(code);
+const requireOk=(v,c)=>{if(!v)throw err(c);};
+const safeHeaders={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+const json=(v,status=200)=>Response.json(v,{status,headers:safeHeaders});
+const statusOf=c=>({unauthorized:401,consent_required:403,invalid_request:400,invalid_body:400,
+  quota_exhausted:429,busy:409,duplicate_request:409,device_limit:409,rate_limited:429,
+  disabled:503,state_unavailable:503,not_found:404,method_not_allowed:405,body_timeout:408}[c]??503);
+const bearer=r=>{const m=/^Bearer ([0-9a-f]{64})$/.exec(r.headers.get("Authorization")??"");requireOk(m,"unauthorized");return m[1];};
+async function equalSecret(a,b){
+  if(!HEX.test(a??"")||!HEX.test(b??""))return false;
+  const x=await digestSecret(a),y=await digestSecret(b);
+  let d=0;for(let i=0;i<x.length;i++)d|=x.charCodeAt(i)^y.charCodeAt(i);return d===0;
+}
+function bounded(p,signal,ms,code){
+  return new Promise((resolve,reject)=>{
+    if(signal?.aborted){reject(err("canceled"));return;}
+    let timer;
+    const abort=()=>end(reject,err("canceled"));
+    const end=(fn,value)=>{clearTimeout(timer);signal?.removeEventListener("abort",abort);fn(value);};
+    timer=setTimeout(()=>end(reject,err(code)),ms);
+    signal?.addEventListener("abort",abort,{once:true});
+    Promise.resolve(p).then(v=>end(resolve,v),e=>end(reject,e));
+  });
+}
+async function readJson(r){
+  requireOk((r.headers.get("Content-Type")??"").split(";")[0].trim().toLowerCase()==="application/json","invalid_body");
+  const size=r.headers.get("Content-Length");
+  requireOk(size===null||(/^\d+$/.test(size)&&Number(size)<=24000),"invalid_body");
+  requireOk(r.body,"invalid_body");
+  const reader=r.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+  let n=0,s="",complete=false;
+  const end=Date.now()+5000;
+  try{
+    while(true){
+      const v=await bounded(reader.read(),r.signal,Math.max(1,end-Date.now()),"body_timeout");
+      if(v.done){complete=true;break;}
+      n+=v.value.byteLength;requireOk(n<=24000,"invalid_body");
+      s+=decoder.decode(v.value,{stream:true});
+    }
+    s+=decoder.decode();
+    const obj=JSON.parse(s);requireOk(obj&&typeof obj==="object"&&!Array.isArray(obj),"invalid_body");return obj;
+  }catch(e){throw e instanceof ProtocolError?e:err("invalid_body");}
+  finally{if(!complete)void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{}}
+}
+function fields(v,keys){requireOk(Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),"invalid_request");}
+function safeCode(e){return e instanceof ProtocolError?e.code:"state_unavailable";}
+// Real adapters are not invoked by tests. Unknown binding exceptions are not
+// assumed to be safe fallback conditions. No raw error/response body logging.
+export function providers(env,fetcher=fetch){
+  return async(provider,payload,signal)=>{
+    if(provider==="cloudflare"){
+      requireOk(env.AI?.run,"disabled");
+      const result=await env.AI.run(MODELS.cloudflare,payload);
+      if(signal.aborted){if(result instanceof ReadableStream)void result.cancel().catch(()=>{});throw err("canceled");}
+      if(result instanceof ReadableStream)return result;
+      if(result instanceof Response){if(!result.ok){void result.body?.cancel().catch(()=>{});throw err(classifyHttp(result.status));}
+        requireOk(result.body,"unsupported_stream");return result.body;}
+      throw err("unsupported_stream");
+    }
+    requireOk(provider==="groq"&&typeof env.GROQ_API_KEY==="string"&&env.GROQ_API_KEY.length>0,"disabled");
+    const result=await fetcher("https://api.groq.com/openai/v1/chat/completions",{
+      method:"POST",redirect:"error",signal,headers:{Authorization:"Bearer "+env.GROQ_API_KEY,"Content-Type":"application/json"},
+      body:JSON.stringify(payload)
+    });
+    if(!result.ok){void result.body?.cancel().catch(()=>{});throw err(classifyHttp(result.status));}
+    requireOk(result.body&&(result.headers.get("Content-Type")??"").includes("text/event-stream"),"unsupported_stream");
+    return result.body;
+  };
+}
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+  // Active controls are local to the single account DO; persistent lease prevents
+  // overlap across recreation. Cancellation is best effort upstream.
+  const active=new Map();
+  return async function handle(r){
+    try{
+      const path=new URL(r.url).pathname;
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat"].includes(path),"not_found");
+      requireOk(r.method==="POST","method_not_allowed");
+      requireOk(enabled===true,"disabled");
+      if(path==="/v1/pairing"||path==="/v1/revoke"){
+        requireOk(await equalSecret(bearer(r),ownerSecret),"unauthorized");
+        const v=await readJson(r);
+        if(path==="/v1/pairing"){fields(v,["secondaryAllowed"]);return json({pairing:await gate.issuePairing(v.secondaryAllowed)});}
+        fields(v,["deviceId"]);requireOk(typeof v.deviceId==="string"&&HEX.test(v.deviceId),"invalid_request");
+        const result=await gate.revoke(v.deviceId);
+        for(const a of active.values())if(a.device===v.deviceId)a.abort.abort();
+        return json(result);
+      }
+      if(path==="/v1/enroll"){
+        // Account-wide throttle, persisted before validating the one-time code.
+        requireOk(typeof throttle==="function","state_unavailable");
+        await throttle();
+        const v=await readJson(r);fields(v,["pairing"]);
+        return json(await gate.enroll(v.pairing));
+      }
+      const credential=bearer(r),device=r.headers.get("X-Cherry-Device");
+      requireOk(HEX.test(device??""),"unauthorized");
+      const v=await readJson(r);fields(v,["request","consent"]);
+      requireOk(v.consent&&typeof v.consent==="object"&&!Array.isArray(v.consent),"consent_required");
+      fields(v.consent,["version","cloudflare","groq","scope"]);
+      requireOk(v.consent.version===1&&v.consent.cloudflare===true&&typeof v.consent.groq==="boolean"&&
+        v.consent.scope==="synthetic-development-only","consent_required");
+      const request=validateRequest(v.request);
+      requireOk(!r.signal.aborted,"canceled");
+      const lease=await gate.begin(device,credential,request,v.consent.groq);
+      const abort=new AbortController(),start=clock(),key=lease.leaseId;
+      active.set(key,{device,abort});
+      const cancel=()=>abort.abort();
+      r.signal.addEventListener("abort",cancel,{once:true});
+      if(r.signal.aborted)cancel();
+      let provider=lease.provider,visible=false,usage=null,reader=null,finished=false,releaseSafe=true;
+      const remaining=()=>Math.min(deadlineMs-(clock()-start),lease.expires-clock()-5000);
+      const envelope=()=>({version:1,requestId:request.requestId,taskId:request.taskId,provider,model:MODELS[provider]});
+      const wait=(p,ms,code)=>{
+        requireOk(remaining()>0,"upstream_timeout");
+        return bounded(p,abort.signal,Math.min(ms,remaining()),code);
+      };
+      async function* chunks(stream){
+        reader=stream.getReader();
+        try{
+          while(true){
+            const x=await wait(reader.read(),idleMs,"upstream_timeout");
+            if(x.done)break;
+            yield x.value;
+          }
+        }finally{
+          // Do not wait indefinitely on a provider's cancellation callback.
+          try{void reader.cancel().catch(()=>{});reader.releaseLock();}catch{}
+          reader=null;
+        }
+      }
+      async function* events(){
+        try{
+          for(let attempt=0;attempt<2;attempt++){
+            let stream,attemptError=null,opened=false;
+            try{
+              // If the binding has not returned a stream, timeout/cancel cannot
+              // prove remote inference stopped. Keep reservation/lease until expiry.
+              const opening=Promise.resolve().then(()=>{
+                requireOk(!abort.signal.aborted,"canceled");
+                return open(provider,buildPayload(provider,request),abort.signal);
+              });
+              opening.then(s=>{if(abort.signal.aborted||!releaseSafe)void s?.cancel?.().catch(()=>{});},()=>{});
+              try{stream=await wait(opening,firstMs,"upstream_timeout");opened=true;}
+              catch(e){if(e.code==="upstream_timeout"||e.code==="canceled")releaseSafe=false;throw e;}
+              const it=normalizeStream(provider,request,chunks(stream))[Symbol.asyncIterator]();
+              try{
+                let firstDeadline=clock()+firstMs,meaningful=false;
+                while(true){
+                  const next=await wait(it.next(),meaningful?idleMs:Math.max(1,firstDeadline-clock()),"upstream_timeout");
+                  if(next.done)break;
+                  const e=next.value;
+                  requireOk(!abort.signal.aborted,"canceled");
+                  if(e.type==="start")continue; // only expose chosen provider on output
+                  if(e.type==="error"){attemptError=e.code;break;}
+                  if(e.type==="text_delta"){visible=true;meaningful=true;}
+                  if(e.type==="usage"&&e.status==="actual")usage=e;
+                  if(e.type==="finish"){await gate.finish(key,provider,usage);finished=true;}
+                  yield e;
+                }
+              }finally{void it.return?.().catch(()=>{});}
+            }catch(e){attemptError=safeCode(e);if(opened&&(e.code==="upstream_timeout"||e.code==="canceled"))releaseSafe=false;}
+            if(finished)return;
+            if(attemptError&&releaseSafe&&!abort.signal.aborted&&remaining()>0&&!usage&&
+              canFallback({provider,code:attemptError,visible,toolStarted:false,canceled:false,secondaryAllowed:v.consent.groq})){
+              try{
+                await gate.fallback(key,{code:attemptError,visible,toolStarted:false,canceled:false});
+                provider="groq";usage=null;continue;
+              }catch(e){attemptError=safeCode(e);}
+            }
+            // An opened stream may still be computing remotely after local
+            // cancellation/error. Conservatively keep lease until expiry.
+            if(opened&&!finished)releaseSafe=false;
+            yield {...envelope(),type:abort.signal.aborted?"canceled":"error",code:abort.signal.aborted?"canceled":attemptError??"interrupted_stream",partial:visible};
+            return;
+          }
+        }finally{
+          abort.abort();if(reader)void reader.cancel().catch(()=>{});
+          if(!finished&&releaseSafe){try{await gate.finish(key,provider,usage);}catch{}}
+          active.delete(key);r.signal.removeEventListener("abort",cancel);
+        }
+      }
+      const iter=events();
+      const stream=new ReadableStream({
+        async pull(c){try{const x=await iter.next();if(x.done)c.close();else c.enqueue(enc.encode("data: "+JSON.stringify(x.value)+"\n\n"));}
+          catch{abort.abort();c.error(err("stream_error"));}},
+        async cancel(){abort.abort();try{await iter.return();}catch{}}
+      });
+      return new Response(stream,{headers:{...safeHeaders,"Content-Type":"text/event-stream; charset=utf-8"}});
+    }catch(e){const code=safeCode(e);return json({error:code},statusOf(code));}
+  };
+}
+// Private, account-scoped DO. No public access to state or internal lease methods.
+// No deployment is performed by this source/CI. Default configuration is disabled.
+export class CherryGatewayState {
+  constructor(ctx,env){
+    const atomic=durableAtomic(ctx.storage);
+    const throttle=()=>ctx.storage.transactionSync(()=>{
+      const now=Date.now(), prior=ctx.storage.kv.get("enrollment-attempts")??[];
+      const recent=prior.filter(t=>t>now-60000);
+      requireOk(recent.length<5,"rate_limited");recent.push(now);
+      ctx.storage.kv.put("enrollment-attempts",recent);
+    });
+    this.handle=createHandler({gate:new SecurityGate(atomic),open:providers(env),
+      ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
+  }
+  fetch(r){return this.handle(r);}
+}
+export default {fetch(r,env){
+  if(env.DEV_GATEWAY_ENABLED!=="true"||env.FREE_ACCOUNTS_CONFIRMED!=="true"||!env.GATEWAY_STATE)return json({error:"disabled"},503);
+  return env.GATEWAY_STATE.get(env.GATEWAY_STATE.idFromName("cherry-private-account-v1")).fetch(r);
+}};

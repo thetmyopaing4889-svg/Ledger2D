@@ -73,7 +73,8 @@ export class SecurityGate{
       return {revoked:true};
     });
   }
-  async begin(deviceId,credential,request){
+  async begin(deviceId,credential,request,secondaryConsent=true){
+    check(typeof secondaryConsent==='boolean','invalid_request');
     const r=validateRequest(request),hash=await digestSecret(credential);
     check(typeof deviceId==="string"&&hex64.test(deviceId),"unauthorized");
     const cf=reserveEstimate("cloudflare",r),g=reserveEstimate("groq",r);
@@ -85,11 +86,11 @@ export class SecurityGate{
       check(!s.lease,"busy");
       check(s.seen.length<200,"quota_exhausted");
       const provider=this.available(s,now,deviceId,"cloudflare",cf.units)?"cloudflare":
-        device.secondaryAllowed&&this.available(s,now,deviceId,"groq",g.units)?"groq":null;
+        device.secondaryAllowed&&secondaryConsent&&this.available(s,now,deviceId,"groq",g.units)?"groq":null;
       check(provider,"quota_exhausted");
       s.seen.push({device:deviceId,id:r.requestId,at:now});
       s.lease={id:leaseId,device:deviceId,requestId:r.requestId,taskId:r.taskId,
-        expires:now+LEASE,provider,secondaryAllowed:device.secondaryAllowed,groqUnits:g.units};
+        expires:now+LEASE,provider,secondaryAllowed:device.secondaryAllowed&&secondaryConsent,groqUnits:g.units};
       this.charge(s,now,deviceId,provider,provider==="cloudflare"?cf.units:g.units,leaseId);
       return {leaseId,provider,expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units};
     });

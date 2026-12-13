@@ -41,3 +41,7 @@ Owner approved proceeding after cloud amendment. Verified active branch and comp
 
 ## Cloud B1a — private authorization and reservation (2026-12-13)
 B0 run 49086949353 at 8e3074e9e958bd660ead02d95dd13e82c0fc2126 passed 8 tests, zero failures/skips (job 150994508489). Owner authorized continuation. Added isolated security/quota state contract and SQLite DO transaction adapter, tests and explicit remaining blockers (experiments/cherry-cloud-gateway/B1a.md). Public model eligibility, neuron rates, Groq limits and free SQLite DO support checked; actual owner account/usage unverified. No live dispatch, no HTTP/admin endpoint, no Android edits, no deployment. CI pending; Gate B remains in progress.
+
+
+## Cloud B1b — development gateway candidate (2026-12-13)
+B1a run 49087570187 at b7348e3890ea6ef1c7e4384bdcf28aa71f1cca58 passed 19/19 (job 150996508202). Owner authorized continuation. Added isolated Worker/DO handler, provider adapters, explicit per-request consent and mocked transport/security tests; config disabled by default, no deployed endpoint, secrets or production app change. CI pending. Real runtime/deployment, provider formats, free account verification and Android integration remain pending. Gate B in progress; see experiments/cherry-cloud-gateway/B1b.md.
