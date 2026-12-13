@@ -75,3 +75,14 @@ Owner supplied Groq Billing screenshot showing Free $0 Current Plan, following C
 
 ## Cloud B3a — narrow fallback-policy correction (2026-12-13)
 Run 49101158596 at 3d90891dae37ea563148a5dbee768ffaeb8e5380: Android probe passed; gateway offline tests 35/36, diagnostic Cloudflare-only test returned unauthorized instead of upstream_unavailable. Root cause: handler considered request-level Groq consent without checking the effective owner/device policy already computed atomically by SecurityGate.begin; fallback correctly rejected but replaced the original upstream error. Return effective secondaryAllowed on the internal lease and use it before attempting fallback; retain all existing state authorization and fallback checks. Extend regression tests for Cloudflare pin with both owner settings, auto with secondary denied, and lease consent combinations. No production Android source or Cloudflare settings/deployment changes. CI pending; no live provider calls until all gateway checks pass and remaining deployment prerequisites reviewed.
+
+
+## B3a — Dev Worker source deployment (2026-12-13)
+
+- Source: 2d0a1d67d913efadd83e22da4c416077e0ca0e05 on `feature/cherry-ai-from-2205-20261212`; deployed exact Gateway modules `gateway.mjs`, `protocol.mjs`, `security.mjs`, `owner.mjs`.
+- Cloudflare Worker: `cherry-ai-gateway-dev`, version 3 (`2dcb9944-eb56-4e50-96ba-ba252a82e6f4`), deployment `2ad20aee-a8c5-4ae1-b2e0-ab3b11d32eb9`, 100% of this isolated Dev Worker.
+- Safety verified after deployment: `DEV_GATEWAY_ENABLED=false`; `FREE_ACCOUNTS_CONFIRMED=false`; workers.dev and preview URLs disabled; no custom Worker routes; no inference requests made.
+- Existing AI binding, SQLite Durable Object namespace and both secret binding names (`OWNER_ADMIN_SECRET`, `GROQ_API_KEY`) were preserved. Secret values were not read or changed. Durable Object class code was unchanged; no migration was applied.
+- Observability and Logpush remain disabled. No production Android source, Build 2205, main branch, or other Worker was changed.
+- Validation evidence: CI run 49101821892 — Gateway/Protocol/Security 37/37, local Worker + SQLite DO smoke assertions passed, isolated Android probe unit tests/lint/debug APK build passed. Live provider inference and physical-device pairing remain untested.
+- Next gate: owner-approved temporary authenticated access to this Dev Worker for pairing/enrollment and synthetic-only provider tests. Do not enable either safety flag or public access without explicit authorization; no production rollout.
