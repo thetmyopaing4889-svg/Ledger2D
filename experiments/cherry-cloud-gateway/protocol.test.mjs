@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {MODELS,validateRequest,buildPayload,canFallback,classifyHttp,ssePayloads,normalizeStream} from "./protocol.mjs";
+const req={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"မင်္ဂလာပါ"}],maxTokens:512,effort:"simple"};
+const enc=new TextEncoder();
+async function* bytes(s,step=1){const a=enc.encode(s);for(let i=0;i<a.length;i+=step)yield a.slice(i,i+step);}
+async function collect(it){const a=[];for await(const x of it)a.push(x);return a;}
+const frame=x=>"data: "+JSON.stringify(x)+"\r\n\r\n";
+const done="data: [DONE]\r\n\r\n";
+const chunk=(delta,finish_reason=null)=>frame({choices:[{index:0,delta,finish_reason}]});
+test("pins selected providers, rejects arbitrary model/tools/system/role",()=>{
+  assert.equal(buildPayload("groq",req).model,MODELS.groq);
+  assert.equal(buildPayload("cloudflare",req).chat_template_kwargs.enable_thinking,false);
+  assert.equal(buildPayload("cloudflare",{...req,effort:"complex"}).chat_template_kwargs.enable_thinking,true);
+  assert.equal(buildPayload("groq",{...req,effort:"complex"}).reasoning_effort,"medium");
+  for(const extra of [{model:"other"},{tools:[]},{messages:[{role:"system",content:"x"}]},{maxTokens:Infinity},{effort:"huge"},{version:2}])
+    assert.throws(()=>validateRequest({...req,...extra}));
+  assert.throws(()=>buildPayload("other",req));
+});
+test("history preserved across providers, validates ordering and UTF8 byte bound",()=>{
+  const history=[...req.messages,{role:"assistant",content:"ချယ်ရီ"},{role:"user",content:"မှတ်မိလား"}];
+  assert.deepEqual(buildPayload("cloudflare",{...req,messages:history}).messages,
+    buildPayload("groq",{...req,messages:history}).messages);
+  assert.throws(()=>validateRequest({...req,messages:[{role:"user",content:"က".repeat(3000)}]}));
+  assert.throws(()=>validateRequest({...req,messages:[...req.messages,...req.messages,...req.messages]}));
+});
+test("only classified primary failures before content and with consent may fallback",()=>{
+  const a={provider:"cloudflare",code:"quota_exhausted",secondaryAllowed:true};
+  assert.equal(canFallback(a),true);
+  for(const x of [{visible:true},{toolStarted:true},{canceled:true},{secondaryAllowed:false},{provider:"groq"},{code:"upstream_auth"},{code:"rate_limited"}])
+    assert.equal(canFallback({...a,...x}),false);
+  assert.equal(classifyHttp(429),"rate_limited");
+  assert.equal(classifyHttp(503),"upstream_unavailable");
+});
+test("SSE handles split UTF8 and CRLF, comments and multi-line data",async()=>{
+  assert.deepEqual(await collect(ssePayloads(bytes(": comment\r\ndata: မြန်မာ\r\ndata: စာ\r\n\r\n"))),["မြန်မာ\nစာ"]);
+});
+for(const provider of Object.keys(MODELS)){
+  test(provider+" text streaming excludes reasoning, requires valid finish and done",async()=>{
+    const s=chunk({reasoning:"private"})+chunk({content:"ချယ်ရီ"})+
+      chunk({},"stop")+frame({choices:[],usage:{prompt_tokens:10,completion_tokens:5}})+done;
+    const events=await collect(normalizeStream(provider,req,bytes(s)));
+    assert.deepEqual(events.map(x=>x.type),["start","text_delta","usage","finish"]);
+    assert.equal(events[1].text,"ချယ်ရီ");
+    assert.equal(events[2].inputTokens,10);
+    assert.equal(events.at(-1).status,"complete");
+    assert.equal(JSON.stringify(events).includes("private"),false);
+  });
+}
+test("unframed, malformed, missing done and tool fragments never complete",async()=>{
+  for(const s of [
+    chunk({content:"x"})+chunk({},"stop"),
+    "data: invalid\n\n"+done,
+    "data: "+JSON.stringify({choices:[{delta:{content:"x"}}]}),
+    chunk({tool_calls:[{index:0,function:{arguments:"{"}}]})+done
+  ]){
+    const events=await collect(normalizeStream("groq",req,bytes(s,7)));
+    assert.equal(events.at(-1).type,"error");
+    assert.equal(events.some(x=>x.status==="complete"),false);
+  }
+});
+test("partial and length are not successful answers; legacy finish explicitly unknown",async()=>{
+  const partial=await collect(normalizeStream("groq",req,bytes(chunk({content:"x"}))));
+  assert.equal(partial.at(-1).partial,true);
+  const truncated=await collect(normalizeStream("groq",req,bytes(chunk({content:"x"},"length")+done)));
+  assert.equal(truncated.at(-1).status,"incomplete");
+  const legacy=await collect(normalizeStream("cloudflare",req,bytes(frame({response:"ချယ်ရီ"})+done)));
+  assert.equal(legacy.at(-1).reason,"unverified_terminal");
+  const empty=await collect(normalizeStream("groq",req,bytes(chunk({reasoning:"private"},"stop")+done)));
+  assert.equal(empty.at(-1).status,"incomplete");
+});
