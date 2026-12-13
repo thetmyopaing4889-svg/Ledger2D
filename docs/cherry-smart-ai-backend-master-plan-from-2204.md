@@ -1,5 +1,7 @@
 # Cherry Smart AI — Backend Master Plan
 
+> **2026-12-13 cloud migration amendment (owner review):** Read [Cloud Migration Master Plan](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) first. It explicitly supersedes local E4B/LiteRT inference, model management, offline AI and local-runtime gates for the proposed cloud-only product. All other approved requirements remain binding; original text below is retained for traceability, not an instruction to resume local AI. Build 2205 remains the protected baseline. No implementation/release authorized by this document revision.
+
 - Date: 2026-12-12
 - Status: Owner-approved backend requirements; implementation and device acceptance pending.
 - Baseline: Build 2204 (provisional final), successful Actions run 48921000190.

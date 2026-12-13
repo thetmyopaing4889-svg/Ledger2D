@@ -1,5 +1,7 @@
 # Cherry Smart AI — Integration & Implementation Master Plan
 
+> **2026-12-13 cloud migration amendment (owner review):** Read [Cloud Migration Master Plan](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) first. It explicitly supersedes local E4B/LiteRT inference, model management, offline AI and local-runtime gates for the proposed cloud-only product. All other approved requirements remain binding; original text below is retained for traceability, not an instruction to resume local AI. Build 2205 remains the protected baseline. No implementation/release authorized by this document revision.
+
 Date: 2026-12-12
 Status: implementation roadmap prepared at owner's request; documentation only. No product code, workflow, assets, runtime or model installed by this commit. Implementation and release remain separate gates.
 Baseline: Build 2204, successful Actions run 48921000190, commit def3350963eb015f112490930ef2ff01ec46c7ae.
