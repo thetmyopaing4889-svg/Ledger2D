@@ -283,7 +283,7 @@ class DeviceProbeActivity : Activity() {
                                 }, 240, TimeUnit.SECONDS)
                                 try {
                                     runBlocking {
-                                        conversation.sendMessageStream(prompt).collect { chunk ->
+                                        conversation.sendMessageAsync(prompt).collect { chunk ->
                                             val part = chunk.toString()
                                             if (part.isNotEmpty()) {
                                                 if (first < 0) first = SystemClock.elapsedRealtime() - began
