@@ -167,6 +167,9 @@ export function groqRateHeaders(headers,status){
     const tokens=pair("tokens"),requests=pair("requests");
     if(tokens)rate.minuteTokens=tokens;
     if(requests)rate.dayRequests=requests;
+    const quality=(name,value)=>value?"valid":
+      ["limit","remaining","reset"].every(k=>headers.has("x-ratelimit-"+k+"-"+name))?"invalid":"missing";
+    rate.headerStatus={minuteTokens:quality("tokens",tokens),dayRequests:quality("requests",requests)};
     if(status===429){
       const raw=headers.get("retry-after");
       // Missing/invalid Retry-After: avoid retry storms without claiming daily exhaustion.

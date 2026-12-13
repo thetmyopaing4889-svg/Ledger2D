@@ -215,3 +215,15 @@ test("provider daily request exhaustion is not confused with daily token cap",as
  f.advance(120001);
  assert.equal((await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"groq_day_requests_02"},true)).provider,"groq");
 });
+
+test("expired Groq observation remains visible but cannot block a subsequent request",async()=>{
+ const f=fixture(),d=await f.gate.enroll(await f.gate.issuePairing(true,"groq"));
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true);
+ f.gate.noteGroqRate(l.leaseId,{minuteTokens:{limit:8000,remaining:0,resetMs:2000},headerStatus:{minuteTokens:"valid",dayRequests:"missing"}});f.gate.finish(l.leaseId,"groq",null);
+ assert.equal(f.gate.groqUsageStatus().providerMinuteTokens.expired,false);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId:"groq_snapshot_test_01"},true),"quota_exhausted");
+ f.advance(2001);const q=f.gate.groqUsageStatus();assert.equal(q.providerMinuteTokens.expired,true);assert.equal(q.providerMinuteTokens.remaining,0);assert.equal(q.headerStatus.minuteTokens,"valid");
+ const m=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"groq_snapshot_test_02"},true);assert.equal(m.provider,"groq");
+ f.gate.noteGroqRate(m.leaseId,{headerStatus:{minuteTokens:"missing",dayRequests:"invalid"}});f.gate.finish(m.leaseId,"groq",null);
+ const z=f.gate.groqUsageStatus();assert.equal(z.providerMinuteTokens.expired,true);assert.equal(z.headerStatus.minuteTokens,"missing");
+});

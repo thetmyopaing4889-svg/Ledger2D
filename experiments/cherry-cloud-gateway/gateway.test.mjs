@@ -356,7 +356,7 @@ test("account usage routes to Groq before inference and owner status is private"
 
 test("Groq quota headers parse documented scopes, reject malformed values and use bounded 429 cooldown",()=>{
  const headers=new Headers({"x-ratelimit-limit-tokens":"8000","x-ratelimit-remaining-tokens":"7997","x-ratelimit-reset-tokens":"7.66s","x-ratelimit-limit-requests":"1000","x-ratelimit-remaining-requests":"998","x-ratelimit-reset-requests":"2m59.56s"});
- assert.deepEqual(groqRateHeaders(headers,200),{minuteTokens:{limit:8000,remaining:7997,resetMs:7660},dayRequests:{limit:1000,remaining:998,resetMs:179560}});
+ assert.deepEqual(groqRateHeaders(headers,200),{minuteTokens:{limit:8000,remaining:7997,resetMs:7660},dayRequests:{limit:1000,remaining:998,resetMs:179560},headerStatus:{minuteTokens:"valid",dayRequests:"valid"}});
  headers.set("retry-after","2");assert.equal(groqRateHeaders(headers,429).retryMs,2000);
  headers.set("x-ratelimit-remaining-tokens","9000");headers.set("retry-after","private text");assert.equal(groqRateHeaders(headers,429).minuteTokens,undefined);assert.equal(groqRateHeaders(headers,429).retryMs,60000);
  assert.deepEqual(groqRateHeaders(headers,403),{});
@@ -375,4 +375,10 @@ test("real adapter records allowed headers only and 429 stops further dispatch u
 test("Groq rate storage failure after dispatch remains an uncertain transport outcome",async()=>{
  const adapter=providers({GROQ_API_KEY:"synthetic-only"},async()=>new Response(ok(),{headers:{"Content-Type":"text/event-stream","x-ratelimit-limit-tokens":"8000","x-ratelimit-remaining-tokens":"1000","x-ratelimit-reset-tokens":"1s"}}));
  await assert.rejects(()=>adapter("groq",{},new AbortController().signal,()=>{throw Error("private state");}),e=>e.code==="upstream_transport_unknown");
+});
+
+test("quota header diagnostics distinguish missing and invalid without raw header values",()=>{
+ const missing=groqRateHeaders(new Headers(),200);assert.deepEqual(missing.headerStatus,{minuteTokens:"missing",dayRequests:"missing"});
+ const invalid=groqRateHeaders(new Headers({"x-ratelimit-limit-tokens":"8000","x-ratelimit-remaining-tokens":"private","x-ratelimit-reset-tokens":"1s"}),200);
+ assert.equal(invalid.headerStatus.minuteTokens,"invalid");assert.equal(invalid.minuteTokens,undefined);assert.ok(!JSON.stringify(invalid).includes("private"));
 });

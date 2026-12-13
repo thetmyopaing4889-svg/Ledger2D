@@ -50,9 +50,9 @@ export class SecurityGate{
       if(state.cfUsage&&state.cfUsage.day!==dayStart)delete state.cfUsage;
       if(state.cfRefreshAt!=null&&utcDayStart(state.cfRefreshAt)!==dayStart)delete state.cfRefreshAt;
       if(state.groqRate){
-        for(const k of ["minuteTokens","dayRequests"]){
-          if(state.groqRate[k]?.resetAt<=now)delete state.groqRate[k];
-        }
+        // Preserve the last observed snapshot after reset for owner diagnostics.
+        // Admission and reservation still check resetAt > now; expired values
+        // never block requests or represent current provider allowance.
         if(state.groqRate.retryAt<=now)delete state.groqRate.retryAt;
       }
       state.seen=state.seen.filter(x=>x.at>now-DAY);
@@ -205,6 +205,11 @@ export class SecurityGate{
           Number.isSafeInteger(v.resetMs)&&v.resetMs>=0&&v.resetMs<=DAY,"invalid_usage");
         next[k]={limit:v.limit,remaining:v.remaining,resetAt:now+Math.max(1000,v.resetMs),observedAt:now};
       }
+      if(rate.headerStatus!=null){
+        const allowed=["valid","missing","invalid"];
+        check(["minuteTokens","dayRequests"].every(k=>allowed.includes(rate.headerStatus[k])),"invalid_usage");
+        next.headerStatus={minuteTokens:rate.headerStatus.minuteTokens,dayRequests:rate.headerStatus.dayRequests,observedAt:now};
+      }
       if(rate.retryMs!=null){
         check(Number.isSafeInteger(rate.retryMs)&&rate.retryMs>=0&&rate.retryMs<=DAY,"invalid_usage");
         next.retryAt=Math.max(next.retryAt??0,now+Math.max(1000,rate.retryMs));
@@ -221,8 +226,9 @@ export class SecurityGate{
         dayReservedTokens:sum(all),daySafetyLimit:LIMITS.groqDay,
         minuteReservedTokens:sum(recent),minuteSafetyLimit:LIMITS.groqMinute,
         dayAttempts:all.length,minuteAttempts:recent.length,
-        providerMinuteTokens:s.groqRate?.minuteTokens??null,
-        providerDayRequests:s.groqRate?.dayRequests??null,
+        providerMinuteTokens:s.groqRate?.minuteTokens?{...s.groqRate.minuteTokens,expired:s.groqRate.minuteTokens.resetAt<=now}:null,
+        providerDayRequests:s.groqRate?.dayRequests?{...s.groqRate.dayRequests,expired:s.groqRate.dayRequests.resetAt<=now}:null,
+        headerStatus:s.groqRate?.headerStatus??null,
         retryAt:s.groqRate?.retryAt??null};
     });
   }

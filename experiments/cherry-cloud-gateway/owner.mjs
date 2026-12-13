@@ -37,13 +37,15 @@ el("usage").onclick=()=>run(async()=>{
 });
 el("groqUsage").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();const r=await call("/v1/groq-usage",{});
- const fmt=x=>x?x.remaining+" / "+x.limit+" (observed "+new Date(x.observedAt).toISOString()+", reset "+new Date(x.resetAt).toISOString()+")":"unavailable";
+ const fmt=x=>x?x.remaining+" / "+x.limit+" ("+(x.expired?"expired snapshot; not current":"last observed; not live")+"; observed "+new Date(x.observedAt).toISOString()+", reset "+new Date(x.resetAt).toISOString()+")":"no valid snapshot";
+ const hs=r.headerStatus;
+ const headerNote=hs?"; latest response headers: TPM "+hs.minuteTokens+", RPD "+hs.dayRequests+" at "+new Date(hs.observedAt).toISOString():"; latest response header status not recorded";
  status.textContent="Groq quota: local rolling 24h "+r.dayReservedTokens+" / "+r.daySafetyLimit+
  " tokens; local minute "+r.minuteReservedTokens+" / "+r.minuteSafetyLimit+
  "; provider minute token allowance "+fmt(r.providerMinuteTokens)+
  "; provider daily request allowance "+fmt(r.providerDayRequests)+
  "; retry after "+(r.retryAt?new Date(r.retryAt).toISOString():"none")+
- "; account daily tokens not reported by headers.";
+ headerNote+"; account daily tokens not reported by headers.";
 });
 el("diag").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();const r=await call("/v1/diagnose-groq",{});
