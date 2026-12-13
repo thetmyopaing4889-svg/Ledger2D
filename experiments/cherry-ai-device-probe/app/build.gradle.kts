@@ -7,11 +7,11 @@ android {
     namespace = "com.myanmar.cherry.aideviceprobe"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.myanmar.cherry.aideviceprobe"
+        applicationId = "com.myanmar.cherry.aideviceprobe.verify"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "gate-b1-test"
+        versionName = "gate-b1-verify"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions {

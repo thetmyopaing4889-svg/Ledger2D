@@ -39,6 +39,7 @@ class DeviceProbeActivity : Activity() {
         private const val MODEL_FILE = "gemma-4-E4B-it.litertlm"
         private const val MODEL_URL = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f30ee4d43294517a4ac93abd6163412f07f/gemma-4-E4B-it.litertlm"
         private const val PICK_MODEL = 51
+        private const val CHECK_MODEL = 52
     }
     private val work = Executors.newSingleThreadExecutor()
     private val control = Executors.newSingleThreadExecutor()
@@ -57,6 +58,7 @@ class DeviceProbeActivity : Activity() {
     private lateinit var start: Button
     private lateinit var stop: Button
     private lateinit var select: Button
+    private lateinit var checkFile: Button
     private lateinit var download: Button
     private lateinit var copy: Button
     private lateinit var delete: Button
@@ -73,7 +75,7 @@ class DeviceProbeActivity : Activity() {
         fun button(value: String, action: () -> Unit) = Button(this).apply {
             text = value; setOnClickListener { action() }; column.addView(this)
         }
-        label("Cherry AI • Gate B1\nTechnical test only • Gemma 4 E4B-it • LiteRT-LM 0.18.0")
+        label("Cherry AI • Gate B1 Verify\nTechnical test only • Gemma 4 E4B-it • LiteRT-LM 0.18.0")
         label("Synthetic prompts only. No ledger access or Internet permission. Model never loads at launch.")
         status = label(if (model.isFile) "Model present; hash will be checked before inference." else "Model not imported (3.66 GB).")
         download = button("Open pinned model download in browser") {
@@ -85,6 +87,12 @@ class DeviceProbeActivity : Activity() {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
             }
             startActivityForResult(intent, PICK_MODEL)
+        }
+        checkFile = button("Check downloaded file only • no copy") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+            }
+            startActivityForResult(intent, CHECK_MODEL)
         }
         delete = button("Delete probe model only") {
             if (!busy) android.app.AlertDialog.Builder(this).setMessage("Remove only this test app's private model copy?")
@@ -123,7 +131,7 @@ class DeviceProbeActivity : Activity() {
 
     private fun setBusy(value: Boolean) {
         busy = value
-        listOf(start, select, download, delete, backend, firstPrompt, followPrompt).forEach { it.isEnabled = !value }
+        listOf(start, select, checkFile, download, delete, backend, firstPrompt, followPrompt).forEach { it.isEnabled = !value }
         stop.isEnabled = value
         copy.isEnabled = !value && report.isNotEmpty()
     }
@@ -148,42 +156,71 @@ class DeviceProbeActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != PICK_MODEL || resultCode != RESULT_OK || busy) return
+        if (requestCode !in listOf(PICK_MODEL, CHECK_MODEL) || resultCode != RESULT_OK || busy) return
         val uri = data?.data ?: return
+        val verifyOnly = requestCode == CHECK_MODEL
+        report = ""
         stopRequested.set(false); setBusy(true)
-        status.text = "Importing and verifying model..."
+        status.text = if (verifyOnly) "Checking selected file (no copy)..." else "Importing and verifying model..."
         work.execute {
             val temp = File(noBackupFilesDir, "$MODEL_FILE.part")
             try {
                 if (temp.exists()) check(temp.delete()) { "Cannot remove interrupted import." }
-                check(StatFs(noBackupFilesDir.path).availableBytes >= MODEL_BYTES) { "Not enough space for private model copy." }
+                if (!verifyOnly) check(StatFs(noBackupFilesDir.path).availableBytes >= MODEL_BYTES) { "Not enough space for private model copy." }
                 val digest = MessageDigest.getInstance("SHA-256")
                 var total = 0L
                 var lastUpdate = 0L
+                var name = "(unknown)"
+                var declaredBytes = -1L
+                contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        if (!c.isNull(0)) name = c.getString(0)
+                        if (!c.isNull(1)) declaredBytes = c.getLong(1)
+                    }
+                }
                 val stream = contentResolver.openInputStream(uri) ?: error("Cannot open selected file.")
                 stream.use { input ->
-                    temp.outputStream().buffered().use { out ->
+                    (if (verifyOnly) null else temp.outputStream().buffered()).use { out ->
                         val buf = ByteArray(1024 * 1024)
                         while (true) {
                             check(!stopRequested.get()) { "Import canceled." }
                             val n = input.read(buf)
                             if (n < 0) break
                             total += n
-                            check(total <= MODEL_BYTES) { "Wrong file size." }
-                            digest.update(buf, 0, n); out.write(buf, 0, n)
+                            check(total <= MODEL_BYTES + 16L * 1024 * 1024) { "Selected file exceeds expected model size by more than 16 MiB. Verification stopped." }
+                            digest.update(buf, 0, n)
+                            if (out != null && total <= MODEL_BYTES) out.write(buf, 0, n)
                             if (SystemClock.elapsedRealtime() - lastUpdate > 500) {
                                 lastUpdate = SystemClock.elapsedRealtime()
                                 val percent = total * 100 / MODEL_BYTES
-                                ui { status.text = "Importing + hashing: $percent%" }
+                                ui { status.text = "Reading + hashing: $percent%" }
                             }
                         }
                     }
                 }
-                check(total == MODEL_BYTES && hex(digest.digest()) == MODEL_HASH) { "Size or SHA-256 mismatch. Existing copy retained." }
+                val actualHash = hex(digest.digest())
+                val sizeOk = total == MODEL_BYTES
+                val hashOk = actualHash == MODEL_HASH
+                val details = listOf(
+                    "File: $name",
+                    "Provider bytes: $declaredBytes",
+                    "Expected bytes: $MODEL_BYTES",
+                    "Read bytes: $total",
+                    "Size match: $sizeOk",
+                    "Expected SHA-256: $MODEL_HASH",
+                    "Actual SHA-256: $actualHash",
+                    "SHA-256 match: $hashOk"
+                ).joinToString("\n")
+                ui { report = details; diagnostics.text = details }
+                check(sizeOk && hashOk) { "Model verification failed. See exact values below. Existing copy retained." }
                 check(!stopRequested.get()) { "Import canceled." }
-                Files.move(temp.toPath(), model.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                verified = true
-                ui { status.text = "Exact E4B model verified. Ready to test offline." }
+                if (verifyOnly) {
+                    ui { status.text = "Downloaded file is VERIFIED. Import this same file to run AI." }
+                } else {
+                    Files.move(temp.toPath(), model.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    verified = true
+                    ui { status.text = "Exact E4B model verified. Ready to test offline." }
+                }
             } catch (e: Exception) {
                 ui { status.text = e.message ?: e.javaClass.simpleName }
             } finally {

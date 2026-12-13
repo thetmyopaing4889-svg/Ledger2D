@@ -42,7 +42,7 @@ jobs:
           align="$(find "$sdk/build-tools" -name zipalign -type f | sort -V | tail -1)"
           apk=experiments/cherry-ai-device-probe/app/build/outputs/apk/debug/app-debug.apk
           "$aapt" dump badging "$apk" | tee b1-evidence/badging.txt
-          grep -F "name='com.myanmar.cherry.aideviceprobe'" b1-evidence/badging.txt
+          grep -F "name='com.myanmar.cherry.aideviceprobe.verify'" b1-evidence/badging.txt
           "$aapt" dump permissions "$apk" | tee b1-evidence/permissions.txt
           if grep -E 'INTERNET|WRITE_SECURE_SETTINGS|BIND_ACCESSIBILITY_SERVICE|SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE' b1-evidence/permissions.txt; then exit 1; fi
           "$signer" verify --verbose --print-certs "$apk" | tee b1-evidence/signature.txt
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: cherry-ai-gate-b1-device-test
+          name: cherry-ai-gate-b1-verify-test
           path: experiments/cherry-ai-device-probe/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
