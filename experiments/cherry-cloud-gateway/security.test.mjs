@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {SecurityGate,reserveEstimate,randomSecret,durableAtomic,LIMITS} from "./security.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
-function fixture(){
- let state,now=1000000000;
+function fixture(start=1000000000){
+ let state,now=start;
  // Transactional fake: clone and commit only on success, no async interleaving.
  const atomic=cb=>{const r=cb(structuredClone(state));state=structuredClone(r.state);return r.value;};
  return {gate:new SecurityGate(atomic,()=>now),state:()=>state,advance:n=>now+=n};
@@ -118,4 +118,48 @@ test("lease returns effective fallback permission from owner policy and request 
   assert.equal(l.secondaryAllowed,expected);assert.equal(f.state().lease.secondaryAllowed,expected);
   f.gate.finish(l.leaseId,l.provider,null);
  }
+});
+
+test("confirmed Cloudflare daily exhaustion persists until UTC midnight, including no secondary consent",async()=>{
+ const day=86400000,f=fixture(day*100+day-60000),d=await device(f,true);
+ const l=await f.gate.begin(d.deviceId,d.credential,base,false);
+ assert.equal(f.gate.noteCloudflareQuota(l.leaseId).blockedUntil,day*101);
+ f.gate.finish(l.leaseId,"cloudflare",null);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_no_groq_0001"},false),"quota_exhausted");
+ const a=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_groq_0001"},true);
+ assert.equal(a.provider,"groq");f.gate.finish(a.leaseId,"groq",null);
+ f.advance(60000);
+ const b=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_new_day_0001"},true);
+ assert.equal(b.provider,"cloudflare");assert.equal(f.state().cloudflareBlockedUntil,undefined);
+ f.gate.finish(b.leaseId,"cloudflare",null);
+});
+test("Cloudflare estimated quota resets on UTC day, but cross-midnight inference is charged conservatively",async()=>{
+ const day=86400000,f=fixture(day*100+day-180000),d=await device(f,true);
+ const a=await f.gate.begin(d.deviceId,d.credential,base);
+ f.gate.finish(a.leaseId,"cloudflare",{inputTokens:1000000,outputTokens:0});
+ const b=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_before_reset"});
+ assert.equal(b.provider,"groq");f.gate.finish(b.leaseId,"groq",null);
+ f.advance(179999);
+ const c=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_last_second"});
+ assert.equal(c.provider,"groq");f.gate.finish(c.leaseId,"groq",null);
+ f.advance(1);
+ const e=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_after_reset"});
+ assert.equal(e.provider,"cloudflare");f.gate.finish(e.leaseId,"cloudflare",null);
+ const q=fixture(day*100+day-1000),dev=await device(q,true);
+ const x=await q.gate.begin(dev.deviceId,dev.credential,base);
+ q.advance(2000);
+ q.gate.finish(x.leaseId,"cloudflare",{inputTokens:1000000,outputTokens:0});
+ const y=await q.gate.begin(dev.deviceId,dev.credential,{...base,requestId:"request_cross_midnight"});
+ assert.equal(y.provider,"groq");q.gate.finish(y.leaseId,"groq",null);
+});
+test("uncertain previous-day lease is not erased or used to bypass day cap",async()=>{
+ const day=86400000,f=fixture(day*100+day-1000),d=await device(f,true);
+ const l=await f.gate.begin(d.deviceId,d.credential,base);
+ f.advance(2000);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_midnight_busy"}),"busy");
+ f.advance(120000);
+ const a=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_after_expire"});
+ assert.equal(a.provider,"cloudflare");assert.equal(f.state().attempts.length,2);
+ assert.throws(()=>f.gate.noteCloudflareQuota(l.leaseId),e=>e.code==="stale_lease");
+ f.gate.finish(a.leaseId,"cloudflare",null);
 });

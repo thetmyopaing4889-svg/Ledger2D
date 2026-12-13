@@ -1,6 +1,7 @@
 // B1a: private state/authorization contract. No model invocation or public endpoint.
 import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
 const DAY=86400000, MIN=60000, LEASE=120000;
+const utcDayStart=now=>Math.floor(now/DAY)*DAY;
 const hex64=/^[0-9a-f]{64}$/;
 const idPattern=/^[A-Za-z0-9_-]{16,80}$/;
 const check=(ok,code)=>{if(!ok)throw new ProtocolError(code);};
@@ -37,7 +38,15 @@ export class SecurityGate{
       const state=s??initial(),now=this.clock();
       check(state.version===1 && Number.isSafeInteger(now) && now>=state.lastNow,"state_unavailable");
       state.lastNow=now;
-      state.attempts=state.attempts.filter(x=>x.at>now-DAY);
+      // Retain cross-midnight reservations for the current billing day even
+      // if they age out of the independent rolling security window.
+      const dayStart=utcDayStart(now);
+      state.attempts=state.attempts.filter(x=>x.at>now-DAY||
+        (x.provider==="cloudflare"&&(x.finishedAt??x.at+LEASE)>=dayStart));
+      if(state.cloudflareBlockedUntil!=null){
+        check(Number.isSafeInteger(state.cloudflareBlockedUntil)&&state.cloudflareBlockedUntil%DAY===0,"state_unavailable");
+        if(state.cloudflareBlockedUntil<=now)delete state.cloudflareBlockedUntil;
+      }
       state.seen=state.seen.filter(x=>x.at>now-DAY);
       if(state.pairing && state.pairing.expires<=now)state.pairing=null;
       if(state.lease && state.lease.expires<=now)state.lease=null;
@@ -104,15 +113,33 @@ export class SecurityGate{
     });
   }
   available(s,now,device,provider,units){
-    const a=s.attempts, matching=a.filter(x=>x.provider===provider);
+    const a=s.attempts.filter(x=>x.at>now-DAY), matching=a.filter(x=>x.provider===provider);
     const sum=arr=>arr.reduce((n,x)=>n+x.units,0);
     if(a.length>=LIMITS.attemptsDay || a.filter(x=>x.device===device).length>=LIMITS.deviceDay)return false;
-    if(provider==="cloudflare")return sum(matching)+units<=LIMITS.cloudflareDay;
+    if(provider==="cloudflare"){
+      if((s.cloudflareBlockedUntil??0)>now)return false;
+      const dayStart=utcDayStart(now);
+      // Charge a reservation against both days when completion is uncertain
+      // across midnight. Older state without finishedAt remains conservative.
+      const today=s.attempts.filter(x=>x.provider==="cloudflare"&&
+        (x.at>=dayStart||(x.finishedAt??x.at+LEASE)>=dayStart));
+      return sum(today)+units<=LIMITS.cloudflareDay;
+    }
     const recent=matching.filter(x=>x.at>now-MIN);
     return sum(matching)+units<=LIMITS.groqDay && sum(recent)+units<=LIMITS.groqMinute && recent.length<LIMITS.groqRpm;
   }
   charge(s,now,device,provider,units,leaseId){
     s.attempts.push({at:now,device,provider,units,leaseId});
+  }
+  // Confirmed provider 3036 only; called internally before any fallback.
+  // Never persist a generic 429, temporary capacity failure or local estimate.
+  noteCloudflareQuota(leaseId){
+    return this.change((s,now)=>{
+      const l=s.lease;
+      check(l&&l.id===leaseId&&l.provider==="cloudflare","stale_lease");
+      s.cloudflareBlockedUntil=utcDayStart(now)+DAY;
+      return {blockedUntil:s.cloudflareBlockedUntil};
+    });
   }
   // Called only by trusted gateway orchestration after stopping/closing prior attempt.
   // Never expose this method as a client endpoint; event state must come from server.
@@ -131,7 +158,7 @@ export class SecurityGate{
   // Charge at least the estimate even on timeout/cancel/unknown usage. Never refund.
   // Reconcile only trusted provider usage; no values accepted from public clients.
   finish(leaseId,provider,usage){
-    return this.change((s)=>{
+    return this.change((s,now)=>{
       const l=s.lease;
       check(l&&l.id===leaseId&&l.provider===provider,"stale_lease");
       const a=s.attempts.find(x=>x.leaseId===leaseId&&x.provider===provider);
@@ -142,6 +169,7 @@ export class SecurityGate{
         const actual=provider==="cloudflare"?Math.ceil((inputTokens*9091+outputTokens*27273)/1000000):inputTokens+outputTokens;
         a.units=Math.max(a.units,actual);
       }
+      a.finishedAt=now;
       s.lease=null;return {released:true,chargedUnits:a.units};
     });
   }

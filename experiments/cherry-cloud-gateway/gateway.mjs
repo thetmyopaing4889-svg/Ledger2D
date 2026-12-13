@@ -252,6 +252,12 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
               }finally{void it.return?.().catch(()=>{});}
             }catch(e){attemptError=safeCode(e);if(opened&&(e.code==="upstream_timeout"||e.code==="canceled"))releaseSafe=false;}
             if(finished)return;
+            // The Cloudflare adapter maps only confirmed 3036 to this code
+            // before opening. Persist even when the owner denies secondary use.
+            if(provider==="cloudflare"&&!opened&&attemptError==="quota_exhausted"){
+              try{await gate.noteCloudflareQuota(key);}
+              catch(e){attemptError=safeCode(e);releaseSafe=false;}
+            }
             if(attemptError&&releaseSafe&&!abort.signal.aborted&&remaining()>0&&!usage&&
               canFallback({provider,code:attemptError,visible,toolStarted:false,canceled:false,secondaryAllowed:lease.secondaryAllowed===true})){
               try{

@@ -301,3 +301,27 @@ test("manual mode works in runtimes rejecting redirect error before dispatch",as
  const e=await events(await f.send("chat",{request:base,consent},d.credential,d.deviceId));
  assert.equal(e.at(-1).status,"complete");assert.equal(e.at(-1).provider,"groq");assert.equal(f.state().lease,null);
 });
+
+test("confirmed Cloudflare quota rejection falls back once and later requests skip exhausted provider",async()=>{
+ const f=await fixture(async p=>{if(p==="cloudflare")throw new ProtocolError("quota_exhausted");return ok();});
+ const first=await events(await f.chat());
+ assert.equal(first.at(-1).status,"complete");assert.equal(first.at(-1).provider,"groq");
+ assert.ok(f.state().cloudflareBlockedUntil>Date.now());assert.equal(f.state().lease,null);
+ const next=await events(await f.chat(consent,{...base,requestId:"request_second_quota"}));
+ assert.equal(next.at(-1).provider,"groq");assert.equal(next.at(-1).status,"complete");
+ assert.deepEqual(f.calls,["cloudflare","groq","groq"]);
+});
+test("confirmed quota rejection remembered without consent; capacity and generic 429 not latched",async()=>{
+ const f=await fixture(async()=>{throw new ProtocolError("quota_exhausted");});
+ const e=await events(await f.chat({...consent,groq:false}));
+ assert.equal(e.at(-1).code,"quota_exhausted");assert.ok(f.state().cloudflareBlockedUntil);
+ const next=await f.chat({...consent,groq:false},{...base,requestId:"request_no_consent_01"});
+ assert.equal(next.status,429);assert.deepEqual(f.calls,["cloudflare"]);
+ for(const code of ["upstream_capacity","rate_limited"]){
+  const q=await fixture(async p=>{if(p==="cloudflare")throw new ProtocolError(code);return ok();});
+  await events(await q.chat());
+  assert.equal(q.state().cloudflareBlockedUntil,undefined);
+  await events(await q.chat(consent,{...base,requestId:"request_retry_0001"}));
+  assert.equal(q.calls.filter(p=>p==="cloudflare").length,2);
+ }
+});
