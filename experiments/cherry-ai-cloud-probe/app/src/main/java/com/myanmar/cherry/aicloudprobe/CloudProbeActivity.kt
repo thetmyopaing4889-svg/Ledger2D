@@ -115,7 +115,10 @@ class CloudProbeActivity : Activity() {
         status.text = "Pairing securely..."
         worker.execute {
             try {
-                val credentials = api.enroll(base, code) { activeConnection.set(it) }
+                val credentials = api.enroll(base, code) {
+                    activeConnection.set(it)
+                    if (canceled.get()) it?.disconnect()
+                }
                 credentialStore.save(credentials)
                 runOnUiThread {
                     pairing.text.clear()
@@ -148,6 +151,7 @@ class CloudProbeActivity : Activity() {
             status.text = "Use a synthetic prompt up to 4,000 UTF-8 bytes."
             return
         }
+        val groqConsent = allowGroq.isChecked
         canceled.set(false)
         output.text = ""
         setBusy(true)
@@ -155,8 +159,11 @@ class CloudProbeActivity : Activity() {
         worker.execute {
             try {
                 api.streamSyntheticChat(
-                    base, credentials, text, allowGroq.isChecked,
-                    onConnection = { activeConnection.set(it) },
+                    base, credentials, text, groqConsent,
+                    onConnection = {
+                        activeConnection.set(it)
+                        if (canceled.get()) it?.disconnect()
+                    },
                     onEvent = { event ->
                         when (event) {
                             is ChatEvent.Started -> runOnUiThread { status.text = "Connected: ${event.provider}" }

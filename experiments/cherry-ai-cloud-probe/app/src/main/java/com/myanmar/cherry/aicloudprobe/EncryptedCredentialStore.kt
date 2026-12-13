@@ -30,6 +30,7 @@ class EncryptedCredentialStore(context: Context) {
         val plain = "${value.deviceId}\n${value.credential}".toByteArray(StandardCharsets.UTF_8)
         val encrypted = cipher.doFinal(plain)
         val iv = cipher.iv
+        check(iv.size == IV_BYTES) { "Unexpected Android Keystore IV size." }
         val packed = ByteArray(iv.size + encrypted.size)
         System.arraycopy(iv, 0, packed, 0, iv.size)
         System.arraycopy(encrypted, 0, packed, iv.size, encrypted.size)
