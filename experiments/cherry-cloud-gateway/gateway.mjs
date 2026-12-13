@@ -76,6 +76,18 @@ function transportCategory(e){
   if(/network|connection|socket|fetch failed/.test(s))return "transport_network";
   return "transport_unknown";
 }
+// Manual mode is supported across Workers runtime versions. Never follow a
+// redirect or resend credentials, including redirects to the same origin.
+function isRedirect(response){return response.status>=300&&response.status<400;}
+function redirectTarget(response,source){
+  const location=response.headers.get("Location");
+  if(!location)return "missing";
+  try{
+    const target=new URL(location,source);
+    if(target.protocol!=="https:"||target.username||target.password)return "unsafe";
+    return target.origin===new URL(source).origin?"same_origin":"different_origin";
+  }catch{return "invalid";}
+}
 // Owner-authenticated, fixed read-only model lookup. No inference, no prompt,
 // no model response body or credential returned; bounded, no retries.
 export async function checkGroqModel(env,fetcher=(url,init)=>globalThis.fetch(url,init),timeoutMs=8000){
@@ -85,11 +97,12 @@ export async function checkGroqModel(env,fetcher=(url,init)=>globalThis.fetch(ur
   const abort=new AbortController();
   try{
     const pending=Promise.resolve().then(()=>fetcher("https://api.groq.com/openai/v1/models/openai/gpt-oss-120b",{
-      method:"GET",redirect:"error",signal:abort.signal,headers:{Authorization:authorization}
+      method:"GET",redirect:"manual",signal:abort.signal,headers:{Authorization:authorization}
     }));
     pending.then(r=>{if(abort.signal.aborted)void r.body?.cancel().catch(()=>{});},()=>{});
     const response=await bounded(pending,abort.signal,timeoutMs,"diagnostic_timeout");
     void response.body?.cancel().catch(()=>{});
+    if(isRedirect(response))return {status:"groq_redirect_blocked",httpStatus:response.status,redirectTarget:redirectTarget(response,"https://api.groq.com/openai/v1/models/openai/gpt-oss-120b")};
     return {status:response.ok?"groq_model_reachable":classifyHttp(response.status),httpStatus:response.status};
   }catch(e){return {status:e instanceof ProtocolError?e.code:transportCategory(e)};}
   finally{abort.abort();}
@@ -121,7 +134,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     let result;
     try {
       result=await fetcher("https://api.groq.com/openai/v1/chat/completions",{
-        method:"POST",redirect:"error",signal,headers:{Authorization:authorization,"Content-Type":"application/json"},
+        method:"POST",redirect:"manual",signal,headers:{Authorization:authorization,"Content-Type":"application/json"},
         body:JSON.stringify(payload)
       });
     } catch(e) {
@@ -131,6 +144,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
       if(e instanceof ProtocolError)throw e;
       throw err("upstream_transport_unknown");
     }
+    if(isRedirect(result)){void result.body?.cancel().catch(()=>{});throw err("upstream_redirect_blocked");}
     if(!result.ok){void result.body?.cancel().catch(()=>{});throw err(classifyHttp(result.status));}
     requireOk(result.body&&(result.headers.get("Content-Type")??"").includes("text/event-stream"),"unsupported_stream");
     return result.body;

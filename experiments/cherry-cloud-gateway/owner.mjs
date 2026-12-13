@@ -30,7 +30,7 @@ el("pair").onclick=()=>run(async()=>{
 copy.onclick=async()=>{if(Date.now()>=expiry){clearCode();return;}try{await navigator.clipboard.writeText(code.textContent);status.textContent="Copied. Paste into probe now.";}catch{status.textContent="Select and copy the code manually.";}};
 el("diag").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();const r=await call("/v1/diagnose-groq",{});
- status.textContent="Groq diagnostic: "+r.status+(Number.isInteger(r.httpStatus)?" (HTTP "+r.httpStatus+")":"");
+ status.textContent="Groq diagnostic: "+r.status+(Number.isInteger(r.httpStatus)?" (HTTP "+r.httpStatus+")":"")+(r.redirectTarget?" / "+r.redirectTarget:"");
 });
 el("list").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();const r=await call("/v1/devices",{});

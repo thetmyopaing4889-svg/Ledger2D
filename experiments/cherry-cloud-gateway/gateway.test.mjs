@@ -80,7 +80,7 @@ test("real adapter uses fixed Groq URL, rejects redirects and propagates HTTP ca
  let called;
  const open=providers({GROQ_API_KEY:"test-only"},async(url,init)=>{called={url,init};return new Response("",{status:503});});
  await assert.rejects(()=>open("groq",{},new AbortController().signal),e=>e.code==="upstream_unavailable");
- assert.equal(called.url,"https://api.groq.com/openai/v1/chat/completions");assert.equal(called.init.redirect,"error");
+ assert.equal(called.url,"https://api.groq.com/openai/v1/chat/completions");assert.equal(called.init.redirect,"manual");
 });
 
 test("Cloudflare binding uses rejectIfBusy third argument and returns stream",async()=>{
@@ -197,7 +197,7 @@ test("default Groq adapter preserves global fetch receiver and streams a success
   globalThis.fetch=async function(url,init){
    assert.equal(this,globalThis);
    assert.equal(url,"https://api.groq.com/openai/v1/chat/completions");
-   assert.equal(init.method,"POST");assert.equal(init.redirect,"error");
+   assert.equal(init.method,"POST");assert.equal(init.redirect,"manual");
    assert.equal(init.headers.Authorization,"Bearer synthetic-test-only");
    assert.equal(JSON.parse(init.body).model,"openai/gpt-oss-120b");
    calls++;
@@ -240,7 +240,7 @@ test("Groq read-only diagnostic uses fixed model URL and never returns upstream 
  for(const [status,expected] of [[200,"groq_model_reachable"],[401,"upstream_auth"],[403,"upstream_auth"],[404,"upstream_rejected"],[429,"rate_limited"],[503,"upstream_unavailable"]]){
   const result=await checkGroqModel(env,async(url,init)=>{
    calls++;assert.equal(url,"https://api.groq.com/openai/v1/models/openai/gpt-oss-120b");
-   assert.equal(init.method,"GET");assert.equal(init.redirect,"error");
+   assert.equal(init.method,"GET");assert.equal(init.redirect,"manual");
    assert.equal(init.headers.Authorization,"Bearer synthetic-test-only");assert.equal(init.body,undefined);
    return new Response("private provider response",{status});
   });
@@ -268,4 +268,36 @@ test("Groq diagnostic requires owner auth, fixed empty body and throttle; does n
  assert.equal(count,1);assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,0);assert.equal(f.state().lease,null);
  const page=await ownerPage(new Request("https://dev.example/owner")).text();
  assert.ok(page.includes("Check Groq connection (no inference)"));
+});
+
+test("Groq manual redirect handling blocks every redirect without forwarding credentials",async()=>{
+ const env={GROQ_API_KEY:"synthetic-test-only"},signal=new AbortController().signal;
+ for(const status of [301,302,303,307,308]){
+  for(const [location,target] of [[null,"missing"],["/other","same_origin"],["https://example.invalid/path?private=1","different_origin"],["http://api.groq.com/path","unsafe"],["https://name:pass@api.groq.com/path","unsafe"],["http://[","invalid"]]){
+   let calls=0;
+   const fetcher=async(url,init)=>{
+    calls++;assert.equal(init.redirect,"manual");assert.equal(init.headers.Authorization,"Bearer synthetic-test-only");
+    assert.ok(url.startsWith("https://api.groq.com/openai/v1/"));
+    return new Response(null,{status,headers:location?{Location:location}:{}});
+   };
+   assert.deepEqual(await checkGroqModel(env,fetcher),{status:"groq_redirect_blocked",httpStatus:status,redirectTarget:target});
+   assert.equal(calls,1);
+   await assert.rejects(()=>providers(env,fetcher)("groq",{},signal),e=>e.code==="upstream_redirect_blocked");
+   assert.equal(calls,2);
+  }
+ }
+});
+test("manual mode works in runtimes rejecting redirect error before dispatch",async()=>{
+ const env={GROQ_API_KEY:"synthetic-test-only"};
+ const fetcher=async(url,init)=>{
+  if(init.redirect==="error")throw new TypeError("Unsupported redirect mode");
+  assert.equal(init.redirect,"manual");
+  return init.method==="GET"?new Response(null,{status:200}):new Response(ok(),{headers:{"Content-Type":"text/event-stream"}});
+ };
+ assert.deepEqual(await checkGroqModel(env,fetcher),{status:"groq_model_reachable",httpStatus:200});
+ const f=await fixture(providers(env,fetcher));
+ const pair=await f.send("pairing",{secondaryAllowed:true,diagnosticProvider:"groq"},f.admin);
+ const d=await (await f.send("enroll",{pairing:(await pair.json()).pairing})).json();
+ const e=await events(await f.send("chat",{request:base,consent},d.credential,d.deviceId));
+ assert.equal(e.at(-1).status,"complete");assert.equal(e.at(-1).provider,"groq");assert.equal(f.state().lease,null);
 });
