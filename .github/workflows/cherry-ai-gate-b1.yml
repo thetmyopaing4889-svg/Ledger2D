@@ -1,0 +1,79 @@
+name: Cherry AI Gate B1 device probe
+on:
+  push:
+    branches: [feature/cherry-ai-from-2205-20261212]
+    paths:
+      - 'experiments/cherry-ai-device-probe/**'
+      - '.github/workflows/cherry-ai-gate-b1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  device-probe:
+    if: github.ref == 'refs/heads/feature/cherry-ai-from-2205-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Guard accepted app source and build configuration
+        run: |
+          git diff --exit-code 4d17d85097f3f14f0f2f368e1b1e9076797b3255 HEAD -- app/ gradle/ gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties .github/workflows/android.yml
+          chmod +x gradlew
+          mkdir -p b1-evidence
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Compile and lint isolated device probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew -p experiments/cherry-ai-device-probe --no-daemon :app:assembleDebug :app:lintDebug 2>&1 | tee b1-evidence/build.log
+      - name: Verify exact pinned runtime and isolated package
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
+          signer="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          align="$(find "$sdk/build-tools" -name zipalign -type f | sort -V | tail -1)"
+          apk=experiments/cherry-ai-device-probe/app/build/outputs/apk/debug/app-debug.apk
+          "$aapt" dump badging "$apk" | tee b1-evidence/badging.txt
+          grep -F "name='com.myanmar.cherry.aideviceprobe'" b1-evidence/badging.txt
+          "$aapt" dump permissions "$apk" | tee b1-evidence/permissions.txt
+          if grep -E 'INTERNET|WRITE_SECURE_SETTINGS|BIND_ACCESSIBILITY_SERVICE|SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE' b1-evidence/permissions.txt; then exit 1; fi
+          "$signer" verify --verbose --print-certs "$apk" | tee b1-evidence/signature.txt
+          "$align" -c -P 16 4 "$apk"
+          python3 - <<'PY'
+          import pathlib, zipfile, hashlib
+          root=pathlib.Path.home()/'.gradle/caches/modules-2/files-2.1/com.google.ai.edge.litertlm/litertlm-android/0.18.0'
+          aars=list(root.rglob('*.aar'))
+          assert len(aars)==1,aars
+          with aars[0].open('rb') as f:
+              h=hashlib.file_digest(f,'sha256').hexdigest()
+          assert h=='706cbb8a87739b2818111bf3a19a78b8f7781586d10f80adf3415581fab7595f',h
+          p=pathlib.Path('experiments/cherry-ai-device-probe/app/build/outputs/apk/debug/app-debug.apk')
+          with zipfile.ZipFile(p) as z:
+              assert 'lib/arm64-v8a/liblitertlm_jni.so' in z.namelist()
+              assert not any(n.lower().endswith(('.litertlm','.gguf','.task','.safetensors')) for n in z.namelist())
+          print('B1 compile/package only; model/device inference NOT tested.')
+          PY
+          sha256sum "$apk" | tee b1-evidence/apk-sha256.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cherry-ai-gate-b1-evidence
+          path: |
+            b1-evidence/
+            experiments/cherry-ai-device-probe/app/build/reports/lint-results-debug.xml
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: cherry-ai-gate-b1-device-test
+          path: experiments/cherry-ai-device-probe/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
