@@ -142,11 +142,45 @@ export function accountUsageReader(env,fetcher=(url,init)=>globalThis.fetch(url,
     }catch{return null;}finally{abort.abort();}
   };
 }
+// Groq documents request headers as RPD and token headers as TPM.
+// Parse only bounded numbers/durations; no raw header or body is persisted.
+export function groqRateHeaders(headers,status){
+  const num=name=>{
+    const v=headers.get(name);
+    return v!==null&&/^\d{1,10}$/.test(v)&&Number(v)<=1e9?Number(v):null;
+  };
+  const duration=name=>{
+    const v=headers.get(name);
+    if(v===null||v.length>40)return null;
+    const m=/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d{1,3})?)s)?(?:(\d+)ms)?$/.exec(v);
+    if(!m||!m.slice(1).some(x=>x!==undefined))return null;
+    const ms=Math.ceil((Number(m[1]??0)*3600+Number(m[2]??0)*60+Number(m[3]??0))*1000+Number(m[4]??0));
+    return Number.isSafeInteger(ms)&&ms>=0&&ms<=86400000?ms:null;
+  };
+  const pair=name=>{
+    const limit=num("x-ratelimit-limit-"+name),remaining=num("x-ratelimit-remaining-"+name),
+      resetMs=duration("x-ratelimit-reset-"+name);
+    return limit>0&&remaining!==null&&remaining<=limit&&resetMs!==null?{limit,remaining,resetMs}:null;
+  };
+  const rate={};
+  if(status>=200&&status<300||status===429){
+    const tokens=pair("tokens"),requests=pair("requests");
+    if(tokens)rate.minuteTokens=tokens;
+    if(requests)rate.dayRequests=requests;
+    if(status===429){
+      const raw=headers.get("retry-after");
+      // Missing/invalid Retry-After: avoid retry storms without claiming daily exhaustion.
+      const seconds=raw!==null&&/^\d{1,5}(?:\.\d{1,3})?$/.test(raw)?Number(raw):NaN;
+      rate.retryMs=Number.isFinite(seconds)&&seconds<=86400?Math.ceil(seconds*1000):60000;
+    }
+  }
+  return rate;
+}
 // Real adapters are not invoked by tests. Unknown binding exceptions are not
 // assumed to be safe fallback conditions. No raw error/response body logging.
 // Resolve the runtime fetch at call time with its original global receiver.
 export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
-  return async(provider,payload,signal)=>{
+  return async(provider,payload,signal,onGroqRate)=>{
     if(provider==="cloudflare"){
       requireOk(env.AI?.run,"disabled");
       try {
@@ -180,6 +214,13 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
       throw err("upstream_transport_unknown");
     }
     if(isRedirect(result)){void result.body?.cancel().catch(()=>{});throw err("upstream_redirect_blocked");}
+    const rate=groqRateHeaders(result.headers,result.status);
+    if(Object.keys(rate).length&&typeof onGroqRate==="function"){
+      // If state cannot be persisted after dispatch, remote completion is
+      // uncertain. Keep the original lease rather than release/retry early.
+      try{await onGroqRate(rate);}
+      catch{void result.body?.cancel().catch(()=>{});throw err("upstream_transport_unknown");}
+    }
     if(!result.ok){void result.body?.cancel().catch(()=>{});throw err(classifyHttp(result.status));}
     requireOk(result.body&&(result.headers.get("Content-Type")??"").includes("text/event-stream"),"unsupported_stream");
     return result.body;
@@ -192,12 +233,15 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
   return async function handle(r){
     try{
       const path=new URL(r.url).pathname;
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage"].includes(path),"not_found");
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
-      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"){
+      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"){
         requireOk(await equalSecret(ownerBearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
+        if(path==="/v1/groq-usage"){
+          fields(v,[]);return json(await gate.groqUsageStatus());
+        }
         if(path==="/v1/cloudflare-usage"){
           fields(v,[]);return json({...await gate.cloudflareUsageStatus(),analyticsConfigured:typeof readCloudflareUsage==="function"});
         }
@@ -271,7 +315,8 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
               // prove remote inference stopped. Keep reservation/lease until expiry.
               const opening=Promise.resolve().then(()=>{
                 requireOk(!abort.signal.aborted,"canceled");
-                return open(provider,buildPayload(provider,request),abort.signal);
+                return open(provider,buildPayload(provider,request),abort.signal,
+                  provider==="groq"?rate=>gate.noteGroqRate(key,rate):undefined);
               });
               opening.then(s=>{if(abort.signal.aborted||!releaseSafe)void s?.cancel?.().catch(()=>{});},()=>{});
               try{stream=await wait(opening,firstMs,"upstream_timeout");opened=true;}

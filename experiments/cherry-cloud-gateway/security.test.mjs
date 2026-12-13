@@ -191,3 +191,27 @@ test("failed analytics refresh retains prior usage and local reservation safety"
  assert.equal(f.gate.cloudflareUsageStatus().observedNeurons,50.5);
  assert.equal(f.gate.cloudflareUsageStatus().routingEstimate,status.routingEstimate);
 });
+
+test("Groq header allowances and retry cooldown are persisted, independent from daily token estimate",async()=>{
+ const f=fixture(),d=await f.gate.enroll(await f.gate.issuePairing(true,"groq"));
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true);
+ f.gate.noteGroqRate(l.leaseId,{minuteTokens:{limit:8000,remaining:100,resetMs:5000},dayRequests:{limit:1000,remaining:900,resetMs:3600000},retryMs:10000});
+ f.gate.finish(l.leaseId,"groq",null);
+ const a=f.gate.groqUsageStatus();assert.equal(a.providerMinuteTokens.remaining,100);assert.equal(a.providerDayRequests.remaining,900);assert.equal(a.dayReservedTokens,l.estimatedUnits);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId:"groq_cooldown_test_1"},true),"quota_exhausted");
+ f.advance(10001);
+ const m=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"groq_cooldown_test_2"},true);
+ assert.equal(m.provider,"groq");assert.equal(f.gate.groqUsageStatus().providerDayRequests.remaining,899);
+ assert.throws(()=>f.gate.noteGroqRate(l.leaseId,{retryMs:1000}),e=>e.code==="stale_lease");
+ f.gate.finish(m.leaseId,"groq",null);
+});
+test("provider daily request exhaustion is not confused with daily token cap",async()=>{
+ const f=fixture(),d=await f.gate.enroll(await f.gate.issuePairing(true,"groq"));
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true);
+ f.gate.noteGroqRate(l.leaseId,{dayRequests:{limit:1000,remaining:0,resetMs:120000}});
+ f.gate.finish(l.leaseId,"groq",null);
+ assert.ok(f.gate.groqUsageStatus().dayReservedTokens<LIMITS.groqDay);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId:"groq_day_requests_01"},true),"quota_exhausted");
+ f.advance(120001);
+ assert.equal((await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"groq_day_requests_02"},true)).provider,"groq");
+});

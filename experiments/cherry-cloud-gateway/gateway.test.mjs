@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import gateway,{createHandler,providers,checkGroqModel,accountUsageReader} from "./gateway.mjs";
+import gateway,{createHandler,providers,checkGroqModel,accountUsageReader,groqRateHeaders} from "./gateway.mjs";
 import {ownerPage} from "./owner.mjs";
 import {SecurityGate,randomSecret} from "./security.mjs";
 import {ProtocolError} from "./protocol.mjs";
@@ -352,4 +352,27 @@ test("account usage routes to Groq before inference and owner status is private"
  const status=await (await f.send("cloudflare-usage",{},f.admin)).json();
  assert.equal(status.analyticsConfigured,true);assert.equal(status.observedNeurons,7999.5);
  assert.equal(status.routingEstimate,8000);assert.equal(status.source,"account_analytics_plus_reservations");
+});
+
+test("Groq quota headers parse documented scopes, reject malformed values and use bounded 429 cooldown",()=>{
+ const headers=new Headers({"x-ratelimit-limit-tokens":"8000","x-ratelimit-remaining-tokens":"7997","x-ratelimit-reset-tokens":"7.66s","x-ratelimit-limit-requests":"1000","x-ratelimit-remaining-requests":"998","x-ratelimit-reset-requests":"2m59.56s"});
+ assert.deepEqual(groqRateHeaders(headers,200),{minuteTokens:{limit:8000,remaining:7997,resetMs:7660},dayRequests:{limit:1000,remaining:998,resetMs:179560}});
+ headers.set("retry-after","2");assert.equal(groqRateHeaders(headers,429).retryMs,2000);
+ headers.set("x-ratelimit-remaining-tokens","9000");headers.set("retry-after","private text");assert.equal(groqRateHeaders(headers,429).minuteTokens,undefined);assert.equal(groqRateHeaders(headers,429).retryMs,60000);
+ assert.deepEqual(groqRateHeaders(headers,403),{});
+});
+test("real adapter records allowed headers only and 429 stops further dispatch until cooldown",async()=>{
+ let upstream=0;
+ const open=providers({GROQ_API_KEY:"synthetic-only"},async()=>{upstream++;return new Response("private upstream body",{status:429,headers:{"retry-after":"5","x-ratelimit-limit-tokens":"8000","x-ratelimit-remaining-tokens":"0","x-ratelimit-reset-tokens":"5s"}});});
+ const f=await fixture(open);const pair=await f.send("pairing",{secondaryAllowed:true,diagnosticProvider:"groq"},f.admin);
+ const dev=await (await f.send("enroll",{pairing:(await pair.json()).pairing})).json();
+ const send=req=>f.send("chat",{request:req,consent},dev.credential,dev.deviceId);
+ const e=await events(await send(base));assert.equal(e.at(-1).code,"rate_limited");assert.ok(!JSON.stringify(e).includes("private upstream"));
+ assert.equal((await send({...base,requestId:"groq_rate_second_01"})).status,429);assert.equal(upstream,1);
+ assert.equal((await f.send("groq-usage",{},dev.credential)).status,401);
+ const q=await (await f.send("groq-usage",{},f.admin)).json();assert.equal(q.providerMinuteTokens.remaining,0);assert.ok(q.retryAt>Date.now());assert.ok(q.dayReservedTokens>0);
+});
+test("Groq rate storage failure after dispatch remains an uncertain transport outcome",async()=>{
+ const adapter=providers({GROQ_API_KEY:"synthetic-only"},async()=>new Response(ok(),{headers:{"Content-Type":"text/event-stream","x-ratelimit-limit-tokens":"8000","x-ratelimit-remaining-tokens":"1000","x-ratelimit-reset-tokens":"1s"}}));
+ await assert.rejects(()=>adapter("groq",{},new AbortController().signal,()=>{throw Error("private state");}),e=>e.code==="upstream_transport_unknown");
 });

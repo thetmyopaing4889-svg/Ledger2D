@@ -49,6 +49,12 @@ export class SecurityGate{
       }
       if(state.cfUsage&&state.cfUsage.day!==dayStart)delete state.cfUsage;
       if(state.cfRefreshAt!=null&&utcDayStart(state.cfRefreshAt)!==dayStart)delete state.cfRefreshAt;
+      if(state.groqRate){
+        for(const k of ["minuteTokens","dayRequests"]){
+          if(state.groqRate[k]?.resetAt<=now)delete state.groqRate[k];
+        }
+        if(state.groqRate.retryAt<=now)delete state.groqRate.retryAt;
+      }
       state.seen=state.seen.filter(x=>x.at>now-DAY);
       if(state.pairing && state.pairing.expires<=now)state.pairing=null;
       if(state.lease && state.lease.expires<=now)state.lease=null;
@@ -170,11 +176,55 @@ export class SecurityGate{
       const estimate=Math.max(local,snapshot?Math.ceil(snapshot.neurons)+recent:0);
       return estimate+units<=LIMITS.cloudflareDay;
     }
-    const recent=matching.filter(x=>x.at>now-MIN);
+    const recent=matching.filter(x=>x.at>now-MIN),rate=s.groqRate;
+    if((rate?.retryAt??0)>now)return false;
+    if(rate?.minuteTokens?.resetAt>now&&rate.minuteTokens.remaining<units)return false;
+    if(rate?.dayRequests?.resetAt>now&&rate.dayRequests.remaining<1)return false;
     return sum(matching)+units<=LIMITS.groqDay && sum(recent)+units<=LIMITS.groqMinute && recent.length<LIMITS.groqRpm;
   }
   charge(s,now,device,provider,units,leaseId){
     s.attempts.push({at:now,device,provider,units,leaseId});
+    // Reserve from the last observation until a new trusted response arrives.
+    if(provider==="groq"){
+      const rate=s.groqRate;
+      if(rate?.minuteTokens?.resetAt>now)rate.minuteTokens.remaining=Math.max(0,rate.minuteTokens.remaining-units);
+      if(rate?.dayRequests?.resetAt>now)rate.dayRequests.remaining=Math.max(0,rate.dayRequests.remaining-1);
+    }
+  }
+  // Only a real Groq response for the current lease may update these counters.
+  // Header token allowance is TPM, never TPD; retain independent daily cap.
+  noteGroqRate(leaseId,rate){
+    return this.change((s,now)=>{
+      const l=s.lease;check(l&&l.id===leaseId&&l.provider==="groq","stale_lease");
+      const next=s.groqRate??{};
+      for(const k of ["minuteTokens","dayRequests"]){
+        const v=rate[k];
+        if(v==null)continue;
+        check(Number.isSafeInteger(v.limit)&&v.limit>0&&v.limit<=1e9&&
+          Number.isSafeInteger(v.remaining)&&v.remaining>=0&&v.remaining<=v.limit&&
+          Number.isSafeInteger(v.resetMs)&&v.resetMs>=0&&v.resetMs<=DAY,"invalid_usage");
+        next[k]={limit:v.limit,remaining:v.remaining,resetAt:now+Math.max(1000,v.resetMs),observedAt:now};
+      }
+      if(rate.retryMs!=null){
+        check(Number.isSafeInteger(rate.retryMs)&&rate.retryMs>=0&&rate.retryMs<=DAY,"invalid_usage");
+        next.retryAt=Math.max(next.retryAt??0,now+Math.max(1000,rate.retryMs));
+      }
+      s.groqRate=next;
+    });
+  }
+  groqUsageStatus(){
+    return this.change((s,now)=>{
+      const all=s.attempts.filter(x=>x.provider==="groq"&&x.at>now-DAY);
+      const recent=all.filter(x=>x.at>now-MIN);
+      const sum=a=>a.reduce((n,x)=>n+x.units,0);
+      return {source:"local_rolling_reservations_and_provider_headers",
+        dayReservedTokens:sum(all),daySafetyLimit:LIMITS.groqDay,
+        minuteReservedTokens:sum(recent),minuteSafetyLimit:LIMITS.groqMinute,
+        dayAttempts:all.length,minuteAttempts:recent.length,
+        providerMinuteTokens:s.groqRate?.minuteTokens??null,
+        providerDayRequests:s.groqRate?.dayRequests??null,
+        retryAt:s.groqRate?.retryAt??null};
+    });
   }
   // Confirmed provider 3036 only; called internally before any fallback.
   // Never persist a generic 429, temporary capacity failure or local estimate.
