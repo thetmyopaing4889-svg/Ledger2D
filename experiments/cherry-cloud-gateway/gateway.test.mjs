@@ -117,12 +117,18 @@ test("owner diagnostic pairing pins provider and retains per-request consent",as
  assert.ok(list.devices.some(x=>x.deviceId===d.deviceId&&x.diagnosticProvider==="groq"));
  assert.ok(list.devices.every(x=>!Object.hasOwn(x,"hash")&&!Object.hasOwn(x,"credential")));
 });
-test("Cloudflare diagnostic mode never falls back, even with Groq consent",async()=>{
- const f=await fixture(async()=>{throw new ProtocolError("upstream_unavailable");});
- const r=await f.send("pairing",{secondaryAllowed:false,diagnosticProvider:"cloudflare"},f.admin);
- const d=await (await f.send("enroll",{pairing:(await r.json()).pairing})).json();
- const e=await events(await f.send("chat",{request:base,consent},d.credential,d.deviceId));
- assert.equal(e.at(-1).code,"upstream_unavailable");assert.deepEqual(f.calls,["cloudflare"]);
+test("owner policy blocks fallback before attempting it, preserving upstream error",async()=>{
+ for(const [secondaryAllowed,diagnosticProvider] of [[false,"cloudflare"],[true,"cloudflare"],[false,"auto"]]){
+  const f=await fixture(async()=>{throw new ProtocolError("upstream_unavailable");});
+  const r=await f.send("pairing",{secondaryAllowed,diagnosticProvider},f.admin);assert.equal(r.status,200);
+  const enrolled=await f.send("enroll",{pairing:(await r.json()).pairing});assert.equal(enrolled.status,200);
+  const d=await enrolled.json();
+  let fallbackCalls=0;const fallback=f.gate.fallback.bind(f.gate);
+  f.gate.fallback=(...args)=>{fallbackCalls++;return fallback(...args);};
+  const e=await events(await f.send("chat",{request:base,consent},d.credential,d.deviceId));
+  assert.equal(e.at(-1).code,"upstream_unavailable");assert.deepEqual(f.calls,["cloudflare"]);
+  assert.equal(fallbackCalls,0);assert.equal(f.state().attempts.length,1);assert.equal(f.state().lease,null);
+ }
 });
 test("static owner page has no credentials and remains behind gateway enable flags",async()=>{
  const req=new Request("https://dev.example/owner");

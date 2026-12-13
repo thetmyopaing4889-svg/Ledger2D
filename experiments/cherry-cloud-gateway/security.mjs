@@ -100,7 +100,7 @@ export class SecurityGate{
       s.lease={id:leaseId,device:deviceId,requestId:r.requestId,taskId:r.taskId,
         expires:now+LEASE,provider,secondaryAllowed:allowGroq,groqUnits:g.units};
       this.charge(s,now,deviceId,provider,provider==="cloudflare"?cf.units:g.units,leaseId);
-      return {leaseId,provider,expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units};
+      return {leaseId,provider,secondaryAllowed:allowGroq,expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units};
     });
   }
   available(s,now,device,provider,units){

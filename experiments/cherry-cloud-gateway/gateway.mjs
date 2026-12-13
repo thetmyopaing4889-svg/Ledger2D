@@ -180,7 +180,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,dead
             }catch(e){attemptError=safeCode(e);if(opened&&(e.code==="upstream_timeout"||e.code==="canceled"))releaseSafe=false;}
             if(finished)return;
             if(attemptError&&releaseSafe&&!abort.signal.aborted&&remaining()>0&&!usage&&
-              canFallback({provider,code:attemptError,visible,toolStarted:false,canceled:false,secondaryAllowed:v.consent.groq})){
+              canFallback({provider,code:attemptError,visible,toolStarted:false,canceled:false,secondaryAllowed:lease.secondaryAllowed===true})){
               try{
                 await gate.fallback(key,{code:attemptError,visible,toolStarted:false,canceled:false});
                 provider="groq";usage=null;continue;

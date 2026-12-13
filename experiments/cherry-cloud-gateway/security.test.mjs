@@ -110,3 +110,12 @@ test("quota estimate counts Burmese UTF8 and output cap",()=>{
  assert.ok(s.units>0);
  assert.ok(reserveEstimate("groq",{...base,messages:[{role:"user",content:"က".repeat(100)}]}).units>g.units);
 });
+
+test("lease returns effective fallback permission from owner policy and request consent",async()=>{
+ for(const [secondaryAllowed,mode,consent,expected] of [[true,"auto",true,true],[true,"auto",false,false],[false,"auto",true,false],[true,"cloudflare",true,false],[false,"cloudflare",true,false]]){
+  const f=fixture(),d=await f.gate.enroll(await f.gate.issuePairing(secondaryAllowed,mode));
+  const l=await f.gate.begin(d.deviceId,d.credential,base,consent);
+  assert.equal(l.secondaryAllowed,expected);assert.equal(f.state().lease.secondaryAllowed,expected);
+  f.gate.finish(l.leaseId,l.provider,null);
+ }
+});
