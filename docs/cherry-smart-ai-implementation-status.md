@@ -86,3 +86,15 @@ Run 49101158596 at 3d90891dae37ea563148a5dbee768ffaeb8e5380: Android probe passe
 - Observability and Logpush remain disabled. No production Android source, Build 2205, main branch, or other Worker was changed.
 - Validation evidence: CI run 49101821892 — Gateway/Protocol/Security 37/37, local Worker + SQLite DO smoke assertions passed, isolated Android probe unit tests/lint/debug APK build passed. Live provider inference and physical-device pairing remain untested.
 - Next gate: owner-approved temporary authenticated access to this Dev Worker for pairing/enrollment and synthetic-only provider tests. Do not enable either safety flag or public access without explicit authorization; no production rollout.
+
+
+## B3a — owner-authorized temporary pairing window (2026-12-13)
+
+- Owner explicitly authorized temporary public access for the isolated Dev Worker only.
+- Worker `cherry-ai-gateway-dev` deployed version `f5a43317-9ce9-4301-b006-a09579741780`, 100% active, deployment `2a205a58-dc71-4320-93b1-85d4b384413b`.
+- `DEV_GATEWAY_ENABLED=true` and `FREE_ACCOUNTS_CONFIRMED=true` on this Dev Worker only. Its workers.dev subdomain is enabled; Preview URLs remain disabled. No custom routes exist.
+- Owner console: `https://cherry-ai-gateway-dev.thetmyopaing4889.workers.dev/owner`.
+- `OWNER_ADMIN_SECRET` and `GROQ_API_KEY` secret bindings preserved without reading or changing secret values. Existing SQLite DO namespace `e69b62c47f684409a1f11ffef9bd5c8a` retained; no migration. Observability and Logpush remain disabled.
+- No provider inference request has been made yet. Start with a Cloudflare-only pairing; keep Groq fallback unchecked in the Android probe. Use synthetic Burmese test text only; never ledger/customer/private data.
+- CI run 49101821892 artifact `cherry-cloud-probe-2d0a1d67d913efadd83e22da4c416077e0ca0e05`, artifact ID 16670727547, contains the isolated debug APK. Tests/lint/debug build passed; physical-device enrollment/provider behavior still pending.
+- This temporary enable does not authorize production rollout, Android main-app integration, Build 2205 changes, main-branch changes, paid upgrades, or use of private records. After owner testing, revoke any paired device and disable both flags and workers.dev access.
