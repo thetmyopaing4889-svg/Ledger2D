@@ -1,6 +1,6 @@
 // Static owner-only control UI: no embedded credentials, external dependencies,
 // local/session storage, cookies, analytics, or inference calls.
-const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cherry AI • Device pairing</title><style>body{max-width:42rem;margin:2rem auto;padding:1rem;font:16px system-ui;color:#222}input,select,button{font:inherit;padding:.65rem;max-width:100%;box-sizing:border-box}input,select{width:100%;margin:.4rem 0 1rem}button{margin:.4rem .4rem .4rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:1rem}label{display:block}h1{color:#9d123b}#devices button{display:block;overflow-wrap:anywhere;text-align:left}</style></head><body><h1>Cherry AI • Device pairing</h1><p>Private development gateway. Synthetic test messages only. No ledger or customer data.</p><label>Owner admin secret (your existing generated secret)<input id="secret" type="password" autocomplete="off" spellcheck="false" autocapitalize="off"></label><label>Test provider<select id="mode"><option value="auto">Automatic (Cloudflare primary, Groq optional fallback)</option><option value="cloudflare">Cloudflare only</option><option value="groq">Groq only (diagnostic)</option></select></label><button id="pair">Create one-time pairing code</button><button id="list">List paired devices</button><button id="diag">Check Groq connection (no inference)</button><button id="usage">View Cloudflare quota</button><button id="groqUsage">View Groq quota</button><p id="status" role="status"></p><pre id="code" hidden></pre><button id="copy" hidden>Copy pairing code</button><div id="devices"></div><p>Pairing expires in five minutes. A new code replaces an unused code. Clear/re-pair only after revoking the old test device. For Groq mode, enable Groq consent in the Android probe.</p><script src="/owner.js"></script></body></html>';
+const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cherry AI • Device pairing</title><style>body{max-width:42rem;margin:2rem auto;padding:1rem;font:16px system-ui;color:#222}input,select,button{font:inherit;padding:.65rem;max-width:100%;box-sizing:border-box}input,select{width:100%;margin:.4rem 0 1rem}button{margin:.4rem .4rem .4rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:1rem}label{display:block}h1{color:#9d123b}#devices button{display:block;overflow-wrap:anywhere;text-align:left}</style></head><body><h1>Cherry AI • Device pairing</h1><p>Private development gateway. Synthetic test messages only. No ledger or customer data.</p><label>Owner admin secret (your existing generated secret)<input id="secret" type="password" autocomplete="off" spellcheck="false" autocapitalize="off"></label><label>Test provider<select id="mode"><option value="auto">Automatic (Cloudflare primary, Groq optional fallback)</option><option value="cloudflare">Cloudflare only</option><option value="groq">Groq only (diagnostic)</option></select></label><button id="pair">Create one-time pairing code</button><button id="list">List paired devices</button><button id="diag">Check Groq connection (no inference)</button><button id="usage">View Cloudflare quota</button><button id="groqUsage">View Groq quota</button><button id="fallbackStatus">View fallback test result</button><p id="status" role="status"></p><pre id="code" hidden></pre><button id="copy" hidden>Copy pairing code</button><div id="devices"></div><p>Pairing expires in five minutes. A new code replaces an unused code. Clear/re-pair only after revoking the old test device. For Groq mode, enable Groq consent in the Android probe.</p><script src="/owner.js"></script></body></html>';
 const script = `"use strict";
 const el=id=>document.getElementById(id);
 const status=el("status"),code=el("code"),copy=el("copy"),devices=el("devices"),secret=el("secret");
@@ -17,8 +17,8 @@ async function call(path,body){
  return r.json();
 }
 let busy=false;
-async function run(fn){if(busy)return;busy=true;el("pair").disabled=true;el("list").disabled=true;el("diag").disabled=true;el("usage").disabled=true;el("groqUsage").disabled=true;
- try{status.textContent="Working…";await fn();}catch(e){status.textContent=e.message;}finally{busy=false;el("pair").disabled=false;el("list").disabled=false;el("diag").disabled=false;el("usage").disabled=false;el("groqUsage").disabled=false;}}
+async function run(fn){if(busy)return;busy=true;el("pair").disabled=true;el("list").disabled=true;el("diag").disabled=true;el("usage").disabled=true;el("groqUsage").disabled=true;el("fallbackStatus").disabled=true;
+ try{status.textContent="Working…";await fn();}catch(e){status.textContent=e.message;}finally{busy=false;el("pair").disabled=false;el("list").disabled=false;el("diag").disabled=false;el("usage").disabled=false;el("groqUsage").disabled=false;el("fallbackStatus").disabled=false;}}
 el("pair").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();
  const mode=el("mode").value;
@@ -53,11 +53,23 @@ el("diag").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();const r=await call("/v1/diagnose-groq",{});
  status.textContent="Groq diagnostic: "+r.status+(Number.isInteger(r.httpStatus)?" (HTTP "+r.httpStatus+")":"")+(r.redirectTarget?" / "+r.redirectTarget:"");
 });
+el("fallbackStatus").onclick=()=>run(async()=>{
+ clearCode();devices.replaceChildren();const r=await call("/v1/fallback-test",{});
+ status.textContent="Fallback diagnostic (simulated Cloudflare pre-dispatch failure): "+r.state+
+ (r.at?"; at "+new Date(r.at).toISOString():"");
+});
 el("list").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();const r=await call("/v1/devices",{});
  for(const d of r.devices){
   const b=document.createElement("button");b.type="button";b.textContent="Revoke "+d.diagnosticProvider+" device "+d.deviceId.slice(0,12)+"…";
   b.onclick=()=>run(async()=>{if(!confirm("Revoke this test device?"))return;await call("/v1/revoke",{deviceId:d.deviceId});b.remove();status.textContent="Revoked.";});devices.append(b);
+  if(d.diagnosticProvider==="auto"&&d.secondaryAllowed){
+   const arm=document.createElement("button");arm.type="button";arm.textContent="Arm one fallback test for "+d.deviceId.slice(0,12)+"…";
+   arm.onclick=()=>run(async()=>{if(!confirm("Arm one synthetic fallback test? Cloudflare failure will be simulated; Groq will be real."))return;
+    const result=await call("/v1/fallback-test",{deviceId:d.deviceId});
+    status.textContent="Armed until "+new Date(result.expires).toISOString()+". In the paired Android probe enable Groq consent and send exactly: 1250 + 3750 = ? Answer only the number.";
+   });devices.append(arm);
+  }
  }
  status.textContent=r.devices.length+" paired device(s). Re-enter owner secret before revoking.";
 });

@@ -262,12 +262,16 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
   return async function handle(r){
     try{
       const path=new URL(r.url).pathname;
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage"].includes(path),"not_found");
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
-      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"){
+      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"||path==="/v1/fallback-test"){
         requireOk(await equalSecret(ownerBearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
+        if(path==="/v1/fallback-test"){
+          if(Object.keys(v).length===0)return json(await gate.fallbackTestStatus());
+          fields(v,["deviceId"]);return json(await gate.armFallbackTest(v.deviceId));
+        }
         if(path==="/v1/groq-usage"){
           fields(v,[]);return json(await gate.groqUsageStatus());
         }
@@ -344,6 +348,10 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
               // prove remote inference stopped. Keep reservation/lease until expiry.
               const opening=Promise.resolve().then(()=>{
                 requireOk(!abort.signal.aborted,"canceled");
+                // Explicit owner-armed diagnostic, only for the matching fixed
+                // synthetic prompt. Inject before any Cloudflare inference;
+                // reuse ordinary fallback path, not quota latch or special route.
+                if(provider==="cloudflare"&&lease.simulatePrimaryFailure===true)throw err("upstream_unavailable");
                 return open(provider,buildPayload(provider,request),abort.signal,
                   provider==="groq"?rate=>gate.noteGroqRate(key,rate):undefined);
               });
@@ -362,7 +370,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
                   if(e.type==="error"){attemptError=e.code;break;}
                   if(e.type==="text_delta"){visible=true;meaningful=true;}
                   if(e.type==="usage"&&e.status==="actual")usage=e;
-                  if(e.type==="finish"){await gate.finish(key,provider,usage);finished=true;}
+                  if(e.type==="finish"){await gate.finish(key,provider,usage,e.status);finished=true;}
                   yield e;
                 }
               }finally{void it.return?.().catch(()=>{});}

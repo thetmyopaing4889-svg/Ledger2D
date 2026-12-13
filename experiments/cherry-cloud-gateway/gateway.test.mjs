@@ -400,3 +400,33 @@ test("Cloudflare usage endpoint exposes only bounded analytics failure categorie
  assert.equal(status.analyticsReadStatus,"http_403");assert.equal(JSON.stringify(status).includes("never expose this"),false);
  assert.equal((await f.send("cloudflare-usage",{},f.d.credential)).status,401);
 });
+
+test("owner-armed fallback is one-shot, consent-bound and pre-dispatch only",async()=>{
+ const f=await fixture(),prompt={...base,messages:[{role:"user",content:"1250 + 3750 = ? Answer only the number."}]};
+ assert.equal((await f.send("fallback-test",{deviceId:f.d.deviceId},f.d.credential)).status,401);
+ assert.equal((await f.send("fallback-test",{deviceId:f.d.deviceId},f.admin)).status,200);
+ const denied=await events(await f.chat({...consent,groq:false},prompt));
+ assert.equal(denied.at(-1).provider,"cloudflare");assert.equal(f.state().fallbackTest.state,"armed");
+ const other=await events(await f.chat(consent,{...base,requestId:"fallback_other_prompt"}));
+ assert.equal(other.at(-1).provider,"cloudflare");assert.equal(f.state().fallbackTest.state,"armed");
+ const e=await events(await f.chat(consent,{...prompt,requestId:"fallback_exact_prompt"}));
+ assert.equal(e.at(-1).provider,"groq");assert.equal(e.at(-1).status,"complete");
+ assert.deepEqual(f.calls,["cloudflare","cloudflare","groq"]);
+ assert.equal(f.state().cloudflareBlockedUntil,undefined);
+ const status=await (await f.send("fallback-test",{},f.admin)).json();assert.equal(status.state,"groq_complete");assert.equal(status.leaseId,undefined);
+ const next=await events(await f.chat(consent,{...prompt,requestId:"fallback_normal_again"}));
+ assert.equal(next.at(-1).provider,"cloudflare");assert.deepEqual(f.calls,["cloudflare","cloudflare","groq","cloudflare"]);
+});
+test("fallback diagnostic cannot be armed for Groq-only or unconsented device",async()=>{
+ const f=await fixture(),pair=await f.send("pairing",{secondaryAllowed:true,diagnosticProvider:"groq"},f.admin);
+ const dev=await (await f.send("enroll",{pairing:(await pair.json()).pairing})).json();
+ assert.equal((await f.send("fallback-test",{deviceId:dev.deviceId},f.admin)).status,403);
+ assert.equal((await f.send("fallback-test",{deviceId:f.d.deviceId,code:"quota_exhausted"},f.admin)).status,400);
+ assert.deepEqual(f.calls,[]);
+});
+test("incomplete simulated fallback is not labeled complete",async()=>{
+ const f=await fixture(async()=>stream(frame("partial")+frame("","length")+"data: [DONE]\\n\\n".replaceAll("\\n","\n")));
+ await f.send("fallback-test",{deviceId:f.d.deviceId},f.admin);
+ const e=await events(await f.chat(consent,{...base,messages:[{role:"user",content:"1250 + 3750 = ? Answer only the number."}]}));
+ assert.equal(e.at(-1).status,"incomplete");assert.equal(f.state().fallbackTest.state,"groq_not_complete");
+});

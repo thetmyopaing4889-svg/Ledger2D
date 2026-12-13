@@ -1,6 +1,7 @@
 // B1a: private state/authorization contract. No model invocation or public endpoint.
 import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
 const DAY=86400000, MIN=60000, LEASE=120000, ANALYTICS_LAG=300000;
+export const FALLBACK_TEST_PROMPT="1250 + 3750 = ? Answer only the number.";
 const utcDayStart=now=>Math.floor(now/DAY)*DAY;
 const hex64=/^[0-9a-f]{64}$/;
 const idPattern=/^[A-Za-z0-9_-]{16,80}$/;
@@ -55,6 +56,7 @@ export class SecurityGate{
         // never block requests or represent current provider allowance.
         if(state.groqRate.retryAt<=now)delete state.groqRate.retryAt;
       }
+      if(state.fallbackTest?.state==="armed"&&state.fallbackTest.expires<=now)state.fallbackTest.state="expired";
       state.seen=state.seen.filter(x=>x.at>now-DAY);
       if(state.pairing && state.pairing.expires<=now)state.pairing=null;
       if(state.lease && state.lease.expires<=now)state.lease=null;
@@ -91,6 +93,7 @@ export class SecurityGate{
   revoke(deviceId){
     return this.change(s=>{
       s.devices=s.devices.filter(d=>d.id!==deviceId);
+      if(s.fallbackTest?.deviceId===deviceId&&s.fallbackTest.state==="armed")s.fallbackTest.state="revoked";
       // Keep any active lease until release/expiry; no second inference overlap.
       return {revoked:true};
     });
@@ -143,6 +146,24 @@ export class SecurityGate{
         analyticsReadStatus:s.cfReadStatus?.status??"not_attempted",analyticsReadAt:s.cfReadStatus?.at??null};
     });
   }
+  // Owner-only, one-shot diagnostic for an enrolled automatic device. No
+  // client-selected failure codes, no actual quota exhaustion, no prompt storage.
+  armFallbackTest(deviceId){
+    return this.change((s,now)=>{
+      check(typeof deviceId==="string"&&hex64.test(deviceId),"invalid_request");
+      check(s.devices.some(d=>d.id===deviceId&&d.secondaryAllowed&&(d.diagnosticProvider??"auto")==="auto"),"consent_required");
+      check(!s.lease,"busy");
+      check(s.fallbackTest?.state!=="armed","busy");
+      s.fallbackTest={deviceId,state:"armed",at:now,expires:now+300000};
+      return {state:"armed",expires:now+300000};
+    });
+  }
+  fallbackTestStatus(){
+    return this.change(s=>{
+      const t=s.fallbackTest;
+      return t?{state:t.state,at:t.at,expires:t.expires,devicePrefix:t.deviceId.slice(0,12)}:{state:"not_armed"};
+    });
+  }
   async begin(deviceId,credential,request,secondaryConsent=true){
     check(typeof secondaryConsent==='boolean','invalid_request');
     const r=validateRequest(request),hash=await digestSecret(credential);
@@ -165,7 +186,12 @@ export class SecurityGate{
       s.lease={id:leaseId,device:deviceId,requestId:r.requestId,taskId:r.taskId,
         expires:now+LEASE,provider,secondaryAllowed:allowGroq,groqUnits:g.units};
       this.charge(s,now,deviceId,provider,provider==="cloudflare"?cf.units:g.units,leaseId);
-      return {leaseId,provider,secondaryAllowed:allowGroq,expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units};
+      const t=s.fallbackTest;
+      const simulatePrimaryFailure=provider==="cloudflare"&&mode==="auto"&&allowGroq&&
+        t?.state==="armed"&&t.deviceId===deviceId&&t.expires>now&&
+        r.effort==="simple"&&r.maxTokens<=512&&r.messages.length===1&&r.messages[0].content===FALLBACK_TEST_PROMPT;
+      if(simulatePrimaryFailure){t.state="injected";t.leaseId=leaseId;t.at=now;}
+      return {leaseId,provider,secondaryAllowed:allowGroq,expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units,simulatePrimaryFailure};
     });
   }
   available(s,now,device,provider,units){
@@ -263,12 +289,15 @@ export class SecurityGate{
       check(canFallback({provider:l.provider,code,visible,toolStarted,canceled,secondaryAllowed:l.secondaryAllowed}),"fallback_denied");
       check(this.available(s,now,l.device,"groq",l.groqUnits),"quota_exhausted");
       this.charge(s,now,l.device,"groq",l.groqUnits,l.id);l.provider="groq";
+      if(s.fallbackTest?.leaseId===leaseId&&s.fallbackTest.state==="injected"){
+        s.fallbackTest.state="groq_selected";s.fallbackTest.at=now;
+      }
       return {provider:"groq",leaseId:l.id,estimatedUnits:l.groqUnits,expires:l.expires};
     });
   }
   // Charge at least the estimate even on timeout/cancel/unknown usage. Never refund.
   // Reconcile only trusted provider usage; no values accepted from public clients.
-  finish(leaseId,provider,usage){
+  finish(leaseId,provider,usage,completion){
     return this.change((s,now)=>{
       const l=s.lease;
       check(l&&l.id===leaseId&&l.provider===provider,"stale_lease");
@@ -281,6 +310,10 @@ export class SecurityGate{
         a.units=Math.max(a.units,actual);
       }
       a.finishedAt=now;
+      if(provider==="groq"&&s.fallbackTest?.leaseId===leaseId&&s.fallbackTest.state==="groq_selected"){
+        s.fallbackTest.state=completion==="complete"?"groq_complete":"groq_not_complete";
+        s.fallbackTest.at=now;
+      }
       s.lease=null;return {released:true,chargedUnits:a.units};
     });
   }
