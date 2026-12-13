@@ -126,20 +126,46 @@ export function accountUsageReader(env,fetcher=(url,init)=>globalThis.fetch(url,
       }));
       pending.then(r=>{if(abort.signal.aborted)void r.body?.cancel().catch(()=>{});},()=>{});
       const response=await wait(pending);
-      if(!response.ok){void response.body?.cancel().catch(()=>{});return null;}
-      const reader=response.body?.getReader();if(!reader)return null;
+      if(response.status>=300&&response.status<400){void response.body?.cancel().catch(()=>{});return {status:"redirect_blocked"};}
+      if(!response.ok){
+        void response.body?.cancel().catch(()=>{});
+        return {status:response.status===401?"http_401":response.status===403?"http_403":
+          response.status===429?"http_429":response.status>=500?"http_5xx":"http_error"};
+      }
+      const reader=response.body?.getReader();if(!reader)return {status:"missing_body"};
       let size=0,body="";const decoder=new TextDecoder("utf-8",{fatal:true});
-      try{while(true){const x=await wait(reader.read());if(x.done)break;size+=x.value.byteLength;
-        if(size>16384)return null;body+=decoder.decode(x.value,{stream:true});}body+=decoder.decode();}
-      finally{void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{}}
-      const j=JSON.parse(body),a=j?.data?.viewer?.accounts;
-      if((j.errors!=null&&(!Array.isArray(j.errors)||j.errors.length))||!Array.isArray(a)||a.length!==1)return null;
+      try{
+        while(true){
+          const x=await wait(reader.read());if(x.done)break;size+=x.value.byteLength;
+          if(size>16384)return {status:"response_too_large"};
+          body+=decoder.decode(x.value,{stream:true});
+        }
+        body+=decoder.decode();
+      }finally{void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{}}
+      let j;try{j=JSON.parse(body);}catch{return {status:"invalid_json"};}
+      if(j?.errors!=null){
+        if(!Array.isArray(j.errors))return {status:"invalid_graphql_response"};
+        if(j.errors.length){
+          const messages=j.errors.map(x=>typeof x?.message==="string"?x.message.toLowerCase():"").join(" ");
+          const status=messages.includes("not authorized")||messages.includes("unauthorized")||
+            messages.includes("does not have access")?"graphql_forbidden":
+            messages.includes("rate limiter")||messages.includes("too many queries")?"graphql_rate_limited":
+            messages.includes("unknown field")||messages.includes("error parsing")||
+            messages.includes("query contains error")?"graphql_query_error":
+            messages.includes("unavailable")||messages.includes("try again later")?"graphql_temporary_error":"graphql_error";
+          return {status};
+        }
+      }
+      const a=j?.data?.viewer?.accounts;
+      if(!Array.isArray(a)||a.length!==1)return {status:"invalid_account_shape"};
       const rows=a[0]?.aiInferenceAdaptiveGroups;
-      if(!Array.isArray(rows)||rows.length>1)return null;
+      if(!Array.isArray(rows)||rows.length>1)return {status:"invalid_rows"};
       if(rows.length===0)return {neurons:0};
       const v=rows[0]?.sum?.totalNeurons;
-      return typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1e12?{neurons:v}:null;
-    }catch{return null;}finally{abort.abort();}
+      return typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1e12?{neurons:v}:{status:"invalid_neuron_value"};
+    }catch(e){
+      return {status:e instanceof ProtocolError&&e.code==="analytics_timeout"?"analytics_timeout":"analytics_transport_error"};
+    }finally{abort.abort();}
   };
 }
 // Groq documents request headers as RPD and token headers as TPM.

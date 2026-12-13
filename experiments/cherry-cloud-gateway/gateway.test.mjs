@@ -338,10 +338,19 @@ test("account reader fixed aggregate request, validates result and fails safely"
  });
  assert.deepEqual(await good(Date.UTC(2026,11,13)),{neurons:48.57272696495056});
  assert.equal(accountUsageReader({},()=>{throw Error("must not call");}),null);
- for(const response of [()=>new Response(null,{status:403}),()=>new Response(null,{status:302}),()=>Response.json({...valid,errors:[{message:"private"}]}),()=>Response.json({data:{viewer:{accounts:[]}}}),()=>Response.json({data:{viewer:{accounts:[{aiInferenceAdaptiveGroups:[{sum:{totalNeurons:"1"}}]}]}}}),()=>new Response("x".repeat(16385))]){
-  assert.equal(await accountUsageReader(env,async()=>response())(Date.UTC(2026,11,13)),null);
- }
- assert.equal(await accountUsageReader(env,()=>new Promise(()=>{}),5)(Date.UTC(2026,11,13)),null);
+ const failures=[
+  [()=>new Response(null,{status:403}),"http_403"],
+  [()=>new Response(null,{status:302}),"redirect_blocked"],
+  [()=>Response.json({...valid,errors:[{message:"not authorized for private account"}]}),"graphql_forbidden"],
+  [()=>Response.json({...valid,errors:[{message:"private"}]}),"graphql_error"],
+  [()=>Response.json({data:{viewer:{accounts:[]}}}),"invalid_account_shape"],
+  [()=>Response.json({data:{viewer:{accounts:[{aiInferenceAdaptiveGroups:[{sum:{totalNeurons:"1"}}]}]}}}),"invalid_neuron_value"],
+  [()=>new Response("x".repeat(16385)),"response_too_large"],
+  [()=>new Response("{"),"invalid_json"],
+  [()=>new Response(null,{status:429}),"http_429"]
+ ];
+ for(const [response,status] of failures)assert.deepEqual(await accountUsageReader(env,async()=>response())(Date.UTC(2026,11,13)),{status});
+ assert.deepEqual(await accountUsageReader(env,()=>new Promise(()=>{}),5)(Date.UTC(2026,11,13)),{status:"analytics_timeout"});
 });
 test("account usage routes to Groq before inference and owner status is private",async()=>{
  let reads=0;const f=await fixture(undefined,true,{readCloudflareUsage:async()=>{reads++;return {neurons:7999.5};}});
@@ -350,7 +359,7 @@ test("account usage routes to Groq before inference and owner status is private"
  const e=await events(await f.chat());assert.equal(e.at(-1).provider,"groq");
  assert.deepEqual(f.calls,["groq"]);assert.equal(reads,1);
  const status=await (await f.send("cloudflare-usage",{},f.admin)).json();
- assert.equal(status.analyticsConfigured,true);assert.equal(status.observedNeurons,7999.5);
+ assert.equal(status.analyticsConfigured,true);assert.equal(status.observedNeurons,7999.5);assert.equal(status.analyticsReadStatus,"ok");
  assert.equal(status.routingEstimate,8000);assert.equal(status.source,"account_analytics_plus_reservations");
 });
 
@@ -381,4 +390,13 @@ test("quota header diagnostics distinguish missing and invalid without raw heade
  const missing=groqRateHeaders(new Headers(),200);assert.deepEqual(missing.headerStatus,{minuteTokens:"missing",dayRequests:"missing"});
  const invalid=groqRateHeaders(new Headers({"x-ratelimit-limit-tokens":"8000","x-ratelimit-remaining-tokens":"private","x-ratelimit-reset-tokens":"1s"}),200);
  assert.equal(invalid.headerStatus.minuteTokens,"invalid");assert.equal(invalid.minuteTokens,undefined);assert.ok(!JSON.stringify(invalid).includes("private"));
+});
+
+test("Cloudflare usage endpoint exposes only bounded analytics failure categories",async()=>{
+ const f=await fixture(undefined,true,{readCloudflareUsage:async()=>({status:"http_403",detail:"never expose this"})});
+ const e=await events(await f.chat());assert.equal(e.at(-1).provider,"cloudflare");
+ const status=await (await f.send("cloudflare-usage",{},f.admin)).json();
+ assert.equal(status.analyticsConfigured,true);assert.equal(status.source,"local_estimate");
+ assert.equal(status.analyticsReadStatus,"http_403");assert.equal(JSON.stringify(status).includes("never expose this"),false);
+ assert.equal((await f.send("cloudflare-usage",{},f.d.credential)).status,401);
 });

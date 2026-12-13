@@ -190,6 +190,7 @@ test("failed analytics refresh retains prior usage and local reservation safety"
  await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,{...base,requestId:"request_analytics_004"},async()=>{throw Error("offline");});
  assert.equal(f.gate.cloudflareUsageStatus().observedNeurons,50.5);
  assert.equal(f.gate.cloudflareUsageStatus().routingEstimate,status.routingEstimate);
+ assert.equal(f.gate.cloudflareUsageStatus().analyticsReadStatus,"analytics_transport_error");
 });
 
 test("Groq header allowances and retry cooldown are persisted, independent from daily token estimate",async()=>{
@@ -226,4 +227,13 @@ test("expired Groq observation remains visible but cannot block a subsequent req
  const m=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"groq_snapshot_test_02"},true);assert.equal(m.provider,"groq");
  f.gate.noteGroqRate(m.leaseId,{headerStatus:{minuteTokens:"missing",dayRequests:"invalid"}});f.gate.finish(m.leaseId,"groq",null);
  const z=f.gate.groqUsageStatus();assert.equal(z.providerMinuteTokens.expired,true);assert.equal(z.headerStatus.minuteTokens,"missing");
+});
+
+test("Cloudflare analytics failure categories are bounded and never overwrite a successful usage snapshot",async()=>{
+ const f=fixture(),d=await device(f,true);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,base,async()=>({neurons:48.5}));
+ f.advance(61000);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,{...base,requestId:"request_analytics_status_01"},async()=>({status:"graphql_forbidden",message:"private token detail"}));
+ const q=f.gate.cloudflareUsageStatus();assert.equal(q.observedNeurons,48.5);assert.equal(q.analyticsReadStatus,"graphql_forbidden");
+ assert.equal(JSON.stringify(q).includes("private token detail"),false);
 });

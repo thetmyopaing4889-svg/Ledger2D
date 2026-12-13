@@ -33,7 +33,9 @@ el("usage").onclick=()=>run(async()=>{
  status.textContent="Cloudflare quota: "+(r.analyticsConfigured?"analytics configured":"analytics token not configured")+
   "; source "+r.source+"; account observed "+(r.observedNeurons===null?"unavailable":r.observedNeurons.toFixed(2))+
   "; conservative estimate "+r.routingEstimate+" / "+r.safetyLimit+"; free cap "+r.freeLimit+
-  "; observed "+(r.observedAt===null?"not yet":new Date(r.observedAt).toISOString())+"; reset "+new Date(r.resetAt).toISOString();
+  "; observed "+(r.observedAt===null?"not yet":new Date(r.observedAt).toISOString())+
+  "; analytics read "+r.analyticsReadStatus+" at "+(r.analyticsReadAt===null?"not yet":new Date(r.analyticsReadAt).toISOString())+
+  "; reset "+new Date(r.resetAt).toISOString();
 });
 el("groqUsage").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();const r=await call("/v1/groq-usage",{});

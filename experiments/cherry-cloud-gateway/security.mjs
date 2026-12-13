@@ -110,10 +110,19 @@ export class SecurityGate{
     });
     if(!claim)return;
     let value;
-    try{value=await readUsage(claim.day);}catch{return;}
-    if(!value||!Number.isFinite(value.neurons)||value.neurons<0||value.neurons>1e12)return;
+    try{value=await readUsage(claim.day);}
+    catch(e){value={status:e instanceof ProtocolError&&e.code==="analytics_timeout"?"analytics_timeout":"analytics_transport_error"};}
+    const valid=value&&Number.isFinite(value.neurons)&&value.neurons>=0&&value.neurons<=1e12;
+    const allowed=new Set(["http_401","http_403","http_429","http_5xx","http_error","redirect_blocked",
+      "missing_body","response_too_large","invalid_json","invalid_graphql_response","graphql_forbidden",
+      "graphql_rate_limited","graphql_query_error","graphql_temporary_error","graphql_error",
+      "invalid_account_shape","invalid_rows","invalid_neuron_value","analytics_timeout","analytics_transport_error"]);
+    const readStatus=valid?"ok":allowed.has(value?.status)?value.status:"invalid_result";
     this.change((s,now)=>{
       if(utcDayStart(now)!==claim.day||s.cfRefreshAt!==claim.at)return;
+      // Persist only a bounded diagnostic category, never provider error text or response bodies.
+      s.cfReadStatus={status:readStatus,at:claim.at};
+      if(!valid)return;
       // A delayed/lower/unchanged aggregate cannot erase a same-day high-water mark
       // or pretend older local reservations have appeared in analytics.
       if(!s.cfUsage||value.neurons>s.cfUsage.neurons){
@@ -130,7 +139,8 @@ export class SecurityGate{
       return {source:snapshot?"account_analytics_plus_reservations":"local_estimate",
         observedNeurons:snapshot?.neurons??null,observedAt:snapshot?.at??null,
         localReservedNeurons:local,routingEstimate:Math.max(local,snapshot?Math.ceil(snapshot.neurons)+recent:0),
-        safetyLimit:LIMITS.cloudflareDay,freeLimit:10000,resetAt:day+DAY,blockedUntil:s.cloudflareBlockedUntil??null};
+        safetyLimit:LIMITS.cloudflareDay,freeLimit:10000,resetAt:day+DAY,blockedUntil:s.cloudflareBlockedUntil??null,
+        analyticsReadStatus:s.cfReadStatus?.status??"not_attempted",analyticsReadAt:s.cfReadStatus?.at??null};
     });
   }
   async begin(deviceId,credential,request,secondaryConsent=true){
