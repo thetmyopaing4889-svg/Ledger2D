@@ -2,6 +2,7 @@
 // after account review; this file has no credentials and is not automatically deployed.
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback} from "./protocol.mjs";
 import {SecurityGate,durableAtomic,digestSecret} from "./security.mjs";
+import {ownerPage} from "./owner.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
 const requireOk=(v,c)=>{if(!v)throw err(c);};
@@ -87,13 +88,17 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,dead
   return async function handle(r){
     try{
       const path=new URL(r.url).pathname;
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat"].includes(path),"not_found");
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
-      if(path==="/v1/pairing"||path==="/v1/revoke"){
+      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"){
         requireOk(await equalSecret(bearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
-        if(path==="/v1/pairing"){fields(v,["secondaryAllowed"]);return json({pairing:await gate.issuePairing(v.secondaryAllowed)});}
+        if(path==="/v1/pairing"){
+          fields(v,Object.hasOwn(v,"diagnosticProvider")?["secondaryAllowed","diagnosticProvider"]:["secondaryAllowed"]);
+          return json({pairing:await gate.issuePairing(v.secondaryAllowed,v.diagnosticProvider??"auto")});
+        }
+        if(path==="/v1/devices"){fields(v,[]);return json({devices:await gate.listDevices()});}
         fields(v,["deviceId"]);requireOk(typeof v.deviceId==="string"&&HEX.test(v.deviceId),"invalid_request");
         const result=await gate.revoke(v.deviceId);
         for(const a of active.values())if(a.device===v.deviceId)a.abort.abort();
@@ -221,5 +226,7 @@ export class CherryGatewayState {
 }
 export default {fetch(r,env){
   if(env.DEV_GATEWAY_ENABLED!=="true"||env.FREE_ACCOUNTS_CONFIRMED!=="true"||!env.GATEWAY_STATE)return json({error:"disabled"},503);
+  const page=ownerPage(r);
+  if(page)return page;
   return env.GATEWAY_STATE.get(env.GATEWAY_STATE.idFromName("cherry-private-account-v1")).fetch(r);
 }};

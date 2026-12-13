@@ -45,12 +45,13 @@ export class SecurityGate{
     });
   }
   // Called only by a future separately authenticated owner control plane.
-  async issuePairing(secondaryAllowed=false){
-    check(typeof secondaryAllowed==="boolean","invalid_request");
+  async issuePairing(secondaryAllowed=false,diagnosticProvider="auto"){
+    check(typeof secondaryAllowed==="boolean" && ["auto","cloudflare","groq"].includes(diagnosticProvider),"invalid_request");
+    check(diagnosticProvider!=="groq" || secondaryAllowed,"consent_required");
     const secret=randomSecret(),hash=await digestSecret(secret);
     await this.change((s,now)=>{
       check(s.devices.length<LIMITS.maxDevices,"device_limit");
-      s.pairing={hash,expires:now+LIMITS.pairingMs,secondaryAllowed};
+      s.pairing={hash,expires:now+LIMITS.pairingMs,secondaryAllowed,diagnosticProvider};
     });
     return secret;
   }
@@ -60,10 +61,14 @@ export class SecurityGate{
     await this.change((s,now)=>{
       check(s.pairing&&equalHash(hash,s.pairing.hash),"unauthorized");
       check(s.devices.length<LIMITS.maxDevices,"device_limit");
-      s.devices.push({id:deviceId,hash:credentialHash,secondaryAllowed:s.pairing.secondaryAllowed});
+      s.devices.push({id:deviceId,hash:credentialHash,secondaryAllowed:s.pairing.secondaryAllowed,
+        diagnosticProvider:s.pairing.diagnosticProvider??"auto"});
       s.pairing=null;
     });
     return {deviceId,credential};
+  }
+  listDevices(){
+    return this.change(s=>s.devices.map(d=>({deviceId:d.id,secondaryAllowed:d.secondaryAllowed,diagnosticProvider:d.diagnosticProvider??"auto"})));
   }
   // Revocation is an owner-only internal method, not callable by a model or client.
   revoke(deviceId){
@@ -85,12 +90,15 @@ export class SecurityGate{
       check(!s.seen.some(x=>x.device===deviceId&&x.id===r.requestId),"duplicate_request");
       check(!s.lease,"busy");
       check(s.seen.length<200,"quota_exhausted");
-      const provider=this.available(s,now,deviceId,"cloudflare",cf.units)?"cloudflare":
-        device.secondaryAllowed&&secondaryConsent&&this.available(s,now,deviceId,"groq",g.units)?"groq":null;
+      const mode=device.diagnosticProvider??"auto";
+      const allowGroq=device.secondaryAllowed&&secondaryConsent&&mode!=="cloudflare";
+      check(mode!=="groq"||allowGroq,"consent_required");
+      const provider=mode!=="groq"&&this.available(s,now,deviceId,"cloudflare",cf.units)?"cloudflare":
+        allowGroq&&this.available(s,now,deviceId,"groq",g.units)?"groq":null;
       check(provider,"quota_exhausted");
       s.seen.push({device:deviceId,id:r.requestId,at:now});
       s.lease={id:leaseId,device:deviceId,requestId:r.requestId,taskId:r.taskId,
-        expires:now+LEASE,provider,secondaryAllowed:device.secondaryAllowed&&secondaryConsent,groqUnits:g.units};
+        expires:now+LEASE,provider,secondaryAllowed:allowGroq,groqUnits:g.units};
       this.charge(s,now,deviceId,provider,provider==="cloudflare"?cf.units:g.units,leaseId);
       return {leaseId,provider,expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units};
     });

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createHandler,providers} from "./gateway.mjs";
+import gateway,{createHandler,providers} from "./gateway.mjs";
+import {ownerPage} from "./owner.mjs";
 import {SecurityGate,randomSecret} from "./security.mjs";
 import {ProtocolError} from "./protocol.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
@@ -97,4 +98,39 @@ test("Cloudflare documented quota and capacity codes map safely",async()=>{
  }
  const open=providers({AI:{run:async()=>{throw new Error("unclassified");}}});
  await assert.rejects(()=>open("cloudflare",{},new AbortController().signal),e=>e.message==="unclassified");
+});
+
+test("owner diagnostic pairing pins provider and retains per-request consent",async()=>{
+ const f=await fixture();
+ const r=await f.send("pairing",{secondaryAllowed:true,diagnosticProvider:"groq"},f.admin);
+ assert.equal(r.status,200);
+ const enrolled=await f.send("enroll",{pairing:(await r.json()).pairing});
+ const d=await enrolled.json();
+ const send=c=>f.send("chat",{request:base,consent:c},d.credential,d.deviceId);
+ assert.equal((await send({...consent,groq:false})).status,403);
+ assert.equal(f.calls.length,0);
+ assert.equal((await events(await send(consent))).at(-1).provider,"groq");
+ assert.deepEqual(f.calls,["groq"]);
+ const denied=await f.send("devices",{},randomSecret());assert.equal(denied.status,401);
+ const list=await (await f.send("devices",{},f.admin)).json();
+ assert.equal(list.devices.length,2);
+ assert.ok(list.devices.some(x=>x.deviceId===d.deviceId&&x.diagnosticProvider==="groq"));
+ assert.ok(list.devices.every(x=>!Object.hasOwn(x,"hash")&&!Object.hasOwn(x,"credential")));
+});
+test("Cloudflare diagnostic mode never falls back, even with Groq consent",async()=>{
+ const f=await fixture(async()=>{throw new ProtocolError("upstream_unavailable");});
+ const r=await f.send("pairing",{secondaryAllowed:false,diagnosticProvider:"cloudflare"},f.admin);
+ const d=await (await f.send("enroll",{pairing:(await r.json()).pairing})).json();
+ const e=await events(await f.send("chat",{request:base,consent},d.credential,d.deviceId));
+ assert.equal(e.at(-1).code,"upstream_unavailable");assert.deepEqual(f.calls,["cloudflare"]);
+});
+test("static owner page has no credentials and remains behind gateway enable flags",async()=>{
+ const req=new Request("https://dev.example/owner");
+ const page=ownerPage(req);assert.equal(page.headers.get("Cache-Control"),"no-store");
+ assert.match(page.headers.get("Content-Security-Policy"),/frame-ancestors 'none'/);
+ assert.match(await page.text(),/type="password"/);
+ const script=await ownerPage(new Request("https://dev.example/owner.js")).text();
+ assert.ok(!script.includes("localStorage")&&!script.includes("sessionStorage"));
+ assert.equal((await gateway.fetch(req,{})).status,503);
+ assert.equal(ownerPage(new Request("https://dev.example/owner",{method:"POST"})),null);
 });
