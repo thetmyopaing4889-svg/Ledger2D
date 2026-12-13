@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {SecurityGate,reserveEstimate,randomSecret,durableAtomic,LIMITS} from "./security.mjs";
+const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
+function fixture(){
+ let state,now=1000000000;
+ // Transactional fake: clone and commit only on success, no async interleaving.
+ const atomic=cb=>{const r=cb(structuredClone(state));state=structuredClone(r.state);return r.value;};
+ return {gate:new SecurityGate(atomic,()=>now),state:()=>state,advance:n=>now+=n};
+}
+async function device(f,secondary=true){return f.gate.enroll(await f.gate.issuePairing(secondary));}
+const rejects=(fn,code)=>assert.rejects(fn,e=>e.code===code);
+test("pairing expires, is single-use and secrets not persisted",async()=>{
+ const f=fixture(),p=await f.gate.issuePairing(true);
+ const d=await f.gate.enroll(p);
+ assert.equal(d.credential.length,64);
+ await rejects(()=>f.gate.enroll(p),"unauthorized");
+ const state=JSON.stringify(f.state());
+ assert.equal(state.includes(p),false);assert.equal(state.includes(d.credential),false);
+ const expired=await f.gate.issuePairing(false);f.advance(300001);
+ await rejects(()=>f.gate.enroll(expired),"unauthorized");
+});
+test("simultaneous redemption only once and device cap",async()=>{
+ const f=fixture(),p=await f.gate.issuePairing(true);
+ const res=await Promise.allSettled([f.gate.enroll(p),f.gate.enroll(p)]);
+ assert.equal(res.filter(x=>x.status==="fulfilled").length,1);
+ await device(f);
+ await rejects(()=>f.gate.issuePairing(true),"device_limit");
+});
+test("unauthorized request cannot reserve and owner revocation denies",async()=>{
+ const f=fixture(),d=await device(f);
+ await rejects(()=>f.gate.begin(d.deviceId,randomSecret(),base),"unauthorized");
+ assert.equal(f.state().attempts.length,0);
+ f.gate.revoke(d.deviceId);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,base),"unauthorized");
+});
+test("atomic concurrency and replay prevention",async()=>{
+ const f=fixture(),d=await device(f);
+ const res=await Promise.allSettled([f.gate.begin(d.deviceId,d.credential,base),
+ f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_test_0002"})]);
+ const ok=res.filter(x=>x.status==="fulfilled");assert.equal(ok.length,1);
+ assert.equal(f.state().attempts.length,1);
+ const l=ok[0].value;
+ const requestId=f.state().lease.requestId;
+ f.gate.finish(l.leaseId,l.provider,null);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId}),"duplicate_request");
+});
+test("fallback requires permission, server pre-output status and new reservation, once only",async()=>{
+ const f=fixture(),d=await device(f);
+ const l=await f.gate.begin(d.deviceId,d.credential,base);
+ const a={code:"upstream_unavailable",visible:false,toolStarted:false,canceled:false};
+ for(const extra of [{visible:true},{toolStarted:true},{canceled:true},{code:"rate_limited"}]){
+   assert.throws(()=>f.gate.fallback(l.leaseId,{...a,...extra}),e=>e.code==="fallback_denied");
+ }
+ assert.equal(f.gate.fallback(l.leaseId,a).provider,"groq");
+ assert.equal(f.state().attempts.length,2);
+ assert.throws(()=>f.gate.fallback(l.leaseId,a),e=>e.code==="fallback_denied");
+ f.gate.finish(l.leaseId,"groq",null);
+});
+test("secondary disabled stays disabled and revoked device cannot fallback",async()=>{
+ const f=fixture(),d=await device(f,false);
+ const l=await f.gate.begin(d.deviceId,d.credential,base);
+ const a={code:"upstream_unavailable",visible:false,toolStarted:false,canceled:false};
+ assert.throws(()=>f.gate.fallback(l.leaseId,a),e=>e.code==="unauthorized");
+ f.gate.finish(l.leaseId,l.provider,null);
+ const e=await device(f,true);
+ const m=await f.gate.begin(e.deviceId,e.credential,base);f.gate.revoke(e.deviceId);
+ assert.throws(()=>f.gate.fallback(m.leaseId,a),x=>x.code==="unauthorized");
+});
+test("expired lease cannot release replacement; unknown usage remains charged",async()=>{
+ const f=fixture(),d=await device(f);
+ const a=await f.gate.begin(d.deviceId,d.credential,base);
+ f.advance(120001);
+ const b=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_test_0002"});
+ assert.throws(()=>f.gate.finish(a.leaseId,a.provider,null),e=>e.code==="stale_lease");
+ assert.equal(f.gate.finish(b.leaseId,b.provider,null).chargedUnits,b.estimatedUnits);
+ assert.equal(f.state().attempts.length,2);
+});
+test("actual larger usage charged; primary budget exhaustion routes only allowed secondary",async()=>{
+ const f=fixture(),d=await device(f,true);
+ const a=await f.gate.begin(d.deviceId,d.credential,base);
+ const settled=f.gate.finish(a.leaseId,a.provider,{inputTokens:1000000,outputTokens:0});
+ assert.ok(settled.chargedUnits>LIMITS.cloudflareDay);
+ const b=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_test_0002"});
+ assert.equal(b.provider,"groq");
+ f.gate.finish(b.leaseId,b.provider,null);
+});
+test("daily attempts cap, rolling expiry, no reset on process recreation",async()=>{
+ const f=fixture(),d=await device(f,false);
+ for(let i=0;i<LIMITS.deviceDay;i++){
+   const a=await f.gate.begin(d.deviceId,d.credential,{...base,maxTokens:64,requestId:"request_test_"+String(i).padStart(4,"0")});
+   f.gate.finish(a.leaseId,a.provider,null);
+ }
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_test_9999"}),"quota_exhausted");
+ f.advance(86400001);
+ assert.equal((await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_test_9999"})).provider,"cloudflare");
+});
+test("storage failure fails closed; durable adapter transaction contract",async()=>{
+ let writes=0,state;
+ const storage={transactionSync:fn=>fn(),kv:{get:()=>structuredClone(state),put:(_,s)=>{writes++;state=structuredClone(s);}}};
+ const g=new SecurityGate(durableAtomic(storage),()=>1000000000);
+ const d=await g.enroll(await g.issuePairing(false));assert.equal(writes,2);
+ storage.transactionSync=()=>{throw new Error("unavailable");};
+ await assert.rejects(()=>g.begin(d.deviceId,d.credential,base),/unavailable/);
+ assert.equal(writes,2);
+});
+test("quota estimate counts Burmese UTF8 and output cap",()=>{
+ const s=reserveEstimate("cloudflare",base),g=reserveEstimate("groq",base);
+ assert.equal(g.units,g.inputEstimate+base.maxTokens);
+ assert.ok(s.units>0);
+ assert.ok(reserveEstimate("groq",{...base,messages:[{role:"user",content:"က".repeat(100)}]}).units>g.units);
+});

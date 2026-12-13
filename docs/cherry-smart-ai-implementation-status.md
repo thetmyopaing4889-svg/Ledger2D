@@ -37,3 +37,7 @@ Owner reported second E4B download exactly matched pinned byte count and SHA-256
 
 ## Cloud B0 — implementation started (2026-12-13)
 Owner approved proceeding after cloud amendment. Verified active branch and comparison to accepted 2205: only AI experiments/docs/workflows/tools, no production app changes. Official model/API and public free-limit docs rechecked; actual account plan/usage not independently accessible. Gate A owner scope accepted; account confirmation remains before live traffic. Isolated dependency-free request/payload/SSE/failover contract and offline tests added, no HTTP deployment, credentials, Android edits, real inference or tool execution. Gate B in progress; CI result pending. Next secure gateway enrollment, quota enforcement, cancellation/dispatch and thin Android test integration; no final UI yet.
+
+
+## Cloud B1a — private authorization and reservation (2026-12-13)
+B0 run 49086949353 at 8e3074e9e958bd660ead02d95dd13e82c0fc2126 passed 8 tests, zero failures/skips (job 150994508489). Owner authorized continuation. Added isolated security/quota state contract and SQLite DO transaction adapter, tests and explicit remaining blockers (experiments/cherry-cloud-gateway/B1a.md). Public model eligibility, neuron rates, Groq limits and free SQLite DO support checked; actual owner account/usage unverified. No live dispatch, no HTTP/admin endpoint, no Android edits, no deployment. CI pending; Gate B remains in progress.

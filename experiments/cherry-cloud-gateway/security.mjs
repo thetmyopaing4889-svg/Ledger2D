@@ -1,0 +1,148 @@
+// B1a: private state/authorization contract. No model invocation or public endpoint.
+import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
+const DAY=86400000, MIN=60000, LEASE=120000;
+const hex64=/^[0-9a-f]{64}$/;
+const idPattern=/^[A-Za-z0-9_-]{16,80}$/;
+const check=(ok,code)=>{if(!ok)throw new ProtocolError(code);};
+export const LIMITS=Object.freeze({cloudflareDay:8000,groqDay:150000,groqMinute:6000,
+  groqRpm:20,attemptsDay:100,deviceDay:60,maxDevices:2,pairingMs:300000});
+export function randomSecret(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
+}
+export async function digestSecret(value){
+  check(typeof value==="string"&&hex64.test(value),"unauthorized");
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),
+    v=>v.toString(16).padStart(2,"0")).join("");
+}
+const equalHash=(a,b)=>{
+  if(typeof a!=="string"||typeof b!=="string"||!hex64.test(a)||!hex64.test(b))return false;
+  let v=0;for(let i=0;i<64;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;
+};
+// Conservative development estimate, not authoritative tokenizer or billing usage.
+// Count serialized UTF-8 bytes plus template allowance; include output/hidden reasoning cap.
+export function reserveEstimate(provider,request){
+  const payload=buildPayload(provider,request);
+  const input=new TextEncoder().encode(JSON.stringify(payload)).length+512;
+  const output=request.maxTokens;
+  const units=provider==="cloudflare"?Math.ceil((input*9091+output*27273)/1000000):input+output;
+  return {units,inputEstimate:input,outputCap:output};
+}
+function initial(){return {version:1,devices:[],pairing:null,attempts:[],seen:[],lease:null,lastNow:0};}
+// All mutation callbacks are synchronous and atomic, state excludes prompts/results/keys.
+// Adapter must commit only successful callbacks. No in-memory production fallback.
+export class SecurityGate{
+  constructor(atomic,clock=()=>Date.now()){this.atomic=atomic;this.clock=clock;}
+  change(fn){
+    return this.atomic(s=>{
+      const state=s??initial(),now=this.clock();
+      check(state.version===1 && Number.isSafeInteger(now) && now>=state.lastNow,"state_unavailable");
+      state.lastNow=now;
+      state.attempts=state.attempts.filter(x=>x.at>now-DAY);
+      state.seen=state.seen.filter(x=>x.at>now-DAY);
+      if(state.pairing && state.pairing.expires<=now)state.pairing=null;
+      if(state.lease && state.lease.expires<=now)state.lease=null;
+      return {state,value:fn(state,now)};
+    });
+  }
+  // Called only by a future separately authenticated owner control plane.
+  async issuePairing(secondaryAllowed=false){
+    check(typeof secondaryAllowed==="boolean","invalid_request");
+    const secret=randomSecret(),hash=await digestSecret(secret);
+    await this.change((s,now)=>{
+      check(s.devices.length<LIMITS.maxDevices,"device_limit");
+      s.pairing={hash,expires:now+LIMITS.pairingMs,secondaryAllowed};
+    });
+    return secret;
+  }
+  async enroll(pairing){
+    const hash=await digestSecret(pairing),credential=randomSecret(),
+      credentialHash=await digestSecret(credential),deviceId=randomSecret();
+    await this.change((s,now)=>{
+      check(s.pairing&&equalHash(hash,s.pairing.hash),"unauthorized");
+      check(s.devices.length<LIMITS.maxDevices,"device_limit");
+      s.devices.push({id:deviceId,hash:credentialHash,secondaryAllowed:s.pairing.secondaryAllowed});
+      s.pairing=null;
+    });
+    return {deviceId,credential};
+  }
+  // Revocation is an owner-only internal method, not callable by a model or client.
+  revoke(deviceId){
+    return this.change(s=>{
+      s.devices=s.devices.filter(d=>d.id!==deviceId);
+      // Keep any active lease until release/expiry; no second inference overlap.
+      return {revoked:true};
+    });
+  }
+  async begin(deviceId,credential,request){
+    const r=validateRequest(request),hash=await digestSecret(credential);
+    check(typeof deviceId==="string"&&hex64.test(deviceId),"unauthorized");
+    const cf=reserveEstimate("cloudflare",r),g=reserveEstimate("groq",r);
+    const leaseId=randomSecret();
+    return this.change((s,now)=>{
+      const device=s.devices.find(d=>d.id===deviceId&&equalHash(d.hash,hash));
+      check(device,"unauthorized");
+      check(!s.seen.some(x=>x.device===deviceId&&x.id===r.requestId),"duplicate_request");
+      check(!s.lease,"busy");
+      check(s.seen.length<200,"quota_exhausted");
+      const provider=this.available(s,now,deviceId,"cloudflare",cf.units)?"cloudflare":
+        device.secondaryAllowed&&this.available(s,now,deviceId,"groq",g.units)?"groq":null;
+      check(provider,"quota_exhausted");
+      s.seen.push({device:deviceId,id:r.requestId,at:now});
+      s.lease={id:leaseId,device:deviceId,requestId:r.requestId,taskId:r.taskId,
+        expires:now+LEASE,provider,secondaryAllowed:device.secondaryAllowed,groqUnits:g.units};
+      this.charge(s,now,deviceId,provider,provider==="cloudflare"?cf.units:g.units,leaseId);
+      return {leaseId,provider,expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units};
+    });
+  }
+  available(s,now,device,provider,units){
+    const a=s.attempts, matching=a.filter(x=>x.provider===provider);
+    const sum=arr=>arr.reduce((n,x)=>n+x.units,0);
+    if(a.length>=LIMITS.attemptsDay || a.filter(x=>x.device===device).length>=LIMITS.deviceDay)return false;
+    if(provider==="cloudflare")return sum(matching)+units<=LIMITS.cloudflareDay;
+    const recent=matching.filter(x=>x.at>now-MIN);
+    return sum(matching)+units<=LIMITS.groqDay && sum(recent)+units<=LIMITS.groqMinute && recent.length<LIMITS.groqRpm;
+  }
+  charge(s,now,device,provider,units,leaseId){
+    s.attempts.push({at:now,device,provider,units,leaseId});
+  }
+  // Called only by trusted gateway orchestration after stopping/closing prior attempt.
+  // Never expose this method as a client endpoint; event state must come from server.
+  fallback(leaseId,{code,visible,toolStarted,canceled}){
+    return this.change((s,now)=>{
+      const l=s.lease;
+      check(l&&l.id===leaseId,"stale_lease");
+      check(s.devices.some(d=>d.id===l.device&&d.secondaryAllowed),"unauthorized");
+      check(typeof visible==="boolean"&&typeof toolStarted==="boolean"&&typeof canceled==="boolean","invalid_request");
+      check(canFallback({provider:l.provider,code,visible,toolStarted,canceled,secondaryAllowed:l.secondaryAllowed}),"fallback_denied");
+      check(this.available(s,now,l.device,"groq",l.groqUnits),"quota_exhausted");
+      this.charge(s,now,l.device,"groq",l.groqUnits,l.id);l.provider="groq";
+      return {provider:"groq",leaseId:l.id,estimatedUnits:l.groqUnits,expires:l.expires};
+    });
+  }
+  // Charge at least the estimate even on timeout/cancel/unknown usage. Never refund.
+  // Reconcile only trusted provider usage; no values accepted from public clients.
+  finish(leaseId,provider,usage){
+    return this.change((s)=>{
+      const l=s.lease;
+      check(l&&l.id===leaseId&&l.provider===provider,"stale_lease");
+      const a=s.attempts.find(x=>x.leaseId===leaseId&&x.provider===provider);
+      check(a,"state_unavailable");
+      if(usage!=null){
+        const {inputTokens,outputTokens}=usage;
+        check([inputTokens,outputTokens].every(x=>Number.isSafeInteger(x)&&x>=0&&x<=10000000),"invalid_usage");
+        const actual=provider==="cloudflare"?Math.ceil((inputTokens*9091+outputTokens*27273)/1000000):inputTokens+outputTokens;
+        a.units=Math.max(a.units,actual);
+      }
+      s.lease=null;return {released:true,chargedUnits:a.units};
+    });
+  }
+}
+// Cloudflare SQLite Durable Object storage adapter. Only synchronous transaction,
+// no external I/O or model call in the transaction. Private binding only later.
+export function durableAtomic(storage){
+  return callback=>storage.transactionSync(()=>{
+    const result=callback(storage.kv.get("security-v1"));
+    storage.kv.put("security-v1",result.state);
+    return result.value;
+  });
+}

@@ -18,4 +18,4 @@ jobs:
         with:
           node-version: '22'
       - name: Offline protocol tests (no credentials or live API)
-        run: node --test experiments/cherry-cloud-gateway/protocol.test.mjs
+        run: node --test experiments/cherry-cloud-gateway/*.test.mjs
