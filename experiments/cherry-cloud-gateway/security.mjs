@@ -1,6 +1,6 @@
 // B1a: private state/authorization contract. No model invocation or public endpoint.
 import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
-const DAY=86400000, MIN=60000, LEASE=120000;
+const DAY=86400000, MIN=60000, LEASE=120000, ANALYTICS_LAG=300000;
 const utcDayStart=now=>Math.floor(now/DAY)*DAY;
 const hex64=/^[0-9a-f]{64}$/;
 const idPattern=/^[A-Za-z0-9_-]{16,80}$/;
@@ -47,6 +47,8 @@ export class SecurityGate{
         check(Number.isSafeInteger(state.cloudflareBlockedUntil)&&state.cloudflareBlockedUntil%DAY===0,"state_unavailable");
         if(state.cloudflareBlockedUntil<=now)delete state.cloudflareBlockedUntil;
       }
+      if(state.cfUsage&&state.cfUsage.day!==dayStart)delete state.cfUsage;
+      if(state.cfRefreshAt!=null&&utcDayStart(state.cfRefreshAt)!==dayStart)delete state.cfRefreshAt;
       state.seen=state.seen.filter(x=>x.at>now-DAY);
       if(state.pairing && state.pairing.expires<=now)state.pairing=null;
       if(state.lease && state.lease.expires<=now)state.lease=null;
@@ -87,6 +89,44 @@ export class SecurityGate{
       return {revoked:true};
     });
   }
+  // Authenticated, on-demand refresh only, one shared attempt per minute.
+  // No external I/O in the atomic transaction, no prompt or credential passed to the reader.
+  async refreshCloudflareUsage(deviceId,credential,request,readUsage){
+    const hash=await digestSecret(credential);
+    const claim=this.change((s,now)=>{
+      const device=s.devices.find(d=>d.id===deviceId&&equalHash(d.hash,hash));
+      check(device,"unauthorized");
+      check(!s.seen.some(x=>x.device===deviceId&&x.id===request.requestId),"duplicate_request");
+      check(!s.lease,"busy");
+      if((device.diagnosticProvider??"auto")==="groq"||(s.cloudflareBlockedUntil??0)>now)return null;
+      if(s.cfRefreshAt!=null&&now-s.cfRefreshAt<MIN)return null;
+      s.cfRefreshAt=now;return {at:now,day:utcDayStart(now)};
+    });
+    if(!claim)return;
+    let value;
+    try{value=await readUsage(claim.day);}catch{return;}
+    if(!value||!Number.isFinite(value.neurons)||value.neurons<0||value.neurons>1e12)return;
+    this.change((s,now)=>{
+      if(utcDayStart(now)!==claim.day||s.cfRefreshAt!==claim.at)return;
+      // A delayed/lower/unchanged aggregate cannot erase a same-day high-water mark
+      // or pretend older local reservations have appeared in analytics.
+      if(!s.cfUsage||value.neurons>s.cfUsage.neurons){
+        s.cfUsage={day:claim.day,at:claim.at,neurons:value.neurons};
+      }
+    });
+  }
+  cloudflareUsageStatus(){
+    return this.change((s,now)=>{
+      const day=utcDayStart(now),today=s.attempts.filter(x=>x.provider==="cloudflare"&&
+        (x.at>=day||(x.finishedAt??x.at+LEASE)>=day));
+      const local=today.reduce((n,x)=>n+x.units,0),snapshot=s.cfUsage;
+      const recent=snapshot?today.filter(x=>(x.finishedAt??x.at+LEASE)>=snapshot.at-ANALYTICS_LAG).reduce((n,x)=>n+x.units,0):0;
+      return {source:snapshot?"account_analytics_plus_reservations":"local_estimate",
+        observedNeurons:snapshot?.neurons??null,observedAt:snapshot?.at??null,
+        localReservedNeurons:local,routingEstimate:Math.max(local,snapshot?Math.ceil(snapshot.neurons)+recent:0),
+        safetyLimit:LIMITS.cloudflareDay,freeLimit:10000,resetAt:day+DAY,blockedUntil:s.cloudflareBlockedUntil??null};
+    });
+  }
   async begin(deviceId,credential,request,secondaryConsent=true){
     check(typeof secondaryConsent==='boolean','invalid_request');
     const r=validateRequest(request),hash=await digestSecret(credential);
@@ -123,7 +163,12 @@ export class SecurityGate{
       // across midnight. Older state without finishedAt remains conservative.
       const today=s.attempts.filter(x=>x.provider==="cloudflare"&&
         (x.at>=dayStart||(x.finishedAt??x.at+LEASE)>=dayStart));
-      return sum(today)+units<=LIMITS.cloudflareDay;
+      const local=sum(today),snapshot=s.cfUsage;
+      // Analytics may lag: add recent/after-observation reservations (possible
+      // overlap is intentional), keep independent local cap and 2k headroom.
+      const recent=snapshot?sum(today.filter(x=>(x.finishedAt??x.at+LEASE)>=snapshot.at-ANALYTICS_LAG)):0;
+      const estimate=Math.max(local,snapshot?Math.ceil(snapshot.neurons)+recent:0);
+      return estimate+units<=LIMITS.cloudflareDay;
     }
     const recent=matching.filter(x=>x.at>now-MIN);
     return sum(matching)+units<=LIMITS.groqDay && sum(recent)+units<=LIMITS.groqMinute && recent.length<LIMITS.groqRpm;

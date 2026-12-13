@@ -107,6 +107,41 @@ export async function checkGroqModel(env,fetcher=(url,init)=>globalThis.fetch(ur
   }catch(e){return {status:e instanceof ProtocolError?e.code:transportCategory(e)};}
   finally{abort.abort();}
 }
+// Account-wide Workers AI usage, verified against the dashboard. Fixed aggregate
+// query, no inference, no prompts, no provider keys or raw analytics exposed.
+export function accountUsageReader(env,fetcher=(url,init)=>globalThis.fetch(url,init),timeoutMs=3000){
+  const account=env.CF_ANALYTICS_ACCOUNT_ID,token=env.CF_ANALYTICS_READ_TOKEN;
+  if(typeof account!=="string"||!/^[0-9a-f]{32}$/.test(account)||
+    typeof token!=="string"||!/^[\x21-\x7e]{1,512}$/.test(token))return null;
+  const query="query Usage($account:String!,$day:Date!) { viewer { accounts(filter:{accountTag:$account}) { aiInferenceAdaptiveGroups(limit:1,filter:{date:$day}) { count sum { totalNeurons } } } } }";
+  return async day=>{
+    const abort=new AbortController();
+    const deadline=Date.now()+timeoutMs;
+    const wait=p=>bounded(p,abort.signal,Math.max(1,deadline-Date.now()),"analytics_timeout");
+    try{
+      const pending=Promise.resolve().then(()=>fetcher("https://api.cloudflare.com/client/v4/graphql",{
+        method:"POST",redirect:"manual",signal:abort.signal,
+        headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+        body:JSON.stringify({query,variables:{account,day:new Date(day).toISOString().slice(0,10)}})
+      }));
+      pending.then(r=>{if(abort.signal.aborted)void r.body?.cancel().catch(()=>{});},()=>{});
+      const response=await wait(pending);
+      if(!response.ok){void response.body?.cancel().catch(()=>{});return null;}
+      const reader=response.body?.getReader();if(!reader)return null;
+      let size=0,body="";const decoder=new TextDecoder("utf-8",{fatal:true});
+      try{while(true){const x=await wait(reader.read());if(x.done)break;size+=x.value.byteLength;
+        if(size>16384)return null;body+=decoder.decode(x.value,{stream:true});}body+=decoder.decode();}
+      finally{void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{}}
+      const j=JSON.parse(body),a=j?.data?.viewer?.accounts;
+      if((j.errors!=null&&(!Array.isArray(j.errors)||j.errors.length))||!Array.isArray(a)||a.length!==1)return null;
+      const rows=a[0]?.aiInferenceAdaptiveGroups;
+      if(!Array.isArray(rows)||rows.length>1)return null;
+      if(rows.length===0)return {neurons:0};
+      const v=rows[0]?.sum?.totalNeurons;
+      return typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1e12?{neurons:v}:null;
+    }catch{return null;}finally{abort.abort();}
+  };
+}
 // Real adapters are not invoked by tests. Unknown binding exceptions are not
 // assumed to be safe fallback conditions. No raw error/response body logging.
 // Resolve the runtime fetch at call time with its original global receiver.
@@ -150,19 +185,22 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
   return async function handle(r){
     try{
       const path=new URL(r.url).pathname;
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq"].includes(path),"not_found");
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
-      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"){
+      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"){
         requireOk(await equalSecret(ownerBearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
+        if(path==="/v1/cloudflare-usage"){
+          fields(v,[]);return json({...await gate.cloudflareUsageStatus(),analyticsConfigured:typeof readCloudflareUsage==="function"});
+        }
         if(path==="/v1/diagnose-groq"){
           fields(v,[]);requireOk(typeof checkGroq==="function"&&typeof diagnosticThrottle==="function","disabled");
           await diagnosticThrottle();return json(await checkGroq());
@@ -193,6 +231,10 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
         v.consent.scope==="synthetic-development-only","consent_required");
       const request=validateRequest(v.request);
       requireOk(!r.signal.aborted,"canceled");
+      if(typeof readCloudflareUsage==="function"){
+        await gate.refreshCloudflareUsage(device,credential,request,readCloudflareUsage);
+        requireOk(!r.signal.aborted,"canceled");
+      }
       const lease=await gate.begin(device,credential,request,v.consent.groq);
       const abort=new AbortController(),start=clock(),key=lease.leaseId;
       active.set(key,{device,abort});
@@ -302,7 +344,7 @@ export class CherryGatewayState {
       const now=Date.now(),prior=ctx.storage.kv.get("groq-diagnostic-at")??0;
       requireOk(now-prior>=10000,"rate_limited");ctx.storage.kv.put("groq-diagnostic-at",now);
     });
-    this.handle=createHandler({gate:new SecurityGate(atomic),open:providers(env),checkGroq:()=>checkGroqModel(env),diagnosticThrottle,
+    this.handle=createHandler({gate:new SecurityGate(atomic),open:providers(env),checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage:accountUsageReader(env),
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
   }
   fetch(r){return this.handle(r);}

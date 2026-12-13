@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import gateway,{createHandler,providers,checkGroqModel} from "./gateway.mjs";
+import gateway,{createHandler,providers,checkGroqModel,accountUsageReader} from "./gateway.mjs";
 import {ownerPage} from "./owner.mjs";
 import {SecurityGate,randomSecret} from "./security.mjs";
 import {ProtocolError} from "./protocol.mjs";
@@ -324,4 +324,32 @@ test("confirmed quota rejection remembered without consent; capacity and generic
   await events(await q.chat(consent,{...base,requestId:"request_retry_0001"}));
   assert.equal(q.calls.filter(p=>p==="cloudflare").length,2);
  }
+});
+
+test("account reader fixed aggregate request, validates result and fails safely",async()=>{
+ const env={CF_ANALYTICS_ACCOUNT_ID:"a".repeat(32),CF_ANALYTICS_READ_TOKEN:"synthetic-read-only"};
+ const valid={data:{viewer:{accounts:[{aiInferenceAdaptiveGroups:[{count:12,sum:{totalNeurons:48.57272696495056}}]}]}},errors:null};
+ const good=accountUsageReader(env,async(url,init)=>{
+  assert.equal(url,"https://api.cloudflare.com/client/v4/graphql");assert.equal(init.redirect,"manual");
+  assert.equal(init.headers.Authorization,"Bearer synthetic-read-only");
+  const body=JSON.parse(init.body);assert.deepEqual(body.variables,{account:"a".repeat(32),day:"2026-12-13"});
+  assert.ok(body.query.includes("totalNeurons"));assert.ok(!body.query.includes("modelId"));
+  return Response.json(valid);
+ });
+ assert.deepEqual(await good(Date.UTC(2026,11,13)),{neurons:48.57272696495056});
+ assert.equal(accountUsageReader({},()=>{throw Error("must not call");}),null);
+ for(const response of [()=>new Response(null,{status:403}),()=>new Response(null,{status:302}),()=>Response.json({...valid,errors:[{message:"private"}]}),()=>Response.json({data:{viewer:{accounts:[]}}}),()=>Response.json({data:{viewer:{accounts:[{aiInferenceAdaptiveGroups:[{sum:{totalNeurons:"1"}}]}]}}}),()=>new Response("x".repeat(16385))]){
+  assert.equal(await accountUsageReader(env,async()=>response())(Date.UTC(2026,11,13)),null);
+ }
+ assert.equal(await accountUsageReader(env,()=>new Promise(()=>{}),5)(Date.UTC(2026,11,13)),null);
+});
+test("account usage routes to Groq before inference and owner status is private",async()=>{
+ let reads=0;const f=await fixture(undefined,true,{readCloudflareUsage:async()=>{reads++;return {neurons:7999.5};}});
+ assert.equal((await f.send("chat",{request:base,consent},randomSecret(),f.d.deviceId)).status,401);assert.equal(reads,0);
+ assert.equal((await f.send("cloudflare-usage",{},f.d.credential)).status,401);
+ const e=await events(await f.chat());assert.equal(e.at(-1).provider,"groq");
+ assert.deepEqual(f.calls,["groq"]);assert.equal(reads,1);
+ const status=await (await f.send("cloudflare-usage",{},f.admin)).json();
+ assert.equal(status.analyticsConfigured,true);assert.equal(status.observedNeurons,7999.5);
+ assert.equal(status.routingEstimate,8000);assert.equal(status.source,"account_analytics_plus_reservations");
 });

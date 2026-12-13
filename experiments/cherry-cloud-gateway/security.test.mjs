@@ -163,3 +163,31 @@ test("uncertain previous-day lease is not erased or used to bypass day cap",asyn
  assert.throws(()=>f.gate.noteCloudflareQuota(l.leaseId),e=>e.code==="stale_lease");
  f.gate.finish(a.leaseId,"cloudflare",null);
 });
+
+test("account analytics augments local quota, throttles refresh and honors UTC reset",async()=>{
+ const day=86400000,f=fixture(day*100+100000),d=await device(f,true);
+ let reads=0;const reader=async()=>{reads++;return {neurons:7999.5};};
+ await rejects(()=>f.gate.refreshCloudflareUsage(d.deviceId,randomSecret(),base,reader),"unauthorized");assert.equal(reads,0);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,base,reader);
+ assert.equal(f.gate.cloudflareUsageStatus().observedNeurons,7999.5);
+ const a=await f.gate.begin(d.deviceId,d.credential,base,true);
+ assert.equal(a.provider,"groq");f.gate.finish(a.leaseId,"groq",null);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,{...base,requestId:"request_analytics_002"},reader);assert.equal(reads,1);
+ f.advance(60001);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,{...base,requestId:"request_analytics_002"},async()=>({neurons:1}));
+ assert.equal(f.gate.cloudflareUsageStatus().observedNeurons,7999.5);
+ f.advance(day);
+ assert.equal(f.gate.cloudflareUsageStatus().observedNeurons,null);
+ const b=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_analytics_003"},true);
+ assert.equal(b.provider,"cloudflare");
+});
+test("failed analytics refresh retains prior usage and local reservation safety",async()=>{
+ const f=fixture(),d=await device(f,true);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,base,async()=>({neurons:50.5}));
+ const a=await f.gate.begin(d.deviceId,d.credential,base);f.gate.finish(a.leaseId,"cloudflare",null);
+ const status=f.gate.cloudflareUsageStatus();assert.equal(status.routingEstimate,51+a.estimatedUnits);
+ f.advance(61000);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,{...base,requestId:"request_analytics_004"},async()=>{throw Error("offline");});
+ assert.equal(f.gate.cloudflareUsageStatus().observedNeurons,50.5);
+ assert.equal(f.gate.cloudflareUsageStatus().routingEstimate,status.routingEstimate);
+});
