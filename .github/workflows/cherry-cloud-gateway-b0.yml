@@ -23,3 +23,26 @@ jobs:
         run: npm install --global wrangler@4
       - name: Validate Worker bundle and Durable Object migrations without deployment
         run: wrangler deploy --dry-run --outdir "$RUNNER_TEMP/cherry-gateway-dry-run" --config experiments/cherry-cloud-gateway/wrangler.toml
+      - name: Exercise local Workers runtime and SQLite Durable Object without AI calls
+        working-directory: experiments/cherry-cloud-gateway
+        run: |
+          set -euo pipefail
+          TEST_ADMIN_SECRET="$(printf 'a%.0s' {1..64})"
+          printf 'DEV_GATEWAY_ENABLED=true\\nFREE_ACCOUNTS_CONFIRMED=true\\nOWNER_ADMIN_SECRET=%s\\n' "$TEST_ADMIN_SECRET" > .dev.vars
+          wrangler dev --local --ip 127.0.0.1 --port 8787 --inspector-port 9230 --persist-to "$RUNNER_TEMP/cherry-gateway-runtime-state" > "$RUNNER_TEMP/cherry-gateway-runtime.log" 2>&1 &
+          WORKER_PID=$!
+          cleanup() {
+            kill "$WORKER_PID" 2>/dev/null || true
+            wait "$WORKER_PID" 2>/dev/null || true
+            rm -f .dev.vars
+          }
+          trap cleanup EXIT
+          READY=0
+          for attempt in $(seq 1 30); do
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/ || true)"
+            if [ "$CODE" = "404" ]; then READY=1; break; fi
+            if ! kill -0 "$WORKER_PID" 2>/dev/null; then cat "$RUNNER_TEMP/cherry-gateway-runtime.log"; exit 1; fi
+            sleep 1
+          done
+          if [ "$READY" != "1" ]; then cat "$RUNNER_TEMP/cherry-gateway-runtime.log"; exit 1; fi
+          CHERRY_GATEWAY_URL=http://127.0.0.1:8787 CHERRY_TEST_ADMIN_SECRET="$TEST_ADMIN_SECRET" node runtime-smoke.mjs
