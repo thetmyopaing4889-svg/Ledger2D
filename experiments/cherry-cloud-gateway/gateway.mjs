@@ -1,6 +1,6 @@
 // B1b development gateway. Real provider traffic disabled unless explicitly enabled
 // after account review; this file has no credentials and is not automatically deployed.
-import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,canFallback} from "./protocol.mjs";
+import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback} from "./protocol.mjs";
 import {SecurityGate,durableAtomic,digestSecret} from "./security.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
@@ -55,12 +55,20 @@ export function providers(env,fetcher=fetch){
   return async(provider,payload,signal)=>{
     if(provider==="cloudflare"){
       requireOk(env.AI?.run,"disabled");
-      const result=await env.AI.run(MODELS.cloudflare,payload);
-      if(signal.aborted){if(result instanceof ReadableStream)void result.cancel().catch(()=>{});throw err("canceled");}
-      if(result instanceof ReadableStream)return result;
-      if(result instanceof Response){if(!result.ok){void result.body?.cancel().catch(()=>{});throw err(classifyHttp(result.status));}
-        requireOk(result.body,"unsupported_stream");return result.body;}
-      throw err("unsupported_stream");
+      try {
+        // Fail fast on model capacity rather than waiting in a queue.
+        const result=await env.AI.run(MODELS.cloudflare,payload,{rejectIfBusy:true});
+        if(signal.aborted){if(result instanceof ReadableStream)void result.cancel().catch(()=>{});throw err("canceled");}
+        if(result instanceof ReadableStream)return result;
+        if(result instanceof Response){if(!result.ok){void result.body?.cancel().catch(()=>{});throw err(classifyHttp(result.status));}
+          requireOk(result.body,"unsupported_stream");return result.body;}
+        throw err("unsupported_stream");
+      } catch(e) {
+        if(e instanceof ProtocolError)throw e;
+        const code=classifyCloudflareError(e);
+        if(code)throw err(code);
+        throw e;
+      }
     }
     requireOk(provider==="groq"&&typeof env.GROQ_API_KEY==="string"&&env.GROQ_API_KEY.length>0,"disabled");
     const result=await fetcher("https://api.groq.com/openai/v1/chat/completions",{

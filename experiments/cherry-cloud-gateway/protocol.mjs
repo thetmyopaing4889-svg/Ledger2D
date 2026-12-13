@@ -44,7 +44,7 @@ export function buildPayload(provider, input) {
   // No caller-controlled model, URL, system prompt, arbitrary tools or paid tier.
   if (provider === "cloudflare") return {...common,store:false,
     chat_template_kwargs:{enable_thinking:r.effort==="complex"}};
-  return {...common,model:MODELS.groq,reasoning_effort:r.effort==="simple"?"low":"medium"};
+  return {...common,model:MODELS.groq,reasoning_effort:r.effort==="simple"?"low":"medium",include_reasoning:false,stream_options:{include_usage:true}};
 }
 
 // Only classified upstream failures BEFORE visible output/side effects are eligible.
@@ -58,6 +58,20 @@ export function classifyHttp(status) {
   if (status===408 || status===504) return "upstream_timeout";
   if (status>=500 && status<=599) return "upstream_unavailable";
   return "upstream_rejected";
+}
+
+export function classifyCloudflareError(error) {
+  const raw = error?.code ?? error?.cause?.code ?? error?.error?.code;
+  const code = typeof raw === "number" || (typeof raw === "string" && /^\\d+$/.test(raw)) ? Number(raw) : NaN;
+  // Documented Workers AI codes: 3036 daily allocation, 3040 capacity,
+  // 3007 timeout, 3008 aborted.
+  if (code === 3036) return "quota_exhausted";
+  if (code === 3040) return "upstream_capacity";
+  if (code === 3007) return "upstream_timeout";
+  if (code === 3008) return "canceled";
+  const status = error?.status ?? error?.response?.status;
+  if (Number.isInteger(status)) return classifyHttp(status);
+  return null;
 }
 
 // Strict incremental SSE decoder. It accepts UTF-8 byte chunks, CRLF even when

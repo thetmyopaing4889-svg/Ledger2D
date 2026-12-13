@@ -17,5 +17,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Offline protocol tests (no credentials or live API)
+      - name: Offline protocol and gateway tests (no credentials or live API)
         run: node --test experiments/cherry-cloud-gateway/*.test.mjs
+      - name: Install Wrangler v4 for a local dry-run bundle
+        run: npm install --global wrangler@4
+      - name: Validate Worker bundle and Durable Object migrations without deployment
+        run: wrangler deploy --dry-run --outdir "$RUNNER_TEMP/cherry-gateway-dry-run" --config experiments/cherry-cloud-gateway/wrangler.toml

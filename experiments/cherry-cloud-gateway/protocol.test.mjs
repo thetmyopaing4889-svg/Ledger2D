@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {MODELS,validateRequest,buildPayload,canFallback,classifyHttp,ssePayloads,normalizeStream} from "./protocol.mjs";
+import {MODELS,validateRequest,buildPayload,canFallback,classifyHttp,classifyCloudflareError,ssePayloads,normalizeStream} from "./protocol.mjs";
 const req={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"မင်္ဂလာပါ"}],maxTokens:512,effort:"simple"};
 const enc=new TextEncoder();
 async function* bytes(s,step=1){const a=enc.encode(s);for(let i=0;i<a.length;i+=step)yield a.slice(i,i+step);}
@@ -10,6 +10,8 @@ const done="data: [DONE]\r\n\r\n";
 const chunk=(delta,finish_reason=null)=>frame({choices:[{index:0,delta,finish_reason}]});
 test("pins selected providers, rejects arbitrary model/tools/system/role",()=>{
   assert.equal(buildPayload("groq",req).model,MODELS.groq);
+  assert.equal(buildPayload("groq",req).include_reasoning,false);
+  assert.deepEqual(buildPayload("groq",req).stream_options,{include_usage:true});
   assert.equal(buildPayload("cloudflare",req).chat_template_kwargs.enable_thinking,false);
   assert.equal(buildPayload("cloudflare",{...req,effort:"complex"}).chat_template_kwargs.enable_thinking,true);
   assert.equal(buildPayload("groq",{...req,effort:"complex"}).reasoning_effort,"medium");
@@ -68,4 +70,22 @@ test("partial and length are not successful answers; legacy finish explicitly un
   assert.equal(legacy.at(-1).reason,"unverified_terminal");
   const empty=await collect(normalizeStream("groq",req,bytes(chunk({reasoning:"private"},"stop")+done)));
   assert.equal(empty.at(-1).status,"incomplete");
+});
+
+test("Cloudflare internal errors distinguish daily quota, capacity and timeout",()=>{
+  assert.equal(classifyCloudflareError({code:3036}),"quota_exhausted");
+  assert.equal(classifyCloudflareError({code:"3040"}),"upstream_capacity");
+  assert.equal(classifyCloudflareError({cause:{code:3007}}),"upstream_timeout");
+  assert.equal(classifyCloudflareError({error:{code:3008}}),"canceled");
+  assert.equal(classifyCloudflareError({status:429}),"rate_limited");
+  assert.equal(classifyCloudflareError(new Error("unknown")),null);
+});
+test("Groq final usage chunk with empty choices is accepted before DONE",async()=>{
+  const s=chunk({content:"သုံးစွဲမှု"})+chunk({},"stop")+
+    frame({choices:[],usage:{prompt_tokens:31,completion_tokens:12}})+done;
+  const events=await collect(normalizeStream("groq",req,bytes(s,5)));
+  assert.equal(events.at(-2).type,"usage");
+  assert.equal(events.at(-2).inputTokens,31);
+  assert.equal(events.at(-2).outputTokens,12);
+  assert.equal(events.at(-1).status,"complete");
 });

@@ -45,3 +45,7 @@ B0 run 49086949353 at 8e3074e9e958bd660ead02d95dd13e82c0fc2126 passed 8 tests, z
 
 ## Cloud B1b — development gateway candidate (2026-12-13)
 B1a run 49087570187 at b7348e3890ea6ef1c7e4384bdcf28aa71f1cca58 passed 19/19 (job 150996508202). Owner authorized continuation. Added isolated Worker/DO handler, provider adapters, explicit per-request consent and mocked transport/security tests; config disabled by default, no deployed endpoint, secrets or production app change. CI pending. Real runtime/deployment, provider formats, free account verification and Android integration remain pending. Gate B in progress; see experiments/cherry-cloud-gateway/B1b.md.
+
+
+## Cloud B2a — provider contract and runtime dry-run (2026-12-13)
+B1b run 49089478049 at feee9f2bfe1719bd3ec8e3a2cd6a7c07cd09dce9 passed 29/29 offline tests. Added documented Cloudflare Workers AI error-code mapping (3036 quota, 3040 capacity, 3007 timeout, 3008 abort), rejectIfBusy third binding arg, Groq include_reasoning=false and stream_options.include_usage=true, tests, and Wrangler v4 dry-run bundle validation. CI pending. No live provider call/deploy/Android production changes. Real SSE and DO runtime still pending. See experiments/cherry-cloud-gateway/B2a.md.

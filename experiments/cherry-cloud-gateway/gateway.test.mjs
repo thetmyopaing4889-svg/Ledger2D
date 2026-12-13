@@ -81,3 +81,20 @@ test("real adapter uses fixed Groq URL, rejects redirects and propagates HTTP ca
  await assert.rejects(()=>open("groq",{},new AbortController().signal),e=>e.code==="upstream_unavailable");
  assert.equal(called.url,"https://api.groq.com/openai/v1/chat/completions");assert.equal(called.init.redirect,"error");
 });
+
+test("Cloudflare binding uses rejectIfBusy third argument and returns stream",async()=>{
+ let args;
+ const open=providers({AI:{run:async(...a)=>{args=a;return ok();}}});
+ const result=await open("cloudflare",{stream:true},new AbortController().signal);
+ assert.ok(result instanceof ReadableStream);
+ assert.equal(args[0],"@cf/google/gemma-4-26b-a4b-it");
+ assert.deepEqual(args[2],{rejectIfBusy:true});
+});
+test("Cloudflare documented quota and capacity codes map safely",async()=>{
+ for(const [code,expected] of [[3036,"quota_exhausted"],[3040,"upstream_capacity"],[3007,"upstream_timeout"]]){
+   const open=providers({AI:{run:async()=>{throw {code};}}});
+   await assert.rejects(()=>open("cloudflare",{},new AbortController().signal),e=>e.code===expected);
+ }
+ const open=providers({AI:{run:async()=>{throw new Error("unclassified");}}});
+ await assert.rejects(()=>open("cloudflare",{},new AbortController().signal),e=>e.message==="unclassified");
+});
