@@ -53,3 +53,7 @@ B1b run 49089478049 at feee9f2bfe1719bd3ec8e3a2cd6a7c07cd09dce9 passed 29/29 off
 
 ## Cloud B2b — local runtime smoke added (2026-12-13)
 B2a run 49092547107 passed 33/33 plus Wrangler dry-run bundle. Added local-only Wrangler dev/workerd + SQLite DO smoke for owner pairing, enrollment, replay rejection, revoke, and revoked-device dispatch denial. No live AI provider calls, credentials, deploy, or production app changes. CI run 49092898088 passed: 33/33 tests, Wrangler 4.173.1 dry-run bundle passed, and local workerd + SQLite DO smoke passed (owner pairing, enrollment, replay rejection, revoke, revoked-device dispatch denial). No AI provider call, credentials, deploy or production app changes. See experiments/cherry-cloud-gateway/B2b.md.
+
+
+## Cloud B2c — isolated Android client prototype added (2026-12-13)
+Created separate experiments/cherry-ai-cloud-probe Android project; production app and prior local E4B probe untouched. Prototype uses HTTPS-only gateway origin, one-time pairing, Android Keystore AES-GCM encrypted credential storage, single synthetic streamed text request, per-request optional Groq consent (off by default), cancellation, and least-privilege INTERNET only. CI compile/lint/unit tests and package permission audit pending. No provider API keys, owner secret, endpoint URL, live API request, or deployment. Not yet a production integration; current Gateway only permits synthetic-development-only scope.

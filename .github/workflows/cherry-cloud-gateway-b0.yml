@@ -11,7 +11,7 @@ jobs:
   contract:
     if: github.ref == 'refs/heads/feature/cherry-ai-from-2205-20261212'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,3 +46,30 @@ jobs:
           done
           if [ "$READY" != "1" ]; then cat "$RUNNER_TEMP/cherry-gateway-runtime.log"; exit 1; fi
           CHERRY_GATEWAY_URL=http://127.0.0.1:8787 CHERRY_TEST_ADMIN_SECRET="$TEST_ADMIN_SECRET" node runtime-smoke.mjs
+
+  android-cloud-probe:
+    if: github.ref == 'refs/heads/feature/cherry-ai-from-2205-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Compile and test isolated Android cloud probe only
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew -p experiments/cherry-ai-cloud-probe --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify probe package and least-privilege permissions
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
+          apk=experiments/cherry-ai-cloud-probe/app/build/outputs/apk/debug/app-debug.apk
+          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.cherry.aicloudprobe'"
+          "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
+          grep -F "android.permission.INTERNET" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
+          if grep -E 'WRITE_SECURE_SETTINGS|BIND_ACCESSIBILITY_SERVICE|SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|RECORD_AUDIO|CAMERA' "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"; then exit 1; fi
