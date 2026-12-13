@@ -32,8 +32,8 @@ class GatewayApi(
     ): DeviceCredentials {
         require(pairingCode.matches(Regex("^[0-9a-f]{64}$"))) { "Pairing code format is invalid." }
         val connection = open(endpoint, "/v1/enroll")
-        onConnection(connection)
         try {
+            onConnection(connection)
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -52,7 +52,7 @@ class GatewayApi(
 
     fun streamSyntheticChat(
         endpoint: String,
-        credentials: DeviceCredentials,
+        paired: PairedDevice,
         prompt: String,
         allowGroqFallback: Boolean,
         onConnection: (HttpURLConnection?) -> Unit,
@@ -61,9 +61,10 @@ class GatewayApi(
         require(prompt.isNotBlank() && prompt.toByteArray(StandardCharsets.UTF_8).size <= 4000) {
             "Synthetic test prompt must be between 1 and 4,000 UTF-8 bytes."
         }
-        val connection = open(endpoint, "/v1/chat")
-        onConnection(connection)
+        val connection = open(paired.requireOrigin(endpoint), "/v1/chat")
+        val credentials = paired.credentials
         try {
+            onConnection(connection)
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -155,7 +156,17 @@ class GatewayApi(
     private fun readResponseBody(connection: HttpURLConnection, status: Int): String {
         val stream = if (status in 200..299) connection.inputStream else
             connection.errorStream ?: ByteArrayInputStream(ByteArray(0))
-        return stream.bufferedReader(StandardCharsets.UTF_8).use { it.readText().take(2048) }
+        return stream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+            val buffer = CharArray(2049)
+            var count = 0
+            while (count < buffer.size) {
+                val n = reader.read(buffer, count, buffer.size - count)
+                if (n < 0) break
+                count += n
+            }
+            if (count > 2048) throw IOException("gateway_body_too_large")
+            String(buffer, 0, count)
+        }
     }
 
     private fun failure(status: Int, body: String): GatewayApiException {

@@ -67,7 +67,11 @@ class CloudProbeActivity : Activity() {
         label("Cherry AI • Cloud Probe B2c")
         label("Isolated technical test only. Use synthetic prompts. Do not enter ledger, customer or private data.")
         endpoint = edit("HTTPS Cloud Gateway origin, e.g. https://your-worker.example")
-        pairing = edit("One-time device pairing code")
+        pairing = edit("One-time device pairing code").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+        }
         pairButton = button("Pair this device securely") { enrollDevice() }
         allowGroq = CheckBox(this).apply {
             text = "Allow Groq secondary fallback for this request"
@@ -82,27 +86,36 @@ class CloudProbeActivity : Activity() {
         clearButton = button("Clear paired device") { clearDevice() }
         status = TextView(this).apply { text = "Not connected."; textSize = 14f; setPadding(0, 16, 0, 8); column.addView(this) }
         output = TextView(this).apply { textSize = 16f; setTextIsSelectable(true); column.addView(this) }
-        sendButton.isEnabled = hasPairedDevice()
+        try {
+            credentialStore.load()?.let {
+                endpoint.setText(it.origin)
+                status.text = "Device paired. Ready for a synthetic test."
+            }
+        } catch (_: Exception) {
+            status.text = "Stored pairing cannot be read. Clear and pair again."
+        }
+        setBusy(false)
         setContentView(ScrollView(this).apply { addView(column) })
     }
 
     private fun hasPairedDevice(): Boolean = try { credentialStore.load() != null } catch (_: Exception) { false }
 
     private fun setBusy(busy: Boolean) {
-        pairButton.isEnabled = !busy
+        val stored = credentialStore.hasStored()
+        pairButton.isEnabled = !busy && !stored
         sendButton.isEnabled = !busy && hasPairedDevice()
         clearButton.isEnabled = !busy
-        endpoint.isEnabled = !busy
-        pairing.isEnabled = !busy
+        endpoint.isEnabled = !busy && !stored
+        pairing.isEnabled = !busy && !stored
         prompt.isEnabled = !busy
         allowGroq.isEnabled = !busy
         cancelButton.isEnabled = busy
     }
 
     private fun enrollDevice() {
-        val base = endpoint.text.toString()
+        if (credentialStore.hasStored()) return
         val code = pairing.text.toString().trim()
-        try { EndpointPolicy.normalize(base) } catch (e: Exception) {
+        val base = try { EndpointPolicy.normalize(endpoint.text.toString()) } catch (e: Exception) {
             status.text = e.message ?: "Invalid HTTPS gateway address."
             return
         }
@@ -117,11 +130,15 @@ class CloudProbeActivity : Activity() {
             try {
                 val credentials = api.enroll(base, code) {
                     activeConnection.set(it)
-                    if (canceled.get()) it?.disconnect()
+                    if (canceled.get() && it != null) {
+                        it.disconnect()
+                        throw java.io.IOException("canceled")
+                    }
                 }
-                credentialStore.save(credentials)
+                credentialStore.save(PairedDevice(base, credentials))
                 runOnUiThread {
                     pairing.text.clear()
+                    endpoint.setText(base)
                     status.text = "Device paired. Credential encrypted with Android Keystore."
                 }
             } catch (e: Exception) {
@@ -136,14 +153,14 @@ class CloudProbeActivity : Activity() {
     private fun sendPrompt() {
         val base = endpoint.text.toString()
         val text = prompt.text.toString()
-        val credentials = try { credentialStore.load() } catch (e: Exception) {
+        val paired = try { credentialStore.load() } catch (e: Exception) {
             status.text = safeError(e); return
         }
-        if (credentials == null) {
+        if (paired == null) {
             status.text = "Pair this device first."
             return
         }
-        try { EndpointPolicy.normalize(base) } catch (e: Exception) {
+        try { paired.requireOrigin(base) } catch (e: Exception) {
             status.text = e.message ?: "Invalid HTTPS gateway address."
             return
         }
@@ -159,10 +176,13 @@ class CloudProbeActivity : Activity() {
         worker.execute {
             try {
                 api.streamSyntheticChat(
-                    base, credentials, text, groqConsent,
+                    base, paired, text, groqConsent,
                     onConnection = {
                         activeConnection.set(it)
-                        if (canceled.get()) it?.disconnect()
+                        if (canceled.get() && it != null) {
+                        it.disconnect()
+                        throw java.io.IOException("canceled")
+                    }
                     },
                     onEvent = { event ->
                         when (event) {
@@ -203,8 +223,8 @@ class CloudProbeActivity : Activity() {
     private fun clearDevice() {
         try {
             credentialStore.clear()
-            status.text = "Paired device credential cleared."
-            sendButton.isEnabled = false
+            status.text = "Local credential cleared. Owner must revoke the old device on the gateway."
+            setBusy(false)
         } catch (e: Exception) {
             status.text = safeError(e)
         }
@@ -212,7 +232,7 @@ class CloudProbeActivity : Activity() {
 
     private fun safeError(error: Exception): String = when (error) {
         is GatewayApiException -> "Gateway rejected request: HTTP ${error.httpStatus} / ${error.code}"
-        else -> error.message?.take(120) ?: "Network or security error."
+        else -> "Network or security error. Check connection and pairing."
     }
 
     override fun onDestroy() {

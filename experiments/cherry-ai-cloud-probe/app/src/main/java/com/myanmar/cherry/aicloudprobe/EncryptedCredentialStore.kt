@@ -16,6 +16,16 @@ data class DeviceCredentials(val deviceId: String, val credential: String) {
         require(deviceId.matches(Regex("^[0-9a-f]{64}$")))
         require(credential.matches(Regex("^[0-9a-f]{64}$")))
     }
+    override fun toString(): String = "DeviceCredentials(redacted)"
+}
+
+data class PairedDevice(val origin: String, val credentials: DeviceCredentials) {
+    init { require(origin == EndpointPolicy.normalize(origin)) }
+    fun requireOrigin(candidate: String): String {
+        require(EndpointPolicy.normalize(candidate) == origin) { "Gateway changed. Clear and pair again." }
+        return origin
+    }
+    override fun toString(): String = "PairedDevice(redacted)"
 }
 
 /** Stores only the paired device credential; the AES key remains in Android Keystore. */
@@ -24,10 +34,10 @@ class EncryptedCredentialStore(context: Context) {
         "cherry_cloud_device_v1", Context.MODE_PRIVATE
     )
 
-    fun save(value: DeviceCredentials) {
+    fun save(value: PairedDevice) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        val plain = "${value.deviceId}\n${value.credential}".toByteArray(StandardCharsets.UTF_8)
+        val plain = "2\n${value.origin}\n${value.credentials.deviceId}\n${value.credentials.credential}".toByteArray(StandardCharsets.UTF_8)
         val encrypted = cipher.doFinal(plain)
         val iv = cipher.iv
         check(iv.size == IV_BYTES) { "Unexpected Android Keystore IV size." }
@@ -39,7 +49,9 @@ class EncryptedCredentialStore(context: Context) {
         }
     }
 
-    fun load(): DeviceCredentials? {
+    fun hasStored(): Boolean = prefs.contains(DATA_KEY)
+
+    fun load(): PairedDevice? {
         val stored = prefs.getString(DATA_KEY, null) ?: return null
         try {
             val packed = Base64.decode(stored, Base64.NO_WRAP)
@@ -50,8 +62,8 @@ class EncryptedCredentialStore(context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
             val plain = String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
             val parts = plain.split("\n")
-            require(parts.size == 2) { "Stored credential format is invalid." }
-            return DeviceCredentials(parts[0], parts[1])
+            require(parts.size == 4 && parts[0] == "2") { "Stored credential format is invalid." }
+            return PairedDevice(parts[1], DeviceCredentials(parts[2], parts[3]))
         } catch (e: Exception) {
             throw IllegalStateException("Stored device credential cannot be decrypted. Clear and pair this device again.", e)
         }

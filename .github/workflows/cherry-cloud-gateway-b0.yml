@@ -74,3 +74,13 @@ jobs:
           "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           grep -F "android.permission.INTERNET" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           if grep -E 'WRITE_SECURE_SETTINGS|BIND_ACCESSIBILITY_SERVICE|SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|RECORD_AUDIO|CAMERA' "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"; then exit 1; fi
+
+      - name: Upload isolated cloud probe APK and unit test evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: cherry-cloud-probe-${{ github.sha }}
+          path: |
+            experiments/cherry-ai-cloud-probe/app/build/outputs/apk/debug/app-debug.apk
+            experiments/cherry-ai-cloud-probe/app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: error
+          retention-days: 14
