@@ -58,6 +58,42 @@ async function readJson(r){
 }
 function fields(v,keys){requireOk(Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),"invalid_request");}
 function safeCode(e){return e instanceof ProtocolError?e.code:"state_unavailable";}
+// Validate only the transport-safe key representation; never echo or log it.
+function groqAuthorization(env){
+  const key=env.GROQ_API_KEY;
+  requireOk(typeof key==="string"&&key.length>0,"groq_key_missing");
+  requireOk(/^[\x21-\x7e]{1,512}$/.test(key),"groq_key_format");
+  return "Bearer "+key;
+}
+// Map only known categories, never return raw exception strings or stack traces.
+function transportCategory(e){
+  const s=typeof e?.message==="string"?e.message.toLowerCase():"";
+  if(/invalid.*header|header.*invalid|byte.?string|invalid character|header.*newline/.test(s))return "transport_header";
+  if(/illegal invocation|request context|outside.*request|different request/.test(s))return "transport_runtime_context";
+  if(/dns|name resolution|resolve host/.test(s))return "transport_dns";
+  if(/tls|ssl|certificate/.test(s))return "transport_tls";
+  if(/redirect/.test(s))return "transport_redirect";
+  if(/network|connection|socket|fetch failed/.test(s))return "transport_network";
+  return "transport_unknown";
+}
+// Owner-authenticated, fixed read-only model lookup. No inference, no prompt,
+// no model response body or credential returned; bounded, no retries.
+export async function checkGroqModel(env,fetcher=(url,init)=>globalThis.fetch(url,init),timeoutMs=8000){
+  let authorization;
+  try{authorization=groqAuthorization(env);new Headers({Authorization:authorization});}
+  catch(e){return {status:e instanceof ProtocolError?e.code:"transport_header"};}
+  const abort=new AbortController();
+  try{
+    const pending=Promise.resolve().then(()=>fetcher("https://api.groq.com/openai/v1/models/openai/gpt-oss-120b",{
+      method:"GET",redirect:"error",signal:abort.signal,headers:{Authorization:authorization}
+    }));
+    pending.then(r=>{if(abort.signal.aborted)void r.body?.cancel().catch(()=>{});},()=>{});
+    const response=await bounded(pending,abort.signal,timeoutMs,"diagnostic_timeout");
+    void response.body?.cancel().catch(()=>{});
+    return {status:response.ok?"groq_model_reachable":classifyHttp(response.status),httpStatus:response.status};
+  }catch(e){return {status:e instanceof ProtocolError?e.code:transportCategory(e)};}
+  finally{abort.abort();}
+}
 // Real adapters are not invoked by tests. Unknown binding exceptions are not
 // assumed to be safe fallback conditions. No raw error/response body logging.
 // Resolve the runtime fetch at call time with its original global receiver.
@@ -80,11 +116,12 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
         throw e;
       }
     }
-    requireOk(provider==="groq"&&typeof env.GROQ_API_KEY==="string"&&env.GROQ_API_KEY.length>0,"disabled");
+    requireOk(provider==="groq","disabled");
+    const authorization=groqAuthorization(env);
     let result;
     try {
       result=await fetcher("https://api.groq.com/openai/v1/chat/completions",{
-        method:"POST",redirect:"error",signal,headers:{Authorization:"Bearer "+env.GROQ_API_KEY,"Content-Type":"application/json"},
+        method:"POST",redirect:"error",signal,headers:{Authorization:authorization,"Content-Type":"application/json"},
         body:JSON.stringify(payload)
       });
     } catch(e) {
@@ -99,19 +136,23 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
   return async function handle(r){
     try{
       const path=new URL(r.url).pathname;
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices"].includes(path),"not_found");
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
-      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"){
+      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"){
         requireOk(await equalSecret(ownerBearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
+        if(path==="/v1/diagnose-groq"){
+          fields(v,[]);requireOk(typeof checkGroq==="function"&&typeof diagnosticThrottle==="function","disabled");
+          await diagnosticThrottle();return json(await checkGroq());
+        }
         if(path==="/v1/pairing"){
           fields(v,Object.hasOwn(v,"diagnosticProvider")?["secondaryAllowed","diagnosticProvider"]:["secondaryAllowed"]);
           return json({pairing:await gate.issuePairing(v.secondaryAllowed,v.diagnosticProvider??"auto")});
@@ -237,7 +278,11 @@ export class CherryGatewayState {
       requireOk(recent.length<5,"rate_limited");recent.push(now);
       ctx.storage.kv.put("enrollment-attempts",recent);
     });
-    this.handle=createHandler({gate:new SecurityGate(atomic),open:providers(env),
+    const diagnosticThrottle=()=>ctx.storage.transactionSync(()=>{
+      const now=Date.now(),prior=ctx.storage.kv.get("groq-diagnostic-at")??0;
+      requireOk(now-prior>=10000,"rate_limited");ctx.storage.kv.put("groq-diagnostic-at",now);
+    });
+    this.handle=createHandler({gate:new SecurityGate(atomic),open:providers(env),checkGroq:()=>checkGroqModel(env),diagnosticThrottle,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
   }
   fetch(r){return this.handle(r);}

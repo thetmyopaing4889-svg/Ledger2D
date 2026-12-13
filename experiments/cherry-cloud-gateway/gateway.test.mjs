@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import gateway,{createHandler,providers} from "./gateway.mjs";
+import gateway,{createHandler,providers,checkGroqModel} from "./gateway.mjs";
 import {ownerPage} from "./owner.mjs";
 import {SecurityGate,randomSecret} from "./security.mjs";
 import {ProtocolError} from "./protocol.mjs";
@@ -232,4 +232,40 @@ test("Groq adapter separates sanitized unknown transport, auth and quota errors"
  const e=await events(res);assert.equal(e.at(-1).code,"upstream_transport_unknown");
  assert.equal(e.at(-1).partial,false);assert.ok(f.state().lease);
  assert.deepEqual(f.calls,["groq"]);assert.equal(f.state().attempts.length,1);
+});
+
+test("Groq read-only diagnostic uses fixed model URL and never returns upstream data",async()=>{
+ let calls=0;
+ const env={GROQ_API_KEY:"synthetic-test-only"};
+ for(const [status,expected] of [[200,"groq_model_reachable"],[401,"upstream_auth"],[403,"upstream_auth"],[404,"upstream_rejected"],[429,"rate_limited"],[503,"upstream_unavailable"]]){
+  const result=await checkGroqModel(env,async(url,init)=>{
+   calls++;assert.equal(url,"https://api.groq.com/openai/v1/models/openai/gpt-oss-120b");
+   assert.equal(init.method,"GET");assert.equal(init.redirect,"error");
+   assert.equal(init.headers.Authorization,"Bearer synthetic-test-only");assert.equal(init.body,undefined);
+   return new Response("private provider response",{status});
+  });
+  assert.deepEqual(result,{status:expected,httpStatus:status});
+ }
+ for(const [key,expected] of [["","groq_key_missing"],["secret\nwith-newline","groq_key_format"],[" secret","groq_key_format"],["\u1000","groq_key_format"]]){
+  assert.deepEqual(await checkGroqModel({GROQ_API_KEY:key},async()=>{throw Error("must not call");}),{status:expected});
+ }
+ for(const [message,expected] of [["illegal invocation private details","transport_runtime_context"],["invalid header private data","transport_header"],["DNS error private","transport_dns"],["TLS certificate private","transport_tls"],["redirect private","transport_redirect"],["Network connection lost","transport_network"],["unknown private details","transport_unknown"]]){
+  assert.deepEqual(await checkGroqModel(env,async()=>{throw Error(message);}),{status:expected});
+ }
+ assert.deepEqual(await checkGroqModel(env,async()=>new Promise(()=>{}),5),{status:"diagnostic_timeout"});
+ assert.equal(calls,6);
+});
+test("Groq diagnostic requires owner auth, fixed empty body and throttle; does not touch inference lease",async()=>{
+ let count=0,throttleCount=0;
+ const f=await fixture(undefined,true,{checkGroq:async()=>{count++;return {status:"groq_model_reachable",httpStatus:200};},
+  diagnosticThrottle:()=>{if(++throttleCount>1)throw new ProtocolError("rate_limited");}});
+ assert.equal((await f.send("diagnose-groq",{},f.d.credential)).status,401);
+ assert.equal((await f.send("diagnose-groq",{url:"https://example.com"},f.admin)).status,400);
+ assert.equal(count,0);
+ const response=await f.send("diagnose-groq",{},f.admin);
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{status:"groq_model_reachable",httpStatus:200});
+ assert.equal((await f.send("diagnose-groq",{},f.admin)).status,429);
+ assert.equal(count,1);assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,0);assert.equal(f.state().lease,null);
+ const page=await ownerPage(new Request("https://dev.example/owner")).text();
+ assert.ok(page.includes("Check Groq connection (no inference)"));
 });
