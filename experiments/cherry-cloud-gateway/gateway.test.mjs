@@ -189,3 +189,47 @@ test("invalid Gemma trailer keeps partial failure and conservative lease",async(
  assert.ok(f.state().lease);const r=await f.chat(consent,{...base,requestId:"request_second_0002"});assert.equal(r.status,409);
  assert.deepEqual(f.calls,["cloudflare"]);
 });
+
+test("default Groq adapter preserves global fetch receiver and streams a successful response",async()=>{
+ const original=globalThis.fetch;
+ let calls=0;
+ try{
+  globalThis.fetch=async function(url,init){
+   assert.equal(this,globalThis);
+   assert.equal(url,"https://api.groq.com/openai/v1/chat/completions");
+   assert.equal(init.method,"POST");assert.equal(init.redirect,"error");
+   assert.equal(init.headers.Authorization,"Bearer synthetic-test-only");
+   assert.equal(JSON.parse(init.body).model,"openai/gpt-oss-120b");
+   calls++;
+   return new Response(ok(),{headers:{"Content-Type":"text/event-stream"}});
+  };
+  const adapter=providers({GROQ_API_KEY:"synthetic-test-only"});
+  const f=await fixture(adapter);
+  const pair=await f.send("pairing",{secondaryAllowed:true,diagnosticProvider:"groq"},f.admin);
+  const d=await (await f.send("enroll",{pairing:(await pair.json()).pairing})).json();
+  for(let i=0;i<3;i++){
+   const req={...base,requestId:"groq_receiver_test_"+i};
+   const res=await f.send("chat",{request:req,consent},d.credential,d.deviceId);
+   assert.equal(res.status,200);
+   const e=await events(res);assert.equal(e.at(-1).status,"complete");assert.equal(e.at(-1).provider,"groq");
+   assert.equal(f.state().lease,null);
+  }
+  assert.equal(calls,3);
+ }finally{globalThis.fetch=original;}
+});
+test("Groq adapter separates sanitized unknown transport, auth and quota errors",async()=>{
+ const signal=new AbortController().signal;
+ const open=providers({GROQ_API_KEY:"synthetic-test-only"},async()=>{throw new TypeError("private transport detail");});
+ await assert.rejects(()=>open("groq",{},signal),e=>e.code==="upstream_transport_unknown"&&!e.message.includes("private"));
+ for(const [status,code] of [[401,"upstream_auth"],[403,"upstream_auth"],[429,"rate_limited"],[400,"upstream_rejected"],[503,"upstream_unavailable"]]){
+  const a=providers({GROQ_API_KEY:"synthetic-test-only"},async()=>new Response("private upstream body",{status}));
+  await assert.rejects(()=>a("groq",{},signal),e=>e.code===code&&!e.message.includes("private"));
+ }
+ const f=await fixture(open);
+ const pair=await f.send("pairing",{secondaryAllowed:true,diagnosticProvider:"groq"},f.admin);
+ const d=await (await f.send("enroll",{pairing:(await pair.json()).pairing})).json();
+ const res=await f.send("chat",{request:base,consent},d.credential,d.deviceId);
+ const e=await events(res);assert.equal(e.at(-1).code,"upstream_transport_unknown");
+ assert.equal(e.at(-1).partial,false);assert.ok(f.state().lease);
+ assert.deepEqual(f.calls,["groq"]);assert.equal(f.state().attempts.length,1);
+});

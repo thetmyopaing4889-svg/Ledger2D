@@ -60,7 +60,8 @@ function fields(v,keys){requireOk(Object.keys(v).length===keys.length&&keys.ever
 function safeCode(e){return e instanceof ProtocolError?e.code:"state_unavailable";}
 // Real adapters are not invoked by tests. Unknown binding exceptions are not
 // assumed to be safe fallback conditions. No raw error/response body logging.
-export function providers(env,fetcher=fetch){
+// Resolve the runtime fetch at call time with its original global receiver.
+export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
   return async(provider,payload,signal)=>{
     if(provider==="cloudflare"){
       requireOk(env.AI?.run,"disabled");
@@ -80,10 +81,19 @@ export function providers(env,fetcher=fetch){
       }
     }
     requireOk(provider==="groq"&&typeof env.GROQ_API_KEY==="string"&&env.GROQ_API_KEY.length>0,"disabled");
-    const result=await fetcher("https://api.groq.com/openai/v1/chat/completions",{
-      method:"POST",redirect:"error",signal,headers:{Authorization:"Bearer "+env.GROQ_API_KEY,"Content-Type":"application/json"},
-      body:JSON.stringify(payload)
-    });
+    let result;
+    try {
+      result=await fetcher("https://api.groq.com/openai/v1/chat/completions",{
+        method:"POST",redirect:"error",signal,headers:{Authorization:"Bearer "+env.GROQ_API_KEY,"Content-Type":"application/json"},
+        body:JSON.stringify(payload)
+      });
+    } catch(e) {
+      // No raw exception text, URL details, headers or secrets sent to the client.
+      // Unknown transport outcome is not a verified retry/fallback opportunity.
+      if(signal.aborted)throw err("canceled");
+      if(e instanceof ProtocolError)throw e;
+      throw err("upstream_transport_unknown");
+    }
     if(!result.ok){void result.body?.cancel().catch(()=>{});throw err(classifyHttp(result.status));}
     requireOk(result.body&&(result.headers.get("Content-Type")??"").includes("text/event-stream"),"unsupported_stream");
     return result.body;
@@ -168,7 +178,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,dead
               });
               opening.then(s=>{if(abort.signal.aborted||!releaseSafe)void s?.cancel?.().catch(()=>{});},()=>{});
               try{stream=await wait(opening,firstMs,"upstream_timeout");opened=true;}
-              catch(e){if(e.code==="upstream_timeout"||e.code==="canceled")releaseSafe=false;throw e;}
+              catch(e){if(e.code==="upstream_timeout"||e.code==="canceled"||e.code==="upstream_transport_unknown")releaseSafe=false;throw e;}
               const it=normalizeStream(provider,request,chunks(stream))[Symbol.asyncIterator]();
               try{
                 let firstDeadline=clock()+firstMs,meaningful=false;
