@@ -126,7 +126,7 @@ export async function* normalizeStream(provider, request, chunks) {
   const r=validateRequest(request);
   requireCondition(Object.hasOwn(MODELS,provider));
   const envelope={version:1,requestId:r.requestId,taskId:r.taskId,provider,model:MODELS[provider]};
-  let done=false, finish=null, visible=false, outputChars=0, format=null, usage=null;
+  let done=false, finish=null, visible=false, outputChars=0, format=null, usage=null, cfSummary=false;
   yield {...envelope,type:"start"};
   try {
     for await (const data of ssePayloads(chunks)) {
@@ -136,10 +136,19 @@ export async function* normalizeStream(provider, request, chunks) {
       try {obj=JSON.parse(data);} catch {throw new ProtocolError("invalid_stream");}
       requireCondition(obj && typeof obj==="object" && !Array.isArray(obj),"invalid_stream");
       requireCondition(!obj.error && obj.success!==false,"upstream_stream_error");
+      requireCondition(!cfSummary,"invalid_stream");
       // The legacy binding format has no explicit finish reason; report unknown,
       // not success, until the actual model's terminal semantics are verified.
       let delta="";
-      if (provider==="cloudflare" && typeof obj.response==="string") {
+      // Observed Gemma REST SSE: structured chunks and explicit finish reason,
+      // then a single empty response + final usage summary, followed by [DONE].
+      // This is metadata only; never append or accept a second answer format.
+      if (provider==="cloudflare" && format==="openai" && typeof obj.response==="string") {
+        requireCondition(finish!==null && obj.response==="" && exact(obj,["response","usage"]) &&
+          obj.usage && Number.isSafeInteger(obj.usage.prompt_tokens) && obj.usage.prompt_tokens>=0 &&
+          Number.isSafeInteger(obj.usage.completion_tokens) && obj.usage.completion_tokens>=0,"unsupported_stream");
+        cfSummary=true;
+      } else if (provider==="cloudflare" && typeof obj.response==="string") {
         requireCondition(r.effort==="simple" && !obj.tool_calls && !obj.reasoning_content &&
           (!format || format==="legacy"),"unsupported_stream");
         format="legacy";delta=obj.response;

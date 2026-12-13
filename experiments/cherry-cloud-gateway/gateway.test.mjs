@@ -171,3 +171,21 @@ test("owner console does not truncate existing generated secrets and explains in
  assert.ok(script.includes("Owner secret did not match"));
  assert.ok(script.includes('if(!/^[0-9a-f]{64}$/.test(r.pairing))'));
 });
+
+test("ten sequential Cloudflare replies with Gemma usage trailer release each lease",async()=>{
+ const summary="data: "+JSON.stringify({response:"",usage:{prompt_tokens:35,completion_tokens:20,total_tokens:55,neurons:1}})+"\n\n";
+ const f=await fixture(async()=>stream(frame("ချယ်ရီ")+frame("","stop")+summary+"data: [DONE]\n\n"));
+ for(let i=0;i<10;i++){
+  const request={...base,requestId:"request_sequential_"+String(i).padStart(4,"0"),taskId:"task_sequential_"+String(i).padStart(4,"0")};
+  const res=await f.chat({...consent,groq:false},request);assert.equal(res.status,200);
+  const e=await events(res);assert.equal(e.at(-1).status,"complete");assert.equal(e[0].text,"ချယ်ရီ");
+  assert.equal(f.state().lease,null);
+ }
+ assert.deepEqual(f.calls,Array(10).fill("cloudflare"));assert.equal(f.state().attempts.length,10);
+});
+test("invalid Gemma trailer keeps partial failure and conservative lease",async()=>{
+ const f=await fixture(async()=>stream(frame("partial")+frame("","stop")+"data: "+JSON.stringify({response:"unexpected extra",usage:{prompt_tokens:10,completion_tokens:5}})+"\n\ndata: [DONE]\n\n"));
+ const e=await events(await f.chat());assert.equal(e.at(-1).code,"unsupported_stream");assert.equal(e.at(-1).partial,true);
+ assert.ok(f.state().lease);const r=await f.chat(consent,{...base,requestId:"request_second_0002"});assert.equal(r.status,409);
+ assert.deepEqual(f.calls,["cloudflare"]);
+});

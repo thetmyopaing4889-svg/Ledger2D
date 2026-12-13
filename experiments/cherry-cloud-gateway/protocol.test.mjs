@@ -89,3 +89,32 @@ test("Groq final usage chunk with empty choices is accepted before DONE",async()
   assert.equal(events.at(-2).outputTokens,12);
   assert.equal(events.at(-1).status,"complete");
 });
+
+test("Cloudflare observed Gemma final empty response usage summary preserves one answer",async()=>{
+ const summary=frame({response:"",usage:{prompt_tokens:31,completion_tokens:12,total_tokens:43,neurons:1.0}});
+ const s=chunk({role:"assistant",reasoning_content:"",content:"ချယ်ရီ"})+chunk({content:" စမ်းသပ်ချက်"})+
+   chunk({reasoning_content:""},"stop")+frame({choices:[],usage:{prompt_tokens:30,completion_tokens:11}})+summary+done;
+ const e=await collect(normalizeStream("cloudflare",req,bytes(s,3)));
+ assert.deepEqual(e.map(x=>x.type),["start","text_delta","text_delta","usage","finish"]);
+ assert.equal(e.filter(x=>x.type==="text_delta").map(x=>x.text).join(""),"ချယ်ရီ စမ်းသပ်ချက်");
+ assert.equal(e.at(-2).inputTokens,31);assert.equal(e.at(-2).outputTokens,12);
+ assert.equal(e.at(-1).status,"complete");
+ const length=await collect(normalizeStream("cloudflare",req,bytes(chunk({content:"x"},"length")+summary+done)));
+ assert.equal(length.at(-1).status,"incomplete");
+ assert.equal(length.at(-1).reason,"length");
+});
+test("Cloudflare final summary is not a format-switch or completion bypass",async()=>{
+ const usage={prompt_tokens:10,completion_tokens:5};
+ const prefix=chunk({content:"x"}),stop=chunk({},"stop"),summary=frame({response:"",usage});
+ for(const s of [prefix+summary+done,prefix+stop+frame({response:"extra",usage})+done,
+   prefix+stop+frame({response:"",usage,tool_calls:[]})+done,
+   prefix+stop+frame({response:"",usage:{prompt_tokens:-1,completion_tokens:5}})+done,
+   prefix+stop+summary+summary+done,prefix+stop+summary+chunk({content:"extra"})+done,
+   prefix+stop+summary]){
+   const e=await collect(normalizeStream("cloudflare",req,bytes(s,7)));
+   assert.equal(e.at(-1).type,"error");assert.equal(e.at(-1).partial,true);
+   assert.ok(!e.some(x=>x.status==="complete"));
+ }
+ const wrongProvider=await collect(normalizeStream("groq",req,bytes(prefix+stop+summary+done)));
+ assert.equal(wrongProvider.at(-1).type,"error");
+});
