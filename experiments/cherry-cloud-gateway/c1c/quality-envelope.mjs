@@ -1,0 +1,111 @@
+// Offline C1c quality-envelope experiment. No dispatch, client route or quota mutation.
+import {buildPayload,validateRequest,ProtocolError} from "../protocol.mjs";
+import {LIMITS,LEASE_MS,reserveEstimateForPayload} from "../security.mjs";
+import {compileSkillLibrary,routeSkills,assembleSkillText} from "./skill-router.mjs";
+import {selectRecentHistory} from "./prepare-request.mjs";
+import {catalog,files} from "./skill-library.mjs";
+const library=compileSkillLibrary(catalog,files);
+export const QUALITY_ENVELOPE_ID="quality-envelope-v1";
+const contextLimit=Object.freeze({cloudflare:256000,groq:131072});
+const providers=["cloudflare","groq"];
+const guide="Response policy: Decide the useful answer depth yourself. Be brief when sufficient, reason carefully and cover all requested parts when necessary. The completion ceiling is a maximum, not a target. Do not pad an answer merely to use the available budget.";
+const check=(ok,code)=>{if(!ok)throw new ProtocolError(code);};
+const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
+const utf8=s=>new TextEncoder().encode(s).length;
+const validAllowance=v=>v===null||(v&&nonnegative(v.remaining)&&nonnegative(v.resetAt));
+
+function validateSnapshot(s){
+ check(s&&nonnegative(s.now)&&nonnegative(s.accountAttempts)&&nonnegative(s.deviceAttempts)&&
+   typeof s.leaseActive==="boolean"&&typeof s.secondaryAllowed==="boolean"&&
+   ["auto",...providers].includes(s.diagnosticProvider),"state_unavailable");
+ check(s.cloudflare&&nonnegative(s.cloudflare.reservedUnits)&&nonnegative(s.cloudflare.blockedUntil)&&
+   s.groq&&nonnegative(s.groq.dayReservedTokens)&&nonnegative(s.groq.minuteReservedTokens)&&
+   nonnegative(s.groq.minuteRequests)&&nonnegative(s.groq.retryAt)&&
+   validAllowance(s.groq.minuteTokens)&&validAllowance(s.groq.dayRequests),"state_unavailable");
+ return s;
+}
+function freshCloudflare(s){
+ const c=s.cloudflare,day=Math.floor(s.now/86400000)*86400000;
+ return c.analyticsReadStatus==="ok"&&nonnegative(c.analyticsReadAt)&&c.analyticsReadAt>=day&&
+  c.analyticsReadAt<=s.now&&s.now-c.analyticsReadAt<=60000&&c.observedDay===day&&
+  Number.isFinite(c.observedNeurons)&&c.observedNeurons>=0&&c.reservedUnits>=Math.ceil(c.observedNeurons);
+}
+function fits(s,provider,estimate,consent){
+ if(estimate.inputEstimate+estimate.outputCap>contextLimit[provider])return false;
+ if(provider==="cloudflare")return s.diagnosticProvider!=="groq"&&s.cloudflare.blockedUntil<=s.now&&
+  estimate.units<=LIMITS.cloudflareDay-s.cloudflare.reservedUnits;
+ const g=s.groq;
+ if(s.diagnosticProvider==="cloudflare"||!s.secondaryAllowed||consent!==true||g.retryAt>s.now||
+   g.minuteRequests>=LIMITS.groqRpm||estimate.units>LIMITS.groqDay-g.dayReservedTokens||
+   estimate.units>LIMITS.groqMinute-g.minuteReservedTokens)return false;
+ if(g.minuteTokens&&g.minuteTokens.resetAt>s.now&&g.minuteTokens.remaining<estimate.units)return false;
+ if(g.dayRequests&&g.dayRequests.resetAt>s.now&&g.dayRequests.remaining<1)return false;
+ return true;
+}
+function checkTiming(t){
+ check(t&&[t.remainingMs,t.firstMs,t.idleMs,t.leaseMs].every(nonnegative),"deadline_too_short");
+ check(t.remainingMs>=100000&&t.firstMs>=45000&&t.idleMs>=25000&&
+   t.leaseMs<=LEASE_MS&&t.leaseMs>=105000,"deadline_too_short");
+}
+function candidate(request,cap,suffix){
+ const effective=validateRequest({...request,maxTokens:cap});
+ const payloads={},estimates={};
+ for(const provider of providers){
+  const payload=buildPayload(provider,effective);
+  payload.messages[0].content+=suffix;
+  payloads[provider]=payload;
+  estimates[provider]=reserveEstimateForPayload(provider,payload,cap);
+ }
+ return {request:effective,payloads,estimates};
+}
+
+// Internal experiment only: trusted caller supplies a quality floor and upper envelope.
+// Neither is inferred from keywords. A result is advisory, not admission or fallback permission.
+export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionTokens,timing,requestConsent=false,signal}={}){
+ const request=validateRequest(requestInput);
+ check(["complex","deep"].includes(request.effort),"budget_insufficient");
+ check(Number.isSafeInteger(minimumCompletionTokens)&&minimumCompletionTokens>=64&&
+   minimumCompletionTokens<=request.maxTokens,"invalid_request");
+ check(typeof requestConsent==="boolean","invalid_request");
+ check(!signal?.aborted,"canceled");checkTiming(timing);
+ const s=validateSnapshot(snapshot);
+ check(!s.leaseActive,"busy");
+ check(s.accountAttempts<LIMITS.attemptsDay&&s.deviceAttempts<LIMITS.deviceDay,"quota_exhausted");
+ if(s.diagnosticProvider==="groq")check(s.secondaryAllowed&&requestConsent,"consent_required");
+ if(s.diagnosticProvider!=="groq")check(freshCloudflare(s),"analytics_unavailable");
+ const history=selectRecentHistory(request.messages);
+ const route=routeSkills(request.messages.at(-1).content,{recentTurns:history});
+ const skills=assembleSkillText(library,route.selectedIds);
+ const suffix="\n\n"+guide+(skills.text?"\n\n"+skills.text:"");
+ check(utf8(suffix)<=5000,"invalid_request");
+ // Keep the entire already bounded caller-supplied message sequence. Never silently trim to fit.
+ let chosen=null,preferredProvider=null;
+ for(const provider of providers){
+  let low=minimumCompletionTokens,high=request.maxTokens,best=null;
+  while(low<=high){
+   check(!signal?.aborted,"canceled");
+   const mid=Math.floor((low+high)/2),trial=candidate(request,mid,suffix);
+   if(fits(s,provider,trial.estimates[provider],requestConsent)){best=trial;low=mid+1;}
+   else high=mid-1;
+  }
+  if(best){chosen=best;preferredProvider=provider;break;}
+ }
+ check(chosen,"budget_insufficient");
+ check(!signal?.aborted,"canceled");
+ const eligibleProviders=providers.filter(p=>fits(s,p,chosen.estimates[p],requestConsent));
+ return Object.freeze({policy:QUALITY_ENVELOPE_ID,request:chosen.request,payloads:chosen.payloads,
+  meta:Object.freeze({preferredProvider,eligibleProviders,requestedCeiling:request.maxTokens,
+   grantedCeiling:chosen.request.maxTokens,minimumCompletionTokens,
+   ceilingReduced:chosen.request.maxTokens<request.maxTokens,effort:request.effort,
+   skillIds:[...route.selectedIds],messageCount:request.messages.length,
+   estimated:chosen.estimates,actualUsage:null,advisory:true})});
+}
+
+export async function prepareQualityEnvelope(request,context,policy){
+ check(context&&context.gate&&typeof context.gate.admissionSnapshot==="function","state_unavailable");
+ check(!context.signal?.aborted,"canceled");
+ const snapshot=await context.gate.admissionSnapshot(context.deviceId,context.credential);
+ check(!context.signal?.aborted,"canceled");
+ return planQualityEnvelope(request,snapshot,{...policy,timing:context.timing,
+  requestConsent:context.requestConsent,signal:context.signal});
+}
