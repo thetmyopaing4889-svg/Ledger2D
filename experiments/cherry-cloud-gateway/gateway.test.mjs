@@ -5,7 +5,7 @@ import {ownerPage} from "./owner.mjs";
 import {SecurityGate,randomSecret} from "./security.mjs";
 import {ProtocolError,buildPayload} from "./protocol.mjs";
 import {reserveEstimateForPayload,LEASE_MS} from "./security.mjs";
-import {createC1cPreparer,prepareC1cRequest} from "./c1c/prepare-request.mjs";
+import {prepareC1cRequest} from "./c1c/prepare-request.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
 const frame=(content,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta:{content},finish_reason}]})+"\n\n";
@@ -533,5 +533,45 @@ test("C1c fallback uses the exact separately reserved Groq payload once",async()
  assert.deepEqual(groqPayload,prepared.payloads.groq);
  assert.equal(f.state().attempts.length,2);
  assert.equal(f.state().attempts[1].units,reserveEstimateForPayload("groq",prepared.payloads.groq,prepared.request.maxTokens).units);
+ assert.equal(f.state().lease,null);
+});
+
+test("C1c preparation deadline expires before reservation or provider dispatch",async()=>{
+ const f=await fixture(async()=>ok(),true,{prepareRequest:async()=>new Promise(()=>{}),deadlineMs:15,firstMs:1000});
+ const response=await f.chat();
+ assert.equal(response.status,408);
+ assert.deepEqual(await response.json(),{error:"deadline_too_short"});
+ assert.deepEqual(f.calls,[]);
+ assert.equal(f.state().attempts.length,0);
+ assert.equal(f.state().lease,null);
+});
+
+test("C1c preparation cancellation aborts before reservation or provider dispatch",async()=>{
+ const f=await fixture(async()=>ok(),true,{prepareRequest:async()=>new Promise(()=>{})});
+ const controller=new AbortController();
+ const pending=f.chat(consent,base,controller.signal);
+ setTimeout(()=>controller.abort(),10);
+ const response=await pending;
+ assert.deepEqual(await response.json(),{error:"canceled"});
+ assert.deepEqual(f.calls,[]);
+ assert.equal(f.state().attempts.length,0);
+ assert.equal(f.state().lease,null);
+});
+
+test("C1c stale admission snapshot cannot bypass the atomic begin transaction",async()=>{
+ let competingLease;
+ const input={...base,requestId:"request_c1c_race_0001",taskId:"task_c1c_race_00001",effort:"deep",maxTokens:8192};
+ const f=await fixture(async()=>ok(),true,{prepareRequest:async(request,context)=>{
+  const result=await prepareC1cRequest(request,context,"adaptive");
+  competingLease=await context.gate.begin(context.deviceId,context.credential,
+    {...request,requestId:"request_competing_0001",taskId:"task_competing_00001"},context.requestConsent);
+  return {mode:result.mode,request:result.request,payloads:result.payloads};
+ }});
+ const response=await f.chat(consent,input);
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{error:"busy"});
+ assert.deepEqual(f.calls,[]);
+ assert.equal(f.state().attempts.length,1);
+ f.gate.finish(competingLease.leaseId,competingLease.provider,null);
  assert.equal(f.state().lease,null);
 });

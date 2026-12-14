@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createC1cPreparer,prepareC1cRequest,selectRecentHistory,selectResponseDepth} from "./prepare-request.mjs";
+import {prepareC1cRequest,selectRecentHistory,selectResponseDepth} from "./prepare-request.mjs";
 import {SecurityGate,LIMITS,reserveEstimateForPayload} from "../security.mjs";
 
 const base={version:1,requestId:"request_c1c_test_0001",taskId:"task_c1c_test_00001",
@@ -82,8 +82,15 @@ test("adaptive cap respects task minimum and incoming effort/token ceilings",asy
   const f=fixture(),d=await enrolled(f.gate);
   const simple=await prepareC1cRequest(request("မင်္ဂလာပါ"),ctx(f.gate,d.deviceId,d.credential),"adaptive");
   assert.equal(simple.request.effort,"simple");assert.equal(simple.request.maxTokens,512);
+  assert.equal(simple.payloads.cloudflare.chat_template_kwargs.enable_thinking,false);
+  assert.equal(simple.payloads.groq.reasoning_effort,"low");
   const complex=await prepareC1cRequest(request("Backup နဲ့ Sync ကွာတာ အားသာချက် အားနည်းချက်နဲ့ ပြော"),ctx(f.gate,d.deviceId,d.credential),"adaptive");
   assert.equal(complex.request.effort,"complex");assert.equal(complex.request.maxTokens,4096);
+  assert.equal(complex.payloads.cloudflare.chat_template_kwargs.enable_thinking,true);
+  assert.equal(complex.payloads.groq.reasoning_effort,"medium");
+  assert.equal(complex.payloads.groq.include_reasoning,false);
+  const deep=await prepareC1cRequest(request("ဒီစနစ်ကို အပြည့်အစုံ အသေးစိတ်ရှင်းပြပြီး အဆင့်လိုက်ပြော"),ctx(f.gate,d.deviceId,d.credential),"adaptive");
+  assert.equal(deep.request.effort,"deep");assert.equal(deep.payloads.groq.reasoning_effort,"high");
   await assert.rejects(()=>prepareC1cRequest(request("အပြည့်အစုံ deep dive လုပ်ပြီး အဆင့်လိုက်ရှင်းပြ",[],{effort:"complex",maxTokens:4096}),ctx(f.gate,d.deviceId,d.credential),"adaptive"),e=>e.code==="budget_insufficient");
   await assert.rejects(()=>prepareC1cRequest(request("Backup နဲ့ Sync ကွာတာ အားသာချက် အားနည်းချက်နဲ့ ပြော",[],{maxTokens:1024}),ctx(f.gate,d.deviceId,d.credential),"adaptive"),e=>e.code==="budget_insufficient");
 });
@@ -116,6 +123,7 @@ test("adaptive preflight fails closed for busy, no-consent, provider-pinned and 
   await assert.rejects(()=>prepareC1cRequest(r,ctx(make({...baseSnapshot,leaseActive:true}),"a".repeat(64),"b".repeat(64)),"adaptive"),e=>e.code==="busy");
   await assert.rejects(()=>prepareC1cRequest(r,ctx(make(baseSnapshot),"a".repeat(64),"b".repeat(64),false),"adaptive"),e=>e.code==="budget_insufficient");
   await assert.rejects(()=>prepareC1cRequest(r,ctx(make({...baseSnapshot,diagnosticProvider:"groq",secondaryAllowed:false}),"a".repeat(64),"b".repeat(64)),"adaptive"),e=>e.code==="consent_required");
+  await assert.rejects(()=>prepareC1cRequest(r,ctx(make({...baseSnapshot,diagnosticProvider:"cloudflare"}),"a".repeat(64),"b".repeat(64),true),"adaptive"),e=>e.code==="budget_insufficient");
   const deep=request("ဒီစနစ်ကို အပြည့်အစုံ အသေးစိတ်ရှင်းပြပြီး အဆင့်လိုက်ပြော");
   await assert.rejects(()=>prepareC1cRequest(deep,ctx(make(baseSnapshot),"a".repeat(64),"b".repeat(64),true),"adaptive"),e=>e.code==="budget_insufficient");
 });
