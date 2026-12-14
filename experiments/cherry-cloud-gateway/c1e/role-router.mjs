@@ -49,8 +49,12 @@ const taskPatterns=Object.freeze([
 function classifyExplicitTask(query){
  const q=normalize(query);
  const matches=taskPatterns.filter(x=>x.pattern.test(q));
- if(matches.length!==1)return null;
- const action=matches[0];
+ const specific=matches.filter(x=>x.kind!=="record_check");
+ // A specific compare/transform intent may also contain the generic Burmese
+ // "စစ်ပေး" verb; prefer the one specific action, but abstain on two distinct ones.
+ if(specific.length>1)return null;
+ if(specific.length===0&&matches.length!==1)return null;
+ const action=specific[0]??matches[0];
  // An explanatory/advice question without an explicit work verb stays conversational.
  // An explicit work verb plus an explanation request is a task with an optional explanation.
  const explicitBurmeseCommand=/(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?]|ပြီး)/u.test(q);
