@@ -32,7 +32,7 @@ test("C1d evaluation is owner-authenticated, exact-suite only and disabled unles
  let called=0;
  const enabled=await fixture(undefined,true,{runC1dEvaluation:({onClose})=>{
   called++;
-  return new Response(new ReadableStream({start(c){c.enqueue(encoder.encode("{\\"type\\":\\"start\\"}\\n"));},cancel(){onClose();}}),{
+  return new Response(new ReadableStream({cancel(){onClose();}}),{
    headers:{"Content-Type":"application/x-ndjson; charset=utf-8","Cache-Control":"no-store"}
   });
  }});
