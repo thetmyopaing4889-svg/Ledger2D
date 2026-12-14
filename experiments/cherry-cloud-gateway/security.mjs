@@ -143,7 +143,14 @@ export class SecurityGate{
         leaseActive:!!s.lease,
         secondaryAllowed:device.secondaryAllowed===true,
         diagnosticProvider:device.diagnosticProvider??"auto",
-        cloudflare:{reservedUnits:cfReserved,blockedUntil:s.cloudflareBlockedUntil??0},
+        cloudflare:{
+          reservedUnits:cfReserved,
+          blockedUntil:s.cloudflareBlockedUntil??0,
+          analyticsReadStatus:s.cfReadStatus?.status??"not_attempted",
+          analyticsReadAt:s.cfReadStatus?.at??null,
+          observedDay:snapshot?.day??null,
+          observedNeurons:snapshot?.neurons??null
+        },
         groq:{
           dayReservedTokens:sum(groq),minuteReservedTokens:sum(groqRecent),minuteRequests:groqRecent.length,
           retryAt:s.groqRate?.retryAt??0,
