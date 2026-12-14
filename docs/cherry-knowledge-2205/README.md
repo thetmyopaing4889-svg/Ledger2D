@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 118 main source files inspected in relevant excerpts; 72 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 133 main source files inspected in relevant excerpts; 84 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -30,6 +30,9 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 
 - [Better Data architecture and evidence](better-data.md): active tabs, native engine, snapshot and lifetime distinctions; individual rule audit pending.
 - [Explicit Math discovery and checkpoint boundaries](math-discovery.md): current V3 UI, bounded native service, restore/cancel and legacy distinction; full internals pending.
+
+- [Manual Backup and Restore](backup-restore.md): encrypted archive coverage, schema compatibility, replacement and startup recovery; device/security validation pending.
+- [Settings and profile photos](settings-profile.md): default selection, in-memory context, photo staging and reversible native save; full UI and lifecycle audit pending.
 
 ## Planned topics (not yet complete)
 
