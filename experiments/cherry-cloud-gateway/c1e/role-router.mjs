@@ -54,7 +54,8 @@ function classifyExplicitTask(query){
  // An explanatory/advice question without an explicit work verb stays conversational.
  // An explicit work verb plus an explanation request is a task with an optional explanation.
  const explicitBurmeseCommand=/(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?]|ပြီး)/u.test(q);
- const explicitEnglishCommand=/(?:\bplease\s+(?:check|verify|audit|validate|compare|convert|transform|extract|sort)\b|\bfor me\b)/u.test(q);\n if(howToQuestion.test(q)&&!explicitBurmeseCommand&&!explicitEnglishCommand)return null;
+ const explicitEnglishCommand=/(?:\bplease\s+(?:check|verify|audit|validate|compare|convert|transform|extract|sort)\b|\bfor me\b)/u.test(q);
+ if(howToQuestion.test(q)&&!explicitBurmeseCommand&&!explicitEnglishCommand)return null;
  const object=/(?:စာရင်း|ဒေတာ|အချက်အလက်|မှတ်တမ်း|ဇယား|ဖိုင်|file|data|record|table|csv|json|rows?|duplicate)/u.test(q);
  return object?{kind:action.kind,explanation:explanationRequested.test(q)}:null;
 }
