@@ -1,16 +1,16 @@
 # Build 2205 main source inventory
 
-Baseline 4d17d85097f3f14f0f2f368e1b1e9076797b3255. Git recursive tree complete (not truncated). 238 Kotlin/Java files under app/src/main. Status 'excerpt inspected' means only relevant declarations/routes were read in the first source study; not a complete file review. All paths here are immutable source references; tests/resources/assets and non-Kotlin files still need a separate inventory.
+Baseline 4d17d85097f3f14f0f2f368e1b1e9076797b3255. Git recursive tree complete (not truncated). 238 Kotlin/Java files under app/src/main. Status 'excerpt inspected' means relevant declarations or implementation excerpts were read in the foundation/database study; not a complete file review. All paths here are immutable source references; tests/resources/assets and non-Kotlin files still need a separate inventory.
 
-- pending — `app/src/main/java/com/myanmar/ledger2d/LedgerApplication.kt` (blob bbf078e68d4b5b5f64151b11325b34a31ffd6877)
+- excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/LedgerApplication.kt` (blob bbf078e68d4b5b5f64151b11325b34a31ffd6877)
 - pending — `app/src/main/java/com/myanmar/ledger2d/MainActivity.kt` (blob 3e77ff774e0891d948c9f19ae85ffa9786ca7a78)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/backup/CherryBackupCipher.kt` (blob 83be893e68eec24507df4110e4b169cbd85fc5c2)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/backup/CherryBackupDatabase.kt` (blob e8607c280939fdd0bcd5b1f0baa110b9586d0b79)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/backup/CherryBackupManager.kt` (blob a7f4179b42514a2eb17f0feddd6cd7a2b7abc833)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/backup/CherryBackupPreferences.kt` (blob 1d111bc51f13b15a6797338eb2e28d830fe48d33)
-- pending — `app/src/main/java/com/myanmar/ledger2d/core/database/CustomerCommissionRebate.kt` (blob cf85dff015de3214dead82b917074effb000d6cd)
-- pending — `app/src/main/java/com/myanmar/ledger2d/core/database/CustomerRebateExportOperation.kt` (blob 22f12ff1780db0b01ea93653b0ea4be6ff69cd3d)
-- pending — `app/src/main/java/com/myanmar/ledger2d/core/database/Daos.kt` (blob 8fdbe4de0c60e3e94a252d2eb83498fb6dcc3f4e)
+- excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/core/database/CustomerCommissionRebate.kt` (blob cf85dff015de3214dead82b917074effb000d6cd)
+- excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/core/database/CustomerRebateExportOperation.kt` (blob 22f12ff1780db0b01ea93653b0ea4be6ff69cd3d)
+- excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/core/database/Daos.kt` (blob 8fdbe4de0c60e3e94a252d2eb83498fb6dcc3f4e)
 - excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/core/database/Entities.kt` (blob ae84bf4324ba2a2b927f950f07ed016e41a19b93)
 - excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/core/database/LedgerDatabase.kt` (blob fa25a4a50ab1c2b9b9e7ad345ce24cc98168b91d)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/design/HomeCommissionModeStore.kt` (blob 3482a4667a56407394aca7f2c734bb00268bcea3)
@@ -63,8 +63,8 @@ Baseline 4d17d85097f3f14f0f2f368e1b1e9076797b3255. Git recursive tree complete (
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/domain/DatePickerDatePolicy.kt` (blob 7ed896a0cdceb2d3c1f4f406b69a74a2066c4c6a)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/domain/DeviceCalendar.kt` (blob 471bb6665a8d9bc382aa697fc97f761a68791555)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/domain/DigitViewSelector.kt` (blob d3386446f7947c1d0f4622b7924b7264047d0af7)
-- pending — `app/src/main/java/com/myanmar/ledger2d/core/domain/DrawRatePolicy.kt` (blob eb1b20b786b1a8250da90be887555d855f25ff91)
-- pending — `app/src/main/java/com/myanmar/ledger2d/core/domain/DrawSchedule.kt` (blob a26ce58a2c2bccd6b12d1313d3ece21f35615c32)
+- excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/core/domain/DrawRatePolicy.kt` (blob eb1b20b786b1a8250da90be887555d855f25ff91)
+- excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/core/domain/DrawSchedule.kt` (blob a26ce58a2c2bccd6b12d1313d3ece21f35615c32)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/domain/EditCorrectionPolicy.kt` (blob 851d9ad06c0373e0a5138af4d812605edba5e2ae)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/domain/Historic2DStatistics.kt` (blob 6ba88ba6f48203c3841a5bb1c71b19354316d6c5)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/domain/NetCommissionCalculator.kt` (blob e65252258672db9853e43bf8328d1cbc4e1127cd)
@@ -90,7 +90,7 @@ Baseline 4d17d85097f3f14f0f2f368e1b1e9076797b3255. Git recursive tree complete (
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/repository/HistoryClosureProjection.kt` (blob 306fa3240f9b38e410f3ff72f5d4c60d191c16fc)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/repository/HistoryRecoveryEvidence.kt` (blob 2aa8a15d357cf9fb476146158e1c5f025bd9dc92)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/repository/HistoryUpdateRecovery.kt` (blob 69c62ea01795a858061b4e6ea2d42fa9f01d77f6)
-- pending — `app/src/main/java/com/myanmar/ledger2d/core/repository/Repositories.kt` (blob 21c7c7eec6ff248cf0af5c7bea3e7e9f5efe5e8e)
+- excerpt inspected — `app/src/main/java/com/myanmar/ledger2d/core/repository/Repositories.kt` (blob 21c7c7eec6ff248cf0af5c7bea3e7e9f5efe5e8e)
 - pending — `app/src/main/java/com/myanmar/ledger2d/core/repository/RoomExternalClosedDayArchive.kt` (blob 92d4c0fccb376d1ad2a7dbe936c269fcfd29c33c)
 - pending — `app/src/main/java/com/myanmar/ledger2d/feature/live/BackgroundLiveSyncPolicy.kt` (blob b89c360b28cd3bd2ade665260ee91144c8411ac7)
 - pending — `app/src/main/java/com/myanmar/ledger2d/feature/live/CalendarSessionOverride.kt` (blob 5ac24db960204dc1ddb5362cd902fe595f791dfa)
