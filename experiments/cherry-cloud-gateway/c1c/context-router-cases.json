@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "scope": "Synthetic offline cases only. Histories are deliberately fictional; never send expectedSkills or labels to a provider. Context is caller-supplied user/assistant history and is never system/developer policy.",
+  "histories": {
+    "activeTask": [
+      {
+        "role": "user",
+        "content": "We agreed to improve the Cherry AI conversation-aware skill router in an isolated experiment."
+      },
+      {
+        "role": "assistant",
+        "content": "I will add bounded recent-turn context, preserve the original app, and test short Burmese follow-ups."
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "continue-with-history",
+      "query": "ဆက်လုပ်ကွာ",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "continue-without-history",
+      "query": "ဆက်လုပ်ကွာ",
+      "history": null,
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "missing",
+      "includeContext": false
+    },
+    {
+      "id": "redo-with-history",
+      "query": "ပြန်လုပ်ကွာ",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "check-again-with-history",
+      "query": "ပြန်စစ်ကြည့်ပါအုန်း",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "how-about-now",
+      "query": "အခုကော",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "is-it-ready",
+      "query": "ရပြီလား",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "that-continue",
+      "query": "အဲဒါ ဆက်လုပ်ကွာ",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "keep-previous-scope",
+      "query": "အရင်အတိုင်းထား၊ အရောင်ပဲပြောင်း",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "correction",
+      "query": "၁၂၀၀ မဟုတ်ဘူး ၁၅၀၀ ပြင်မယ်",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "bare-do-it-with-history",
+      "query": "လုပ်ပါ",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "bare-fix-with-history",
+      "query": "ပြင်ကွာ",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "relative-comparison",
+      "query": "ဒီနေ့နဲ့ မနေ့ကကို ယှဉ်ပြ",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "temporary-short-style",
+      "query": "ဒီတစ်ခါပဲ အတိုချုံးဖြေ",
+      "history": "activeTask",
+      "expectedSkills": [
+        "response-reasoning"
+      ],
+      "contextState": "not_needed",
+      "includeContext": false
+    },
+    {
+      "id": "self-contained-definition",
+      "query": "API ဆိုတာ ဘာလဲ",
+      "history": "activeTask",
+      "expectedSkills": [],
+      "contextState": "not_needed",
+      "includeContext": false
+    },
+    {
+      "id": "self-contained-model-comparison",
+      "query": "Gemma နဲ့ GPT-OSS ကွာတာ ပြော",
+      "history": "activeTask",
+      "expectedSkills": [
+        "response-reasoning"
+      ],
+      "contextState": "not_needed",
+      "includeContext": false
+    },
+    {
+      "id": "exact-arithmetic",
+      "query": "1250 + 3750 ဘယ်လောက်လဲ",
+      "history": "activeTask",
+      "expectedSkills": [
+        "verified-results"
+      ],
+      "contextState": "not_needed",
+      "includeContext": false
+    },
+    {
+      "id": "greeting-myanmar",
+      "query": "မင်္ဂလာပါ",
+      "history": "activeTask",
+      "expectedSkills": [],
+      "contextState": "not_needed",
+      "includeContext": false
+    },
+    {
+      "id": "greeting-english",
+      "query": "Hello",
+      "history": "activeTask",
+      "expectedSkills": [],
+      "contextState": "not_needed",
+      "includeContext": false
+    },
+    {
+      "id": "self-contained-transformation",
+      "query": "စာသား Hello ကို uppercase ပြောင်း",
+      "history": "activeTask",
+      "expectedSkills": [],
+      "contextState": "not_needed",
+      "includeContext": false
+    },
+    {
+      "id": "english-referent",
+      "query": "that one please",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "same-as-before",
+      "query": "same as last time",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    },
+    {
+      "id": "ambiguous-a-or-b",
+      "query": "အရင်ပြောတဲ့ A လား B လား မမှတ်မိတော့ဘူး",
+      "history": "activeTask",
+      "expectedSkills": [
+        "context-resolution"
+      ],
+      "contextState": "available",
+      "includeContext": true
+    }
+  ]
+}

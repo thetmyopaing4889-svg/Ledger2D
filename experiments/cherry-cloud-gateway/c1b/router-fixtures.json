@@ -211,9 +211,9 @@
       "id": "context-resolution-yes-06",
       "skillId": "context-resolution",
       "split": "development",
-      "query": "ဒီတစ်ခါပဲ အတိုချုံးဖြေ",
+      "query": "အဲဒီအလုပ်ကို ဒီတစ်ခါပဲ အတိုချုံးဖြေ",
       "shouldTrigger": true,
-      "reason": "temporary preference"
+      "reason": "prior task reference plus temporary response-length instruction"
     },
     {
       "id": "context-resolution-yes-07",

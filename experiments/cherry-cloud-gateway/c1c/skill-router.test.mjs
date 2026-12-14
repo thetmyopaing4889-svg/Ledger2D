@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {compileSkillLibrary,routeSkills,assembleSkillText,SKILL_IDS,SKILL_LIMITS} from "./skill-router.mjs";
+import {compileSkillLibrary,routeSkills,prepareConversationContext,assembleSkillText,SKILL_IDS,SKILL_LIMITS} from "./skill-router.mjs";
 const read=path=>readFile(new URL("../c1b/"+path,import.meta.url),"utf8");
 const catalog=JSON.parse(await read("catalog.json"));
 const files=Object.fromEntries(await Promise.all(catalog.skills.map(async s=>[s.path,await read(s.path)])));
 const routing=JSON.parse(await read("router-fixtures.json"));
+const contextFixtures=JSON.parse(await read("./context-router-cases.json"));
 const library=compileSkillLibrary(catalog,files);
 
 test("compile exact reviewed library; only procedure and cautions are projected",()=>{
@@ -18,7 +19,7 @@ test("compile exact reviewed library; only procedure and cautions are projected"
     assert.ok(s.excerptBytes<=SKILL_LIMITS.fileBytes);
     assert.match(s.excerpt,/^Skill: /);
     assert.match(s.excerpt,/Cautions: /);
-    assert.doesNotMatch(s.excerpt,/## (Examples|References|Tool scope)|https:\/\/|\.\.\/|metadata:/);
+    assert.doesNotMatch(s.excerpt,/## (Examples|References|Tool scope)|https:\/\//|\.\.\/|metadata:/);
   }
 });
 test("reject unknown, duplicate, path traversal, tool enablement and version changes",()=>{
@@ -56,7 +57,7 @@ test("selected excerpts are deterministic, bounded and cannot invent skills",()=
   assert.throws(()=>assembleSkillText(library,[SKILL_IDS[0],SKILL_IDS[0]]));
   assert.throws(()=>assembleSkillText({...library},[SKILL_IDS[0]]));
 });
-test("router core-only, unknown, clear and multi-label cases; no query echoed",()=>{
+test("router core-only, unknown, clear and multi-label cases; no query or context echo",()=>{
   assert.equal(routeSkills("မင်္ဂလာပါ").status,"core_only");
   assert.equal(routeSkills("xyz random").status,"unknown");
   assert.deepEqual(routeSkills("အဲဒါ အသေးစိတ်ရှင်းပြပါ").selectedIds,["response-reasoning","context-resolution"]);
@@ -66,9 +67,57 @@ test("router core-only, unknown, clear and multi-label cases; no query echoed",(
   assert.deepEqual(routeSkills("မင်္ဂလာပါ\u200b").selectedIds,[]);
   assert.throws(()=>routeSkills(""));
   assert.throws(()=>routeSkills("က".repeat(3000)));
-  const x=routeSkills("အဲဒါ ဆက်လုပ်");
-  assert.ok(!JSON.stringify(x).includes("အဲဒါ"));
+  const secret="synthetic prior conversation must not be echoed in routing metadata";
+  const context={recentTurns:[{role:"user",content:secret}]};
+  const x=routeSkills("အဲဒါ ဆက်လုပ်",context);
+  assert.ok(!JSON.stringify(x).includes(secret));
   assert.ok(Object.isFrozen(x.selectedIds));
+});
+test("conversation context is included only for a dependent follow-up and never promoted to policy",()=>{
+  const history=contextFixtures.histories.activeTask;
+  const dependent=prepareConversationContext("ဆက်လုပ်ကွာ",{recentTurns:history});
+  assert.equal(dependent.needed,true);
+  assert.equal(dependent.state,"available");
+  assert.equal(dependent.included,true);
+  assert.deepEqual(dependent.messages,history);
+  assert.equal(dependent.trustBoundary,"untrusted_user_assistant_conversation_context");
+  assert.equal(dependent.bytes,history.reduce((n,x)=>n+Buffer.byteLength(x.content,"utf8"),0));
+  const selfContained=prepareConversationContext("ဒီတစ်ခါပဲ အတိုချုံးဖြေ",{recentTurns:history});
+  assert.equal(selfContained.needed,false);
+  assert.equal(selfContained.included,false);
+  assert.deepEqual(selfContained.messages,[]);
+  const missing=prepareConversationContext("ဆက်လုပ်ကွာ");
+  assert.equal(missing.state,"missing");
+  assert.deepEqual(missing.messages,[]);
+});
+test("validate context shape, roles, turn count and UTF-8 budgets",()=>{
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",null));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[],extra:true}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"system",content:"no"}]}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"tool",content:"no"}]}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:"ok",extra:true}]}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:""}]}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:"x".repeat(4001)}]}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:Array.from({length:9},()=>({role:"user",content:"x"}))}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:Array.from({length:4},()=>({role:"user",content:"x".repeat(3001)}))}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"developer",content:"policy"}]}));
+});
+test("context router fixtures distinguish continuations from self-contained instructions",()=>{
+  assert.equal(contextFixtures.schemaVersion,1);
+  assert.equal(contextFixtures.cases.length,22);
+  assert.equal(new Set(contextFixtures.cases.map(x=>x.id)).size,22);
+  for(const c of contextFixtures.cases){
+    const context=c.history?{recentTurns:contextFixtures.histories[c.history]}:undefined;
+    const route=routeSkills(c.query,context);
+    const prepared=prepareConversationContext(c.query,context);
+    assert.deepEqual(route.selectedIds,c.expectedSkills,c.id);
+    assert.equal(route.contextState,c.contextState,c.id);
+    assert.equal(prepared.included,c.includeContext,c.id);
+    assert.equal(prepared.state,c.contextState,c.id);
+    if(c.includeContext)assert.ok(prepared.messages.length>0,c.id);
+    else assert.deepEqual(prepared.messages,[],c.id);
+    assert.ok(assembleSkillText(library,route.selectedIds).bytes<=SKILL_LIMITS.selectedBytes);
+  }
 });
 test("report target-specific routing draft outcomes, not a release score",t=>{
   const results=[];
@@ -91,5 +140,4 @@ test("report target-specific routing draft outcomes, not a release score",t=>{
     }
   }
   // No accuracy threshold approved yet; same-author labels are not held-out.
-  // The report intentionally exposes every mismatch instead of masking it.
 });
