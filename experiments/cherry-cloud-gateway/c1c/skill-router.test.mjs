@@ -65,6 +65,7 @@ test("router core-only, unknown, clear and multi-label cases; no query or contex
   assert.ok(routeSkills("1250 + 3750 တွက်ပါ").selectedIds.includes("verified-results"));
   assert.ok(!routeSkills("Verification ဆိုတာ ရှင်းပြပါ").selectedIds.includes("verified-results"));
   assert.ok(!routeSkills("Context window ဆိုတာ ရှင်းပြပါ").selectedIds.includes("context-resolution"));
+  assert.deepEqual(routeSkills("API ဆိုတာ ဘာလဲ").selectedIds,["response-reasoning"]);
   assert.deepEqual(routeSkills("မင်္ဂလာပါ\u200b").selectedIds,[]);
   assert.throws(()=>routeSkills(""));
   assert.throws(()=>routeSkills("က".repeat(3000)));

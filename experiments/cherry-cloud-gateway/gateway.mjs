@@ -1,6 +1,6 @@
 // B1b development gateway. Real provider traffic disabled unless explicitly enabled
 // after account review; this file has no credentials and is not automatically deployed.
-import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback} from "./protocol.mjs";
+import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback,EFFORT_ORDER} from "./protocol.mjs";
 import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
@@ -325,9 +325,24 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       ):null;
       requireOk(!r.signal.aborted,"canceled");
       requireOk(prepareRemaining()>0,"deadline_too_short");
-      const effectiveRequest=prepared===null?request:validateRequest(prepared.request);
-      requireOk(JSON.stringify(effectiveRequest)===JSON.stringify(request),"invalid_request");
-      const payloads=prepared===null?null:prepared.payloads;
+      let effectiveRequest=request,payloads=null;
+      if(prepared!==null){
+        requireOk(prepared&&typeof prepared==="object"&&!Array.isArray(prepared),"invalid_request");
+        fields(prepared,["mode","request","payloads"]);
+        requireOk(prepared.mode==="fixed"||prepared.mode==="adaptive","invalid_request");
+        effectiveRequest=validateRequest(prepared.request);
+        const selected=effectiveRequest.messages,offset=request.messages.length-selected.length;
+        requireOk(offset>=0&&JSON.stringify(request.messages.slice(offset))===JSON.stringify(selected),"invalid_request");
+        requireOk(effectiveRequest.version===request.version&&effectiveRequest.requestId===request.requestId&&
+          effectiveRequest.taskId===request.taskId&&effectiveRequest.maxTokens<=request.maxTokens,"invalid_request");
+        if(prepared.mode==="fixed"){
+          requireOk(effectiveRequest.effort===request.effort&&effectiveRequest.maxTokens===request.maxTokens,"invalid_request");
+        }else{
+          const ceiling=EFFORT_ORDER.indexOf(request.effort),chosen=EFFORT_ORDER.indexOf(effectiveRequest.effort);
+          requireOk(ceiling>=0&&chosen>=0&&chosen<=ceiling,"invalid_request");
+        }
+        payloads=prepared.payloads;
+      }
       const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads);
       const abort=new AbortController(),start=taskStart,key=lease.leaseId;
       active.set(key,{device,abort});

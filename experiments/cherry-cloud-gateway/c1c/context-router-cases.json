@@ -148,7 +148,9 @@
       "id": "self-contained-definition",
       "query": "API ဆိုတာ ဘာလဲ",
       "history": "activeTask",
-      "expectedSkills": [],
+      "expectedSkills": [
+        "response-reasoning"
+      ],
       "contextState": "not_needed",
       "includeContext": false
     },

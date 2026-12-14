@@ -46,7 +46,7 @@ function preparedEstimates(request,payloads){
       payload.messages[0]?.role==="system"&&typeof payload.messages[0].content==="string"&&
       payload.messages[0].content.startsWith(base.messages[0].content)&&
       Object.keys(payload.messages[0]).length===2&&
-      new TextEncoder().encode(payload.messages[0].content.slice(base.messages[0].content.length)).length<=4800,"invalid_request");
+      new TextEncoder().encode(payload.messages[0].content.slice(base.messages[0].content.length)).length<=5000,"invalid_request");
     check(JSON.stringify(payload.messages.slice(1))===JSON.stringify(base.messages.slice(1)),"invalid_request");
     for(const key of Object.keys(base)){
       if(key==="messages")continue;

@@ -8,6 +8,7 @@ const MAX_BYTES = 16000;
 // Preserve all v1 short/simple/complex requests previously accepted.
 // New effort levels are bounded, explicit quality preferences, not model-selected policy.
 export const EFFORT_CAPS = Object.freeze({simple:2048,standard:2048,complex:4096,deep:8192});
+export const EFFORT_ORDER = Object.freeze(["simple","standard","complex","deep"]);
 export class ProtocolError extends Error {
   constructor(code) { super(code); this.name = "ProtocolError"; this.code = code; }
 }

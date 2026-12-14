@@ -5,6 +5,7 @@ import {ownerPage} from "./owner.mjs";
 import {SecurityGate,randomSecret} from "./security.mjs";
 import {ProtocolError,buildPayload} from "./protocol.mjs";
 import {reserveEstimateForPayload,LEASE_MS} from "./security.mjs";
+import {createC1cPreparer,prepareC1cRequest} from "./c1c/prepare-request.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
 const frame=(content,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta:{content},finish_reason}]})+"\n\n";
@@ -461,7 +462,7 @@ test("prepared final payload is reserved and the exact same bytes are dispatched
   return ok();
  },true,{prepareRequest:async(request,context)=>{
   preparation=context;
-  return {request,payloads};
+  return {mode:"fixed",request,payloads};
  }});
  const e=await events(await f.chat());
  assert.equal(e.at(-1).status,"complete");
@@ -474,10 +475,63 @@ test("invalid prepared provider payload fails before reservation or provider dis
  const payloads={};
  for(const provider of ["cloudflare","groq"])payloads[provider]=buildPayload(provider,base);
  payloads.groq={...payloads.groq,model:"unapproved-model"};
- const f=await fixture(async()=>ok(),true,{prepareRequest:async(request)=>({request,payloads})});
+ const f=await fixture(async()=>ok(),true,{prepareRequest:async(request)=>({mode:"fixed",request,payloads})});
  const response=await f.chat();
  assert.equal(response.status,400);
  assert.deepEqual(f.calls,[]);
  assert.equal(f.state().attempts.length,0);
+ assert.equal(f.state().lease,null);
+});
+
+test("C1c adaptive preparation dispatches the exact bounded context and skill payload reserved",async()=>{
+ const input={...base,requestId:"request_c1c_adaptive_01",taskId:"task_c1c_adaptive_0001",
+  effort:"deep",maxTokens:8192,messages:[
+   {role:"user",content:"We agreed to compare Backup and Sync and preserve both topics."},
+   {role:"assistant",content:"I will compare both and cover their strengths and weaknesses."},
+   {role:"user",content:"အဲဒါ ဆက်လုပ်ကွာ"}
+  ]};
+ let prepared,dispatched;
+ const f=await fixture(async(provider,payload)=>{dispatched={provider,payload};return ok();},true,{
+  prepareRequest:async(request,context)=>{
+   const result=await prepareC1cRequest(request,context,"adaptive");
+   prepared=result;
+   return {mode:result.mode,request:result.request,payloads:result.payloads};
+  }
+ });
+ const e=await events(await f.chat(consent,input));
+ assert.equal(e.at(-1).status,"complete");
+ assert.equal(prepared.meta.contextState,"available");
+ assert.deepEqual(prepared.meta.skillIds,["context-resolution"]);
+ assert.equal(prepared.request.effort,"standard");
+ assert.equal(prepared.request.maxTokens,2048);
+ assert.deepEqual(prepared.request.messages,input.messages);
+ assert.equal(dispatched.provider,"cloudflare");
+ assert.deepEqual(dispatched.payload,prepared.payloads.cloudflare);
+ assert.ok(dispatched.payload.messages[0].content.includes("Skill: context-resolution"));
+ assert.equal(f.state().attempts[0].units,reserveEstimateForPayload("cloudflare",prepared.payloads.cloudflare,2048).units);
+ assert.deepEqual(f.calls,["cloudflare"]);
+});
+
+test("C1c fallback uses the exact separately reserved Groq payload once",async()=>{
+ const input={...base,requestId:"request_c1c_fallback_01",taskId:"task_c1c_fallback_0001",
+  effort:"deep",maxTokens:8192,messages:[
+   {role:"user",content:"We agreed to compare Backup and Sync and preserve both topics."},
+   {role:"assistant",content:"I will compare both and cover their strengths and weaknesses."},
+   {role:"user",content:"အဲဒါ ဆက်လုပ်ကွာ"}
+  ]};
+ let prepared,groqPayload;
+ const f=await fixture(async(provider,payload)=>{
+  if(provider==="cloudflare")throw new ProtocolError("upstream_unavailable");
+  groqPayload=payload;return ok();
+ },true,{prepareRequest:async(request,context)=>{
+  const result=await prepareC1cRequest(request,context,"adaptive");prepared=result;
+  return {mode:result.mode,request:result.request,payloads:result.payloads};
+ }});
+ const e=await events(await f.chat(consent,input));
+ assert.equal(e.at(-1).status,"complete");
+ assert.deepEqual(f.calls,["cloudflare","groq"]);
+ assert.deepEqual(groqPayload,prepared.payloads.groq);
+ assert.equal(f.state().attempts.length,2);
+ assert.equal(f.state().attempts[1].units,reserveEstimateForPayload("groq",prepared.payloads.groq,prepared.request.maxTokens).units);
  assert.equal(f.state().lease,null);
 });
