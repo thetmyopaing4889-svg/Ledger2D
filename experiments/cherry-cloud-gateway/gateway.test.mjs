@@ -159,8 +159,9 @@ test("C1d owner control is absent by default and only rendered when explicitly e
  const on=ownerPage(new Request("https://dev.example/owner"),{c1dEnabled:true});
  const html=await on.text();
  assert.ok(html.includes("Run C1d synthetic pilot (30 attempts)"));
- assert.ok(html.includes("/v1/c1d-eval"));
- assert.ok(!html.includes("localStorage")&&!html.includes("sessionStorage"));
+ const script=await ownerPage(new Request("https://dev.example/owner.js")).text();
+ assert.ok(script.includes("/v1/c1d-eval"));
+ assert.ok(!script.includes("localStorage")&&!script.includes("sessionStorage"));
 });
 test("static owner page has no credentials and remains behind gateway enable flags",async()=>{
  const req=new Request("https://dev.example/owner");
