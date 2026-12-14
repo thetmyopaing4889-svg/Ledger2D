@@ -27,7 +27,7 @@ const events=async r=>(await r.text()).split("\n").filter(s=>s.startsWith("data:
 
 test("C1d evaluation is owner-authenticated, exact-suite only and disabled unless injected",async()=>{
  const disabled=await fixture();
- assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"})).status,503);
+ assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},disabled.admin)).status,503);
  assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},randomSecret())).status,401);
  let called=0;
  const enabled=await fixture(undefined,true,{runC1dEvaluation:({onClose})=>{
