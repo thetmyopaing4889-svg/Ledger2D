@@ -235,8 +235,15 @@ export class SecurityGate{
       return t?{state:t.state,at:t.at,expires:t.expires,devicePrefix:t.deviceId.slice(0,12)}:{state:"not_armed"};
     });
   }
-  async begin(deviceId,credential,request,secondaryConsent=true,preparedPayloads=null){
+  async begin(deviceId,credential,request,secondaryConsent=true,preparedPayloads=null,routePolicy=null){
     check(typeof secondaryConsent==='boolean','invalid_request');
+    if(routePolicy!==null){
+      check(routePolicy&&typeof routePolicy==="object"&&!Array.isArray(routePolicy)&&
+        Object.keys(routePolicy).length===2&&Object.hasOwn(routePolicy,"preferredProvider")&&
+        Object.hasOwn(routePolicy,"allowAlternate")&&
+        ["cloudflare","groq"].includes(routePolicy.preferredProvider)&&
+        typeof routePolicy.allowAlternate==="boolean","invalid_request");
+    }
     const r=validateRequest(request),hash=await digestSecret(credential);
     check(typeof deviceId==="string"&&hex64.test(deviceId),"unauthorized");
     const estimates=preparedPayloads===null?{cloudflare:reserveEstimate("cloudflare",r),groq:reserveEstimate("groq",r)}:preparedEstimates(r,preparedPayloads);
@@ -251,20 +258,41 @@ export class SecurityGate{
       const mode=device.diagnosticProvider??"auto";
       const allowGroq=device.secondaryAllowed&&secondaryConsent&&mode!=="cloudflare";
       check(mode!=="groq"||allowGroq,"consent_required");
-      const provider=mode!=="groq"&&this.available(s,now,deviceId,"cloudflare",cf.units)?"cloudflare":
-        allowGroq&&this.available(s,now,deviceId,"groq",g.units)?"groq":null;
-      // Never silently reduce the requested quality to fit a fallback.
-      check(provider,allowGroq&&g.units>LIMITS.groqMinute?"groq_budget_too_large":"quota_exhausted");
+      // Owner diagnostic pins override role preference. In normal automatic mode,
+      // the server-prepared role preference chooses the first provider to try.
+      const preferred=mode==="groq"?"groq":mode==="cloudflare"?"cloudflare":
+        routePolicy?.preferredProvider??"cloudflare";
+      const allowAlternate=mode==="auto"&&(routePolicy?.allowAlternate??true);
+      const cfAvailable=this.available(s,now,deviceId,"cloudflare",cf.units);
+      const groqAvailable=allowGroq&&this.available(s,now,deviceId,"groq",g.units);
+      let provider=null;
+      if(mode==="cloudflare")provider=cfAvailable?"cloudflare":null;
+      else if(mode==="groq")provider=groqAvailable?"groq":null;
+      else if(preferred==="groq")provider=groqAvailable?"groq":allowAlternate&&cfAvailable?"cloudflare":null;
+      else provider=cfAvailable?"cloudflare":allowAlternate&&groqAvailable?"groq":null;
+      // Never silently reduce the requested quality to fit another provider.
+      if(!provider){
+        const groqRequired=(mode==="groq"||(mode==="auto"&&preferred==="groq"&&!allowAlternate));
+        check(!(groqRequired&&!allowGroq),"consent_required");
+        const groqOnlyOrNeeded=mode==="groq"||(mode==="auto"&&preferred==="groq")||
+          (mode==="auto"&&preferred==="cloudflare"&&!cfAvailable);
+        check(!(allowGroq&&groqOnlyOrNeeded&&g.units>LIMITS.groqMinute),"groq_budget_too_large");
+        check(false,"quota_exhausted");
+      }
+      const fallbackProvider=allowAlternate?(provider==="cloudflare"?(allowGroq?"groq":null):"cloudflare"):null;
+      const primaryAllowed=fallbackProvider==="cloudflare";
       s.seen.push({device:deviceId,id:r.requestId,at:now});
       s.lease={id:leaseId,device:deviceId,requestId:r.requestId,taskId:r.taskId,
-        expires:now+LEASE,provider,secondaryAllowed:allowGroq,groqUnits:g.units};
+        expires:now+LEASE,provider,secondaryAllowed:allowGroq,primaryAllowed,
+        fallbackProvider,cloudflareUnits:cf.units,groqUnits:g.units};
       this.charge(s,now,deviceId,provider,provider==="cloudflare"?cf.units:g.units,leaseId);
       const t=s.fallbackTest;
       const simulatePrimaryFailure=provider==="cloudflare"&&mode==="auto"&&allowGroq&&
         t?.state==="armed"&&t.deviceId===deviceId&&t.expires>now&&
         r.effort==="simple"&&r.maxTokens<=512&&r.messages.length===1&&r.messages[0].content===FALLBACK_TEST_PROMPT;
       if(simulatePrimaryFailure){t.state="injected";t.leaseId=leaseId;t.at=now;}
-      return {leaseId,provider,secondaryAllowed:allowGroq,expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units,simulatePrimaryFailure};
+      return {leaseId,provider,secondaryAllowed:allowGroq,primaryAllowed,fallbackProvider,
+        expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units,simulatePrimaryFailure};
     });
   }
   available(s,now,device,provider,units){
@@ -353,20 +381,26 @@ export class SecurityGate{
   }
   // Called only by trusted gateway orchestration after stopping/closing prior attempt.
   // Never expose this method as a client endpoint; event state must come from server.
-  fallback(leaseId,{code,visible,toolStarted,canceled}){
+  fallback(leaseId,{code,visible,toolStarted,canceled,targetProvider=null}){
     return this.change((s,now)=>{
       const l=s.lease;
       check(l&&l.id===leaseId,"stale_lease");
       check(s.devices.some(d=>d.id===l.device&&d.secondaryAllowed),"unauthorized");
       check(typeof visible==="boolean"&&typeof toolStarted==="boolean"&&typeof canceled==="boolean","invalid_request");
-      check(canFallback({provider:l.provider,code,visible,toolStarted,canceled,secondaryAllowed:l.secondaryAllowed}),"fallback_denied");
-      check(l.groqUnits<=LIMITS.groqMinute,"groq_budget_too_large");
-      check(this.available(s,now,l.device,"groq",l.groqUnits),"quota_exhausted");
-      this.charge(s,now,l.device,"groq",l.groqUnits,l.id);l.provider="groq";
-      if(s.fallbackTest?.leaseId===leaseId&&s.fallbackTest.state==="injected"){
+      const target=targetProvider??(l.provider==="cloudflare"?"groq":null);
+      check(target==="cloudflare"||target==="groq","fallback_denied");
+      check(l.fallbackProvider===target,"fallback_denied");
+      check(canFallback({provider:l.provider,targetProvider:target,code,visible,toolStarted,canceled,
+        secondaryAllowed:l.secondaryAllowed,primaryAllowed:l.primaryAllowed===true}),"fallback_denied");
+      const units=target==="groq"?l.groqUnits:l.cloudflareUnits;
+      if(target==="groq")check(units<=LIMITS.groqMinute,"groq_budget_too_large");
+      check(this.available(s,now,l.device,target,units),"quota_exhausted");
+      this.charge(s,now,l.device,target,units,l.id);
+      l.provider=target;l.fallbackProvider=null;l.fallbackUsed=true;
+      if(target==="groq"&&s.fallbackTest?.leaseId===leaseId&&s.fallbackTest.state==="injected"){
         s.fallbackTest.state="groq_selected";s.fallbackTest.at=now;
       }
-      return {provider:"groq",leaseId:l.id,estimatedUnits:l.groqUnits,expires:l.expires};
+      return {provider:target,leaseId:l.id,estimatedUnits:units,expires:l.expires};
     });
   }
   // Charge at least the estimate even on timeout/cancel/unknown usage. Never refund.
