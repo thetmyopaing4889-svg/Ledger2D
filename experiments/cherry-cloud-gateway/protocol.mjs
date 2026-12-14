@@ -52,8 +52,12 @@ export function buildPayload(provider, input) {
 }
 
 // Only classified upstream failures BEFORE visible output/side effects are eligible.
-export function canFallback({provider,code,visible=false,toolStarted=false,canceled=false,secondaryAllowed=false}) {
-  return provider==="cloudflare" && secondaryAllowed===true && !visible && !toolStarted && !canceled &&
+export function canFallback({provider,targetProvider,code,visible=false,toolStarted=false,canceled=false,
+  secondaryAllowed=false,primaryAllowed=false}) {
+  const target=targetProvider??(provider==="cloudflare"?"groq":null);
+  const directionAllowed=(provider==="cloudflare"&&target==="groq"&&secondaryAllowed===true)||
+    (provider==="groq"&&target==="cloudflare"&&primaryAllowed===true);
+  return directionAllowed && !visible && !toolStarted && !canceled &&
     ["quota_exhausted","upstream_capacity","upstream_unavailable","upstream_timeout"].includes(code);
 }
 export function classifyHttp(status) {
