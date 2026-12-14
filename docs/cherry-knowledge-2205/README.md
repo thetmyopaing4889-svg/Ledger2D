@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 26 main source files inspected in relevant excerpts; 17 distinct related test sources reviewed, not executed. Five shared capture source excerpts and build configuration inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 26 main source files inspected in relevant excerpts; 25 distinct related test sources reviewed, not executed. 23 shared capture source excerpts and build configuration inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -13,6 +13,8 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 - [Quick Entry and draft lifecycle](quick-entry.md): native preview, scope, journal, transaction and receipt boundaries.
 - [Import boundary](import-boundary.md): partial permission, reviewed text handoff and filter audit; capture/overlap internals pending.
 - [Variant and test inventory](variant-test-inventory.md): 274 additional Kotlin/Java files outside main; coverage tracked separately.
+
+- [Capture and review identity](capture-review.md): source-specific overlap, review scope, local preview persistence and user confirmation; remaining setup/permission and lifecycle details are explicitly open.
 
 ## Planned topics (not yet complete)
 

@@ -18,3 +18,7 @@ Journal acceptSourceReview checks active token, no already-reviewed rows/save to
 
 ## Security boundary
 Imported content is untrusted data, not AI instructions. Contact details, conversation text, permissions and secrets must not be forwarded wholesale to cloud. Preserve user-triggered capture/review; no new access permissions or provider calls in D1.
+
+
+## Follow-up source study
+See [Capture and review identity](capture-review.md) for inspected capture/store/review and source-specific overlap contracts. The original pending notes above describe the earlier checkpoint; this follow-up resolves selected excerpts only, not full capture, setup or permission coverage.
