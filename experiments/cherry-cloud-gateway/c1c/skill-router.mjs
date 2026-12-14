@@ -22,14 +22,14 @@ function normalizeQuery(query){
 function normalizeConversationContext(context){
   if(context===undefined)context={};
   check(plain(context)&&(Object.keys(context).length===0||exactKeys(context,["recentTurns"])),"invalid_context");
-  const recentTurns=context.recentTurns??[];
+  const recentTurns=Object.hasOwn(context,"recentTurns")?context.recentTurns:[];
   check(Array.isArray(recentTurns)&&recentTurns.length<=SKILL_LIMITS.contextTurns,"invalid_context_turns");
   const messages=[];
   let totalBytes=0;
   for(const turn of recentTurns){
     check(exactKeys(turn,["role","content"]),"invalid_context_turn");
     check(turn.role==="user"||turn.role==="assistant","invalid_context_role");
-    check(typeof turn.content==="string"&&turn.content.trim().length>0,"invalid_context_content");
+    check(typeof turn.content==="string"&&turn.content.trim().length>0&&!turn.content.includes("\u0000"),"invalid_context_content");
     const size=bytes(turn.content);
     check(size<=SKILL_LIMITS.contextTurnBytes,"context_turn_too_large");
     totalBytes+=size;

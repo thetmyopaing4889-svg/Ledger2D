@@ -19,7 +19,7 @@ test("compile exact reviewed library; only procedure and cautions are projected"
     assert.ok(s.excerptBytes<=SKILL_LIMITS.fileBytes);
     assert.match(s.excerpt,/^Skill: /);
     assert.match(s.excerpt,/Cautions: /);
-    assert.doesNotMatch(s.excerpt,/## (Examples|References|Tool scope)|https:\/\//|\.\.\/|metadata:/);
+    assert.doesNotMatch(s.excerpt,/## (Examples|References|Tool scope)|https:|\.\.|metadata:/);
   }
 });
 test("reject unknown, duplicate, path traversal, tool enablement and version changes",()=>{
@@ -93,6 +93,8 @@ test("conversation context is included only for a dependent follow-up and never 
 test("validate context shape, roles, turn count and UTF-8 budgets",()=>{
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",null));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[],extra:true}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:null}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:"\\u0000"}]}));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"system",content:"no"}]}));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"tool",content:"no"}]}));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:"ok",extra:true}]}));
