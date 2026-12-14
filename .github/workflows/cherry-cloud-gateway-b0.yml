@@ -24,6 +24,8 @@ jobs:
         run: npm install --global wrangler@4
       - name: Validate Worker bundle and Durable Object migrations without deployment
         run: wrangler deploy --dry-run --outdir "$RUNNER_TEMP/cherry-gateway-dry-run" --config experiments/cherry-cloud-gateway/wrangler.toml
+      - name: Validate guarded C1d Dev deployment config without upload
+        run: wrangler deploy --dry-run --outdir "$RUNNER_TEMP/cherry-gateway-c1d-dev-dry-run" --config experiments/cherry-cloud-gateway/wrangler.c1d-dev.toml
       - name: Exercise local Workers runtime and SQLite Durable Object without AI calls
         working-directory: experiments/cherry-cloud-gateway
         run: |
