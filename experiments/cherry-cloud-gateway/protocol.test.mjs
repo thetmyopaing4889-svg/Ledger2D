@@ -15,7 +15,7 @@ test("pins selected providers, rejects arbitrary model/tools/system/role",()=>{
   assert.equal(buildPayload("cloudflare",req).chat_template_kwargs.enable_thinking,false);
   assert.equal(buildPayload("cloudflare",{...req,effort:"complex"}).chat_template_kwargs.enable_thinking,true);
   assert.equal(buildPayload("groq",{...req,effort:"complex"}).reasoning_effort,"medium");
-  for(const extra of [{model:"other"},{tools:[]},{messages:[{role:"system",content:"x"}]},{maxTokens:Infinity},{effort:"huge"},{version:2}])
+  for(const extra of [{model:"other"},{provider:"groq"},{routePolicy:{preferredProvider:"groq",allowAlternate:true}},{tools:[]},{messages:[{role:"system",content:"x"}]},{maxTokens:Infinity},{effort:"huge"},{version:2}])
     assert.throws(()=>validateRequest({...req,...extra}));
   assert.throws(()=>buildPayload("other",req));
 });
