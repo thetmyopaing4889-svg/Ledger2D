@@ -1,7 +1,7 @@
 // B1b development gateway. Real provider traffic disabled unless explicitly enabled
 // after account review; this file has no credentials and is not automatically deployed.
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback} from "./protocol.mjs";
-import {SecurityGate,durableAtomic} from "./security.mjs";
+import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
@@ -9,7 +9,8 @@ const requireOk=(v,c)=>{if(!v)throw err(c);};
 const safeHeaders={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json=(v,status=200)=>Response.json(v,{status,headers:safeHeaders});
 const statusOf=c=>({unauthorized:401,consent_required:403,invalid_request:400,invalid_body:400,
-  quota_exhausted:429,groq_budget_too_large:429,busy:409,duplicate_request:409,device_limit:409,rate_limited:429,
+  quota_exhausted:429,groq_budget_too_large:429,budget_insufficient:429,quality_ceiling_too_low:400,
+  context_too_large:413,deadline_too_short:408,busy:409,duplicate_request:409,device_limit:409,rate_limited:429,
   disabled:503,state_unavailable:503,not_found:404,method_not_allowed:405,body_timeout:408}[c]??503);
 const bearer=r=>{const m=/^Bearer ([0-9a-f]{64})$/.exec(r.headers.get("Authorization")??"");requireOk(m,"unauthorized");return m[1];};
 // Generated owner secrets may contain uppercase letters, digits and punctuation.
@@ -255,7 +256,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
@@ -312,7 +313,16 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
         await gate.refreshCloudflareUsage(device,credential,request,readCloudflareUsage);
         requireOk(!r.signal.aborted,"canceled");
       }
-      const lease=await gate.begin(device,credential,request,v.consent.groq);
+      // Optional server-injected C1c preparation. The default Worker does not
+      // provide this callback yet, so the existing v1 path remains unchanged.
+      const prepared=typeof prepareRequest==="function"?await prepareRequest(request,{
+        gate,deviceId:device,credential,requestConsent:v.consent.groq,
+        deadlineMs,firstMs,leaseMs:LEASE_MS,now:clock()
+      }):null;
+      const effectiveRequest=prepared===null?request:validateRequest(prepared.request);
+      requireOk(effectiveRequest.requestId===request.requestId&&effectiveRequest.taskId===request.taskId,"invalid_request");
+      const payloads=prepared===null?null:prepared.payloads;
+      const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads);
       const abort=new AbortController(),start=clock(),key=lease.leaseId;
       active.set(key,{device,abort});
       const cancel=()=>abort.abort();
@@ -320,7 +330,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       if(r.signal.aborted)cancel();
       let provider=lease.provider,visible=false,usage=null,reader=null,finished=false,releaseSafe=true;
       const remaining=()=>Math.min(deadlineMs-(clock()-start),lease.expires-clock()-5000);
-      const envelope=()=>({version:1,requestId:request.requestId,taskId:request.taskId,provider,model:MODELS[provider]});
+      const envelope=()=>({version:1,requestId:effectiveRequest.requestId,taskId:effectiveRequest.taskId,provider,model:MODELS[provider]});
       const wait=(p,ms,code)=>{
         requireOk(remaining()>0,"upstream_timeout");
         return bounded(p,abort.signal,Math.min(ms,remaining()),code);
@@ -352,13 +362,13 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
                 // synthetic prompt. Inject before any Cloudflare inference;
                 // reuse ordinary fallback path, not quota latch or special route.
                 if(provider==="cloudflare"&&lease.simulatePrimaryFailure===true)throw err("upstream_unavailable");
-                return open(provider,buildPayload(provider,request),abort.signal,
+                return open(provider,payloads?payloads[provider]:buildPayload(provider,effectiveRequest),abort.signal,
                   provider==="groq"?rate=>gate.noteGroqRate(key,rate):undefined);
               });
               opening.then(s=>{if(abort.signal.aborted||!releaseSafe)void s?.cancel?.().catch(()=>{});},()=>{});
               try{stream=await wait(opening,firstMs,"upstream_timeout");opened=true;}
               catch(e){if(e.code==="upstream_timeout"||e.code==="canceled"||e.code==="upstream_transport_unknown")releaseSafe=false;throw e;}
-              const it=normalizeStream(provider,request,chunks(stream))[Symbol.asyncIterator]();
+              const it=normalizeStream(provider,effectiveRequest,chunks(stream))[Symbol.asyncIterator]();
               try{
                 let firstDeadline=clock()+firstMs,meaningful=false;
                 while(true){

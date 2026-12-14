@@ -1,6 +1,7 @@
 // B1a: private state/authorization contract. No model invocation or public endpoint.
 import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
-const DAY=86400000, MIN=60000, LEASE=120000, ANALYTICS_LAG=300000;
+export const LEASE_MS=120000;
+const DAY=86400000, MIN=60000, LEASE=LEASE_MS, ANALYTICS_LAG=300000;
 export const FALLBACK_TEST_PROMPT="1250 + 3750 = ? Answer only the number.";
 const utcDayStart=now=>Math.floor(now/DAY)*DAY;
 const hex64=/^[0-9a-f]{64}$/;
@@ -20,14 +21,43 @@ const equalHash=(a,b)=>{
   if(typeof a!=="string"||typeof b!=="string"||!hex64.test(a)||!hex64.test(b))return false;
   let v=0;for(let i=0;i<64;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;
 };
-// Conservative development estimate, not authoritative tokenizer or billing usage.
-// Count serialized UTF-8 bytes plus template allowance; include output/hidden reasoning cap.
+// Conservative development estimate, not an authoritative tokenizer or billing usage.
+// Reserve against the exact final provider payload, including injected skill/context text.
+export function reserveEstimateForPayload(provider,payload,outputCap){
+  check(provider==="cloudflare"||provider==="groq","invalid_request");
+  check(payload!==null&&typeof payload==="object"&&!Array.isArray(payload),"invalid_request");
+  check(Number.isInteger(outputCap)&&outputCap>=64&&outputCap<=8192&&payload.max_completion_tokens===outputCap,"invalid_request");
+  let serialized;
+  try{serialized=JSON.stringify(payload);}catch{throw new ProtocolError("invalid_request");}
+  check(typeof serialized==="string","invalid_request");
+  const input=new TextEncoder().encode(serialized).length+512;
+  const units=provider==="cloudflare"?Math.ceil((input*9091+outputCap*27273)/1000000):input+outputCap;
+  return {units,inputEstimate:input,outputCap};
+}
+function preparedEstimates(request,payloads){
+  check(payloads!==null&&typeof payloads==="object"&&!Array.isArray(payloads)&&
+    Object.keys(payloads).length===2&&Object.hasOwn(payloads,"cloudflare")&&Object.hasOwn(payloads,"groq"),"invalid_request");
+  const result={};
+  for(const provider of ["cloudflare","groq"]){
+    const base=buildPayload(provider,request),payload=payloads[provider];
+    check(payload!==null&&typeof payload==="object"&&!Array.isArray(payload)&&
+      Object.keys(payload).length===Object.keys(base).length&&Object.keys(payload).every(k=>Object.hasOwn(base,k)),"invalid_request");
+    check(Array.isArray(payload.messages)&&payload.messages.length===base.messages.length&&
+      payload.messages[0]?.role==="system"&&typeof payload.messages[0].content==="string"&&
+      payload.messages[0].content.startsWith(base.messages[0].content)&&
+      new TextEncoder().encode(payload.messages[0].content).length<=10000,"invalid_request");
+    check(JSON.stringify(payload.messages.slice(1))===JSON.stringify(base.messages.slice(1)),"invalid_request");
+    for(const key of Object.keys(base)){
+      if(key==="messages")continue;
+      check(JSON.stringify(payload[key])===JSON.stringify(base[key]),"invalid_request");
+    }
+    result[provider]=reserveEstimateForPayload(provider,payload,request.maxTokens);
+  }
+  return result;
+}
 export function reserveEstimate(provider,request){
-  const payload=buildPayload(provider,request);
-  const input=new TextEncoder().encode(JSON.stringify(payload)).length+512;
-  const output=request.maxTokens;
-  const units=provider==="cloudflare"?Math.ceil((input*9091+output*27273)/1000000):input+output;
-  return {units,inputEstimate:input,outputCap:output};
+  const r=validateRequest(request);
+  return reserveEstimateForPayload(provider,buildPayload(provider,r),r.maxTokens);
 }
 function initial(){return {version:1,devices:[],pairing:null,attempts:[],seen:[],lease:null,lastNow:0};}
 // All mutation callbacks are synchronous and atomic, state excludes prompts/results/keys.
@@ -88,6 +118,37 @@ export class SecurityGate{
   }
   listDevices(){
     return this.change(s=>s.devices.map(d=>({deviceId:d.id,secondaryAllowed:d.secondaryAllowed,diagnosticProvider:d.diagnosticProvider??"auto"})));
+  }
+  // Authenticated, prompt-free capacity snapshot for an offline/pre-dispatch planner.
+  // The later begin() transaction rechecks every limit atomically; this snapshot is advisory only.
+  async admissionSnapshot(deviceId,credential){
+    const hash=await digestSecret(credential);
+    return this.change((s,now)=>{
+      const device=s.devices.find(d=>d.id===deviceId&&equalHash(d.hash,hash));
+      check(device,"unauthorized");
+      const attempts=s.attempts.filter(x=>x.at>now-DAY);
+      const sum=rows=>rows.reduce((n,x)=>n+x.units,0);
+      const dayStart=utcDayStart(now);
+      const cfToday=s.attempts.filter(x=>x.provider==="cloudflare"&&(x.at>=dayStart||(x.finishedAt??x.at+LEASE)>=dayStart));
+      const cfLocal=sum(cfToday),snapshot=s.cfUsage;
+      const cfRecent=snapshot?sum(cfToday.filter(x=>(x.finishedAt??x.at+LEASE)>=snapshot.at-ANALYTICS_LAG)):0;
+      const cfReserved=Math.max(cfLocal,snapshot?Math.ceil(snapshot.neurons)+cfRecent:0);
+      const groq=attempts.filter(x=>x.provider==="groq"),groqRecent=groq.filter(x=>x.at>now-MIN);
+      return {
+        now,accountAttempts:attempts.length,
+        deviceAttempts:attempts.filter(x=>x.device===deviceId).length,
+        leaseActive:!!s.lease,
+        secondaryAllowed:device.secondaryAllowed===true,
+        diagnosticProvider:device.diagnosticProvider??"auto",
+        cloudflare:{reservedUnits:cfReserved,blockedUntil:s.cloudflareBlockedUntil??0},
+        groq:{
+          dayReservedTokens:sum(groq),minuteReservedTokens:sum(groqRecent),minuteRequests:groqRecent.length,
+          retryAt:s.groqRate?.retryAt??0,
+          minuteTokens:s.groqRate?.minuteTokens?{...s.groqRate.minuteTokens}:null,
+          dayRequests:s.groqRate?.dayRequests?{...s.groqRate.dayRequests}:null
+        }
+      };
+    });
   }
   // Revocation is an owner-only internal method, not callable by a model or client.
   revoke(deviceId){
@@ -164,11 +225,12 @@ export class SecurityGate{
       return t?{state:t.state,at:t.at,expires:t.expires,devicePrefix:t.deviceId.slice(0,12)}:{state:"not_armed"};
     });
   }
-  async begin(deviceId,credential,request,secondaryConsent=true){
+  async begin(deviceId,credential,request,secondaryConsent=true,preparedPayloads=null){
     check(typeof secondaryConsent==='boolean','invalid_request');
     const r=validateRequest(request),hash=await digestSecret(credential);
     check(typeof deviceId==="string"&&hex64.test(deviceId),"unauthorized");
-    const cf=reserveEstimate("cloudflare",r),g=reserveEstimate("groq",r);
+    const estimates=preparedPayloads===null?{cloudflare:reserveEstimate("cloudflare",r),groq:reserveEstimate("groq",r)}:preparedEstimates(r,preparedPayloads);
+    const cf=estimates.cloudflare,g=estimates.groq;
     const leaseId=randomSecret();
     return this.change((s,now)=>{
       const device=s.devices.find(d=>d.id===deviceId&&equalHash(d.hash,hash));
