@@ -102,9 +102,9 @@ export function routeSkills(query,context){
   const social=/^(?:မင်္ဂလာပါ(?: သူငယ်ချင်း)?|ကျေးဇူးတင်ပါတယ်|hello|hi)[။.! ]*$/u.test(q);
   const explanation=/(ရှင်းပြ|အသေးစိတ်|အတိုချုံးပြော|အတိုချုံးဖြေ|အားသာချက်|အားနည်းချက်|ဘာကြောင့်|ဘာကြောင့်|trade.off|သုံးသပ်|အဆင့်လိုက်|အဆင့်လိုက်|ကွာတာ|ဆိုတာ.{0,40}ဘာလဲ|အဓိပ္ပါယ်|\bdefinition\b|\bwhat is\b|\bexplain\b|\bcompare\b)/u.test(q);
   const numeric=/[0-9၀-၉]/u.test(q);
-  const evidence=/(\btotal\b|\breceipt\b|\bprovisional\b|\bverified\b|\bsnapshot\b|\bresult\b|\bstatus\b|\blookup\b|စုစုပေါင်း|ရလဒ်|စာရင်း)/u.test(q);
+  const evidence=/(\btotal\b|\brecord\b|\breceipt\b|\bprovisional\b|\bverified\b|\bsnapshot\b|\bresult\b|\bstatus\b|\blookup\b|စုစုပေါင်း|ရလဒ်|စာရင်း|မှတ်တမ်း)/u.test(q);
   const arithmetic=numeric&&(/[+×÷*=]/u.test(q)||/တိတိကျကျတွက်/u.test(q));
-  const factualCheck=evidence&&(numeric||/(မပါဘူး|သုညလား|မတူဘူး|လား|ဘယ်လောက်|ပြောပါ|ရှာ|timeout|pending|summarize|စစ်)/u.test(q));
+  const factualCheck=evidence&&(numeric||/(မပါဘူး|သုညလား|မတူဘူး|လား|ဘယ်လောက်|ပြောပါ|ရှာ|timeout|pending|summarize|အနှစ်ချုပ်|စစ်)/u.test(q));
   const conceptual=/(ဆိုတာ|အဓိပ္ပါယ်|ယေဘုယျ|ဘာလဲ)/u.test(q)&&!numeric&&!/(မတူဘူး|မပါဘူး|timeout|\breceipt\b|\bprovisional\b)/u.test(q);
   if(!social){
     if(explanation)mark("response-reasoning","explanation_signal");
