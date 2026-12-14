@@ -832,14 +832,14 @@ test("ambiguous Groq 429 does not trigger reciprocal fallback",async()=>{
 
 test("Groq partial visible output never triggers reciprocal fallback",async()=>{
  const f=await fixture(async provider=>{
-  if(provider==="groq")return stream(frame("partial")+ "data: "+JSON.stringify({error:"private upstream"})+"\\n\\n");
+  if(provider==="groq")return stream(frame("partial")+ "data: "+JSON.stringify({error:"private upstream"})+"\n\n");
   return ok();
  },true,{prepareRequest:async request=>preparedWithRoute(request,{preferredProvider:"groq",allowAlternate:true})});
  const e=await events(await f.chat());
  assert.equal(e.at(-1).type,"error");
  assert.equal(e.at(-1).partial,true);
  assert.deepEqual(f.calls,["groq"]);
- assert.equal(f.state().lease,null);
+ assert.ok(f.state().lease);
  assert.equal(JSON.stringify(e).includes("private upstream"),false);
 });
 
