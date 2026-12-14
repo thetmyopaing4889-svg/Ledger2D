@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {buildC1dTrial,buildC1dTrials,estimateC1dBatch,preflightC1dBatch,runC1dPilot,c1dTimeoutPolicy,validateC1dCursor,selectC1dTrials} from "./run-evaluation.mjs";
+import {buildC1dTrial,buildC1dTrials,estimateC1dBatch,preflightC1dBatch,runC1dPilot,c1dTimeoutPolicy,validateC1dCursor,selectC1dTrials,buildC1dQualityTrials,planC1dQualityBatch,runC1dQualityPilot,C1D_QUALITY_SUITE_ID} from "./run-evaluation.mjs";
 import {C1D_CASES,C1D_CONDITIONS,C1D_PROVIDERS,C1D_SUITE_ID} from "./suite.mjs";
 import {MODELS,ProtocolError} from "../protocol.mjs";
-import {LIMITS,LEASE_MS,reserveEstimateForPayload} from "../security.mjs";
+import {SecurityGate,LIMITS,LEASE_MS,reserveEstimateForPayload} from "../security.mjs";
 
 const enc=new TextEncoder();
 const source=JSON.parse(readFileSync(new URL("../c1b/fixtures.json",import.meta.url),"utf8"));
@@ -315,4 +315,110 @@ test("unverified terminal response still stops without recording a completed obs
  }}),onEvent:e=>events.push(e),sleep:async()=>{}}),e=>e.code==="incomplete_trial");
  assert.equal(events.find(e=>e.type==="trial").recorded,false);
  assert.equal(gate.state().attempts.length,1);
+});
+
+
+const qualitySnapshotFixture=()=>({...structuredClone(defaultSnapshot),
+ cloudflare:{...defaultSnapshot.cloudflare,reservedUnits:100}});
+function qualityGateFixture(){
+ let state,now=TEST_NOW;
+ const gate=new SecurityGate(cb=>{const r=cb(structuredClone(state));state=structuredClone(r.state);return r.value;},()=>now);
+ return {gate,clock:()=>now,sleep:async ms=>{now+=ms;},state:()=>structuredClone(state)};
+}
+
+test("matched quality planner chooses the largest feasible shared ceiling using all six final payloads",()=>{
+ const s=qualitySnapshotFixture(),p=planC1dQualityBatch(s);
+ assert.equal(p.suite,C1D_QUALITY_SUITE_ID);assert.equal(p.policy,"quality-envelope-v1");
+ assert.ok(p.commonCap>=2048&&p.commonCap<=4096);
+ assert.equal(p.trials.length,3);assert.equal(p.estimates.cloudflare.calls,3);assert.equal(p.estimates.groq.calls,3);
+ assert.ok(p.estimates.groq.maxUnit<=LIMITS.groqMinute);
+ for(const t of p.trials){
+  assert.equal(t.caseId,"long-01");assert.equal(t.request.effort,"complex");assert.equal(t.request.maxTokens,p.commonCap);
+  assert.deepEqual(t.request.messages,C1D_CASES.find(x=>x.id==="long-01").messages);
+  for(const [provider,payload] of Object.entries(t.payloads)){
+   assert.equal(payload.max_completion_tokens,p.commonCap);
+   assert.match(payload.messages[0].content,/maximum, not a target/);
+   assert.ok(!JSON.stringify(payload).includes("requiredSkills"));
+   if(provider==="groq")assert.equal(payload.reasoning_effort,"medium");
+   else assert.equal(payload.chat_template_kwargs.enable_thinking,true);
+  }
+ }
+ assert.deepEqual(p.trials[0].meta.skillIds,[]);
+ assert.deepEqual(p.trials[1].meta.skillIds,["response-reasoning"]);
+ assert.deepEqual(p.trials[2].meta.skillIds,p.trials[1].meta.skillIds);
+ if(p.commonCap<4096){
+  const next=buildC1dQualityTrials(p.commonCap+1);
+  assert.ok(next.some(t=>reserveEstimateForPayload("groq",t.payloads.groq,t.request.maxTokens).units>LIMITS.groqMinute));
+ }
+ assert.equal(buildC1dTrial({caseId:"long-01",condition:"baseline"}).request.maxTokens,1024);
+});
+
+test("quality matched cap accounts for aggregate daily reserves and active provider ceiling",()=>{
+ const s=qualitySnapshotFixture();
+ const floor=buildC1dQualityTrials(2048);
+ const minGroq=floor.reduce((n,t)=>n+reserveEstimateForPayload("groq",t.payloads.groq,2048).units,0);
+ s.groq.dayReservedTokens=LIMITS.groqDay-minGroq;
+ assert.equal(planC1dQualityBatch(s).commonCap,2048);
+ s.groq.dayReservedTokens++;
+ assert.throws(()=>planC1dQualityBatch(s),e=>e.code==="quota_exhausted");
+ const h=qualitySnapshotFixture();
+ const max=Math.max(...floor.map(t=>reserveEstimateForPayload("groq",t.payloads.groq,2048).units));
+ h.groq.minuteTokens={limit:max,remaining:0,resetAt:h.now+30000};
+ assert.equal(planC1dQualityBatch(h).commonCap,2048);
+ h.groq.minuteTokens.limit--;
+ assert.throws(()=>planC1dQualityBatch(h),e=>e.code==="groq_budget_too_large");
+});
+
+test("quality preflight rejects stale analytics, bad accounting, too few attempts, or canceled plan",()=>{
+ for(const [change,code] of [
+  [s=>{s.cloudflare.analyticsReadAt=s.now-61000;},"analytics_unavailable"],
+  [s=>{s.cloudflare.reservedUnits=0;},"state_unavailable"],
+  [s=>{s.accountAttempts=LIMITS.attemptsDay-5;},"quota_exhausted"],
+  [s=>{s.groq.minuteTokens={remaining:-1,resetAt:s.now+1};},"state_unavailable"]
+ ]){
+  const s=qualitySnapshotFixture();change(s);assert.throws(()=>planC1dQualityBatch(s),e=>e.code===code);
+ }
+ const a=new AbortController();a.abort();assert.throws(()=>planC1dQualityBatch(qualitySnapshotFixture(),{signal:a.signal}),e=>e.code==="canceled");
+});
+
+test("quality pilot real offline gate admits six exact matched payloads, keeps reservations and emits evidence",async()=>{
+ const f=qualityGateFixture(),calls=[],events=[];
+ const summary=await runC1dQualityPilot({gate:f.gate,clock:f.clock,sleep:f.sleep,readCloudflareUsage:testUsage,
+  open:async(provider,payload)=>{calls.push({provider,payload});return mockStream();},onEvent:e=>events.push(e)});
+ assert.deepEqual(calls.map(x=>x.provider),["cloudflare","cloudflare","cloudflare","groq","groq","groq"]);
+ assert.equal(summary.recordedTrials,6);assert.equal(summary.completedTrials,6);assert.equal(summary.lengthLimitedTrials,0);
+ const trials=events.filter(e=>e.type==="trial");
+ assert.deepEqual(trials.map(t=>t.ordinal),[0,1,2,3,4,5]);
+ assert.equal(new Set(trials.map(t=>t.requestId)).size,6);
+ assert.equal(new Set(calls.map(t=>t.payload.max_completion_tokens)).size,1);
+ for(let i=0;i<6;i++){
+  const t=trials[i],p=calls[i];
+  assert.equal(t.maxTokens,summary.commonCap);assert.equal(t.qualityPolicy,"quality-envelope-v1");
+  assert.equal(t.usageEvidence.evidenceStatus,"terminal_candidate");
+  assert.equal(t.usageEvidence.downwardReconciliationAllowed,false);
+  assert.equal(t.estimatedUnits,reserveEstimateForPayload(p.provider,p.payload,summary.commonCap).units);
+  assert.equal(t.actualChargedUnits,t.estimatedUnits);
+ }
+ assert.equal(f.state().devices.length,0);assert.equal(f.state().lease,null);
+ assert.equal(f.state().attempts.length,6);
+});
+
+test("quality pilot stops before inference when fresh CF account read fails",async()=>{
+ const f=qualityGateFixture();
+ await assert.rejects(()=>runC1dQualityPilot({gate:f.gate,clock:f.clock,sleep:f.sleep,
+  readCloudflareUsage:async()=>({status:"http_403"}),open:async()=>assert.fail("no inference")}),e=>e.code==="analytics_unavailable");
+ assert.equal(f.state().devices.length,0);assert.equal(f.state().attempts.length,0);
+});
+
+test("quality pilot records length limitation without replay, while uncertain failure stops and keeps lease",async()=>{
+ const f=qualityGateFixture(),events=[];let calls=0;
+ const summary=await runC1dQualityPilot({gate:f.gate,clock:f.clock,sleep:f.sleep,readCloudflareUsage:testUsage,
+  open:async()=>++calls===1?new ReadableStream({start(c){c.enqueue(enc.encode(frame("partial")+frame("","length")+"data: [DONE]"+String.fromCharCode(10,10)));c.close();}}):mockStream(),
+  onEvent:e=>events.push(e)});
+ assert.equal(calls,6);assert.equal(summary.completedTrials,5);assert.equal(summary.recordedTrials,6);assert.equal(summary.lengthLimitedTrials,1);
+ const first=events.find(x=>x.type==="trial");assert.equal(first.status,"incomplete");assert.equal(first.usageEvidence.evidenceStatus,"missing_usage");
+ const bad=qualityGateFixture();let attempts=0;
+ await assert.rejects(()=>runC1dQualityPilot({gate:bad.gate,clock:bad.clock,sleep:bad.sleep,readCloudflareUsage:testUsage,
+  open:async()=>{attempts++;throw new ProtocolError("upstream_transport_unknown");}}),e=>e.code==="upstream_transport_unknown");
+ assert.equal(attempts,1);assert.equal(bad.state().devices.length,0);assert.ok(bad.state().lease);
 });
