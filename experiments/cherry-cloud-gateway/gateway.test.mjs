@@ -29,20 +29,23 @@ test("C1d evaluation is owner-authenticated, exact-suite only and disabled unles
  const disabled=await fixture();
  assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},disabled.admin)).status,503);
  assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},randomSecret())).status,401);
- let called=0;
- const enabled=await fixture(undefined,true,{runC1dEvaluation:({onClose})=>{
-  called++;
+ let called=0;const cursors=[];
+ const enabled=await fixture(undefined,true,{runC1dEvaluation:({onClose,resumeFrom})=>{
+  called++;cursors.push(resumeFrom);
   return new Response(new ReadableStream({cancel(){onClose();}}),{
    headers:{"Content-Type":"application/x-ndjson; charset=utf-8","Cache-Control":"no-store"}
   });
  }});
  assert.equal((await enabled.send("c1d-eval",{suite:"other"},enabled.admin)).status,400);
+ for(const resumeFrom of [-1,30,1.5,"3",null])assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1",resumeFrom},enabled.admin)).status,400);
+ assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1",resumeFrom:3,prompt:"arbitrary"},enabled.admin)).status,400);assert.equal(called,0);
  const response=await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},enabled.admin);
  assert.equal(response.status,200);assert.equal(called,1);
  assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},enabled.admin)).status,409);
  assert.equal((await enabled.chat()).status,409);
  await response.body.cancel();
- assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},enabled.admin)).status,200);
+ const resumed=await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1",resumeFrom:3},enabled.admin);
+ assert.equal(resumed.status,200);assert.deepEqual(cursors,[0,3]);await resumed.body.cancel();
 });
 test("disabled and unknown paths never invoke provider",async()=>{
  const f=await fixture(undefined,false);assert.equal((await f.chat()).status,503);assert.deepEqual(f.calls,[]);
