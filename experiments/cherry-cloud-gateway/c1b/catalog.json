@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "stage": "c1b-synthetic-draft",
+  "runtimeEnabled": false,
+  "execution": "none",
+  "skills": [
+    {
+      "id": "response-reasoning",
+      "description": "Choose natural answer depth, language and reasoning for conversation, explanations and multi-step questions.",
+      "version": "0.1.0",
+      "path": "skills/response-reasoning/SKILL.md"
+    },
+    {
+      "id": "context-resolution",
+      "description": "Resolve references, corrections and missing or ambiguous context, including informal Burmese references to earlier tasks or dates.",
+      "version": "0.1.0",
+      "path": "skills/context-resolution/SKILL.md"
+    },
+    {
+      "id": "verified-results",
+      "description": "Explain structured results, exact numbers, discrepancies, status and permitted read-only tool proposals; use for checking or missing data.",
+      "version": "0.1.0",
+      "path": "skills/verified-results/SKILL.md"
+    }
+  ]
+}
