@@ -23,3 +23,14 @@ C1c2: provider-specific final-payload assembly and quality-first adaptive reserv
 
 ## C1c2 implementation plan checkpoint — 2026-12-14
 The exact-payload/reservation seam is green at CI #41 (95/95 contract tests; Wrangler dry-run and local SQLite DO smoke; isolated Android cloud-probe compile/test/lint/package/permission checks). Before code changes, the C1c2 scope is recorded in [C1c2-plan.md](C1c2-plan.md). It will bundle only the three generic v0.1.2 skills, select bounded recent context, build provider-specific payloads once, and add a quality-first adaptive cap planner using the existing authenticated admission snapshot. Exact `SecurityGate.begin` reservation remains authoritative. Fixed v1 behavior stays compatible when no preparer is injected. No default Worker activation, provider calls, deployment, app-specific knowledge, Android product source, or Gate D integration. Stop before Gate D for the owner's pending requirements and explicit approval.
+
+
+## C1c2 — provider-aware preparation and adaptive budget (2026-12-14)
+Implemented as an optional injected experiment; the default Worker constructor still does not import or enable the preparer.
+
+- `skill-library.mjs` bundles only the reviewed generic v0.1.2 skill sources. `prepare-request.mjs` selects bounded recent context only for dependent turns, routes the current query, and injects only selected Procedure/Gotchas excerpts.
+- Provider-specific final payloads are built once. Adaptive mode chooses a reasoning depth and completion cap under the caller's effort/max-token ceilings and an authenticated advisory capacity snapshot. The existing atomic `SecurityGate.begin` rechecks quotas and reserves the exact serialized payload before dispatch.
+- Fallback receives its own prebuilt Groq payload and separately reserved attempt. Preparation timeout, cancellation, missing context, stale capacity, consent, provider pin, and unsupported cap cases fail closed.
+- No model/provider requests, no deployment, no real app knowledge, no Android product integration. The static router's curated fixture scores are not held-out model-quality evidence.
+
+[CI #45](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49219633986) passed **111/111** contract tests, Wrangler dry-run and local SQLite DO smoke; isolated Android cloud-probe unit tests, lint, debug package and least-privilege checks also passed. Final code/test head: `e06f120849b80ba36caa50192954bea5f0f6f1f2`. C1d and C2 remain; Gate D still requires a separate explicit owner approval.
