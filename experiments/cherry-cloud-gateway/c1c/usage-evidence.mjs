@@ -45,36 +45,29 @@ function tracker(provider){
  };
 }
 
-// The original normalizer still decides stream/answer status. This observer
-// reuses the bounded SSE decoder and forwards each payload as a framed event.
-// It retains only numeric metadata, never content/reasoning/header values.
-// Offline cancellation is checked between events; no claim of upstream abort.
-export async function inspectTerminalUsage(provider,requestInput,chunks,{reservationUnits,signal}={}){
+// Share one metadata-only observer with the matched experiment. No tee, raw
+// stream persistence, provider calls, quota mutation, or admission authority.
+export function createTerminalUsageObserver(provider,reservationUnits){
  check(Object.hasOwn(MODELS,provider),"invalid_request");
- const request=validateRequest(requestInput);
  check(Number.isSafeInteger(reservationUnits)&&reservationUnits>=0,"invalid_request");
  const monitor=tracker(provider);
- let reportedTokens=null,terminalEvent=null,errorCode=null;
- async function* forward(){
-  check(!signal?.aborted,"canceled");
-  for await(const data of ssePayloads(chunks)){
+ return {
+  async *forward(chunks,signal){
    check(!signal?.aborted,"canceled");
-   monitor.observe(data);
-   // Preserve multi-line SSE payload semantics, including literal empty lines.
-   yield enc.encode(data.split("\n").map(line=>"data: "+line+"\n").join("")+"\n");
-  }
-  check(!signal?.aborted,"canceled");
- }
- for await(const event of normalizeStream(provider,request,forward())){
-  if(event.type==="usage"&&event.status==="actual"&&boundedCount(event.inputTokens)&&boundedCount(event.outputTokens)){
-   reportedTokens={inputTokens:event.inputTokens,outputTokens:event.outputTokens};
-  }else if(event.type==="finish")terminalEvent={status:event.status,reason:event.reason};
-  else if(event.type==="error")errorCode=event.code;
- }
+   for await(const data of ssePayloads(chunks)){
+    check(!signal?.aborted,"canceled");
+    monitor.observe(data);
+    yield enc.encode(data.split("\n").map(line=>"data: "+line+"\n").join("")+"\n");
+   }
+   check(!signal?.aborted,"canceled");
+  },
+  summarize({usage=null,terminalEvent=null,errorCode=null,canceled=false}={}){
+   const reportedTokens=usage?.status==="actual"&&boundedCount(usage.inputTokens)&&boundedCount(usage.outputTokens)?
+    {inputTokens:usage.inputTokens,outputTokens:usage.outputTokens}:null;
  const observed=monitor.evidence();
  const verifiedTerminal=terminalEvent!==null&&knownFinish(terminalEvent.reason)&&observed.done;
  let evidenceStatus;
- if(signal?.aborted||errorCode==="canceled")evidenceStatus="canceled";
+ if(canceled||errorCode==="canceled")evidenceStatus="canceled";
  else if(errorCode)evidenceStatus="stream_error";
  else if(!verifiedTerminal)evidenceStatus="unverified_terminal";
  else if(observed.invalid)evidenceStatus="invalid_usage";
@@ -89,7 +82,7 @@ export async function inspectTerminalUsage(provider,requestInput,chunks,{reserva
   Math.ceil((reportedTokens.inputTokens*9091+reportedTokens.outputTokens*27273)/1000000):
   reportedTokens.inputTokens+reportedTokens.outputTokens;
  return Object.freeze({
-  provider,answerStatus:signal?.aborted?"canceled":errorCode?"error":terminalEvent?.status??"unknown",
+  provider,answerStatus:canceled?"canceled":errorCode?"error":terminalEvent?.status??"unknown",
   finishReason:terminalEvent?.reason??null,errorCode,
   evidenceStatus,metadataIssue,usageObservations:observed.observations,
   terminalCandidates:observed.terminalCount,
@@ -99,4 +92,20 @@ export async function inspectTerminalUsage(provider,requestInput,chunks,{reserva
   illustrativeConservativeUnits:Math.max(reservationUnits,derivedUnits??0),
   downwardReconciliationAllowed:false
  });
+  }
+ };
+}
+
+// The original normalizer still decides stream/answer status. Cancellation
+// checks here are between events; no claim of upstream abort.
+export async function inspectTerminalUsage(provider,requestInput,chunks,{reservationUnits,signal}={}){
+ const request=validateRequest(requestInput);
+ const observer=createTerminalUsageObserver(provider,reservationUnits);
+ let usage=null,terminalEvent=null,errorCode=null;
+ for await(const event of normalizeStream(provider,request,observer.forward(chunks,signal))){
+  if(event.type==="usage")usage=event;
+  else if(event.type==="finish")terminalEvent={status:event.status,reason:event.reason};
+  else if(event.type==="error")errorCode=event.code;
+ }
+ return observer.summarize({usage,terminalEvent,errorCode,canceled:signal?.aborted===true});
 }
