@@ -257,7 +257,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
@@ -334,19 +334,25 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       if(automatic)requireOk(typeof autoChat?.normalizeRequest==="function"&&typeof autoChat?.prepareRequest==="function","disabled");
       const request=validateRequest(automatic?autoChat.normalizeRequest(v.request):v.request);
       const prepare=automatic?autoChat.prepareRequest:prepareRequest;
+      const timing=automatic&&autoTiming?autoTiming:{deadlineMs,firstMs,idleMs};
+      const chatDeadline=timing.deadlineMs,chatFirst=timing.firstMs,chatIdle=timing.idleMs;
+      const autoStart=automatic?clock():null;
       requireOk(!r.signal.aborted,"canceled");
       if(typeof readCloudflareUsage==="function"){
-        await gate.refreshCloudflareUsage(device,credential,request,readCloudflareUsage);
+        const refresh=gate.refreshCloudflareUsage(device,credential,request,readCloudflareUsage);
+        if(automatic)await bounded(refresh,r.signal,Math.max(1,chatDeadline-(clock()-autoStart)),"deadline_too_short");
+        else await refresh;
         requireOk(!r.signal.aborted,"canceled");
       }
       // Optional server-injected C1c preparation. The default Worker does not
       // provide this callback yet, so the existing v1 path remains unchanged.
-      const taskStart=clock();
-      const prepareRemaining=()=>deadlineMs-(clock()-taskStart);
+      const taskStart=autoStart??clock();
+      const prepareRemaining=()=>chatDeadline-(clock()-taskStart);
+      requireOk(prepareRemaining()>0,"deadline_too_short");
       const prepared=typeof prepare==="function"?await bounded(
         Promise.resolve().then(()=>prepare(request,{
           gate,deviceId:device,credential,requestConsent:v.consent.groq,
-          deadlineMs,remainingMs:Math.max(0,prepareRemaining()),firstMs,idleMs,leaseMs:LEASE_MS,now:clock(),signal:r.signal
+          deadlineMs:chatDeadline,remainingMs:Math.max(0,prepareRemaining()),firstMs:chatFirst,idleMs:chatIdle,leaseMs:LEASE_MS,now:clock(),signal:r.signal
         })),r.signal,Math.max(1,prepareRemaining()),"deadline_too_short"
       ):null;
       requireOk(!r.signal.aborted,"canceled");
@@ -387,7 +393,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       r.signal.addEventListener("abort",cancel,{once:true});
       if(r.signal.aborted)cancel();
       let provider=lease.provider,fallbackTarget=lease.fallbackProvider??null,visible=false,usage=null,reader=null,finished=false,releaseSafe=true;
-      const remaining=()=>Math.min(deadlineMs-(clock()-start),lease.expires-clock()-5000);
+      const remaining=()=>Math.min(chatDeadline-(clock()-start),lease.expires-clock()-5000);
       const envelope=()=>({version:1,requestId:effectiveRequest.requestId,taskId:effectiveRequest.taskId,provider,model:MODELS[provider]});
       const wait=(p,ms,code)=>{
         requireOk(remaining()>0,"upstream_timeout");
@@ -426,11 +432,11 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
                   provider==="groq"?rate=>gate.noteGroqRate(key,rate):undefined);
               });
               opening.then(s=>{if(abort.signal.aborted||!releaseSafe)void s?.cancel?.().catch(()=>{});},()=>{});
-              try{stream=await wait(opening,firstMs,"upstream_timeout");opened=true;}
+              try{stream=await wait(opening,chatFirst,"upstream_timeout");opened=true;}
               catch(e){if(e.code==="upstream_timeout"||e.code==="canceled"||e.code==="upstream_transport_unknown")releaseSafe=false;throw e;}
-              const firstDeadline=clock()+firstMs;
+              const firstDeadline=clock()+chatFirst;
               let meaningful=false;
-              const phaseBudget=()=>meaningful?idleMs:firstDeadline-clock();
+              const phaseBudget=()=>meaningful?chatIdle:firstDeadline-clock();
               const it=normalizeStream(provider,effectiveRequest,chunks(stream,phaseBudget))[Symbol.asyncIterator]();
               try{
                 while(true){
@@ -488,8 +494,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
 }
 // Private, account-scoped DO. No public access to state or internal lease methods.
 // No deployment is performed by this source/CI. Default configuration is disabled.
-export class CherryGatewayState {
-  constructor(ctx,env){
+export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null}={}){
     const atomic=durableAtomic(ctx.storage);
     const throttle=()=>ctx.storage.transactionSync(()=>{
       const now=Date.now(), prior=ctx.storage.kv.get("enrollment-attempts")??[];
@@ -502,11 +507,13 @@ export class CherryGatewayState {
       requireOk(now-prior>=10000,"rate_limited");ctx.storage.kv.put("groq-diagnostic-at",now);
     });
     const gate=new SecurityGate(atomic),open=providers(env),readCloudflareUsage=accountUsageReader(env);
-    this.handle=createHandler({gate,open,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,
+    return createHandler({gate,open,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,
       runLegacyC1dEvaluation:env.C1D_LEGACY_EVAL_ENABLED==="true"?({request,gate,open,resumeFrom,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,resumeFrom,onClose}):null,
       runC1dQualityEvaluation:env.C1D_QUALITY_EVAL_ENABLED==="true"?({request,gate,open,readCloudflareUsage,onClose})=>createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
-  }
+}
+export class CherryGatewayState {
+  constructor(ctx,env){this.handle=createGatewayStateHandler(ctx,env);}
   fetch(r){return this.handle(r);}
 }
 export default {fetch(r,env){

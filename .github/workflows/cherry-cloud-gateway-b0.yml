@@ -26,6 +26,8 @@ jobs:
         run: wrangler deploy --dry-run --outdir "$RUNNER_TEMP/cherry-gateway-dry-run" --config experiments/cherry-cloud-gateway/wrangler.toml
       - name: Validate guarded C1d Dev deployment config without upload
         run: wrangler deploy --dry-run --outdir "$RUNNER_TEMP/cherry-gateway-c1d-dev-dry-run" --config experiments/cherry-cloud-gateway/wrangler.c1d-dev.toml
+      - name: Validate guarded C1g Dev rollout config without upload
+        run: wrangler deploy --dry-run --outdir "$RUNNER_TEMP/cherry-gateway-c1g-dev-dry-run" --config experiments/cherry-cloud-gateway/wrangler.c1g-dev.toml
       - name: Exercise local Workers runtime and SQLite Durable Object without AI calls
         working-directory: experiments/cherry-cloud-gateway
         run: |
@@ -49,6 +51,29 @@ jobs:
           done
           if [ "$READY" != "1" ]; then cat "$RUNNER_TEMP/cherry-gateway-runtime.log"; exit 1; fi
           CHERRY_GATEWAY_URL=http://127.0.0.1:8787 CHERRY_TEST_ADMIN_SECRET="$TEST_ADMIN_SECRET" node runtime-smoke.mjs
+      - name: Exercise candidate Auto flag and local SQLite without AI calls
+        working-directory: experiments/cherry-cloud-gateway
+        run: |
+          set -euo pipefail
+          TEST_ADMIN_SECRET="$(printf 'a%.0s' {1..64})"
+          printf 'DEV_GATEWAY_ENABLED=true\nFREE_ACCOUNTS_CONFIRMED=true\nOWNER_ADMIN_SECRET=%s\n' "$TEST_ADMIN_SECRET" > .dev.vars
+          wrangler dev --config wrangler.c1g-dev.toml --local --ip 127.0.0.1 --port 8787 --inspector-port 9230 --persist-to "$RUNNER_TEMP/cherry-gateway-auto-runtime-state" > "$RUNNER_TEMP/cherry-gateway-auto-runtime.log" 2>&1 &
+          WORKER_PID=$!
+          cleanup() {
+            kill "$WORKER_PID" 2>/dev/null || true
+            wait "$WORKER_PID" 2>/dev/null || true
+            rm -f .dev.vars
+          }
+          trap cleanup EXIT
+          READY=0
+          for attempt in $(seq 1 30); do
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/ || true)"
+            if [ "$CODE" = "404" ]; then READY=1; break; fi
+            if ! kill -0 "$WORKER_PID" 2>/dev/null; then cat "$RUNNER_TEMP/cherry-gateway-auto-runtime.log"; exit 1; fi
+            sleep 1
+          done
+          if [ "$READY" != "1" ]; then cat "$RUNNER_TEMP/cherry-gateway-auto-runtime.log"; exit 1; fi
+          CHERRY_TEST_AUTO_ENABLED=true CHERRY_GATEWAY_URL=http://127.0.0.1:8787 CHERRY_TEST_ADMIN_SECRET="$TEST_ADMIN_SECRET" node runtime-smoke.mjs
 
   android-cloud-probe:
     if: github.ref == 'refs/heads/feature/cherry-ai-from-2205-20261212'

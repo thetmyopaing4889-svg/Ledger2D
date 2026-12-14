@@ -34,6 +34,7 @@ class CloudProbeActivity : Activity() {
     private lateinit var sendButton: Button
     private lateinit var cancelButton: Button
     private lateinit var clearButton: Button
+    private lateinit var syntheticTaskButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,7 +78,7 @@ class CloudProbeActivity : Activity() {
         }
         pairButton = button("Pair this device securely") { enrollDevice() }
         allowGroq = CheckBox(this).apply {
-            text = "Allow Groq secondary fallback for this request"
+            text = "Allow Groq to receive this synthetic prompt for direct task work or fallback"
             isChecked = false
             column.addView(this)
         }
@@ -91,6 +92,11 @@ class CloudProbeActivity : Activity() {
         label("Deep uses Cloudflare only within the current Groq minute budget. Fallback may be unavailable; no silent shortening. Select Short for the fixed fallback diagnostic. Auto v2 requires a separately enabled gateway; current v1 diagnostics remain available.")
         prompt = edit("Synthetic Burmese test prompt", 3).apply {
             setText("မင်္ဂလာပါ ချယ်ရီ။ စမ်းသပ်မေးခွန်းကို မြန်မာလို အတိုချုံးဖြေပါ။")
+        }
+        syntheticTaskButton = button("Fill synthetic Groq task (does not send)") {
+            quality.setSelection(QualityProfile.AUTO.ordinal)
+            prompt.setText("ဒီစာရင်းကို စစ်ပေးပါ။ Synthetic records: A=120, B=80, reported total=210. Calculate actual total and identify the difference. Give a brief result.")
+            // Consent is never granted by the fixture helper.
         }
         sendButton = button("Send synthetic test • stream answer") { sendPrompt() }
         cancelButton = button("Cancel request") { cancelRequest() }.apply { isEnabled = false }
@@ -121,6 +127,7 @@ class CloudProbeActivity : Activity() {
         prompt.isEnabled = !busy
         allowGroq.isEnabled = !busy
         quality.isEnabled = !busy
+        syntheticTaskButton.isEnabled = !busy
         cancelButton.isEnabled = busy
     }
 
@@ -220,7 +227,7 @@ class CloudProbeActivity : Activity() {
                 )
             } catch (e: Exception) {
                 runOnUiThread {
-                    status.text = if (canceled.get()) "Request canceled." else safeError(e)
+                    status.text = if (canceled.get()) "Request canceled locally; remote completion may be unknown." else safeError(e)
                 }
             } finally {
                 activeConnection.set(null)
@@ -246,10 +253,13 @@ class CloudProbeActivity : Activity() {
     }
 
     private fun safeError(error: Exception): String = when (error) {
-        is GatewayApiException -> if (error.code == "groq_budget_too_large")
-            "Groq cannot fit the requested quality in its minute budget. Choose a smaller profile explicitly or retry with Cloudflare."
-        else "Gateway rejected request: HTTP ${error.httpStatus} / ${error.code}"
-        else -> "Network or security error. Check connection and pairing."
+        is GatewayApiException -> when (error.code) {
+            "disabled" -> "Selected gateway mode is not enabled. Auto requires the approved Dev rollout."
+            "groq_budget_too_large", "budget_insufficient", "quota_exhausted" -> "Free capacity is insufficient for this request. Narrow the scope or try later; no automatic retry."
+            "analytics_unavailable" -> "Cloudflare quota cannot be verified. No automatic retry."
+            else -> "Gateway rejected request: HTTP ${error.httpStatus} / ${error.code}"
+        }
+        else -> "Network or security error. Completion may be unknown; do not automatically retry. Check connection and pairing."
     }
 
     override fun onDestroy() {

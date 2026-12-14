@@ -10,6 +10,7 @@ import {prepareC1cRequest} from "./c1c/prepare-request.mjs";
 import {createQualityBridge} from "./c1c/quality-bridge.mjs";
 import {createRoleAwarePreparer} from "./c1f/role-preparer.mjs";
 import {createAutoChatPolicy} from "./c1f/auto-chat.mjs";
+import {devAutoOptions,SYNTHETIC_TASK_PROMPT} from "./c1f/dev-auto.mjs";
 import {createValidatedTaskEvidence} from "./c1e/role-router.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
@@ -1021,4 +1022,50 @@ test("auto policy is absent from the default Worker constructor",()=>{
  const source=readFileSync(new URL("./gateway.mjs",import.meta.url),"utf8");
  const constructor=source.slice(source.indexOf("constructor(ctx,env)"),source.indexOf("  fetch(r){return this.handle"));
  assert.equal(source.includes("./c1f/auto-chat.mjs"),false);assert.equal(constructor.includes("autoChat"),false);
+});
+
+
+const devEnabled={DEV_GATEWAY_ENABLED:"true",FREE_ACCOUNTS_CONFIRMED:"true",C1G_AUTO_CHAT_ENABLED:"true"};
+test("Dev candidate requires all three explicit flags and never changes default entry",async()=>{
+ for(const flag of Object.keys(devEnabled)){
+  const env={...devEnabled,[flag]:"false"};
+  assert.deepEqual(devAutoOptions(env),{});
+  const f=await fixture(undefined,true,devAutoOptions(env));
+  assert.equal((await f.chat(consent,autoInput())).status,503);
+  assert.deepEqual(f.calls,[]);
+ }
+ const source=readFileSync(new URL("./gateway.c1g-dev.mjs",import.meta.url),"utf8");
+ assert.match(source,/export class CherryGatewayState/);
+ assert.match(source,/createGatewayStateHandler\(ctx,env,devAutoOptions\(env\)\)/);
+ assert.match(readFileSync(new URL("./wrangler.toml",import.meta.url),"utf8"),/main = "gateway.mjs"/);
+});
+test("Dev candidate real resolver only routes exact synthetic data to Groq; consent and ordinary chat remain respected",async()=>{
+ for(const [q,allowed,want] of [
+  [SYNTHETIC_TASK_PROMPT,true,"groq"],[SYNTHETIC_TASK_PROMPT,false,"cloudflare"],
+  [SYNTHETIC_TASK_PROMPT.replace("A=120","A=121"),true,"cloudflare"],
+  ["ဒီစာရင်းကို စစ်ပေးပါ",true,"cloudflare"],["မင်္ဂလာပါ ချယ်ရီ",true,"cloudflare"]
+ ]){
+  let dispatched;const f=await fixture(async(provider,payload)=>{dispatched={provider,payload};return ok();},true,
+   {...devAutoOptions(devEnabled),readCloudflareUsage:async()=>({neurons:12})});
+  const response=await f.chat({...consent,groq:allowed},autoInput(q));
+  assert.equal(response.status,200);
+  const e=await events(response);assert.equal(e.at(-1).status,"complete");
+  assert.deepEqual(f.calls,[want]);assert.equal(dispatched.payload.messages.at(-1).content,q);
+  assert.equal(f.state().attempts[0].units,reserveEstimateForPayload(want,dispatched.payload,dispatched.payload.max_completion_tokens).units);
+ }
+});
+test("Dev candidate accepts automatic timing without changing legacy fixed diagnostic cap",async()=>{
+ let dispatched;
+ const f=await fixture(async(p,x)=>{dispatched=x;return ok();},true,
+  {...devAutoOptions(devEnabled),readCloudflareUsage:async()=>({neurons:12})});
+ const e=await events(await f.chat(consent,base));assert.equal(e.at(-1).status,"complete");
+ assert.equal(dispatched.max_completion_tokens,512);
+ assert.equal(dispatched.chat_template_kwargs.enable_thinking,false);
+});
+test("Dev auto deadline includes analytics preparation latency",async()=>{
+ let now=Date.now();
+ const f=await fixture(undefined,true,{...devAutoOptions(devEnabled),clock:()=>now,
+  readCloudflareUsage:async()=>{now+=110001;return {neurons:12};}});
+ const r=await f.chat(consent,autoInput());
+ assert.equal((await r.json()).error,"deadline_too_short");assert.deepEqual(f.calls,[]);
 });

@@ -39,6 +39,17 @@ assert.match(device.credential,/^[0-9a-f]{64}$/);
 const replay=await post("/v1/enroll",{pairing:pairBody.pairing});
 assert.equal(replay.status,401,"pairing token cannot be reused");
 
+const autoEnabled=process.env.CHERRY_TEST_AUTO_ENABLED==="true";
+async function v2(body){
+ return fetch(base+"/v1/chat",{method:"POST",headers:{"Content-Type":"application/json",
+  Authorization:"Bearer "+device.credential,"X-Cherry-Device":device.deviceId},body:JSON.stringify({
+  request:body,consent:{version:1,cloudflare:true,groq:false,scope:"synthetic-development-only"}
+ })});
+}
+const autoRequest={version:2,requestId:"runtime_auto_000001",taskId:"runtime_auto_task_01",
+ messages:[{role:"user",content:"synthetic local test"}]};
+const invalidAuto=await v2({...autoRequest,maxTokens:512});
+assert.equal(invalidAuto.status,autoEnabled?400:503,"Auto is enabled only in the candidate and rejects client caps");
 const revoked=await post("/v1/revoke",{deviceId:device.deviceId},admin);
 assert.equal(revoked.status,200,"owner can revoke enrolled device");
 assert.deepEqual(await revoked.json(),{revoked:true});
@@ -53,4 +64,6 @@ const chat=await fetch(base+"/v1/chat",{method:"POST",headers:{
   consent:{version:1,cloudflare:true,groq:false,scope:"synthetic-development-only"}
 })});
 assert.equal(chat.status,401,"revoked device cannot reach provider dispatch");
+const revokedAuto=await v2(autoRequest);
+assert.equal(revokedAuto.status,autoEnabled?401:503,"revoked device cannot use Auto");
 console.log("Workers local runtime + SQLite DO smoke: assertions passed; no AI provider request made.");
