@@ -10,6 +10,7 @@ const catalog=JSON.parse(await readFile(join(root,"catalog.json"),"utf8"));
 const fixtures=JSON.parse(await readFile(join(root,"fixtures.json"),"utf8"));
 const ids=new Set(catalog.skills.map(s=>s.id));
 const skillDocs=new Map();
+const routing=JSON.parse(await readFile(join(root,"router-fixtures.json"),"utf8"));
 function parseFrontmatter(source){
   const lines=source.replace(/\r\n/g,"\n").split("\n");
   assert.equal(lines[0],"---","SKILL.md must start with YAML frontmatter");
@@ -56,6 +57,7 @@ test("each skill follows the reviewed Agent Skills frontmatter/body contract",as
     assert.ok(parsed.name.length<=64);
     assert.ok(parsed.description.length>0&&parsed.description.length<=1024);
     assert.match(parsed.description,/use when/i);
+    assert.equal(parsed.metadata.version,"0.1.2");
     assert.equal(parsed.description,entry.description);
     assert.equal(parsed.metadata.version,entry.version);
     assert.equal(parsed.metadata.stage,"c1b-synthetic-draft");
@@ -99,4 +101,31 @@ test("fallback fixtures match the existing one-way safe fallback predicate",()=>
     const remoteStateSafe=i.remoteState==="confirmed-pre-dispatch";
     assert.equal(eligible&&remoteStateSafe,c.expected.fallback,c.id);
   }
+});
+
+test("router draft has balanced positive and near-miss negative cases for each optional full skill",()=>{
+  assert.equal(routing.schemaVersion,1);
+  assert.equal(routing.cases.length,60);
+  assert.equal(new Set(routing.cases.map(c=>c.id)).size,60);
+  for(const id of ids){
+    const rows=routing.cases.filter(c=>c.skillId===id);
+    assert.equal(rows.length,20);
+    for(const flag of [true,false]){
+      assert.equal(rows.filter(c=>c.shouldTrigger===flag).length,10);
+      assert.equal(rows.filter(c=>c.shouldTrigger===flag&&c.split==="development").length,7);
+      assert.equal(rows.filter(c=>c.shouldTrigger===flag&&c.split==="validation-draft").length,3);
+    }
+    assert.equal(new Set(rows.map(c=>c.query)).size,20);
+  }
+  for(const c of routing.cases){
+    assert.ok(ids.has(c.skillId));
+    assert.ok(typeof c.query==="string"&&c.query.trim().length>0);
+    assert.ok(typeof c.reason==="string"&&c.reason.trim().length>0);
+    assert.equal(typeof c.shouldTrigger,"boolean");
+  }
+});
+test("draft activation labels never grant tools or enable runtime",()=>{
+  assert.equal(catalog.runtimeEnabled,false);
+  for(const c of catalog.skills)assert.deepEqual(c.toolIds,[]);
+  assert.match(routing.scope,/Never send labels\/reasons to provider/);
 });

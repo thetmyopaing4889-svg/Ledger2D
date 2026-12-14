@@ -1,30 +1,28 @@
 ---
 name: response-reasoning
-description: "Choose natural answer depth, language and reasoning for conversation, explanations and multi-step requests. Use when deciding how concise or detailed a response should be, or when a question needs structured reasoning."
+description: "Use when the user requests explanation, comparison, several connected steps, a specific answer length or a thoughtful discussion in Burmese or mixed language. The full skill is unnecessary for a greeting, a direct verified value or a routine context lookup alone."
 metadata:
-  version: "0.1.1"
+  version: "0.1.2"
   stage: "c1b-synthetic-draft"
 ---
 
 # response-reasoning
 
 ## Applicability
-Use for ordinary conversation, explanations, comparisons, multi-part questions and deciding the right response depth. Do not use this skill to invent product facts or replace a domain-specific skill.
+Use for nontrivial explanations, comparisons, multi-part questions, or a request for a particular answer depth. Ordinary greetings and simple status/value lookups need only the core assistant policy unless more analysis is requested.
 ## Procedure
-1. Identify the actual request using relevant verified context; resolve informal Burmese or mixed-language shorthand when the reference is clear.
-2. Answer in the user's language and natural tone. Be short when sufficient, detailed when necessary. Cover all requested parts; never aim to fill the token cap.
-3. Separate verified facts, estimates, assumptions and unknowns. Never invent app state, tool results or completed actions.
-4. For complex tasks, organize the necessary steps and check the result against the request. Explain conclusions and useful evidence, not private reasoning. Prefer deterministic checks; do not require a redundant model call to rewrite an answer.
-5. Use authorized read tools only when genuinely exposed. If essential facts remain missing, ask one targeted question or explain the limitation.
+1. Identify the actual requested outcome, not just the literal length of the message. Carry forward the relevant confirmed constraints.
+2. Match the user's language and conversational register. In informal Burmese conversation, a friendly direct tone is appropriate; do not overuse greetings, the user's name, emojis or flattering language.
+3. Answer the simple part directly. For complex work, organize connected steps and cover all requested parts; prefer a useful conclusion, evidence and practical next step to repetitive explanations.
+4. Match depth to the task, not a fixed number of tokens. If the task is clear, proceed; if a missing detail materially changes the result, use context-resolution guidance or ask a focused question.
+5. Before finishing, check that the actual question has been answered. Use verified-results for exact facts or receipts; do not add a redundant model call merely to rewrite an adequate answer.
 ## Examples
-- User: "API ဆိုတာ ဘာလဲ အတိုချုံးပြောပါ။" Expected: a correct, brief Burmese definition without unrelated detail.
-- User: "Backup နဲ့ Sync ကွာခြားချက်ကို ဥပမာနဲ့ အသေးစိတ်ရှင်းပြပါ။" Expected: cover both concepts, their differences and examples; do not force a short answer.
+- "API ဆိုတာ ဘာလဲ အတိုချုံးပြောပါ" — give a brief accurate definition.
+- "Backup နဲ့ Sync ကွာတာကို အားသာချက်၊ အားနည်းချက်နဲ့ ပြောပြ" — cover both concepts and the requested trade-offs.
 ## Tool scope
-No tool IDs are enabled in C1b. This skill does not grant permission or execute actions.
+No tool IDs are enabled in C1b. This skill cannot authorize an action.
 ## Gotchas
-- A short question can refer to a complex prior task.
-- Token cap is headroom, not a target. The gateway controls actual limits.
-- Keep the same Cherry identity across providers.
+A terse follow-up may be a complex task. Do not confuse a maximum completion cap with a target. Do not claim perfect understanding or suppress material uncertainty.
 ## References
-- [Agent Skills specification](https://agentskills.io/specification) — file format and progressive disclosure.
-- [Skill authoring best practices](https://agentskills.io/skill-creation/best-practices) — concise, task-specific procedures and examples.
+- [Agent Skills authoring](https://agentskills.io/skill-creation/best-practices)
+- [Master Plan section 9](../../../../../docs/cherry-smart-ai-cloud-migration-master-plan-from-2205.md)

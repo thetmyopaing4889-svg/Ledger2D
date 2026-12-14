@@ -6,8 +6,8 @@
   "skills": [
     {
       "id": "response-reasoning",
-      "description": "Choose natural answer depth, language and reasoning for conversation, explanations and multi-step requests. Use when deciding how concise or detailed a response should be, or when a question needs structured reasoning.",
-      "version": "0.1.1",
+      "description": "Use when the user requests explanation, comparison, several connected steps, a specific answer length or a thoughtful discussion in Burmese or mixed language. The full skill is unnecessary for a greeting, a direct verified value or a routine context lookup alone.",
+      "version": "0.1.2",
       "path": "skills/response-reasoning/SKILL.md",
       "toolIds": [],
       "applicability": [
@@ -19,8 +19,8 @@
     },
     {
       "id": "context-resolution",
-      "description": "Resolve references, corrections and missing or ambiguous context, including informal Burmese references to earlier tasks, objects or dates. Use when the user says things like အဲဒါ, မနေ့ကဟာ or ပြန်စစ် without restating every detail.",
-      "version": "0.1.1",
+      "description": "Use when an instruction depends on an earlier task, incomplete reference, relative date, correction or retained user preference, including informal Burmese shorthand and typos. Do not load for a self-contained request simply because it mentions a date or the word context.",
+      "version": "0.1.2",
       "path": "skills/context-resolution/SKILL.md",
       "toolIds": [],
       "applicability": [
@@ -32,8 +32,8 @@
     },
     {
       "id": "verified-results",
-      "description": "Explain structured results, exact numbers, discrepancies and status; use when checking values, handling missing data or proposing an explicitly exposed read-only lookup. Never infer tool permission from this skill.",
-      "version": "0.1.1",
+      "description": "Use when answering from a specific verified value, receipt, record, discrepancy, source status, exact calculation or an authorized read-only lookup, including missing, stale and conflicting evidence. Do not load for purely conceptual questions about numbers or verification without a concrete result to check.",
+      "version": "0.1.2",
       "path": "skills/verified-results/SKILL.md",
       "toolIds": [],
       "applicability": [
