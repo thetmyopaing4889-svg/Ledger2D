@@ -106,6 +106,14 @@ function validSnapshot(s){
 export function preflightC1dBatch(snapshotInput,estimates=estimateC1dBatch()){
   const s=validSnapshot(snapshotInput);
   check(!s.leaseActive,"busy");
+  const dayStart=Math.floor(s.now/86400000)*86400000;
+  const cf=s.cloudflare;
+  // A local reservation alone cannot see Workers AI usage outside this gateway.
+  // Require a successful same-day aggregate read refreshed within one minute.
+  check(cf.analyticsReadStatus==="ok"&&Number.isSafeInteger(cf.analyticsReadAt)&&
+    cf.analyticsReadAt>=dayStart&&cf.analyticsReadAt<=s.now&&s.now-cf.analyticsReadAt<=60000&&
+    cf.observedDay===dayStart&&typeof cf.observedNeurons==="number"&&
+    Number.isFinite(cf.observedNeurons)&&cf.observedNeurons>=0,"analytics_unavailable");
   const totalCalls=estimates.cloudflare.calls+estimates.groq.calls;
   check(s.accountAttempts+totalCalls<=LIMITS.attemptsDay,"quota_exhausted");
   check(s.deviceAttempts+estimates.cloudflare.calls<=LIMITS.deviceDay,"quota_exhausted");
@@ -261,8 +269,9 @@ async function runProvider({provider,device,gate,open,trials,signal,onEvent,cloc
   return completed;
 }
 
-export async function runC1dPilot({gate,open,signal=new AbortController().signal,onEvent=()=>{},clock=()=>Date.now(),sleep=delay}){
+export async function runC1dPilot({gate,open,readCloudflareUsage,signal=new AbortController().signal,onEvent=()=>{},clock=()=>Date.now(),sleep=delay}){
   check(gate&&typeof gate.issuePairing==="function"&&typeof open==="function","state_unavailable");
+  check(typeof readCloudflareUsage==="function"&&typeof gate.refreshCloudflareUsage==="function","analytics_unavailable");
   const startedAt=clock();
   const trials=buildC1dTrials(),estimates=estimateC1dBatch(trials);
   const results={cloudflare:0,groq:0};
@@ -272,6 +281,8 @@ export async function runC1dPilot({gate,open,signal=new AbortController().signal
   const cfPairing=await gate.issuePairing(false,"cloudflare");
   const cfDevice=await gate.enroll(cfPairing);
   try{
+    await gate.refreshCloudflareUsage(cfDevice.deviceId,cfDevice.credential,
+      {requestId:"c1d_preflight_usage_v1"},readCloudflareUsage);
     const snapshot=await gate.admissionSnapshot(cfDevice.deviceId,cfDevice.credential);
     preflightC1dBatch(snapshot,estimates);
     results.cloudflare=await runProvider({provider:"cloudflare",device:cfDevice,gate,open,trials,
@@ -295,7 +306,7 @@ export async function runC1dPilot({gate,open,signal=new AbortController().signal
 }
 
 
-export function createC1dEvaluationResponse({request,gate,open,onClose=()=>{}}){
+export function createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,onClose=()=>{}}){
   const abort=new AbortController();
   const headers={
     "Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
@@ -317,7 +328,7 @@ export function createC1dEvaluationResponse({request,gate,open,onClose=()=>{}}){
         if(finished)return;
         try{controller.enqueue(enc.encode(JSON.stringify(value)+"\n"));}catch{}
       };
-      runC1dPilot({gate,open,signal:abort.signal,onEvent:send})
+      runC1dPilot({gate,open,readCloudflareUsage,signal:abort.signal,onEvent:send})
         .then(summary=>send({type:"complete",summary}))
         .catch(e=>send({type:"error",code:e instanceof ProtocolError?e.code:"state_unavailable"}))
         .finally(()=>{finalize();try{controller.close();}catch{}});
