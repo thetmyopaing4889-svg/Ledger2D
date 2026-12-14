@@ -21,4 +21,4 @@ This is an optional, server-injected integration prototype. It is not enabled by
 - The default Worker does not import/inject the role-aware preparer. No live provider request or deployment is part of this prototype.
 
 ## Validation
-[CI #49281275700](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49281275700): 218/218 Node tests, Wrangler dry-runs, local SQLite DO smoke without AI calls, and isolated Android cloud-probe checks passed.
+[CI #49282534033](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49281275700): 221/221 Node tests, Wrangler dry-runs, local SQLite DO smoke without AI calls, and isolated Android cloud-probe checks passed.
