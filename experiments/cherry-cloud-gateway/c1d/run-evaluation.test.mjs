@@ -388,6 +388,9 @@ test("quality pilot real offline gate admits six exact matched payloads, keeps r
  assert.deepEqual(calls.map(x=>x.provider),["cloudflare","cloudflare","cloudflare","groq","groq","groq"]);
  assert.equal(summary.recordedTrials,6);assert.equal(summary.completedTrials,6);assert.equal(summary.lengthLimitedTrials,0);
  const trials=events.filter(e=>e.type==="trial");
+ const waits=events.filter(e=>e.type==="capacity_wait");
+ assert.ok(waits.length>=2);assert.ok(waits.every(e=>e.provider==="groq"&&e.waitMs<=65000&&e.waitMs>0));
+ for(const event of waits)assert.ok(events.indexOf(event)<events.findIndex(e=>e.type==="progress"&&e.ordinal===event.ordinal));
  assert.deepEqual(trials.map(t=>t.ordinal),[0,1,2,3,4,5]);
  assert.equal(new Set(trials.map(t=>t.requestId)).size,6);
  assert.equal(new Set(calls.map(t=>t.payload.max_completion_tokens)).size,1);
@@ -437,4 +440,19 @@ test("six-cell evaluation response streams all six synthetic results and release
  assert.equal(rows.at(-1).summary.completedTrials,6);
  assert.equal(f.state().attempts.length,6);assert.equal(f.state().devices.length,0);
  assert.equal(closed,1);
+});
+
+test("quality response heartbeat during stalled preflight is canceled without inference",async()=>{
+ const f=qualityGateFixture();let closed=0,release;
+ const pending=new Promise(resolve=>{release=resolve;});
+ const response=createC1dQualityEvaluationResponse({request:new Request("https://gateway.test/v1/c1d-quality-eval"),
+  gate:f.gate,open:async()=>assert.fail("no inference"),readCloudflareUsage:()=>pending,
+  onClose:()=>closed++,clock:f.clock,sleep:f.sleep,heartbeatMs:2});
+ const reader=response.body.getReader();
+ const first=await reader.read();
+ assert.equal(JSON.parse(new TextDecoder().decode(first.value)).type,"heartbeat");
+ await reader.cancel();
+ release(await testUsage());
+ for(let i=0;i<20&&closed===0;i++)await new Promise(resolve=>setTimeout(resolve,2));
+ assert.equal(closed,1);assert.equal(f.state().attempts.length,0);
 });

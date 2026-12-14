@@ -105,3 +105,24 @@ test("owner script contains no browser storage and no legacy 30-cell route",asyn
  assert.ok(!script.includes("/v1/c1d-eval"));
  assert.ok(script.includes("/v1/c1d-quality-eval"));
 });
+
+test("missing server terminal is reported as an unknown outcome and copy preserves status",async()=>{
+ const events=[{type:"start",commonCap:3464},{type:"capacity_wait",ordinal:5,waitMs:60050},{type:"heartbeat"}];
+ const app=await mountOwnerPage({secretValue:"c".repeat(64),responseEvents:events});
+ await app.elements.get("c1d-quality").onclick();const ack=app.elements.get("c1d-quality-ack");ack.checked=true;ack.onchange();
+ await app.elements.get("c1d-quality-start").onclick();
+ assert.match(app.elements.get("status").textContent,/final server result missing/);
+ assert.match(app.elements.get("c1d-quality-results").textContent,/client_interruption.*missing_terminal.*unknown/);
+ await app.elements.get("c1d-quality-copy").onclick();
+ assert.match(app.elements.get("status").textContent,/Outcome unknown.*Report copied/);
+ assert.equal(app.fetchCalls(),1);
+});
+
+test("invalid result stream keeps the partial report and never retries",async()=>{
+ const app=await mountOwnerPage({secretValue:"d".repeat(64),responseEvents:[{type:"start",commonCap:3464},null]});
+ await app.elements.get("c1d-quality").onclick();const ack=app.elements.get("c1d-quality-ack");ack.checked=true;ack.onchange();
+ await app.elements.get("c1d-quality-start").onclick();
+ assert.match(app.elements.get("status").textContent,/server outcome unknown/);
+ assert.match(app.elements.get("c1d-quality-results").textContent,/client_interruption.*stream_interrupted/);
+ assert.equal(app.fetchCalls(),1);
+});

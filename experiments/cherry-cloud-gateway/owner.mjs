@@ -75,18 +75,24 @@ el("list").onclick=()=>run(async()=>{
 });
 
 const c1dQuality=el("c1d-quality"),qualityConfirm=el("c1d-quality-confirm"),qualityAck=el("c1d-quality-ack"),qualityStart=el("c1d-quality-start"),qualityCancel=el("c1d-quality-cancel"),qualityStop=el("c1d-quality-stop"),qualityResults=el("c1d-quality-results"),qualityCopy=el("c1d-quality-copy");
-let qualityAbort=null,qualityReport="";
+let qualityAbort=null,qualityReport="",qualityTerminal=false;
+function recordClientInterruption(code){
+ qualityReport+=JSON.stringify({type:"client_interruption",code,serverOutcome:"unknown"})+"\\n";
+ qualityResults.textContent=qualityReport;
+}
 function updateQualityAck(){if(qualityStart)qualityStart.disabled=!qualityAck.checked;}
 function acceptQualityLine(line){
  if(!line)return;
- let item;try{item=JSON.parse(line);}catch{status.textContent="Invalid six-cell result stream.";return;}
+ let item;try{item=JSON.parse(line);}catch{throw new Error("Invalid six-cell result stream.");}
+ if(!item||typeof item!=="object"||typeof item.type!=="string"||qualityTerminal)throw new Error("Invalid six-cell event sequence.");
  qualityReport+=JSON.stringify(item)+"\\n";
  qualityResults.textContent=qualityReport;
  if(item.type==="start")status.textContent="Six-cell study started: shared completion ceiling "+item.commonCap+" tokens; up to six attempts, no retry or fallback.";
+ else if(item.type==="capacity_wait")status.textContent="Trial "+(item.ordinal+1)+"/6 — waiting for Groq free capacity ("+Math.ceil(item.waitMs/1000)+"s); no model call for this trial yet.";
  else if(item.type==="progress")status.textContent="Trial "+(Number.isInteger(item.ordinal)?item.ordinal+1:"?")+"/6 — "+item.provider+" / "+item.caseId+" / "+item.condition;
  else if(item.type==="trial")status.textContent=item.provider+" / "+item.condition+": "+item.status+(item.code?" ("+item.code+")":"")+(item.timeoutPhase?" ["+item.timeoutPhase+"]":"");
- else if(item.type==="complete")status.textContent="Study finished: "+item.summary.completedTrials+"/6 complete; "+item.summary.lengthLimitedTrials+" length-limited. Copy the report for review.";
- else if(item.type==="error")status.textContent="Study stopped safely: "+item.code+". No automatic retry. Copy the partial report.";
+ else if(item.type==="complete"){qualityTerminal=true;status.textContent="Study finished: "+item.summary.completedTrials+"/6 complete; "+item.summary.lengthLimitedTrials+" length-limited. Copy the report for review.";}
+ else if(item.type==="error"){qualityTerminal=true;status.textContent="Study stopped: "+item.code+". No automatic retry. Copy the partial report.";}
 }
 if(c1dQuality){
  status.textContent="Owner controls ready. No model calls have been made.";
@@ -112,15 +118,17 @@ if(qualityStart)qualityStart.onclick=async()=>{
  qualityConfirm.hidden=true;busy=true;
  for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=true;
  qualityAbort=new AbortController();c1dQuality.disabled=true;qualityStart.disabled=true;qualityCancel.disabled=true;
- qualityStop.hidden=false;qualityResults.hidden=false;qualityCopy.hidden=true;qualityReport="";
+ qualityStop.hidden=false;qualityResults.hidden=false;qualityCopy.hidden=true;qualityReport="";qualityTerminal=false;
  qualityResults.textContent="Starting six-cell matched quality test…";
  status.textContent="Starting the fixed six-cell study…";
+ let acceptedStream=false;
  try{
   const r=await fetch("/v1/c1d-quality-eval",{method:"POST",credentials:"omit",cache:"no-store",redirect:"error",signal:qualityAbort.signal,
    headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
    body:JSON.stringify({suite:"synthetic-quality-long-v2",confirmation:"CONFIRM_SIX_MATCHED_QUALITY_TRIALS"})});
   if(!r.ok){let code="request_rejected";try{code=(await r.json()).error??code;}catch{}throw new Error("Six-cell study request rejected: "+code);}
   if(!r.body)throw new Error("Six-cell result stream unavailable.");
+  acceptedStream=true;
   const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
   while(true){
    const part=await reader.read();if(part.done)break;
@@ -129,9 +137,11 @@ if(qualityStart)qualityStart.onclick=async()=>{
    for(const line of lines)acceptQualityLine(line);
   }
   buffer+=decoder.decode();if(buffer.trim())acceptQualityLine(buffer);
+  if(!qualityTerminal){recordClientInterruption("missing_terminal");status.textContent="Study interrupted: final server result missing. Outcome unknown. Copy the partial report; do not restart.";} 
   qualityCopy.hidden=!qualityReport;
  }catch(e){
-  if(e.name==="AbortError")status.textContent="Six-cell study stopped by owner. Completed trial results remain on this page.";
+  if(acceptedStream&&!qualityTerminal){recordClientInterruption(e.name==="AbortError"?"client_canceled":"stream_interrupted");status.textContent="Study interrupted: server outcome unknown. "+(e.name==="AbortError"?"Stopped by owner.":"Connection or result error.")+" Copy the partial report; do not restart.";}
+  else if(e.name==="AbortError")status.textContent="Owner canceled the request; server outcome unverified.";
   else status.textContent=e.message;
  }finally{
   qualityAbort=null;busy=false;for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=false;
@@ -139,7 +149,7 @@ if(qualityStart)qualityStart.onclick=async()=>{
  }
 };
 if(qualityStop)qualityStop.onclick=()=>qualityAbort?.abort();
-if(qualityCopy)qualityCopy.onclick=async()=>{try{await navigator.clipboard.writeText(qualityReport);status.textContent="Six-cell report copied.";}catch{status.textContent="Clipboard unavailable; select the report text manually."; }};
+if(qualityCopy)qualityCopy.onclick=async()=>{try{await navigator.clipboard.writeText(qualityReport);if(!status.textContent.endsWith(" Report copied."))status.textContent+=" Report copied.";}catch{status.textContent+=" Clipboard unavailable; select the report text manually."; }};
 window.addEventListener("pagehide",()=>{secret.value="";clearCode();devices.replaceChildren();qualityAbort?.abort();qualityReport="";if(qualityResults)qualityResults.textContent="";});
 
 `;

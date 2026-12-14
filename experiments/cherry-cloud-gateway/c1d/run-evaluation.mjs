@@ -242,7 +242,7 @@ function delay(ms,signal){
   });
 }
 
-async function waitForGroqCapacity(gate,device,units,signal,sleep,clock){
+async function waitForGroqCapacity(gate,device,units,signal,sleep,clock,onWait=()=>{}){
   for(let attempt=0;attempt<3;attempt++){
     const s=validSnapshot(await gate.admissionSnapshot(device.deviceId,device.credential));
     check(!s.leaseActive,"busy");
@@ -257,6 +257,7 @@ async function waitForGroqCapacity(gate,device,units,signal,sleep,clock){
       waitMs=Math.max(waitMs,60050);
     if(waitMs===0)return;
     check(waitMs<=65000,"rate_limited");
+    onWait(waitMs);
     await sleep(waitMs,signal);
   }
   fail("rate_limited");
@@ -283,7 +284,8 @@ async function runProvider({provider,device,gate,open,trials,signal,onEvent,cloc
     check(!signal.aborted,"canceled");
     const request={...trial.request,requestId:"c1d_req_"+idSuffix(),taskId:"c1d_task_"+idSuffix()};
     const estimate=reserveEstimateForPayload(provider,trial.payloads[provider],request.maxTokens);
-    if(provider==="groq")await waitForGroqCapacity(gate,device,estimate.units,signal,sleep,clock);
+    const ordinal=(ordinalBase??(provider==="cloudflare"?resumeFrom:Math.max(15,resumeFrom)))+recorded;
+    if(provider==="groq")await waitForGroqCapacity(gate,device,estimate.units,signal,sleep,clock,quality?waitMs=>onEvent({type:"capacity_wait",provider,ordinal,caseId:trial.caseId,condition:trial.condition,waitMs}):undefined);
     check(!signal.aborted,"canceled");
     if(quality){
       if(provider==="cloudflare")await gate.refreshCloudflareUsage(device.deviceId,device.credential,request,readCloudflareUsage);
@@ -296,7 +298,6 @@ async function runProvider({provider,device,gate,open,trials,signal,onEvent,cloc
       }
     }
     check(!signal.aborted,"canceled");
-    const ordinal=(ordinalBase??(provider==="cloudflare"?resumeFrom:Math.max(15,resumeFrom)))+recorded;
     onEvent({type:"progress",provider,completed,recorded,total:trials.length,ordinal,caseId:trial.caseId,condition:trial.condition});
     const lease=await gate.begin(device.deviceId,device.credential,request,true,trial.payloads);
     check(lease.provider===provider,"state_unavailable");
@@ -506,17 +507,18 @@ export function createC1dEvaluationResponse({request,gate,open,readCloudflareUsa
   return new Response(stream,{headers});
 }
 
-export function createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose=()=>{},clock=()=>Date.now(),sleep=delay,wait=bounded}){
+export function createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose=()=>{},clock=()=>Date.now(),sleep=delay,wait=bounded,heartbeatMs=10000}){
   const abort=new AbortController();
   const headers={
     "Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
     "Referrer-Policy":"no-referrer","Content-Type":"application/x-ndjson; charset=utf-8"
   };
-  let finished=false;
+  let finished=false,heartbeat=null;
+  const stopHeartbeat=()=>{if(heartbeat!==null){clearInterval(heartbeat);heartbeat=null;}};
   const relay=()=>abort.abort();
   const finalize=()=>{
     if(finished)return;
-    finished=true;
+    finished=true;stopHeartbeat();
     request.signal.removeEventListener("abort",relay);
     onClose();
   };
@@ -526,14 +528,15 @@ export function createC1dQualityEvaluationResponse({request,gate,open,readCloudf
     start(controller){
       const send=value=>{
         if(finished)return;
-        try{controller.enqueue(enc.encode(JSON.stringify(value)+"\n"));}catch{}
+        try{controller.enqueue(enc.encode(JSON.stringify(value)+"\n"));}catch{stopHeartbeat();abort.abort();}
       };
+      if(!abort.signal.aborted)heartbeat=setInterval(()=>send({type:"heartbeat"}),heartbeatMs);
       runC1dQualityPilot({gate,open,readCloudflareUsage,signal:abort.signal,onEvent:send,clock,sleep,wait})
         .then(summary=>send({type:"complete",summary}))
         .catch(e=>send({type:"error",code:e instanceof ProtocolError?e.code:"state_unavailable"}))
         .finally(()=>{finalize();try{controller.close();}catch{}});
     },
-    cancel(){abort.abort();}
+    cancel(){stopHeartbeat();abort.abort();}
   });
   return new Response(stream,{headers});
 }
