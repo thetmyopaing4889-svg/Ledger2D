@@ -1,6 +1,6 @@
 // Static owner-only control UI: no embedded credentials, external dependencies,
 // local/session storage, cookies, analytics, or inference calls.
-const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cherry AI • Device pairing</title><style>body{max-width:42rem;margin:2rem auto;padding:1rem;font:16px system-ui;color:#222}input,select,button{font:inherit;padding:.65rem;max-width:100%;box-sizing:border-box}input,select{width:100%;margin:.4rem 0 1rem}button{margin:.4rem .4rem .4rem 0}.confirm-panel{border:1px solid #c8a0ad;border-radius:12px;padding:1rem;margin:.75rem 0;background:#fff7fa}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:1rem}label{display:block}h1{color:#9d123b}#devices button{display:block;overflow-wrap:anywhere;text-align:left}</style></head><body><h1>Cherry AI • Device pairing</h1><p>Private development gateway. Synthetic test messages only. No ledger or customer data.</p><label>Owner admin secret (your existing generated secret)<input id="secret" type="password" autocomplete="off" spellcheck="false" autocapitalize="off"></label><label>Test provider<select id="mode"><option value="auto">Automatic (Cloudflare primary, Groq optional fallback)</option><option value="cloudflare">Cloudflare only</option><option value="groq">Groq only (diagnostic)</option></select></label><button id="pair">Create one-time pairing code</button><button id="list">List paired devices</button><button id="diag">Check Groq connection (no inference)</button><button id="usage">View Cloudflare quota</button><button id="groqUsage">View Groq quota</button><button id="fallbackStatus">View fallback test result</button>__C1D_CONTROLS__<p id="status" role="status"></p><pre id="code" hidden></pre><button id="copy" hidden>Copy pairing code</button><div id="devices"></div><p>Pairing expires in five minutes. A new code replaces an unused code. Clear/re-pair only after revoking the old test device. For Groq mode, enable Groq consent in the Android probe.</p><script src="/owner.js"></script></body></html>';
+const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cherry AI • Device pairing</title><style>body{max-width:42rem;margin:2rem auto;padding:1rem;font:16px system-ui;color:#222}input,select,button{font:inherit;padding:.65rem;max-width:100%;box-sizing:border-box}input,select{width:100%;margin:.4rem 0 1rem}button{margin:.4rem .4rem .4rem 0}.confirm-panel{border:1px solid #c8a0ad;border-radius:12px;padding:1rem;margin:.75rem 0;background:#fff7fa}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3f3;padding:1rem}label{display:block}h1{color:#9d123b} #devices button{display:block;overflow-wrap:anywhere;text-align:left}#c1d-quality-ack{width:auto;margin:.2rem .5rem .2rem 0;vertical-align:middle}</style></head><body><h1>Cherry AI • Device pairing</h1><p>Private development gateway. Synthetic test messages only. No ledger or customer data.</p><label>Owner admin secret (your existing generated secret)<input id="secret" type="password" autocomplete="off" spellcheck="false" autocapitalize="off"></label><label>Test provider<select id="mode"><option value="auto">Automatic (current dev diagnostic route)</option><option value="cloudflare">Cloudflare only</option><option value="groq">Groq only (diagnostic)</option></select></label><button id="pair">Create one-time pairing code</button><button id="list">List paired devices</button><button id="diag">Check Groq connection (no inference)</button><button id="usage">View Cloudflare quota</button><button id="groqUsage">View Groq quota</button><button id="fallbackStatus">View fallback test result</button>__C1D_CONTROLS__<p id="status" role="status"></p><pre id="code" hidden></pre><button id="copy" hidden>Copy pairing code</button><div id="devices"></div><p>Pairing expires in five minutes. A new code replaces an unused code. Clear/re-pair only after revoking the old test device. For Groq mode, enable Groq consent in the Android probe.</p><script src="/owner.js"></script></body></html>';
 const script = `"use strict";
 const el=id=>document.getElementById(id);
 const status=el("status"),code=el("code"),copy=el("copy"),devices=el("devices"),secret=el("secret");
@@ -17,8 +17,8 @@ async function call(path,body){
  return r.json();
 }
 let busy=false;
-async function run(fn){if(busy)return;busy=true;el("pair").disabled=true;el("list").disabled=true;el("diag").disabled=true;el("usage").disabled=true;el("groqUsage").disabled=true;el("fallbackStatus").disabled=true;if(el("c1d"))el("c1d").disabled=true;
- try{status.textContent="Working…";await fn();}catch(e){status.textContent=e.message;}finally{busy=false;el("pair").disabled=false;el("list").disabled=false;el("diag").disabled=false;el("usage").disabled=false;el("groqUsage").disabled=false;el("fallbackStatus").disabled=false;if(el("c1d"))el("c1d").disabled=false;}}
+async function run(fn){if(busy)return;busy=true;el("pair").disabled=true;el("list").disabled=true;el("diag").disabled=true;el("usage").disabled=true;el("groqUsage").disabled=true;el("fallbackStatus").disabled=true;if(el("c1d-quality"))el("c1d-quality").disabled=true;
+ try{status.textContent="Working…";await fn();}catch(e){status.textContent=e.message;}finally{busy=false;el("pair").disabled=false;el("list").disabled=false;el("diag").disabled=false;el("usage").disabled=false;el("groqUsage").disabled=false;el("fallbackStatus").disabled=false;if(el("c1d-quality"))el("c1d-quality").disabled=false;}}
 el("pair").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();
  const mode=el("mode").value;
@@ -74,81 +74,80 @@ el("list").onclick=()=>run(async()=>{
  status.textContent=r.devices.length+" paired device(s). Re-enter owner secret before revoking.";
 });
 
-const c1d=el("c1d"),c1dConfirm=el("c1d-confirm"),c1dResume=el("c1d-resume"),c1dPlan=el("c1d-plan"),c1dStart=el("c1d-start"),c1dCancel=el("c1d-cancel"),c1dStop=el("c1d-stop"),c1dResults=el("c1d-results"),c1dCopy=el("c1d-copy");
-let c1dAbort=null,c1dReport="",c1dNext=0;
-function readC1dCursor(){const raw=c1dResume.value;const n=Number(raw);return /^(0|[1-9][0-9]?)$/.test(raw)&&Number.isSafeInteger(n)&&n>=0&&n<30?n:null;}
-function updateC1dPlan(){const n=readC1dCursor();c1dStart.disabled=n===null;c1dPlan.textContent=n===null?"Enter a whole number 0–29.":(30-n)+" attempts from trial "+(n+1)+"/30. "+(n?"Earlier recorded trials, including confirmed length-limited answers, are skipped using your saved report.":"Fresh full pilot.");c1dStart.textContent=n===null?"Confirm and start":"Confirm and start "+(30-n)+" attempts";}
-
-function acceptC1dLine(line){
+const c1dQuality=el("c1d-quality"),qualityConfirm=el("c1d-quality-confirm"),qualityAck=el("c1d-quality-ack"),qualityStart=el("c1d-quality-start"),qualityCancel=el("c1d-quality-cancel"),qualityStop=el("c1d-quality-stop"),qualityResults=el("c1d-quality-results"),qualityCopy=el("c1d-quality-copy");
+let qualityAbort=null,qualityReport="";
+function updateQualityAck(){if(qualityStart)qualityStart.disabled=!qualityAck.checked;}
+function acceptQualityLine(line){
  if(!line)return;
- let item;try{item=JSON.parse(line);}catch{status.textContent="Invalid C1d result stream.";return;}
- c1dReport+=JSON.stringify(item)+"\\n";
- c1dResults.textContent=c1dReport;
- if(item.type==="progress")status.textContent="C1d trial "+(Number.isInteger(item.ordinal)?item.ordinal+1:"?")+"/30 — "+item.provider+" / "+item.caseId+" / "+item.condition;
- else if(item.type==="trial"){if(item.recorded===true&&item.ordinal===c1dNext)c1dNext++;status.textContent="C1d "+item.provider+" "+item.caseId+" / "+item.condition+": "+item.status+(item.code?" ("+item.code+")":"")+(item.timeoutPhase?" ["+item.timeoutPhase+"]":"");}
- else if(item.type==="start")status.textContent="C1d started: "+(item.plannedTrials??item.totalTrials)+" synthetic provider attempts.";
- else if(item.type==="complete")status.textContent="C1d batch finished: "+item.summary.recordedTrials+"/"+item.summary.plannedTrials+" recorded; "+item.summary.completedTrials+" complete, "+item.summary.lengthLimitedTrials+" length-limited. Copy report.";
- else if(item.type==="error")status.textContent="C1d stopped safely: "+item.code+". Copy partial report. Next resume value: "+c1dNext+" (count consecutive recorded trials, not just complete answers).";
+ let item;try{item=JSON.parse(line);}catch{status.textContent="Invalid six-cell result stream.";return;}
+ qualityReport+=JSON.stringify(item)+"\\n";
+ qualityResults.textContent=qualityReport;
+ if(item.type==="start")status.textContent="Six-cell study started: shared completion ceiling "+item.commonCap+" tokens; up to six attempts, no retry or fallback.";
+ else if(item.type==="progress")status.textContent="Trial "+(Number.isInteger(item.ordinal)?item.ordinal+1:"?")+"/6 — "+item.provider+" / "+item.caseId+" / "+item.condition;
+ else if(item.type==="trial")status.textContent=item.provider+" / "+item.condition+": "+item.status+(item.code?" ("+item.code+")":"")+(item.timeoutPhase?" ["+item.timeoutPhase+"]":"");
+ else if(item.type==="complete")status.textContent="Study finished: "+item.summary.completedTrials+"/6 complete; "+item.summary.lengthLimitedTrials+" length-limited. Copy the report for review.";
+ else if(item.type==="error")status.textContent="Study stopped safely: "+item.code+". No automatic retry. Copy the partial report.";
 }
-if(c1d){
+if(c1dQuality){
  status.textContent="Owner controls ready. No model calls have been made.";
- c1d.onclick=()=>{
-  if(busy||c1dAbort)return;
-  c1dConfirm.hidden=false;updateC1dPlan();
-  status.textContent="Review the selected synthetic pilot, then choose Confirm and start. No provider calls have been made by opening this panel.";
+ c1dQuality.onclick=()=>{
+  if(busy||qualityAbort)return;
+  qualityAck.checked=false;updateQualityAck();qualityConfirm.hidden=false;
+  status.textContent="Review the six fixed trials and quota notice. Opening this panel makes no provider calls.";
  };
 }
-if(c1dResume)c1dResume.oninput=updateC1dPlan;
-if(c1dCancel)c1dCancel.onclick=()=>{
- if(busy||c1dAbort)return;
- c1dConfirm.hidden=true;
- status.textContent="C1d cancelled. No provider calls were made.";
+if(qualityAck)qualityAck.onchange=updateQualityAck;
+if(qualityCancel)qualityCancel.onclick=()=>{
+ if(busy||qualityAbort)return;
+ qualityConfirm.hidden=true;qualityAck.checked=false;updateQualityAck();
+ status.textContent="Six-cell study cancelled. No provider calls were made.";
 };
-if(c1dStart)c1dStart.onclick=async()=>{
- if(busy||c1dAbort||c1dConfirm.hidden)return;
- const resumeFrom=readC1dCursor();
- if(resumeFrom===null){updateC1dPlan();return;}
+if(qualityStart)qualityStart.onclick=async()=>{
+ if(busy||qualityAbort||qualityConfirm.hidden)return;
+ if(!qualityAck.checked){status.textContent="Acknowledge the possible use of up to six free quota attempts first.";return;}
  const key=secret.value;
  if(!key){status.textContent="Enter your owner admin secret first.";return;}
  if(!/^[\x21-\x7e]{16,256}$/.test(key)){status.textContent="Owner secret format is invalid.";return;}
  secret.value="";
- c1dConfirm.hidden=true;
- busy=true;for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=true;
- c1dAbort=new AbortController();c1d.disabled=true;c1dStart.disabled=true;c1dCancel.disabled=true;c1dStop.hidden=false;c1dResults.hidden=false;c1dCopy.hidden=true;c1dNext=resumeFrom;if(resumeFrom===0)c1dReport="";
- c1dResults.textContent=c1dReport||"Starting C1d synthetic pilot…";
- status.textContent="Starting "+(30-resumeFrom)+" attempts…";
+ qualityConfirm.hidden=true;busy=true;
+ for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=true;
+ qualityAbort=new AbortController();c1dQuality.disabled=true;qualityStart.disabled=true;qualityCancel.disabled=true;
+ qualityStop.hidden=false;qualityResults.hidden=false;qualityCopy.hidden=true;qualityReport="";
+ qualityResults.textContent="Starting six-cell matched quality test…";
+ status.textContent="Starting the fixed six-cell study…";
  try{
-  const r=await fetch("/v1/c1d-eval",{method:"POST",credentials:"omit",cache:"no-store",redirect:"error",signal:c1dAbort.signal,
+  const r=await fetch("/v1/c1d-quality-eval",{method:"POST",credentials:"omit",cache:"no-store",redirect:"error",signal:qualityAbort.signal,
    headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-   body:JSON.stringify({suite:"synthetic-paired-pilot-v1",resumeFrom})});
-  if(!r.ok){let code="request_rejected";try{code=(await r.json()).error??code;}catch{}throw new Error("C1d request rejected: "+code);}
-  if(!r.body)throw new Error("C1d result stream unavailable.");
+   body:JSON.stringify({suite:"synthetic-quality-long-v2",confirmation:"CONFIRM_SIX_MATCHED_QUALITY_TRIALS"})});
+  if(!r.ok){let code="request_rejected";try{code=(await r.json()).error??code;}catch{}throw new Error("Six-cell study request rejected: "+code);}
+  if(!r.body)throw new Error("Six-cell result stream unavailable.");
   const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
   while(true){
    const part=await reader.read();if(part.done)break;
    buffer+=decoder.decode(part.value,{stream:true});
    const lines=buffer.split("\\n");buffer=lines.pop();
-   for(const line of lines)acceptC1dLine(line);
+   for(const line of lines)acceptQualityLine(line);
   }
-  buffer+=decoder.decode();if(buffer.trim())acceptC1dLine(buffer);
-  c1dCopy.hidden=!c1dReport;
+  buffer+=decoder.decode();if(buffer.trim())acceptQualityLine(buffer);
+  qualityCopy.hidden=!qualityReport;
  }catch(e){
-  if(e.name==="AbortError")status.textContent="C1d stopped by owner. Completed trial results remain on this page.";
+  if(e.name==="AbortError")status.textContent="Six-cell study stopped by owner. Completed trial results remain on this page.";
   else status.textContent=e.message;
  }finally{
-  c1dAbort=null;busy=false;for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=false;c1d.disabled=false;c1dStart.disabled=false;c1dCancel.disabled=false;c1dConfirm.hidden=true;c1dStop.hidden=true;c1dCopy.hidden=!c1dReport;
+  qualityAbort=null;busy=false;for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=false;
+  c1dQuality.disabled=false;qualityStart.disabled=!qualityAck.checked;qualityCancel.disabled=false;qualityConfirm.hidden=true;qualityStop.hidden=true;qualityCopy.hidden=!qualityReport;
  }
 };
-if(c1dStop)c1dStop.onclick=()=>c1dAbort?.abort();
-if(c1dCopy)c1dCopy.onclick=async()=>{try{await navigator.clipboard.writeText(c1dReport);status.textContent="C1d report copied.";}catch{status.textContent="Clipboard unavailable; select the report text manually."; }};
-window.addEventListener("pagehide",()=>{secret.value="";clearCode();devices.replaceChildren();c1dAbort?.abort();c1dReport="";if(c1dResults)c1dResults.textContent="";});
+if(qualityStop)qualityStop.onclick=()=>qualityAbort?.abort();
+if(qualityCopy)qualityCopy.onclick=async()=>{try{await navigator.clipboard.writeText(qualityReport);status.textContent="Six-cell report copied.";}catch{status.textContent="Clipboard unavailable; select the report text manually."; }};
+window.addEventListener("pagehide",()=>{secret.value="";clearCode();devices.replaceChildren();qualityAbort?.abort();qualityReport="";if(qualityResults)qualityResults.textContent="";});
 
 `;
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
-export function ownerPage(request,{c1dEnabled=false}={}){
+export function ownerPage(request,{c1dQualityEnabled=false}={}){
  const url=new URL(request.url);
  if(request.method!=="GET")return null;
- if(url.pathname==="/owner")return new Response(html.replace("__C1D_CONTROLS__",c1dEnabled?"<div id=\"c1d-controls\"><button id=\"c1d\" type=\"button\">Run C1d synthetic pilot (30 attempts)</button><section id=\"c1d-confirm\" class=\"confirm-panel\" hidden role=\"group\" aria-label=\"Confirm synthetic pilot\"><p>Fixed suite: 5 cases, 3 conditions, 2 providers. No private or ledger data is sent. Quota is used only after confirmation.</p><label>Earlier consecutive recorded trials (complete or confirmed length-limited; 0 = fresh)<input id=\"c1d-resume\" type=\"number\" min=\"0\" max=\"29\" step=\"1\" value=\"0\" inputmode=\"numeric\"></label><p id=\"c1d-plan\" role=\"status\"></p><button id=\"c1d-start\" type=\"button\">Confirm and start 30 attempts</button><button id=\"c1d-cancel\" type=\"button\">Cancel</button></section><button id=\"c1d-stop\" type=\"button\" hidden>Stop C1d</button><button id=\"c1d-copy\" type=\"button\" hidden>Copy C1d report</button><pre id=\"c1d-results\" hidden></pre></div>":""),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+ if(url.pathname==="/owner")return new Response(html.replace("__C1D_CONTROLS__",c1dQualityEnabled?"<div id=\"c1d-quality-controls\"><button id=\"c1d-quality\" type=\"button\">Review six-cell matched quality test</button><section id=\"c1d-quality-confirm\" class=\"confirm-panel\" hidden role=\"group\" aria-label=\"Confirm six-cell matched quality test\"><p>Fixed synthetic case: long-01. Six matched trials: baseline, curated and automatic conditions × Cloudflare Workers AI and Groq. One shared quota-feasible completion ceiling is chosen before the first call.</p><p>Maximum six provider attempts. No automatic retry, fallback or extra model call. If preflight or a trial fails, the study stops safely. Free quota may be used. No customer or ledger data is sent.</p><label><input id=\"c1d-quality-ack\" type=\"checkbox\"> I understand and authorize up to six synthetic provider attempts using available free quota.</label><p id=\"c1d-quality-confirm-note\" role=\"status\">No provider calls have been made.</p><button id=\"c1d-quality-start\" type=\"button\" disabled>Confirm and start six trials</button><button id=\"c1d-quality-cancel\" type=\"button\">Cancel</button></section><button id=\"c1d-quality-stop\" type=\"button\" hidden>Stop study</button><button id=\"c1d-quality-copy\" type=\"button\" hidden>Copy study report</button><pre id=\"c1d-quality-results\" hidden></pre></div>":"",{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
  if(url.pathname==="/owner.js")return new Response(script,{headers:{...headers,"Content-Type":"application/javascript; charset=utf-8"}});
  return null;
 }

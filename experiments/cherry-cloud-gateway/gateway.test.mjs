@@ -1,4 +1,5 @@
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import gateway,{createHandler,providers,checkGroqModel,accountUsageReader,groqRateHeaders} from "./gateway.mjs";
 import {ownerPage} from "./owner.mjs";
@@ -26,12 +27,12 @@ async function fixture(open=async()=>ok(),enabled=true,opts={}){
 }
 const events=async r=>(await r.text()).split("\n").filter(s=>s.startsWith("data: ")).map(s=>JSON.parse(s.slice(6)));
 
-test("C1d evaluation is owner-authenticated, exact-suite only and disabled unless injected",async()=>{
+test("legacy 30-cell C1d endpoint is owner-authenticated and disabled unless separately injected",async()=>{
  const disabled=await fixture();
  assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},disabled.admin)).status,503);
  assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},randomSecret())).status,401);
  let called=0;const cursors=[];
- const enabled=await fixture(undefined,true,{runC1dEvaluation:({onClose,resumeFrom})=>{
+ const enabled=await fixture(undefined,true,{runLegacyC1dEvaluation:({onClose,resumeFrom})=>{
   called++;cursors.push(resumeFrom);
   return new Response(new ReadableStream({cancel(){onClose();}}),{
    headers:{"Content-Type":"application/x-ndjson; charset=utf-8","Cache-Control":"no-store"}
@@ -39,15 +40,48 @@ test("C1d evaluation is owner-authenticated, exact-suite only and disabled unles
  }});
  assert.equal((await enabled.send("c1d-eval",{suite:"other"},enabled.admin)).status,400);
  for(const resumeFrom of [-1,30,1.5,"3",null])assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1",resumeFrom},enabled.admin)).status,400);
- assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1",resumeFrom:3,prompt:"arbitrary"},enabled.admin)).status,400);assert.equal(called,0);
+ assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1",resumeFrom:3,prompt:"arbitrary"},enabled.admin)).status,400);
+ assert.equal(called,0);
  const response=await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},enabled.admin);
  assert.equal(response.status,200);assert.equal(called,1);
- assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},enabled.admin)).status,409);
  assert.equal((await enabled.chat()).status,409);
  await response.body.cancel();
  const resumed=await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1",resumeFrom:3},enabled.admin);
  assert.equal(resumed.status,200);assert.deepEqual(cursors,[0,3]);await resumed.body.cancel();
 });
+
+test("six-cell quality endpoint requires owner auth, exact suite and acknowledgement, and holds a single-run lock",async()=>{
+ const payload={suite:"synthetic-quality-long-v2",confirmation:"CONFIRM_SIX_MATCHED_QUALITY_TRIALS"};
+ const disabled=await fixture();
+ assert.equal((await disabled.send("c1d-quality-eval",payload,disabled.admin)).status,503);
+ assert.equal((await disabled.send("c1d-quality-eval",payload,randomSecret())).status,401);
+ let called=0,closed=0;
+ const enabled=await fixture(undefined,true,{runC1dQualityEvaluation:({onClose,gate,open})=>{
+  called++;assert.ok(gate);assert.equal(typeof open,"function");
+  return new Response(new ReadableStream({cancel(){closed++;onClose();}}),{
+   headers:{"Content-Type":"application/x-ndjson; charset=utf-8","Cache-Control":"no-store"}
+  });
+ }});
+ for(const invalid of [
+  {suite:"other",confirmation:payload.confirmation},
+  {suite:payload.suite},
+  {suite:payload.suite,confirmation:"wrong"},
+  {...payload,prompt:"arbitrary"},
+  {...payload,provider:"groq"},
+  {...payload,maxTokens:8192}
+ ])assert.equal((await enabled.send("c1d-quality-eval",invalid,enabled.admin)).status,400);
+ assert.equal(called,0);
+ const response=await enabled.send("c1d-quality-eval",payload,enabled.admin);
+ assert.equal(response.status,200);assert.equal(called,1);
+ assert.equal((await enabled.send("c1d-quality-eval",payload,enabled.admin)).status,409);
+ assert.equal((await enabled.chat()).status,409);
+ assert.equal((await enabled.send("devices",{},enabled.admin)).status,409);
+ await response.body.cancel();
+ assert.equal(closed,1);
+ const next=await enabled.send("c1d-quality-eval",payload,enabled.admin);
+ assert.equal(next.status,200);assert.equal(called,2);await next.body.cancel();
+});
+
 test("disabled and unknown paths never invoke provider",async()=>{
  const f=await fixture(undefined,false);assert.equal((await f.chat()).status,503);assert.deepEqual(f.calls,[]);
  const g=await fixture();assert.equal((await g.send("unknown",{})).status,404);assert.deepEqual(g.calls,[]);
@@ -157,16 +191,41 @@ test("owner policy blocks fallback before attempting it, preserving upstream err
  }
 });
 
-test("C1d owner control is absent by default and only rendered when explicitly enabled",async()=>{
+test("six-cell owner control uses only its dedicated flag; legacy 30-cell control is never rendered",async()=>{
  const off=ownerPage(new Request("https://dev.example/owner"));
- assert.equal((await off.text()).includes("Run C1d synthetic pilot"),false);
- const on=ownerPage(new Request("https://dev.example/owner"),{c1dEnabled:true});
+ assert.equal((await off.text()).includes("six-cell matched quality test"),false);
+ const on=ownerPage(new Request("https://dev.example/owner"),{c1dQualityEnabled:true});
  const html=await on.text();
- assert.ok(html.includes("Run C1d synthetic pilot (30 attempts)"));
+ assert.ok(html.includes("Review six-cell matched quality test"));
+ assert.ok(html.includes("Maximum six provider attempts"));
+ assert.equal(html.includes("Run C1d synthetic pilot (30 attempts)"),false);
  const script=await ownerPage(new Request("https://dev.example/owner.js")).text();
- assert.ok(script.includes("/v1/c1d-eval"));
+ assert.ok(script.includes("/v1/c1d-quality-eval"));
+ assert.ok(!script.includes("/v1/c1d-eval"));
  assert.ok(!script.includes("localStorage")&&!script.includes("sessionStorage"));
 });
+
+test("Worker owner page ignores the former C1D_EVAL_ENABLED variable",async()=>{
+ const env={DEV_GATEWAY_ENABLED:"true",FREE_ACCOUNTS_CONFIRMED:"true",GATEWAY_STATE:{}};
+ const legacy=await gateway.fetch(new Request("https://dev.example/owner"),{...env,C1D_EVAL_ENABLED:"true"});
+ const legacyHtml=await legacy.text();
+ assert.equal(legacyHtml.includes("six-cell matched quality test"),false);
+ assert.equal(legacyHtml.includes("Run C1d synthetic pilot"),false);
+ const enabled=await gateway.fetch(new Request("https://dev.example/owner"),{...env,C1D_QUALITY_EVAL_ENABLED:"true"});
+ const enabledHtml=await enabled.text();
+ assert.ok(enabledHtml.includes("Review six-cell matched quality test"));
+ assert.equal(enabledHtml.includes("Run C1d synthetic pilot"),false);
+});
+
+test("both Wrangler configs keep legacy and six-cell live evaluation flags disabled",()=>{
+ for(const path of ["./wrangler.toml","./wrangler.c1d-dev.toml"]){
+  const source=readFileSync(new URL(path,import.meta.url),"utf8");
+  assert.match(source,/C1D_LEGACY_EVAL_ENABLED\s*=\s*"false"/);
+  assert.match(source,/C1D_QUALITY_EVAL_ENABLED\s*=\s*"false"/);
+  assert.doesNotMatch(source,/C1D_EVAL_ENABLED\s*=/);
+ }
+});
+
 test("static owner page has no credentials and remains behind gateway enable flags",async()=>{
  const req=new Request("https://dev.example/owner");
  const page=ownerPage(req);assert.equal(page.headers.get("Cache-Control"),"no-store");

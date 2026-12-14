@@ -13,6 +13,18 @@ async function post(path,body,token){
 const bad=await post("/v1/pairing",{secondaryAllowed:true},"0".repeat(64));
 assert.equal(bad.status,401,"wrong owner credential must be rejected");
 
+const ownerPage=await fetch(base+"/owner");
+assert.equal(ownerPage.status,200,"owner page remains available on the private dev endpoint");
+const ownerHtml=await ownerPage.text();
+assert.equal(ownerHtml.includes("Review six-cell matched quality test"),false,"six-cell control stays hidden while its feature flag is off");
+assert.equal(ownerHtml.includes("Run C1d synthetic pilot"),false,"legacy 30-cell control is never the default");
+const legacyStudy=await post("/v1/c1d-eval",{suite:"synthetic-paired-pilot-v1"},admin);
+assert.equal(legacyStudy.status,503,"legacy 30-cell runner remains disabled");
+const qualityStudy=await post("/v1/c1d-quality-eval",{
+  suite:"synthetic-quality-long-v2",confirmation:"CONFIRM_SIX_MATCHED_QUALITY_TRIALS"
+},admin);
+assert.equal(qualityStudy.status,503,"six-cell runner remains disabled until separate owner-approved activation");
+
 const created=await post("/v1/pairing",{secondaryAllowed:true},admin);
 assert.equal(created.status,200,"owner can create one-time pairing");
 const pairBody=await created.json();

@@ -160,6 +160,7 @@ function preflightProvider(snapshotInput,provider,estimates){
 // Fixed six-cell matched follow-up; no public cap, prompt or skill override.
 // The existing v1 pilot remains a historical diagnostic, not the quality default.
 export const C1D_QUALITY_SUITE_ID="synthetic-quality-long-v2";
+export const C1D_QUALITY_CONFIRMATION="CONFIRM_SIX_MATCHED_QUALITY_TRIALS";
 const QUALITY_MIN=2048,QUALITY_MAX=4096;
 export function buildC1dQualityTrials(cap){
   check(Number.isSafeInteger(cap)&&cap>=QUALITY_MIN&&cap<=QUALITY_MAX,"invalid_request");
@@ -496,6 +497,38 @@ export function createC1dEvaluationResponse({request,gate,open,readCloudflareUsa
         try{controller.enqueue(enc.encode(JSON.stringify(value)+"\n"));}catch{}
       };
       runC1dPilot({gate,open,readCloudflareUsage,resumeFrom,signal:abort.signal,onEvent:send})
+        .then(summary=>send({type:"complete",summary}))
+        .catch(e=>send({type:"error",code:e instanceof ProtocolError?e.code:"state_unavailable"}))
+        .finally(()=>{finalize();try{controller.close();}catch{}});
+    },
+    cancel(){abort.abort();}
+  });
+  return new Response(stream,{headers});
+}
+
+export function createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose=()=>{},clock=()=>Date.now(),sleep=delay,wait=bounded}){
+  const abort=new AbortController();
+  const headers={
+    "Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
+    "Referrer-Policy":"no-referrer","Content-Type":"application/x-ndjson; charset=utf-8"
+  };
+  let finished=false;
+  const relay=()=>abort.abort();
+  const finalize=()=>{
+    if(finished)return;
+    finished=true;
+    request.signal.removeEventListener("abort",relay);
+    onClose();
+  };
+  request.signal.addEventListener("abort",relay,{once:true});
+  if(request.signal.aborted)abort.abort();
+  const stream=new ReadableStream({
+    start(controller){
+      const send=value=>{
+        if(finished)return;
+        try{controller.enqueue(enc.encode(JSON.stringify(value)+"\\n"));}catch{}
+      };
+      runC1dQualityPilot({gate,open,readCloudflareUsage,signal:abort.signal,onEvent:send,clock,sleep,wait})
         .then(summary=>send({type:"complete",summary}))
         .catch(e=>send({type:"error",code:e instanceof ProtocolError?e.code:"state_unavailable"}))
         .finally(()=>{finalize();try{controller.close();}catch{}});

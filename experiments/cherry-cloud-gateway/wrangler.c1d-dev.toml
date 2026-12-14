@@ -3,7 +3,7 @@
 # CI only validates this file with wrangler deploy --dry-run.
 #
 # Preserve the existing public dev endpoint, keep preview/version URLs disabled,
-# retain dashboard-managed non-secret vars, and explicitly keep C1d OFF.
+# retain dashboard-managed non-secret vars, and explicitly keep both C1d study routes OFF.
 name = "cherry-ai-gateway-dev"
 main = "gateway.mjs"
 compatibility_date = "2026-12-13"
@@ -15,7 +15,8 @@ usage_model = "standard"
 [vars]
 DEV_GATEWAY_ENABLED = "true"
 FREE_ACCOUNTS_CONFIRMED = "true"
-C1D_EVAL_ENABLED = "false"
+C1D_LEGACY_EVAL_ENABLED = "false"
+C1D_QUALITY_EVAL_ENABLED = "false"
 
 [ai]
 binding = "AI"

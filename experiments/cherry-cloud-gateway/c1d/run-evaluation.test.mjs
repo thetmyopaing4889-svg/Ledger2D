@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {buildC1dTrial,buildC1dTrials,estimateC1dBatch,preflightC1dBatch,runC1dPilot,c1dTimeoutPolicy,validateC1dCursor,selectC1dTrials,buildC1dQualityTrials,planC1dQualityBatch,runC1dQualityPilot,C1D_QUALITY_SUITE_ID} from "./run-evaluation.mjs";
+import {buildC1dTrial,buildC1dTrials,estimateC1dBatch,preflightC1dBatch,runC1dPilot,c1dTimeoutPolicy,validateC1dCursor,selectC1dTrials,buildC1dQualityTrials,planC1dQualityBatch,runC1dQualityPilot,C1D_QUALITY_SUITE_ID,createC1dQualityEvaluationResponse} from "./run-evaluation.mjs";
 import {C1D_CASES,C1D_CONDITIONS,C1D_PROVIDERS,C1D_SUITE_ID} from "./suite.mjs";
 import {MODELS,ProtocolError} from "../protocol.mjs";
 import {SecurityGate,LIMITS,LEASE_MS,reserveEstimateForPayload} from "../security.mjs";
@@ -421,4 +421,20 @@ test("quality pilot records length limitation without replay, while uncertain fa
  await assert.rejects(()=>runC1dQualityPilot({gate:bad.gate,clock:bad.clock,sleep:bad.sleep,readCloudflareUsage:testUsage,
   open:async()=>{attempts++;throw new ProtocolError("upstream_transport_unknown");}}),e=>e.code==="upstream_transport_unknown");
  assert.equal(attempts,1);assert.equal(bad.state().devices.length,0);assert.ok(bad.state().lease);
+});
+
+test("six-cell evaluation response streams all six synthetic results and releases the owner lock",async()=>{
+ const f=qualityGateFixture();let closed=0;
+ const request=new Request("https://gateway.test/v1/c1d-quality-eval",{method:"POST"});
+ const response=createC1dQualityEvaluationResponse({request,gate:f.gate,open:async()=>mockStream(),
+  readCloudflareUsage:testUsage,onClose:()=>closed++,clock:f.clock,sleep:f.sleep});
+ assert.equal(response.status,200);
+ assert.match(response.headers.get("Content-Type"),/application\/x-ndjson/);
+ const rows=(await response.text()).trim().split("\n").map(line=>JSON.parse(line));
+ assert.equal(rows[0].type,"start");assert.equal(rows[0].suite,C1D_QUALITY_SUITE_ID);
+ assert.equal(rows.filter(row=>row.type==="trial").length,6);
+ assert.equal(rows.at(-1).type,"complete");
+ assert.equal(rows.at(-1).summary.completedTrials,6);
+ assert.equal(f.state().attempts.length,6);assert.equal(f.state().devices.length,0);
+ assert.equal(closed,1);
 });

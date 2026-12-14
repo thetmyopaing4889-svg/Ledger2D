@@ -6,7 +6,8 @@ workers_dev = false
 [vars]
 DEV_GATEWAY_ENABLED = "false"
 FREE_ACCOUNTS_CONFIRMED = "false"
-C1D_EVAL_ENABLED = "false"
+C1D_LEGACY_EVAL_ENABLED = "false"
+C1D_QUALITY_EVAL_ENABLED = "false"
 
 [ai]
 binding = "AI"

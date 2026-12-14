@@ -28,8 +28,15 @@ Status: offline suite and owner-authenticated runner implemented; live inference
 - No model-as-judge. Use rubric.md for manual scoring.
 
 ## Gate
-C1d remains disabled in the default local configuration (C1D_EVAL_ENABLED=false) and is not deployed by CI. The existing development Worker must be explicitly updated and enabled before the owner can run it from /owner. This pilot does not authorize Android product integration or Gate D feature-knowledge extraction.
+The historical 30-cell v1 matrix is retained for offline regression and traceability only. Both C1D_LEGACY_EVAL_ENABLED and C1D_QUALITY_EVAL_ENABLED are false in the checked-in Wrangler configurations. Neither route is enabled or deployed by CI. The owner page does not show the legacy 30-cell control. This pilot does not authorize Android product integration or Gate D feature-knowledge extraction.
 
 
 ## Owner control and activation boundary
-The owner-authenticated /v1/c1d-eval route and browser-only control are implemented in source, but the local default remains C1D_EVAL_ENABLED=false. The control is absent from /owner unless the deployment explicitly enables it. CI never deploys or calls providers. A later deployment decision is required before any live inference; the owner must enter the existing owner secret in the browser and confirm the 30-call batch.
+The legacy /v1/c1d-eval route is separately gated by C1D_LEGACY_EVAL_ENABLED and is not shown in the owner page. The next guarded study is the fixed synthetic-quality-long-v2 six-cell route at /v1/c1d-quality-eval. Its browser control appears only when C1D_QUALITY_EVAL_ENABLED is explicitly enabled; it requires the existing owner secret, a quota acknowledgement and a final confirmation. The request accepts only the exact suite and confirmation fields, with no arbitrary prompt/provider/cap/cursor overrides. CI never deploys or calls providers. Both flags remain false in checked-in configs; no live inference or deployment has been performed.
+
+
+## Six-cell matched quality follow-up (v2)
+- Fixed synthetic case long-01; baseline, curated and automatic conditions × Cloudflare Workers AI and Groq, at most six calls.
+- One shared feasible completion ceiling is selected before dispatch; the same cap and question are used across all six cells. No retries, fallback, hidden judge or automatic continuation.
+- The owner page requires an explicit quota acknowledgement and final confirmation. Any preflight failure stops before dispatch; a later uncertain trial stops the batch and preserves the conservative lease/reservation.
+- The route and UI are hidden/disabled unless C1D_QUALITY_EVAL_ENABLED is explicitly enabled. Enabling or deploying it is a separate owner-approved action. Do not run it from CI or as a page-load side effect.

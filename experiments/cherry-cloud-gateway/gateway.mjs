@@ -3,7 +3,7 @@
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback,EFFORT_ORDER} from "./protocol.mjs";
 import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
-import {createC1dEvaluationResponse,validateC1dCursor} from "./c1d/run-evaluation.mjs";
+import {createC1dEvaluationResponse,createC1dQualityEvaluationResponse,validateC1dCursor,C1D_QUALITY_SUITE_ID,C1D_QUALITY_CONFIRMATION} from "./c1d/run-evaluation.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
 const requireOk=(v,c)=>{if(!v)throw err(c);};
@@ -257,7 +257,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,runC1dEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
@@ -265,21 +265,30 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
   return async function handle(r){
     try{
       const path=new URL(r.url).pathname;
-      if(evaluationActive&&path!=="/v1/c1d-eval")throw err("busy");
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test","/v1/c1d-eval"].includes(path),"not_found");
+      if(evaluationActive&&path!=="/v1/c1d-eval"&&path!=="/v1/c1d-quality-eval")throw err("busy");
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test","/v1/c1d-eval","/v1/c1d-quality-eval"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
-      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"||path==="/v1/fallback-test"||path==="/v1/c1d-eval"){
+      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"||path==="/v1/fallback-test"||path==="/v1/c1d-eval"||path==="/v1/c1d-quality-eval"){
         requireOk(await equalSecret(ownerBearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
+        if(path==="/v1/c1d-quality-eval"){
+          fields(v,["suite","confirmation"]);
+          requireOk(v.suite===C1D_QUALITY_SUITE_ID&&v.confirmation===C1D_QUALITY_CONFIRMATION,"invalid_request");
+          requireOk(typeof runC1dQualityEvaluation==="function","disabled");
+          requireOk(!evaluationActive,"busy");
+          evaluationActive=true;
+          try{return await runC1dQualityEvaluation({request:r,gate,open,readCloudflareUsage,onClose:()=>{evaluationActive=false;}});}
+          catch(e){evaluationActive=false;throw e;}
+        }
         if(path==="/v1/c1d-eval"){
           fields(v,Object.hasOwn(v,"resumeFrom")?["suite","resumeFrom"]:["suite"]);
           requireOk(v.suite==="synthetic-paired-pilot-v1","invalid_request");
           const resumeFrom=validateC1dCursor(Object.hasOwn(v,"resumeFrom")?v.resumeFrom:0);
-          requireOk(typeof runC1dEvaluation==="function","disabled");
+          requireOk(typeof runLegacyC1dEvaluation==="function","disabled");
           requireOk(!evaluationActive,"busy");
           evaluationActive=true;
-          try{return await runC1dEvaluation({request:r,gate,open,resumeFrom,onClose:()=>{evaluationActive=false;}});}
+          try{return await runLegacyC1dEvaluation({request:r,gate,open,resumeFrom,onClose:()=>{evaluationActive=false;}});}
           catch(e){evaluationActive=false;throw e;}
         }
         if(path==="/v1/fallback-test"){
@@ -478,14 +487,15 @@ export class CherryGatewayState {
     });
     const gate=new SecurityGate(atomic),open=providers(env),readCloudflareUsage=accountUsageReader(env);
     this.handle=createHandler({gate,open,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,
-      runC1dEvaluation:env.C1D_EVAL_ENABLED==="true"?({request,gate,open,resumeFrom,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,resumeFrom,onClose}):null,
+      runLegacyC1dEvaluation:env.C1D_LEGACY_EVAL_ENABLED==="true"?({request,gate,open,resumeFrom,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,resumeFrom,onClose}):null,
+      runC1dQualityEvaluation:env.C1D_QUALITY_EVAL_ENABLED==="true"?({request,gate,open,readCloudflareUsage,onClose})=>createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
   }
   fetch(r){return this.handle(r);}
 }
 export default {fetch(r,env){
   if(env.DEV_GATEWAY_ENABLED!=="true"||env.FREE_ACCOUNTS_CONFIRMED!=="true"||!env.GATEWAY_STATE)return json({error:"disabled"},503);
-  const page=ownerPage(r,{c1dEnabled:env.C1D_EVAL_ENABLED==="true"});
+  const page=ownerPage(r,{c1dQualityEnabled:env.C1D_QUALITY_EVAL_ENABLED==="true"});
   if(page)return page;
   return env.GATEWAY_STATE.get(env.GATEWAY_STATE.idFromName("cherry-private-account-v1")).fetch(r);
 }};
