@@ -854,3 +854,14 @@ test("malformed server-prepared route policy is rejected before provider dispatc
  assert.deepEqual(f.calls,[]);
  assert.equal(f.state().attempts.length,0);
 });
+
+test("default Durable Object does not import or inject the optional C1e/C1f preparer",()=>{
+ const source=readFileSync(new URL("./gateway.mjs",import.meta.url),"utf8");
+ assert.equal(source.includes("./c1e/"),false);
+ assert.equal(source.includes("./c1f/"),false);
+ const start=source.indexOf("constructor(ctx,env)");
+ const end=source.indexOf("  fetch(r){this.handle",start);
+ assert.ok(start>=0&&end>start);
+ const constructor=source.slice(start,end);
+ assert.equal(constructor.includes("prepareRequest"),false);
+});
