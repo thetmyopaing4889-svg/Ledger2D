@@ -124,6 +124,16 @@ test("context router fixtures distinguish continuations from self-contained inst
     assert.ok(assembleSkillText(library,route.selectedIds).bytes<=SKILL_LIMITS.selectedBytes);
   }
 });
+
+test("verified-results selects Burmese concrete record summaries but not generic summaries",()=>{
+  const record=routeSkills("ဒီနမူနာမှတ်တမ်းကို အနှစ်ချုပ်ပေးပါ");
+  assert.ok(record.selectedIds.includes("verified-results"));
+  const generic=routeSkills("ဒီစာပိုဒ်ကို အနှစ်ချုပ်ပေးပါ");
+  assert.ok(!generic.selectedIds.includes("verified-results"));
+  const concept=routeSkills("အနှစ်ချုပ်ဆိုတာ ဘာလဲ");
+  assert.ok(!concept.selectedIds.includes("verified-results"));
+});
+
 test("report target-specific routing draft outcomes, not a release score",t=>{
   const results=[];
   for(const c of routing.cases){
