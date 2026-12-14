@@ -79,7 +79,7 @@ let c1dAbort=null,c1dReport="";
 function acceptC1dLine(line){
  if(!line)return;
  let item;try{item=JSON.parse(line);}catch{status.textContent="Invalid C1d result stream.";return;}
- c1dReport+=JSON.stringify(item)+"\n";
+ c1dReport+=JSON.stringify(item)+"\\n";
  c1dResults.textContent=c1dReport;
  if(item.type==="progress")status.textContent="C1d "+item.provider+": "+item.completed+"/"+item.total+" — "+item.caseId+" / "+item.condition;
  else if(item.type==="trial")status.textContent="C1d "+item.provider+" "+item.caseId+" / "+item.condition+": "+item.status+(item.code?" ("+item.code+")":"");
@@ -120,7 +120,7 @@ if(c1dStart)c1dStart.onclick=async()=>{
   while(true){
    const part=await reader.read();if(part.done)break;
    buffer+=decoder.decode(part.value,{stream:true});
-   const lines=buffer.split("\n");buffer=lines.pop();
+   const lines=buffer.split("\\n");buffer=lines.pop();
    for(const line of lines)acceptC1dLine(line);
   }
   buffer+=decoder.decode();if(buffer.trim())acceptC1dLine(buffer);
