@@ -786,3 +786,71 @@ test("post-output idle timeout stays bounded and retains lease",async()=>{
  assert.equal(e.at(-1).code,"upstream_timeout");assert.equal(e.at(-1).partial,true);
  assert.deepEqual(f.calls,["cloudflare"]);assert.ok(f.state().lease);
 });
+
+function preparedWithRoute(request,routePolicy){
+ return {mode:"fixed",request,payloads:{
+  cloudflare:buildPayload("cloudflare",request),groq:buildPayload("groq",request)
+ },routePolicy};
+}
+
+test("optional server-prepared task role dispatches directly to Groq without a Gemma request",async()=>{
+ const f=await fixture(async()=>ok(),true,{
+  prepareRequest:async request=>preparedWithRoute(request,{preferredProvider:"groq",allowAlternate:true})
+ });
+ const e=await events(await f.chat());
+ assert.equal(e.at(-1).status,"complete");
+ assert.equal(e.at(-1).provider,"groq");
+ assert.deepEqual(f.calls,["groq"]);
+ assert.deepEqual(f.state().attempts.map(x=>x.provider),["groq"]);
+ assert.equal(f.state().lease,null);
+});
+
+test("Groq safe pre-output failure falls back once to Cloudflare with its own reservation",async()=>{
+ const f=await fixture(async provider=>{
+  if(provider==="groq")throw new ProtocolError("upstream_unavailable");
+  return ok();
+ },true,{prepareRequest:async request=>preparedWithRoute(request,{preferredProvider:"groq",allowAlternate:true})});
+ const e=await events(await f.chat());
+ assert.equal(e.at(-1).status,"complete");
+ assert.equal(e.at(-1).provider,"cloudflare");
+ assert.deepEqual(f.calls,["groq","cloudflare"]);
+ assert.deepEqual(f.state().attempts.map(x=>x.provider),["groq","cloudflare"]);
+ assert.equal(f.state().lease,null);
+});
+
+test("ambiguous Groq 429 does not trigger reciprocal fallback",async()=>{
+ const f=await fixture(async provider=>{
+  if(provider==="groq")throw new ProtocolError("rate_limited");
+  return ok();
+ },true,{prepareRequest:async request=>preparedWithRoute(request,{preferredProvider:"groq",allowAlternate:true})});
+ const e=await events(await f.chat());
+ assert.equal(e.at(-1).type,"error");
+ assert.equal(e.at(-1).code,"rate_limited");
+ assert.deepEqual(f.calls,["groq"]);
+ assert.equal(f.state().lease,null);
+});
+
+test("Groq partial visible output never triggers reciprocal fallback",async()=>{
+ const f=await fixture(async provider=>{
+  if(provider==="groq")return stream(frame("partial")+ "data: "+JSON.stringify({error:"private upstream"})+"\\n\\n");
+  return ok();
+ },true,{prepareRequest:async request=>preparedWithRoute(request,{preferredProvider:"groq",allowAlternate:true})});
+ const e=await events(await f.chat());
+ assert.equal(e.at(-1).type,"error");
+ assert.equal(e.at(-1).partial,true);
+ assert.deepEqual(f.calls,["groq"]);
+ assert.equal(f.state().lease,null);
+ assert.equal(JSON.stringify(e).includes("private upstream"),false);
+});
+
+test("malformed server-prepared route policy is rejected before provider dispatch",async()=>{
+ const f=await fixture(undefined,true,{
+  prepareRequest:async request=>({...preparedWithRoute(request,{preferredProvider:"groq",allowAlternate:true}),routePolicy:{
+   preferredProvider:"groq",allowAlternate:true,provider:"groq"
+  }})
+ });
+ const response=await f.chat();
+ assert.equal(response.status,400);
+ assert.deepEqual(f.calls,[]);
+ assert.equal(f.state().attempts.length,0);
+});
