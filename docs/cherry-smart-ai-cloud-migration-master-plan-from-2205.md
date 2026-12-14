@@ -356,3 +356,47 @@ This is a narrowly scoped correction inside C1, not a new product gate or a chan
 - Keep C1e/C1f optional and inactive in the default Worker; keep v19 as the active rollback/known-good deployment. Preserve existing configs and three generic skills.
 - Accept C1f.1 only after the full offline contract suite, Wrangler dry-runs, local Workers/SQLite smoke and isolated Android cloud-probe checks pass on the exact branch head, followed by a source-level review proving the default Worker and protected product paths remain unchanged. Offline success is not live acceptance.
 - After acceptance, prepare a separate Dev rollout review for explicit owner approval; do not deploy implicitly. Then proceed to C2 physical-phone lifecycle/security verification under the adopted settings. Gate D still requires separate owner discussion and explicit approval.
+
+
+#### C1f.1 implementation and validation receipt — 2026-12-14
+Implemented on code head 3353abbfd2d996437346b67ac5b2e2cdcca26e0d:
+- C1f role preparation now uses the existing C1c Quality Bridge/Envelope by default; it no longer calls the legacy keyword-selected adaptive C1c cap ladder. Unknown options/modes fail closed.
+- The quality planner accepts a strictly server-owned preferred provider and tries the role-preferred provider first. The owner diagnostic provider pin overrides it. Existing callers without a role preference retain Cloudflare-first behavior.
+- Cloudflare freshness is evaluated by role: a Groq-primary task can proceed when Groq is independently eligible even if Cloudflare analytics are stale, while Cloudflare is disabled as an alternate. A Cloudflare-primary conversation fails closed when its required analytics are stale.
+- The Quality Bridge advertises an alternate only when it is eligible under the same prepared cap and current advisory snapshot; diagnostic pins disable alternates. SecurityGate.begin remains the final atomic reservation/selection authority.
+- Added tests for actual default quality preparation, Gemma conversation preference, Groq task preference, stale analytics, diagnostic pin precedence, same-cap alternate eligibility, unsupported profiles, and end-to-end exact Groq dispatch with one provider call.
+
+[CI #49293584109](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49293584109) passed on the exact code head: **233/233 Node contract tests**, standard and C1d Dev Wrangler dry-runs, local Workers runtime + SQLite DO smoke without an AI provider request, and isolated Android cloud-probe unit tests, lint, debug packaging and least-privilege permission checks. The probe APK/test artifact was uploaded by CI.
+
+One intermediate test run correctly exposed that the quality planner had reduced the Groq completion ceiling from 4096 to 3582 to fit the actual conservative minute reservation. The assertion was corrected to verify request identity/context and the trusted 2048–4096 envelope rather than incorrectly requiring the original cap. The final 233-test run is green.
+
+**Limits remain explicit:** C1f.1 exercises only the existing complex/deep diagnostic Quality Envelope. Simple/standard requests are rejected by this offline role-preparer rather than silently sent through the legacy keyword ladder. This does not complete the general production quality policy, the final Android request contract, free-form Burmese quality validation, app-specific evidence resolver, native handlers or task-ledger persistence. No live inference or deployment was performed; the default Worker remains unchanged.
+
+Read-only Cloudflare verification after the change still showed Worker version 19 at 100% traffic. Existing DEV_GATEWAY_ENABLED=true, FREE_ACCOUNTS_CONFIRMED=true, C1D_QUALITY_EVAL_ENABLED=true and C1D_LEGACY_EVAL_ENABLED=false values were not changed. The active version/deployment and C1d study settings remain prior state, not a C1f.1 rollout. Build 2205 and protected Android product paths were unchanged.
+
+
+
+### 9.35 C1g all-request quality policy and production request contract — 2026-12-14
+This is an additional substage within C1, not a change to the product roadmap. It is required before treating the new role-aware preparer as suitable for general Dev chat traffic.
+
+**Why this stage is needed**
+- C1f.1 correctly aligns direct role routing with the current Quality Bridge, but that envelope currently accepts only complex/deep diagnostic requests.
+- The isolated Android cloud probe deliberately exposes Short/Standard/Analysis/Deep quality profiles and sends effort/maxTokens. These are development diagnostics, not the final Cherry AI user experience. Do not copy those controls into the product UI or treat a selected diagnostic profile as the production quality policy.
+- A normal conversation or task must not fail merely because the current diagnostic envelope supports only complex/deep. Nor may it silently fall back to the old keyword-based cap ladder.
+
+**Scope**
+1. Design a versioned production request contract (or a strictly server-owned normalization layer) that removes user-selected response/token tiers from normal chat while preserving the existing v1 diagnostic contract for tests and compatibility. Do not silently reinterpret existing v1 fields; introduce an explicit version/adapter if required.
+2. Extend the quality envelope to all supported conversational and task requests without keyword-only response-depth classification. The model decides when the answer is complete; the trusted gateway sets a feasible maximum ceiling, not a response-length target.
+3. Derive the granted ceiling from the complete final provider payload (history, selected skills, context and schemas), provider context/output constraints, observed free quota/rate headroom, consent, deadline/lease and a server-owned safety maximum. Keep exact payload-to-reservation-to-dispatch equality. No silent cap reduction, hidden extra planner/retry call, context loss, paid provider or quota bypass.
+4. Evaluate Gemma thinking enabled and GPT-OSS medium as quality-capable defaults, with only evidence-based provider-specific exceptions. These API reasoning controls are fixed before dispatch; do not claim the model can change them mid-request.
+5. Preserve role-based direct dispatch: Gemma for conversation, Groq for validated explicit tasks when eligible, Native-first only for already implemented deterministic handlers. No extra LLM classifier and no mandatory Groq-to-Gemma rewrite.
+6. Preserve the existing conservative quota/lease/fallback contract. Do not introduce provider-specific fallback caps or change reservation/refund accounting without a separate security review and owner approval. If a quality envelope cannot fit, fail clearly or request a narrower scope; never silently downgrade.
+7. Keep all implementation isolated to gateway/probe experiments and synthetic fixtures. No original Android product changes, app-specific knowledge/tools, real private data, live inference or deployment in this substage.
+
+**Exit criteria**
+- Ordinary chat, short answers, long Burmese/mixed-language requests, multi-turn context, explicit evidence-backed tasks, ambiguous/missing evidence and unavailable-provider cases all receive a valid quality-first preparation or a clear limitation.
+- No user-facing token tier, no keyword-only depth selection, no extra model call for routing, and no hidden provider switch.
+- Gemma/Groq role preference, diagnostic pins, consent, quota freshness, same-cap alternate eligibility, exact reservation and safe fallback all pass synthetic ground-truth tests.
+- Existing v1 diagnostic tests and C1f.1 tests remain green; default Worker remains inactive until a separate rollout review.
+- Only after C1g acceptance: prepare a separate Dev rollout review for explicit owner approval, then C2 real-phone lifecycle/security verification. Gate D still requires explicit owner discussion and approval.
+

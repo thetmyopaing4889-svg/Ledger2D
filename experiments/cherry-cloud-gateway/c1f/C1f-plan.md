@@ -58,3 +58,14 @@ Implemented under this plan:
 
 ### Final regression extension — CI #49282534033
 After the 218-test C1f pass, added explicit checks that (a) public client requests cannot include provider/routePolicy, (b) disabling alternates prevents a provider switch, (c) the default Durable Object does not import/inject the C1e/C1f preparer, and (d) the C1e intent + C1c preparer + SecurityGate path dispatches one evidence-backed task directly to Groq. A brittle test marker was corrected to match the actual Durable Object `fetch(r){return this.handle(r);}` signature; implementation behavior was unchanged. Final CI #49282534033 passed **221/221** Node tests, both Wrangler dry-runs, local SQLite DO smoke without provider calls, and isolated Android cloud-probe checks.
+
+
+### C1f.1 quality-first alignment receipt — 2026-12-14
+- Replaced the C1f preparer's default legacy adaptive C1c cap-ladder path with the existing C1c Quality Bridge. The preparer requires a trusted server-side minimum completion ceiling and evidence resolver; unknown options/modes fail closed.
+- Added server-owned role preference to quality planning. Groq task preference is evaluated before Cloudflare; Gemma conversation remains Cloudflare-first. Owner diagnostic pins override role preference.
+- Stale Cloudflare analytics no longer block an independently eligible Groq-primary task, but Cloudflare is not offered as an alternate. Cloudflare-primary requests fail closed when required analytics are stale.
+- The bridge advertises an alternate only when it is eligible under the same exact cap; SecurityGate.begin remains the atomic authority.
+- Tests now cover the actual default preparer, Gemma/Groq lanes, stale analytics, diagnostic pins, same-cap alternate eligibility, unsupported profiles and end-to-end direct Groq dispatch with exactly one provider request.
+- The first CI attempt found a test-only assertion that incorrectly expected the original 4096 cap. The planner correctly granted 3582 within the trusted 2048–4096 envelope for the Groq minute budget. The assertion was fixed to validate identity/context/effort and the permitted cap range.
+- Final CI #49293584109 passed 233/233 Node tests, Wrangler dry-runs, local SQLite DO smoke without provider inference, and isolated Android cloud-probe tests/lint/debug packaging/least-privilege checks.
+- Limitation: only complex/deep diagnostic profiles are supported by this offline preparer. Simple/standard fail closed. No default Worker activation, live inference, Dev deployment or Android product integration. C1g is required before general chat rollout.
