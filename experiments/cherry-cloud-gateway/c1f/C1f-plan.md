@@ -42,3 +42,16 @@ Implements the §9.31 / §9.32 direct-role design:
 
 ## Non-goals
 No app-specific task evidence resolver, native handler, actual tool execution, task-ledger persistence, app feature teaching, Burmese Response Policy, live inference, Dev deployment, or Android product integration. Those require separate reviewed steps and Gate D owner approval where applicable.
+
+## Offline integration implementation receipt — 2026-12-14
+Implemented under this plan:
+- Optional server-prepared `routePolicy` is accepted only from the injected `prepareRequest` result, with exact keys `preferredProvider` and `allowAlternate`. The public client request schema is unchanged; no client-selected model/provider.
+- `SecurityGate.begin` accepts this optional preference and still makes the final atomic choice/reservation. In automatic mode it tries the preferred eligible provider first, then the alternate only when allowed; owner `diagnosticProvider` pins override the route and disable alternates. With no route policy, legacy Cloudflare-first selection remains.
+- Both provider-specific estimates remain exact. Only the selected provider is initially charged. A safe fallback reserves/charges the other provider's own estimate.
+- `canFallback`, `SecurityGate.fallback` and Gateway orchestration now support explicit Cloudflare -> Groq and Groq -> Cloudflare targets. Fallback remains one-shot and requires a classified allowed pre-output failure, no visible output, no tool started, no cancellation, matching lease/alternate target and available quota. Groq 429 remains ambiguous `rate_limited` and does not trigger fallback. Partial/uncertain streams retain the lease and do not retry.
+- Added optional `createRoleAwarePreparer`, which combines the C1e role decision with the existing C1c exact provider payload/quality preparation. It requires a server-only evidence resolver and is not imported by the default Worker. Native actions remain unintegrated and cannot be executed by this preparer.
+- Added five SecurityGate tests, one reciprocal protocol test, five Gateway tests and six role-preparer tests.
+
+[CI #49281275700](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49281275700) completed success on `d2df145bf16ba248c0f718c5019d6b7722b4c12c`: **218/218 Node contract tests passed**, standard and C1d-Dev Wrangler dry-runs passed, local Workers runtime + SQLite DO smoke passed without AI provider calls, and isolated Android cloud-probe tests/lint/debug package/least-privilege checks passed.
+
+**Limits:** This is offline/injected integration only. No server evidence resolver for real app data, actual task ledger, native app handlers, automatic optional Gemma explanation, free-form language accuracy benchmark, live inference, Dev deployment or Android product integration. The default Worker does not inject the role-aware preparer; current active v19 behavior remains unchanged. The generic Gateway source now accepts a strict optional server-prepared route policy, but existing callers without it retain the previous Cloudflare-first path. Next: review this change set against the acceptance criteria and inspect final branch diff. Only after explicit review should a separate Dev rollout be considered. C2 phone verification and the Gate D owner discussion remain mandatory.
