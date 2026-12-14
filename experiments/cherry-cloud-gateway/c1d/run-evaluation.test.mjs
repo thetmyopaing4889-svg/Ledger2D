@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {buildC1dTrial,buildC1dTrials,estimateC1dBatch,preflightC1dBatch,runC1dPilot} from "./run-evaluation.mjs";
+import {buildC1dTrial,buildC1dTrials,estimateC1dBatch,preflightC1dBatch,runC1dPilot,c1dTimeoutPolicy,validateC1dCursor,selectC1dTrials} from "./run-evaluation.mjs";
 import {C1D_CASES,C1D_CONDITIONS,C1D_PROVIDERS,C1D_SUITE_ID} from "./suite.mjs";
 import {MODELS,ProtocolError} from "../protocol.mjs";
-import {LIMITS,reserveEstimateForPayload} from "../security.mjs";
+import {LIMITS,LEASE_MS,reserveEstimateForPayload} from "../security.mjs";
 
 const enc=new TextEncoder();
 const source=JSON.parse(readFileSync(new URL("../c1b/fixtures.json",import.meta.url),"utf8"));
@@ -50,7 +50,7 @@ function fakeGate(){
     const units=reserveEstimateForPayload(provider,payloads[provider],request.maxTokens).units;
     const leaseId="lease_"+(++serial);state.lease={leaseId,provider,deviceId};
     state.attempts.push({device:deviceId,provider,units});
-    return {leaseId,provider,estimatedUnits:units};
+    return {leaseId,provider,estimatedUnits:units,expires:Date.now()+LEASE_MS};
   },
   async finish(leaseId,provider,usage){
     assert.equal(state.lease?.leaseId,leaseId);assert.equal(state.lease.provider,provider);
@@ -226,4 +226,76 @@ test("Groq rate-limit wait honors cancellation without sending a Groq request",a
 test("automatic C1d route selects verified-results for the Burmese record-summary injection case",()=>{
  const trial=buildC1dTrial({caseId:"injection-01",condition:"automatic",id:"0123456789abcdef0123456789abcdef"});
  assert.ok(trial.meta.skillIds.includes("verified-results"));
+});
+
+
+test("C1d continuation uses the fixed suffix only, with fresh unique IDs and exact estimates",async()=>{
+ const a=buildC1dTrials(),b=buildC1dTrials();
+ assert.equal(new Set([...a,...b].map(x=>x.request.requestId)).size,30);
+ const selected=selectC1dTrials(a,3),e=estimateC1dBatch(a,3);
+ assert.equal(selected.cloudflare.length,12);assert.equal(selected.groq.length,15);
+ assert.equal(selected.cloudflare[0].caseId,"long-01");assert.equal(selected.cloudflare[0].condition,"baseline");
+ assert.equal(e.cloudflare.calls,12);assert.equal(e.groq.calls,15);
+ assert.equal(e.cloudflare.units,estimateC1dBatch(a).cloudflare.units-91);
+ const gate=fakeGate(),calls=[],events=[];
+ const summary=await runC1dPilot({gate,readCloudflareUsage:testUsage,resumeFrom:3,open:async(provider)=>{calls.push(provider);return mockStream();},onEvent:e=>events.push(e),sleep:async()=>{}});
+ assert.equal(calls.length,27);assert.equal(summary.plannedTrials,27);assert.equal(summary.completedTrials,27);
+ assert.equal(summary.resumeFrom,3);assert.deepEqual(summary.byProvider,{cloudflare:12,groq:15});
+ const trials=events.filter(e=>e.type==="trial");assert.equal(trials[0].ordinal,3);assert.equal(trials.at(-1).ordinal,29);
+ assert.equal(new Set(trials.map(t=>t.requestId)).size,27);
+ assert.equal(gate.state().devices.length,0);assert.equal(gate.state().lease,null);
+});
+
+test("Groq-only suffix preserves fresh account analytics and sends zero Cloudflare inference",async()=>{
+ const gate=fakeGate(),calls=[];let reads=0;
+ const summary=await runC1dPilot({gate,readCloudflareUsage:async()=>{reads++;return {neurons:100};},resumeFrom:28,open:async(provider)=>{calls.push(provider);return mockStream();},sleep:async()=>{}});
+ assert.equal(reads,1);assert.deepEqual(calls,["groq","groq"]);assert.equal(summary.plannedTrials,2);
+ assert.deepEqual(summary.byProvider,{cloudflare:0,groq:2});assert.equal(gate.state().devices.length,0);
+});
+
+test("invalid continuation cursors are rejected before any pairing or inference",async()=>{
+ for(const value of [-1,30,31,1.5,"3",null,{},NaN]){
+  assert.throws(()=>validateC1dCursor(value),e=>e.code==="invalid_request");
+  const gate=fakeGate();
+  await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,resumeFrom:value,open:async()=>{assert.fail("must not dispatch");}}),e=>e.code==="invalid_request");
+  assert.equal(gate.state().attempts.length,0);assert.equal(gate.state().devices.length,0);
+ }
+});
+
+test("complex timeout policy fits persistent lease and records open timeout; no automatic retry",async()=>{
+ assert.deepEqual(c1dTimeoutPolicy("standard"),{openMs:20000,firstVisibleMs:20000,idleMs:20000,totalMs:60000});
+ const policy=c1dTimeoutPolicy("complex");assert.equal(policy.openMs,45000);assert.equal(policy.firstVisibleMs,45000);
+ assert.ok(policy.totalMs<LEASE_MS-5000);
+ const gate=fakeGate(),events=[],calls=[];
+ let resolveLate,cancelled=false;
+ const late=new ReadableStream({cancel(){cancelled=true;}});
+ await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,resumeFrom:3,
+  open:async(provider)=>{calls.push(provider);return new Promise(resolve=>{resolveLate=resolve;});},
+  wait:async(p,signal,ms)=>{assert.equal(ms,45000);await Promise.resolve();throw new ProtocolError("upstream_timeout");},
+  onEvent:e=>events.push(e),sleep:async()=>{}}),e=>e.code==="upstream_timeout");
+ const t=events.find(e=>e.type==="trial");
+ assert.equal(t.timeoutPhase,"open");assert.deepEqual(t.timeoutPolicy,policy);
+ assert.equal(t.actualChargedUnits,null);assert.equal(calls.length,1);
+ assert.ok(gate.state().lease);assert.equal(gate.state().devices.length,0);
+ resolveLate(late);await new Promise(resolve=>setImmediate(resolve));assert.equal(cancelled,true);
+});
+
+test("first-visible timeout aborts pending stream cleanup and retains uncertain lease",async()=>{
+ const gate=fakeGate(),events=[];let canceled=false,waitCalls=0;
+ const blocked=new ReadableStream({cancel(){canceled=true;}});
+ await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,resumeFrom:3,open:async()=>blocked,
+  wait:async(p,signal,ms)=>{waitCalls++;if(waitCalls<=2)return p;assert.ok(ms<=45000);void p.catch(()=>{});throw new ProtocolError("upstream_timeout");},
+  onEvent:e=>events.push(e),sleep:async()=>{}}),e=>e.code==="upstream_timeout");
+ assert.equal(events.find(e=>e.type==="trial").timeoutPhase,"first_visible");
+ assert.ok(gate.state().lease);assert.equal(gate.state().attempts.length,1);
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(canceled,true);
+});
+
+test("incomplete terminal response is not counted as successful or replayed",async()=>{
+ const gate=fakeGate(),events=[];
+ await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,resumeFrom:3,open:async()=>new ReadableStream({start(c){
+  c.enqueue(enc.encode(frame("partial")+frame("","length")+"data: [DONE]\\n\\n".replaceAll("\\n","\n")));c.close();
+ }}),onEvent:e=>events.push(e),sleep:async()=>{}}),e=>e.code==="incomplete_trial");
+ assert.equal(events.find(e=>e.type==="trial").status,"incomplete");
+ assert.equal(gate.state().attempts.length,1);assert.equal(gate.state().lease,null);
 });
