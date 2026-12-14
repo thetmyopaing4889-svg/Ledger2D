@@ -6,6 +6,7 @@ import {SecurityGate,randomSecret} from "./security.mjs";
 import {ProtocolError,buildPayload} from "./protocol.mjs";
 import {reserveEstimateForPayload,LEASE_MS} from "./security.mjs";
 import {prepareC1cRequest} from "./c1c/prepare-request.mjs";
+import {createQualityBridge} from "./c1c/quality-bridge.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
 const frame=(content,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta:{content},finish_reason}]})+"\n\n";
@@ -608,4 +609,121 @@ test("C1c stale admission snapshot cannot bypass the atomic begin transaction",a
  assert.equal(f.state().attempts.length,1);
  f.gate.finish(competingLease.leaseId,competingLease.provider,null);
  assert.equal(f.state().lease,null);
+});
+
+
+const qualityOptions=(extra={})=>({prepareRequest:createQualityBridge({minimumCompletionTokens:2048}),
+ deadlineMs:110000,firstMs:45000,idleMs:25000,readCloudflareUsage:async()=>({neurons:12}),...extra});
+const qualityInput=(extra={})=>({...base,effort:"deep",maxTokens:8192,...extra});
+
+test("quality bridge preserves complete bounded history, reasoning and exact reservation through existing handler",async()=>{
+ const input=qualityInput({messages:[
+  {role:"user",content:"Keep both Backup and Sync in scope."},
+  {role:"assistant",content:"Understood."},
+  {role:"user",content:"အဲဒါ ဆက်လုပ်ကွာ"}
+ ]});
+ let dispatched;
+ const f=await fixture(async(provider,payload)=>{dispatched=payload;return ok();},true,qualityOptions());
+ const e=await events(await f.chat(consent,input));
+ assert.equal(e.at(-1).status,"complete");assert.deepEqual(f.calls,["cloudflare"]);
+ assert.equal(dispatched.max_completion_tokens,8192);
+ assert.equal(dispatched.chat_template_kwargs.enable_thinking,true);
+ assert.deepEqual(dispatched.messages.slice(1),input.messages);
+ assert.match(dispatched.messages[0].content,/maximum, not a target/);
+ assert.ok(dispatched.messages[0].content.includes("Skill: context-resolution"));
+ assert.equal(f.state().attempts[0].units,reserveEstimateForPayload("cloudflare",dispatched,8192).units);
+ assert.equal(f.state().lease,null);
+});
+
+test("quality bridge rejects normal deadline, missing analytics, and undersized diagnostic ceiling without dispatch",async()=>{
+ for(const [opts,input,code,status] of [
+  [qualityOptions({deadlineMs:90000,firstMs:20000}),qualityInput(),"deadline_too_short",408],
+  [qualityOptions({readCloudflareUsage:undefined}),qualityInput(),"analytics_unavailable",503],
+  [qualityOptions(),qualityInput({maxTokens:1024}),"quality_ceiling_too_low",400]
+ ]){
+  const f=await fixture(undefined,true,opts),r=await f.chat(consent,input);
+  assert.equal(r.status,status);assert.equal((await r.json()).error,code);
+  assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,0);assert.equal(f.state().lease,null);
+ }
+});
+
+test("quality bridge preserves same cap on safe pre-dispatch fallback; rejects a fallback that cannot fit",async()=>{
+ for(const [input,expected] of [
+  [qualityInput({effort:"complex",maxTokens:3000}),"complete"],
+  [qualityInput(),"groq_budget_too_large"]
+ ]){
+  const caps=[],f=await fixture(async(provider,payload)=>{
+   caps.push(payload.max_completion_tokens);
+   if(provider==="cloudflare")throw new ProtocolError("upstream_unavailable");
+   assert.equal(payload.reasoning_effort,"medium");return ok();
+  },true,qualityOptions());
+  const last=(await events(await f.chat(consent,input))).at(-1);
+  assert.equal(last.status??last.code,expected);
+  if(expected==="complete"){assert.deepEqual(f.calls,["cloudflare","groq"]);assert.deepEqual(caps,[3000,3000]);}
+  else{assert.deepEqual(f.calls,["cloudflare"]);assert.deepEqual(caps,[8192]);}
+  assert.equal(f.state().lease,null);
+ }
+});
+
+test("quality bridge honors pinned Groq consent and actual feasible upper bound",async()=>{
+ let dispatched;
+ const f=await fixture(async(provider,payload)=>{assert.equal(provider,"groq");dispatched=payload;return ok();},true,qualityOptions());
+ const d=await f.gate.enroll(await f.gate.issuePairing(true,"groq"));
+ const input=qualityInput();
+ const denied=await f.send("chat",{request:input,consent:{...consent,groq:false}},d.credential,d.deviceId);
+ assert.equal(denied.status,403);assert.equal((await denied.json()).error,"consent_required");
+ assert.equal(f.state().attempts.length,0);assert.deepEqual(f.calls,[]);
+ const e=await events(await f.send("chat",{request:input,consent},d.credential,d.deviceId));
+ assert.equal(e.at(-1).status,"complete");assert.deepEqual(f.calls,["groq"]);
+ const cap=dispatched.max_completion_tokens;
+ assert.ok(cap>=2048&&cap<6000);assert.equal(dispatched.reasoning_effort,"high");
+ assert.equal(f.state().attempts[0].units,reserveEstimateForPayload("groq",dispatched,cap).units);
+ assert.ok(f.state().attempts[0].units<=6000);
+});
+
+test("quality bridge stale advisory capacity cannot bypass atomic reservation",async()=>{
+ const bridge=createQualityBridge({minimumCompletionTokens:2048});
+ const f=await fixture(undefined,true,qualityOptions({prepareRequest:async(request,ctx)=>{
+  const p=await bridge(request,ctx);
+  await ctx.gate.begin(ctx.deviceId,ctx.credential,{...base,requestId:"quality_competing_req_01"},true);
+  return p;
+ }}));
+ const r=await f.chat(consent,qualityInput());
+ assert.equal(r.status,409);assert.equal((await r.json()).error,"busy");
+ assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,1);assert.ok(f.state().lease);
+});
+
+test("quality bridge deducts snapshot elapsed time and checks cancellation",async()=>{
+ let now=1000;
+ const bridge=createQualityBridge({minimumCompletionTokens:2048,clock:()=>now});
+ const context={now,remainingMs:110000,firstMs:45000,idleMs:25000,leaseMs:120000,requestConsent:true,
+  gate:{admissionSnapshot:async()=>{now+=11000;return {now,accountAttempts:0,deviceAttempts:0,leaseActive:false,secondaryAllowed:true,diagnosticProvider:"auto",
+   cloudflare:{reservedUnits:1,blockedUntil:0,analyticsReadStatus:"ok",analyticsReadAt:now,observedDay:0,observedNeurons:1},
+   groq:{dayReservedTokens:0,minuteReservedTokens:0,minuteRequests:0,retryAt:0,minuteTokens:null,dayRequests:null}};}}};
+ await assert.rejects(()=>bridge(qualityInput(),context),e=>e.code==="deadline_too_short");
+ const a=new AbortController();a.abort();
+ await assert.rejects(()=>bridge(qualityInput(),{...context,signal:a.signal}),e=>e.code==="canceled");
+});
+
+test("first visible stream budget is independent from the shorter post-output idle budget",async()=>{
+ const f=await fixture(async()=>new ReadableStream({start(c){
+  setTimeout(()=>{c.enqueue(encoder.encode(frame("delayed")+frame("","stop")+"data: [DONE]"+String.fromCharCode(10,10)));c.close();},180);
+ }}),true,{firstMs:1000,idleMs:80,deadlineMs:3000});
+ const e=await events(await f.chat());
+ assert.equal(e.at(-1).status,"complete");assert.equal(e[0].text,"delayed");
+ assert.deepEqual(f.calls,["cloudflare"]);assert.equal(f.state().lease,null);
+});
+
+test("opened stream timeout cannot switch provider or release uncertain lease",async()=>{
+ const f=await fixture(async()=>new ReadableStream({start(c){c.error(new ProtocolError("upstream_timeout"));}}));
+ const e=await events(await f.chat());
+ assert.equal(e.at(-1).code,"upstream_timeout");assert.deepEqual(f.calls,["cloudflare"]);
+ assert.equal(f.state().attempts.length,1);assert.ok(f.state().lease);
+});
+
+test("post-output idle timeout stays bounded and retains lease",async()=>{
+ const f=await fixture(async()=>new ReadableStream({start(c){c.enqueue(encoder.encode(frame("partial")));}}),true,{firstMs:500,idleMs:30,deadlineMs:2000});
+ const e=await events(await f.chat());
+ assert.equal(e.at(-1).code,"upstream_timeout");assert.equal(e.at(-1).partial,true);
+ assert.deepEqual(f.calls,["cloudflare"]);assert.ok(f.state().lease);
 });
