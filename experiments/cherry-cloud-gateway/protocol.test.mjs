@@ -34,6 +34,16 @@ test("only classified primary failures before content and with consent may fallb
   assert.equal(classifyHttp(429),"rate_limited");
   assert.equal(classifyHttp(503),"upstream_unavailable");
 });
+test("reciprocal fallback requires explicit alternate target and primary consent",()=>{
+  const a={provider:"groq",targetProvider:"cloudflare",code:"upstream_unavailable",primaryAllowed:true};
+  assert.equal(canFallback(a),true);
+  for(const x of [{visible:true},{toolStarted:true},{canceled:true},{primaryAllowed:false},
+    {code:"rate_limited"},{code:"upstream_transport_unknown"},{targetProvider:"groq"}]){
+    assert.equal(canFallback({...a,...x}),false);
+  }
+  assert.equal(canFallback({provider:"groq",code:"upstream_unavailable",primaryAllowed:true}),false);
+});
+
 test("SSE handles split UTF8 and CRLF, comments and multi-line data",async()=>{
   assert.deepEqual(await collect(ssePayloads(bytes(": comment\r\ndata: မြန်မာ\r\ndata: စာ\r\n\r\n"))),["မြန်မာ\nစာ"]);
 });
