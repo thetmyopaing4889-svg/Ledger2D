@@ -77,7 +77,7 @@ el("list").onclick=()=>run(async()=>{
 const c1d=el("c1d"),c1dConfirm=el("c1d-confirm"),c1dResume=el("c1d-resume"),c1dPlan=el("c1d-plan"),c1dStart=el("c1d-start"),c1dCancel=el("c1d-cancel"),c1dStop=el("c1d-stop"),c1dResults=el("c1d-results"),c1dCopy=el("c1d-copy");
 let c1dAbort=null,c1dReport="",c1dNext=0;
 function readC1dCursor(){const raw=c1dResume.value;const n=Number(raw);return /^(0|[1-9][0-9]?)$/.test(raw)&&Number.isSafeInteger(n)&&n>=0&&n<30?n:null;}
-function updateC1dPlan(){const n=readC1dCursor();c1dStart.disabled=n===null;c1dPlan.textContent=n===null?"Enter a whole number 0–29.":(30-n)+" attempts from trial "+(n+1)+"/30. "+(n?"Earlier trials are skipped using your saved report.":"Fresh full pilot.");c1dStart.textContent=n===null?"Confirm and start":"Confirm and start "+(30-n)+" attempts";}
+function updateC1dPlan(){const n=readC1dCursor();c1dStart.disabled=n===null;c1dPlan.textContent=n===null?"Enter a whole number 0–29.":(30-n)+" attempts from trial "+(n+1)+"/30. "+(n?"Earlier recorded trials, including confirmed length-limited answers, are skipped using your saved report.":"Fresh full pilot.");c1dStart.textContent=n===null?"Confirm and start":"Confirm and start "+(30-n)+" attempts";}
 
 function acceptC1dLine(line){
  if(!line)return;
@@ -85,10 +85,10 @@ function acceptC1dLine(line){
  c1dReport+=JSON.stringify(item)+"\\n";
  c1dResults.textContent=c1dReport;
  if(item.type==="progress")status.textContent="C1d trial "+(Number.isInteger(item.ordinal)?item.ordinal+1:"?")+"/30 — "+item.provider+" / "+item.caseId+" / "+item.condition;
- else if(item.type==="trial"){if(item.status==="complete"&&!item.code&&item.ordinal===c1dNext)c1dNext++;status.textContent="C1d "+item.provider+" "+item.caseId+" / "+item.condition+": "+item.status+(item.code?" ("+item.code+")":"")+(item.timeoutPhase?" ["+item.timeoutPhase+"]":"");}
+ else if(item.type==="trial"){if(item.recorded===true&&item.ordinal===c1dNext)c1dNext++;status.textContent="C1d "+item.provider+" "+item.caseId+" / "+item.condition+": "+item.status+(item.code?" ("+item.code+")":"")+(item.timeoutPhase?" ["+item.timeoutPhase+"]":"");}
  else if(item.type==="start")status.textContent="C1d started: "+(item.plannedTrials??item.totalTrials)+" synthetic provider attempts.";
- else if(item.type==="complete")status.textContent="C1d batch complete: "+item.summary.completedTrials+"/"+(item.summary.plannedTrials??item.summary.totalTrials)+" attempts. Copy report.";
- else if(item.type==="error")status.textContent="C1d stopped safely: "+item.code+". Copy partial report. Next resume value: "+c1dNext+" (confirm against report).";
+ else if(item.type==="complete")status.textContent="C1d batch finished: "+item.summary.recordedTrials+"/"+item.summary.plannedTrials+" recorded; "+item.summary.completedTrials+" complete, "+item.summary.lengthLimitedTrials+" length-limited. Copy report.";
+ else if(item.type==="error")status.textContent="C1d stopped safely: "+item.code+". Copy partial report. Next resume value: "+c1dNext+" (count consecutive recorded trials, not just complete answers).";
 }
 if(c1d){
  status.textContent="Owner controls ready. No model calls have been made.";
@@ -148,7 +148,7 @@ const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Re
 export function ownerPage(request,{c1dEnabled=false}={}){
  const url=new URL(request.url);
  if(request.method!=="GET")return null;
- if(url.pathname==="/owner")return new Response(html.replace("__C1D_CONTROLS__",c1dEnabled?"<div id=\"c1d-controls\"><button id=\"c1d\" type=\"button\">Run C1d synthetic pilot (30 attempts)</button><section id=\"c1d-confirm\" class=\"confirm-panel\" hidden role=\"group\" aria-label=\"Confirm synthetic pilot\"><p>Fixed suite: 5 cases, 3 conditions, 2 providers. No private or ledger data is sent. Quota is used only after confirmation.</p><label>Earlier consecutive successful trials (0 = fresh, 3 = resume at trial 4)<input id=\"c1d-resume\" type=\"number\" min=\"0\" max=\"29\" step=\"1\" value=\"0\" inputmode=\"numeric\"></label><p id=\"c1d-plan\" role=\"status\"></p><button id=\"c1d-start\" type=\"button\">Confirm and start 30 attempts</button><button id=\"c1d-cancel\" type=\"button\">Cancel</button></section><button id=\"c1d-stop\" type=\"button\" hidden>Stop C1d</button><button id=\"c1d-copy\" type=\"button\" hidden>Copy C1d report</button><pre id=\"c1d-results\" hidden></pre></div>":""),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+ if(url.pathname==="/owner")return new Response(html.replace("__C1D_CONTROLS__",c1dEnabled?"<div id=\"c1d-controls\"><button id=\"c1d\" type=\"button\">Run C1d synthetic pilot (30 attempts)</button><section id=\"c1d-confirm\" class=\"confirm-panel\" hidden role=\"group\" aria-label=\"Confirm synthetic pilot\"><p>Fixed suite: 5 cases, 3 conditions, 2 providers. No private or ledger data is sent. Quota is used only after confirmation.</p><label>Earlier consecutive recorded trials (complete or confirmed length-limited; 0 = fresh)<input id=\"c1d-resume\" type=\"number\" min=\"0\" max=\"29\" step=\"1\" value=\"0\" inputmode=\"numeric\"></label><p id=\"c1d-plan\" role=\"status\"></p><button id=\"c1d-start\" type=\"button\">Confirm and start 30 attempts</button><button id=\"c1d-cancel\" type=\"button\">Cancel</button></section><button id=\"c1d-stop\" type=\"button\" hidden>Stop C1d</button><button id=\"c1d-copy\" type=\"button\" hidden>Copy C1d report</button><pre id=\"c1d-results\" hidden></pre></div>":""),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
  if(url.pathname==="/owner.js")return new Response(script,{headers:{...headers,"Content-Type":"application/javascript; charset=utf-8"}});
  return null;
 }
