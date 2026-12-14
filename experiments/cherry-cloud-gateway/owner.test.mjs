@@ -4,11 +4,11 @@ import vm from "node:vm";
 import {ownerPage} from "./owner.mjs";
 
 const ids=["status","code","copy","devices","secret","pair","list","diag","usage","groqUsage","fallbackStatus","mode",
-  "c1d","c1d-confirm","c1d-start","c1d-cancel","c1d-stop","c1d-results","c1d-copy"];
+  "c1d","c1d-confirm","c1d-resume","c1d-plan","c1d-start","c1d-cancel","c1d-stop","c1d-results","c1d-copy"];
 
 async function mountOwnerPage({secretValue=""}={}){
   const elements=new Map(ids.map(id=>[id,{
-    id,value:id==="secret"?secretValue:"",hidden:id==="c1d-confirm"||id==="c1d-results"||id==="c1d-stop"||id==="c1d-copy",
+    id,value:id==="secret"?secretValue:id==="c1d-resume"?"0":"",hidden:id==="c1d-confirm"||id==="c1d-results"||id==="c1d-stop"||id==="c1d-copy",
     disabled:false,textContent:"",children:[],onclick:null,
     replaceChildren(){this.children=[];},append(child){this.children.push(child);},remove(){this.removed=true;}
   }]));
@@ -32,7 +32,7 @@ test("C1d owner page exposes an inline confirmation and gives a visible ready st
   assert.match(app.elements.get("status").textContent,/No model calls/);
   await app.elements.get("c1d").onclick();
   assert.equal(app.elements.get("c1d-confirm").hidden,false);
-  assert.match(app.elements.get("status").textContent,/Review the 30-attempt/);
+  assert.match(app.elements.get("status").textContent,/Review the selected synthetic pilot/);
   assert.equal(app.fetchCalls(),0);
   app.elements.get("c1d-cancel").onclick();
   assert.equal(app.elements.get("c1d-confirm").hidden,true);
@@ -54,7 +54,21 @@ test("C1d sends no request without the owner secret and only posts after explici
   assert.equal(app.fetchCalls(),1);
   assert.equal(app.requests[0].url,"/v1/c1d-eval");
   assert.equal(app.requests[0].options.headers.Authorization,"Bearer "+secret);
-  assert.equal(JSON.parse(app.requests[0].options.body).suite,"synthetic-paired-pilot-v1");
+  assert.deepEqual(JSON.parse(app.requests[0].options.body),{suite:"synthetic-paired-pilot-v1",resumeFrom:0});
   assert.match(app.elements.get("status").textContent,/analytics_unavailable/);
   assert.equal(app.elements.get("secret").value,"");
+});
+
+test("owner confirms exactly 27 remaining trials; invalid cursor or hidden panel cannot send requests",async()=>{
+ const app=await mountOwnerPage({secretValue:"a".repeat(64)});
+ await app.elements.get("c1d-start").onclick();assert.equal(app.fetchCalls(),0);
+ app.elements.get("c1d").onclick();
+ const cursor=app.elements.get("c1d-resume");
+ cursor.value="30";cursor.oninput();assert.equal(app.elements.get("c1d-start").disabled,true);
+ await app.elements.get("c1d-start").onclick();assert.equal(app.fetchCalls(),0);
+ cursor.value="3";cursor.oninput();assert.match(app.elements.get("c1d-plan").textContent,/27 attempts from trial 4/);
+ assert.equal(app.elements.get("c1d-start").disabled,false);assert.equal(app.fetchCalls(),0);
+ await app.elements.get("c1d-start").onclick();
+ assert.deepEqual(JSON.parse(app.requests[0].options.body),{suite:"synthetic-paired-pilot-v1",resumeFrom:3});
+ assert.equal(app.fetchCalls(),1);
 });
