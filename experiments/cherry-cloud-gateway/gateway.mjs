@@ -315,15 +315,21 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       }
       // Optional server-injected C1c preparation. The default Worker does not
       // provide this callback yet, so the existing v1 path remains unchanged.
-      const prepared=typeof prepareRequest==="function"?await prepareRequest(request,{
-        gate,deviceId:device,credential,requestConsent:v.consent.groq,
-        deadlineMs,firstMs,leaseMs:LEASE_MS,now:clock()
-      }):null;
+      const taskStart=clock();
+      const prepareRemaining=()=>deadlineMs-(clock()-taskStart);
+      const prepared=typeof prepareRequest==="function"?await bounded(
+        Promise.resolve().then(()=>prepareRequest(request,{
+          gate,deviceId:device,credential,requestConsent:v.consent.groq,
+          deadlineMs,remainingMs:Math.max(0,prepareRemaining()),firstMs,leaseMs:LEASE_MS,now:clock(),signal:r.signal
+        })),r.signal,Math.max(1,prepareRemaining()),"deadline_too_short"
+      ):null;
+      requireOk(!r.signal.aborted,"canceled");
+      requireOk(prepareRemaining()>0,"deadline_too_short");
       const effectiveRequest=prepared===null?request:validateRequest(prepared.request);
-      requireOk(effectiveRequest.requestId===request.requestId&&effectiveRequest.taskId===request.taskId,"invalid_request");
+      requireOk(JSON.stringify(effectiveRequest)===JSON.stringify(request),"invalid_request");
       const payloads=prepared===null?null:prepared.payloads;
       const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads);
-      const abort=new AbortController(),start=clock(),key=lease.leaseId;
+      const abort=new AbortController(),start=taskStart,key=lease.leaseId;
       active.set(key,{device,abort});
       const cancel=()=>abort.abort();
       r.signal.addEventListener("abort",cancel,{once:true});

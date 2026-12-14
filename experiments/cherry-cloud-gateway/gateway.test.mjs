@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import gateway,{createHandler,providers,checkGroqModel,accountUsageReader,groqRateHeaders} from "./gateway.mjs";
 import {ownerPage} from "./owner.mjs";
 import {SecurityGate,randomSecret} from "./security.mjs";
-import {ProtocolError} from "./protocol.mjs";
+import {ProtocolError,buildPayload} from "./protocol.mjs";
+import {reserveEstimateForPayload,LEASE_MS} from "./security.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
 const frame=(content,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta:{content},finish_reason}]})+"\n\n";
@@ -444,4 +445,39 @@ test("complex fallback preserves output cap and reasoning effort when it fits",a
  assert.equal(e.at(-1).status,"complete");
  assert.deepEqual(f.calls,["cloudflare","groq"]);assert.equal(payloads[0].payload.max_completion_tokens,4096);
  assert.equal(payloads[1].payload.max_completion_tokens,4096);assert.equal(payloads[1].payload.reasoning_effort,"medium");
+});
+
+
+test("prepared final payload is reserved and the exact same bytes are dispatched",async()=>{
+ const skill="Cherry skill: အဖြေ၏ လိုအပ်သော အနက်နှင့် ပြည့်စုံမှုကို ဦးစားပေးပါ။";
+ const payloads={};
+ for(const provider of ["cloudflare","groq"]){
+  const p=buildPayload(provider,base);
+  payloads[provider]={...p,messages:[{...p.messages[0],content:p.messages[0].content+"\\n\\n"+skill},...p.messages.slice(1)]};
+ }
+ let preparation;
+ const f=await fixture(async(provider,payload)=>{
+  assert.deepEqual(payload,payloads[provider]);
+  return ok();
+ },true,{prepareRequest:async(request,context)=>{
+  preparation=context;
+  return {request,payloads};
+ }});
+ const e=await events(await f.chat());
+ assert.equal(e.at(-1).status,"complete");
+ assert.equal(preparation.leaseMs,LEASE_MS);
+ assert.equal(f.state().attempts[0].units,reserveEstimateForPayload("cloudflare",payloads.cloudflare,base.maxTokens).units);
+ assert.deepEqual(f.calls,["cloudflare"]);
+});
+
+test("invalid prepared provider payload fails before reservation or provider dispatch",async()=>{
+ const payloads={};
+ for(const provider of ["cloudflare","groq"])payloads[provider]=buildPayload(provider,base);
+ payloads.groq={...payloads.groq,model:"unapproved-model"};
+ const f=await fixture(async()=>ok(),true,{prepareRequest:async(request)=>({request,payloads})});
+ const response=await f.chat();
+ assert.equal(response.status,400);
+ assert.deepEqual(f.calls,[]);
+ assert.equal(f.state().attempts.length,0);
+ assert.equal(f.state().lease,null);
 });

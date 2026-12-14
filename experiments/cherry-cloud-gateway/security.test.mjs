@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {SecurityGate,reserveEstimate,randomSecret,durableAtomic,LIMITS} from "./security.mjs";
+import {SecurityGate,reserveEstimate,reserveEstimateForPayload,randomSecret,durableAtomic,LIMITS} from "./security.mjs";
+import {buildPayload} from "./protocol.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 function fixture(start=1000000000){
  let state,now=start;
@@ -255,4 +256,38 @@ test("complex request fits Groq only when conservative full prompt and output fi
  assert.equal(l.provider,"groq");assert.equal(l.estimatedUnits,reserveEstimate("groq",r).units);f.gate.finish(l.leaseId,"groq",null);
  f.advance(61000);
  await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...r,requestId:"complex_long_input_001",messages:[{role:"user",content:"က".repeat(1000)}]},true),"groq_budget_too_large");
+});
+
+
+test("final provider payload reservation includes selected skill text and rejects provider mutation",async()=>{
+ const f=fixture(),d=await device(f,true),skill="Cherry skill: မေးခွန်းအလိုက် အကြောင်းပြချက်နှင့် ရှင်းလင်းချက်ကို လိုအပ်သလို ရွေးပါ။";
+ const payloads={};
+ for(const provider of ["cloudflare","groq"]){
+  const p=buildPayload(provider,base);
+  payloads[provider]={...p,messages:[{...p.messages[0],content:p.messages[0].content+"\\n\\n"+skill},...p.messages.slice(1)]};
+ }
+ const baseline=reserveEstimate("groq",base),prepared=reserveEstimateForPayload("groq",payloads.groq,base.maxTokens);
+ assert.ok(prepared.inputEstimate>baseline.inputEstimate);
+ assert.equal(prepared.units,prepared.inputEstimate+base.maxTokens);
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true,payloads);
+ assert.equal(l.estimatedUnits,reserveEstimateForPayload(l.provider,payloads[l.provider],base.maxTokens).units);
+ f.gate.finish(l.leaseId,l.provider,null);
+ const tampered={...payloads,groq:{...payloads.groq,model:"unapproved-model"}};
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_payload_bad_01"},true,tampered),"invalid_request");
+ assert.equal(f.state().attempts.length,2);
+});
+
+test("admission snapshot is authenticated and reflects active reservation without exposing credentials",async()=>{
+ const f=fixture(),d=await device(f,true);
+ await rejects(()=>f.gate.admissionSnapshot(d.deviceId,randomSecret()),"unauthorized");
+ const before=await f.gate.admissionSnapshot(d.deviceId,d.credential);
+ assert.equal(before.leaseActive,false);assert.equal(before.accountAttempts,0);
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true);
+ const during=await f.gate.admissionSnapshot(d.deviceId,d.credential);
+ assert.equal(during.leaseActive,true);assert.equal(during.accountAttempts,1);assert.equal(during.deviceAttempts,1);
+ assert.ok(during.cloudflare.reservedUnits>=l.estimatedUnits);
+ f.gate.finish(l.leaseId,l.provider,null);
+ const after=await f.gate.admissionSnapshot(d.deviceId,d.credential);
+ assert.equal(after.leaseActive,false);assert.equal(after.accountAttempts,1);
+ assert.equal(JSON.stringify(after).includes(d.credential),false);
 });
