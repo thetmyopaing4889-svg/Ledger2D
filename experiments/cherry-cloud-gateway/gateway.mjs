@@ -3,6 +3,7 @@
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback,EFFORT_ORDER} from "./protocol.mjs";
 import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
+import {createC1dEvaluationResponse} from "./c1d/run-evaluation.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
 const requireOk=(v,c)=>{if(!v)throw err(c);};
@@ -256,19 +257,30 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,runC1dEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
+  let evaluationActive=false;
   return async function handle(r){
     try{
       const path=new URL(r.url).pathname;
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test"].includes(path),"not_found");
+      if(evaluationActive&&path==="/v1/chat")throw err("busy");
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test","/v1/c1d-eval"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
-      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"||path==="/v1/fallback-test"){
+      if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"||path==="/v1/fallback-test"||path==="/v1/c1d-eval"){
         requireOk(await equalSecret(ownerBearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
+        if(path==="/v1/c1d-eval"){
+          fields(v,["suite"]);
+          requireOk(v.suite==="synthetic-paired-pilot-v1","invalid_request");
+          requireOk(typeof runC1dEvaluation==="function","disabled");
+          requireOk(!evaluationActive,"busy");
+          evaluationActive=true;
+          try{return await runC1dEvaluation({request:r,gate,open,onClose:()=>{evaluationActive=false;}});}
+          catch(e){evaluationActive=false;throw e;}
+        }
         if(path==="/v1/fallback-test"){
           if(Object.keys(v).length===0)return json(await gate.fallbackTestStatus());
           fields(v,["deviceId"]);return json(await gate.armFallbackTest(v.deviceId));
@@ -457,14 +469,16 @@ export class CherryGatewayState {
       const now=Date.now(),prior=ctx.storage.kv.get("groq-diagnostic-at")??0;
       requireOk(now-prior>=10000,"rate_limited");ctx.storage.kv.put("groq-diagnostic-at",now);
     });
-    this.handle=createHandler({gate:new SecurityGate(atomic),open:providers(env),checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage:accountUsageReader(env),
+    const gate=new SecurityGate(atomic),open=providers(env);
+    this.handle=createHandler({gate,open,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage:accountUsageReader(env),
+      runC1dEvaluation:env.C1D_EVAL_ENABLED==="true"?({request,gate,open,onClose})=>createC1dEvaluationResponse({request,gate,open,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
   }
   fetch(r){return this.handle(r);}
 }
 export default {fetch(r,env){
   if(env.DEV_GATEWAY_ENABLED!=="true"||env.FREE_ACCOUNTS_CONFIRMED!=="true"||!env.GATEWAY_STATE)return json({error:"disabled"},503);
-  const page=ownerPage(r);
+  const page=ownerPage(r,{c1dEnabled:env.C1D_EVAL_ENABLED==="true"});
   if(page)return page;
   return env.GATEWAY_STATE.get(env.GATEWAY_STATE.idFromName("cherry-private-account-v1")).fetch(r);
 }};

@@ -24,6 +24,26 @@ async function fixture(open=async()=>ok(),enabled=true,opts={}){
  return {gate,h,send,chat,d,admin,calls,state:()=>state};
 }
 const events=async r=>(await r.text()).split("\n").filter(s=>s.startsWith("data: ")).map(s=>JSON.parse(s.slice(6)));
+
+test("C1d evaluation is owner-authenticated, exact-suite only and disabled unless injected",async()=>{
+ const disabled=await fixture();
+ assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"})).status,503);
+ assert.equal((await disabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},randomSecret())).status,401);
+ let called=0;
+ const enabled=await fixture(undefined,true,{runC1dEvaluation:({onClose})=>{
+  called++;
+  return new Response(new ReadableStream({start(c){c.enqueue(encoder.encode("{\\"type\\":\\"start\\"}\\n"));},cancel(){onClose();}}),{
+   headers:{"Content-Type":"application/x-ndjson; charset=utf-8","Cache-Control":"no-store"}
+  });
+ }});
+ assert.equal((await enabled.send("c1d-eval",{suite:"other"},enabled.admin)).status,400);
+ const response=await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},enabled.admin);
+ assert.equal(response.status,200);assert.equal(called,1);
+ assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},enabled.admin)).status,409);
+ assert.equal((await enabled.chat()).status,409);
+ await response.body.cancel();
+ assert.equal((await enabled.send("c1d-eval",{suite:"synthetic-paired-pilot-v1"},enabled.admin)).status,200);
+});
 test("disabled and unknown paths never invoke provider",async()=>{
  const f=await fixture(undefined,false);assert.equal((await f.chat()).status,503);assert.deepEqual(f.calls,[]);
  const g=await fixture();assert.equal((await g.send("unknown",{})).status,404);assert.deepEqual(g.calls,[]);
@@ -131,6 +151,16 @@ test("owner policy blocks fallback before attempting it, preserving upstream err
   assert.equal(e.at(-1).code,"upstream_unavailable");assert.deepEqual(f.calls,["cloudflare"]);
   assert.equal(fallbackCalls,0);assert.equal(f.state().attempts.length,1);assert.equal(f.state().lease,null);
  }
+});
+
+test("C1d owner control is absent by default and only rendered when explicitly enabled",async()=>{
+ const off=ownerPage(new Request("https://dev.example/owner"));
+ assert.equal((await off.text()).includes("Run C1d synthetic pilot"),false);
+ const on=ownerPage(new Request("https://dev.example/owner"),{c1dEnabled:true});
+ const html=await on.text();
+ assert.ok(html.includes("Run C1d synthetic pilot (30 attempts)"));
+ assert.ok(html.includes("/v1/c1d-eval"));
+ assert.ok(!html.includes("localStorage")&&!html.includes("sessionStorage"));
 });
 test("static owner page has no credentials and remains behind gateway enable flags",async()=>{
  const req=new Request("https://dev.example/owner");

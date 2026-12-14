@@ -29,3 +29,7 @@ Status: offline suite and owner-authenticated runner implemented; live inference
 
 ## Gate
 C1d remains disabled in the default local configuration (C1D_EVAL_ENABLED=false) and is not deployed by CI. The existing development Worker must be explicitly updated and enabled before the owner can run it from /owner. This pilot does not authorize Android product integration or Gate D feature-knowledge extraction.
+
+
+## Owner control and activation boundary
+The owner-authenticated /v1/c1d-eval route and browser-only control are implemented in source, but the local default remains C1D_EVAL_ENABLED=false. The control is absent from /owner unless the deployment explicitly enables it. CI never deploys or calls providers. A later deployment decision is required before any live inference; the owner must enter the existing owner secret in the browser and confirm the 30-call batch.

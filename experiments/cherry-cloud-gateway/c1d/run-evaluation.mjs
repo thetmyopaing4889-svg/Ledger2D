@@ -293,3 +293,36 @@ export async function runC1dPilot({gate,open,signal=new AbortController().signal
     elapsedMs:Math.max(0,clock()-startedAt)
   });
 }
+
+
+export function createC1dEvaluationResponse({request,gate,open,onClose=()=>{}}){
+  const abort=new AbortController();
+  const headers={
+    "Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
+    "Referrer-Policy":"no-referrer","Content-Type":"application/x-ndjson; charset=utf-8"
+  };
+  let finished=false;
+  const relay=()=>abort.abort();
+  const finalize=()=>{
+    if(finished)return;
+    finished=true;
+    request.signal.removeEventListener("abort",relay);
+    onClose();
+  };
+  request.signal.addEventListener("abort",relay,{once:true});
+  if(request.signal.aborted)abort.abort();
+  const stream=new ReadableStream({
+    start(controller){
+      const send=value=>{
+        if(finished)return;
+        try{controller.enqueue(enc.encode(JSON.stringify(value)+"\n"));}catch{}
+      };
+      runC1dPilot({gate,open,signal:abort.signal,onEvent:send})
+        .then(summary=>send({type:"complete",summary}))
+        .catch(e=>send({type:"error",code:e instanceof ProtocolError?e.code:"state_unavailable"}))
+        .finally(()=>{finalize();try{controller.close();}catch{}});
+    },
+    cancel(){abort.abort();}
+  });
+  return new Response(stream,{headers});
+}
