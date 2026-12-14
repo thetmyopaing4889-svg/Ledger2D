@@ -215,12 +215,13 @@ async function runProvider({provider,device,gate,open,trials,signal,onEvent,cloc
   let completed=0;
   for(const trial of trials){
     check(!signal.aborted,"canceled");
-    const estimate=reserveEstimateForPayload(provider,trial.payloads[provider],trial.request.maxTokens);
+    const request={...trial.request,requestId:"c1d_req_"+idSuffix(),taskId:"c1d_task_"+idSuffix()};
+    const estimate=reserveEstimateForPayload(provider,trial.payloads[provider],request.maxTokens);
     if(provider==="groq")await waitForGroqCapacity(gate,device,estimate.units,signal,sleep,clock);
     check(!signal.aborted,"canceled");
     const ordinal=(provider==="cloudflare"?resumeFrom:Math.max(15,resumeFrom))+completed;
     onEvent({type:"progress",provider,completed,total:trials.length,ordinal,caseId:trial.caseId,condition:trial.condition});
-    const lease=await gate.begin(device.deviceId,device.credential,trial.request,true,trial.payloads);
+    const lease=await gate.begin(device.deviceId,device.credential,request,true,trial.payloads);
     check(lease.provider===provider,"state_unavailable");
     const started=clock(),policy=c1dTimeoutPolicy(trial.request.effort),abort=new AbortController();
     check(Number.isSafeInteger(lease.expires),"state_unavailable");
@@ -249,7 +250,7 @@ async function runProvider({provider,device,gate,open,trials,signal,onEvent,cloc
       },policy.openMs,"open");
       opened=true;
       const firstDeadline=clock()+policy.firstVisibleMs;
-      const iterator=normalizeStream(provider,trial.request,streamChunks(stream,abort.signal))[Symbol.asyncIterator]();
+      const iterator=normalizeStream(provider,request,streamChunks(stream,abort.signal))[Symbol.asyncIterator]();
       try{
         while(true){
           const stage=ttftMs===null?"first_visible":"stream_idle";
@@ -289,7 +290,7 @@ async function runProvider({provider,device,gate,open,trials,signal,onEvent,cloc
       abort.abort();signal.removeEventListener("abort",relay);
     }
     const result={
-      type:"trial",ordinal,requestId:trial.request.requestId,timeoutPolicy:policy,timeoutPhase:code==="upstream_timeout"?(timeoutPhase??phase):null,caseId:trial.caseId,condition:trial.condition,provider,model:MODELS[provider],
+      type:"trial",ordinal,requestId:request.requestId,timeoutPolicy:policy,timeoutPhase:code==="upstream_timeout"?(timeoutPhase??phase):null,caseId:trial.caseId,condition:trial.condition,provider,model:MODELS[provider],
       skillIds:trial.meta.skillIds,routeSkillIds:trial.meta.routeSkillIds,
       contextState:trial.meta.contextState,contextMessageCount:trial.meta.contextMessageCount,
       effort:trial.meta.effort,maxTokens:trial.meta.maxTokens,
