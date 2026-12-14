@@ -18,8 +18,8 @@ async function call(path,body){
  return r.json();
 }
 let busy=false;
-async function run(fn){if(busy)return;busy=true;el("pair").disabled=true;el("list").disabled=true;el("diag").disabled=true;el("usage").disabled=true;el("groqUsage").disabled=true;el("fallbackStatus").disabled=true;
- try{status.textContent="Working…";await fn();}catch(e){status.textContent=e.message;}finally{busy=false;el("pair").disabled=false;el("list").disabled=false;el("diag").disabled=false;el("usage").disabled=false;el("groqUsage").disabled=false;el("fallbackStatus").disabled=false;}}
+async function run(fn){if(busy)return;busy=true;el("pair").disabled=true;el("list").disabled=true;el("diag").disabled=true;el("usage").disabled=true;el("groqUsage").disabled=true;el("fallbackStatus").disabled=true;if(el("c1d"))el("c1d").disabled=true;
+ try{status.textContent="Working…";await fn();}catch(e){status.textContent=e.message;}finally{busy=false;el("pair").disabled=false;el("list").disabled=false;el("diag").disabled=false;el("usage").disabled=false;el("groqUsage").disabled=false;el("fallbackStatus").disabled=false;if(el("c1d"))el("c1d").disabled=false;}}
 el("pair").onclick=()=>run(async()=>{
  clearCode();devices.replaceChildren();
  const mode=el("mode").value;
@@ -95,6 +95,7 @@ if(c1d)c1d.onclick=async()=>{
  if(!key){status.textContent="Enter your owner admin secret first.";return;}
  if(!/^[\x21-\x7e]{16,256}$/.test(key)){status.textContent="Owner secret format is invalid.";return;}
  secret.value="";
+ busy=true;for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=true;
  c1dAbort=new AbortController();c1d.disabled=true;c1dStop.hidden=false;c1dResults.hidden=false;c1dCopy.hidden=true;c1dReport="";
  c1dResults.textContent="Starting C1d synthetic pilot…";
  try{
@@ -116,12 +117,12 @@ if(c1d)c1d.onclick=async()=>{
   if(e.name==="AbortError")status.textContent="C1d stopped by owner. Completed trial results remain on this page.";
   else status.textContent=e.message;
  }finally{
-  c1dAbort=null;c1d.disabled=false;c1dStop.hidden=true;c1dCopy.hidden=!c1dReport;
+  c1dAbort=null;busy=false;for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=false;c1d.disabled=false;c1dStop.hidden=true;c1dCopy.hidden=!c1dReport;
  }
 };
 if(c1dStop)c1dStop.onclick=()=>c1dAbort?.abort();
 if(c1dCopy)c1dCopy.onclick=async()=>{try{await navigator.clipboard.writeText(c1dReport);status.textContent="C1d report copied.";}catch{status.textContent="Clipboard unavailable; select the report text manually."; }};
-window.addEventListener("pagehide",()=>{secret.value="";clearCode();devices.replaceChildren();c1dAbort?.abort();if(c1dResults)c1dResults.textContent="";});
+window.addEventListener("pagehide",()=>{secret.value="";clearCode();devices.replaceChildren();c1dAbort?.abort();c1dReport="";if(c1dResults)c1dResults.textContent="";});
 
 `;
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};

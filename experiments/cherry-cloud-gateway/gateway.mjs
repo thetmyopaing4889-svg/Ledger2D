@@ -265,7 +265,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
   return async function handle(r){
     try{
       const path=new URL(r.url).pathname;
-      if(evaluationActive&&path==="/v1/chat")throw err("busy");
+      if(evaluationActive&&path!=="/v1/c1d-eval")throw err("busy");
       requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test","/v1/c1d-eval"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
