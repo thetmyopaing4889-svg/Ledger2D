@@ -347,10 +347,18 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       ):null;
       requireOk(!r.signal.aborted,"canceled");
       requireOk(prepareRemaining()>0,"deadline_too_short");
-      let effectiveRequest=request,payloads=null;
+      let effectiveRequest=request,payloads=null,routePolicy=null;
       if(prepared!==null){
         requireOk(prepared&&typeof prepared==="object"&&!Array.isArray(prepared),"invalid_request");
-        fields(prepared,["mode","request","payloads"]);
+        const hasRoutePolicy=Object.hasOwn(prepared,"routePolicy");
+        fields(prepared,hasRoutePolicy?["mode","request","payloads","routePolicy"]:["mode","request","payloads"]);
+        if(hasRoutePolicy){
+          const rp=prepared.routePolicy;
+          requireOk(rp&&typeof rp==="object"&&!Array.isArray(rp)&&Object.keys(rp).length===2&&
+            Object.hasOwn(rp,"preferredProvider")&&Object.hasOwn(rp,"allowAlternate")&&
+            ["cloudflare","groq"].includes(rp.preferredProvider)&&typeof rp.allowAlternate==="boolean","invalid_request");
+          routePolicy={preferredProvider:rp.preferredProvider,allowAlternate:rp.allowAlternate};
+        }
         requireOk(prepared.mode==="fixed"||prepared.mode==="adaptive","invalid_request");
         effectiveRequest=validateRequest(prepared.request);
         const selected=effectiveRequest.messages,offset=request.messages.length-selected.length;
@@ -365,13 +373,13 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
         }
         payloads=prepared.payloads;
       }
-      const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads);
+      const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads,routePolicy);
       const abort=new AbortController(),start=taskStart,key=lease.leaseId;
       active.set(key,{device,abort});
       const cancel=()=>abort.abort();
       r.signal.addEventListener("abort",cancel,{once:true});
       if(r.signal.aborted)cancel();
-      let provider=lease.provider,visible=false,usage=null,reader=null,finished=false,releaseSafe=true;
+      let provider=lease.provider,fallbackTarget=lease.fallbackProvider??null,visible=false,usage=null,reader=null,finished=false,releaseSafe=true;
       const remaining=()=>Math.min(deadlineMs-(clock()-start),lease.expires-clock()-5000);
       const envelope=()=>({version:1,requestId:effectiveRequest.requestId,taskId:effectiveRequest.taskId,provider,model:MODELS[provider]});
       const wait=(p,ms,code)=>{
@@ -444,11 +452,12 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
               try{await gate.noteCloudflareQuota(key);}
               catch(e){attemptError=safeCode(e);releaseSafe=false;}
             }
-            if(attemptError&&releaseSafe&&!abort.signal.aborted&&remaining()>0&&!usage&&
-              canFallback({provider,code:attemptError,visible,toolStarted:false,canceled:false,secondaryAllowed:lease.secondaryAllowed===true})){
+            if(attemptError&&releaseSafe&&!abort.signal.aborted&&remaining()>0&&!usage&&fallbackTarget&&
+              canFallback({provider,targetProvider:fallbackTarget,code:attemptError,visible,toolStarted:false,canceled:false,
+                secondaryAllowed:lease.secondaryAllowed===true,primaryAllowed:lease.primaryAllowed===true})){
               try{
-                await gate.fallback(key,{code:attemptError,visible,toolStarted:false,canceled:false});
-                provider="groq";usage=null;continue;
+                const switched=await gate.fallback(key,{code:attemptError,visible,toolStarted:false,canceled:false,targetProvider:fallbackTarget});
+                provider=switched.provider;fallbackTarget=null;usage=null;continue;
               }catch(e){attemptError=safeCode(e);}
             }
             yield {...envelope(),type:abort.signal.aborted?"canceled":"error",code:abort.signal.aborted?"canceled":attemptError??"interrupted_stream",partial:visible};
