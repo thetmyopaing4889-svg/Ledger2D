@@ -50,3 +50,16 @@ Status: plan approved by owner under Master Plan §9.31; offline-only prototype.
 
 ## Out of scope
 No new skills, dedicated Burmese Response Policy, model/provider changes, quota increases, automatic dual inference, app feature teaching, data access, native tools, voice/video, live inference, or deployment.
+
+## Offline prototype implementation receipt — 2026-12-14
+Implemented on the same feature branch:
+- `role-router.mjs` is a pure offline classifier. Normal chat, advice, explanations and complex conversational reasoning stay in the Gemma lane. A direct Groq task requires a server-branded validated evidence descriptor plus an explicit action/object pattern. Missing evidence asks for it through Gemma; evidence without a clear task stays conversational.
+- A specific compare/transform intent wins over an overlapping generic "check" verb; two distinct task kinds abstain to conversation. How-to questions, numbers, complexity or filenames alone never force Groq.
+- Structured task results use `direct_result` with no Gemma rewrite. Only an explicit explanation request permits an optional post-success Gemma call (minimum one, maximum two); it is never automatic.
+- Native lane requires a server-branded descriptor whose handler ID exists in the server registry. It proposes a native route only; the router does not execute the handler and reports zero model calls.
+- Raw JSON cannot forge the in-memory evidence/native-action brands. Caller-selected provider fields and malformed metadata are rejected. Router does not dispatch, access data, mutate quota, call a model, or claim work was done.
+- Added 19 C1e contract tests and added the C1e test directory to the existing feature-branch CI workflow.
+
+[CI #49279003832](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49279003832) completed success on `f37dbe73ad8a39f52e451f5440a9e23f2e52817b`: **201/201 Node contract tests passed**, Wrangler standard and C1d-Dev dry-run bundles passed, local Workers runtime + SQLite Durable Object smoke passed with no AI provider request, and isolated Android cloud-probe unit tests/lint/debug package/least-privilege checks passed.
+
+**Limits:** This validates only deterministic offline route contracts. It does not prove user-language intent accuracy beyond the synthetic cases, provider task quality, real task dispatch, atomic preferred-provider admission, reciprocal fallback, native handler integration, shared task persistence, live inference, deployed Worker behavior, or physical phone behavior. The default Worker still does not import C1e; the active v19 behavior is unchanged. Next integration slice must separately reconcile role preference with exact payload construction, Quality Envelope, SecurityGate.begin atomic quota reservation, owner diagnostic pin, consent and safe reciprocal fallback. Do not enable or deploy until offline integration regressions and separate review pass.
