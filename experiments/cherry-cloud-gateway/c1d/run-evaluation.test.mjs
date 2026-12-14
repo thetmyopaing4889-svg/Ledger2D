@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {buildC1dTrial,buildC1dTrials,estimateC1dBatch,preflightC1dBatch,runC1dPilot} from "./run-evaluation.mjs";
 import {C1D_CASES,C1D_CONDITIONS,C1D_PROVIDERS,C1D_SUITE_ID} from "./suite.mjs";
-import {MODELS} from "../protocol.mjs";
+import {MODELS,ProtocolError} from "../protocol.mjs";
 import {LIMITS,reserveEstimateForPayload} from "../security.mjs";
 
 const enc=new TextEncoder();
@@ -177,7 +177,7 @@ test("Groq rate-limit wait honors cancellation without sending a Groq request",a
  };
  const controller=new AbortController();
  await assert.rejects(()=>runC1dPilot({gate,open:async(provider)=>{calls.push(provider);return mockStream();},
-  signal:controller.signal,sleep:async(ms,signal)=>{controller.abort();throw new Error("stop");}}),e=>e.code==="state_unavailable"||e.code==="canceled");
+  signal:controller.signal,sleep:async(ms,signal)=>{controller.abort();throw new ProtocolError("canceled");}}),e=>e.code==="canceled");
  assert.equal(calls.filter(x=>x==="groq").length,0);
  assert.equal(gate.state().devices.length,0);
 });
