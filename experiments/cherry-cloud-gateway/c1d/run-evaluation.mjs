@@ -212,15 +212,15 @@ async function* streamChunks(stream,signal){
 }
 
 async function runProvider({provider,device,gate,open,trials,signal,onEvent,clock,sleep,resumeFrom,wait=bounded}){
-  let completed=0;
+  let completed=0,recorded=0,lengthLimited=0;
   for(const trial of trials){
     check(!signal.aborted,"canceled");
     const request={...trial.request,requestId:"c1d_req_"+idSuffix(),taskId:"c1d_task_"+idSuffix()};
     const estimate=reserveEstimateForPayload(provider,trial.payloads[provider],request.maxTokens);
     if(provider==="groq")await waitForGroqCapacity(gate,device,estimate.units,signal,sleep,clock);
     check(!signal.aborted,"canceled");
-    const ordinal=(provider==="cloudflare"?resumeFrom:Math.max(15,resumeFrom))+completed;
-    onEvent({type:"progress",provider,completed,total:trials.length,ordinal,caseId:trial.caseId,condition:trial.condition});
+    const ordinal=(provider==="cloudflare"?resumeFrom:Math.max(15,resumeFrom))+recorded;
+    onEvent({type:"progress",provider,completed,recorded,total:trials.length,ordinal,caseId:trial.caseId,condition:trial.condition});
     const lease=await gate.begin(device.deviceId,device.credential,request,true,trial.payloads);
     check(lease.provider===provider,"state_unavailable");
     const started=clock(),policy=c1dTimeoutPolicy(trial.request.effort),abort=new AbortController();
@@ -289,8 +289,10 @@ async function runProvider({provider,device,gate,open,trials,signal,onEvent,cloc
     }finally{
       abort.abort();signal.removeEventListener("abort",relay);
     }
+    const lengthObservation=terminal&&!code&&status==="incomplete"&&reason==="length"&&Number.isSafeInteger(chargedUnits)&&chargedUnits>=0;
+    const completeObservation=terminal&&!code&&status==="complete"&&Number.isSafeInteger(chargedUnits)&&chargedUnits>=0;
     const result={
-      type:"trial",ordinal,requestId:request.requestId,timeoutPolicy:policy,timeoutPhase:code==="upstream_timeout"?(timeoutPhase??phase):null,caseId:trial.caseId,condition:trial.condition,provider,model:MODELS[provider],
+      type:"trial",recorded:completeObservation||lengthObservation,ordinal,requestId:request.requestId,timeoutPolicy:policy,timeoutPhase:code==="upstream_timeout"?(timeoutPhase??phase):null,caseId:trial.caseId,condition:trial.condition,provider,model:MODELS[provider],
       skillIds:trial.meta.skillIds,routeSkillIds:trial.meta.routeSkillIds,
       contextState:trial.meta.contextState,contextMessageCount:trial.meta.contextMessageCount,
       effort:trial.meta.effort,maxTokens:trial.meta.maxTokens,
@@ -300,10 +302,11 @@ async function runProvider({provider,device,gate,open,trials,signal,onEvent,cloc
       expected:trial.expected
     };
     onEvent(result);
-    if(!terminal||code||status!=="complete")fail(code??(terminal?"incomplete_trial":"interrupted_stream"));
-    completed++;
+    if(!completeObservation&&!lengthObservation)fail(code??(terminal?"incomplete_trial":"interrupted_stream"));
+    recorded++;
+    if(lengthObservation)lengthLimited++;else completed++;
   }
-  return completed;
+  return {completed,recorded,lengthLimited};
 }
 
 export async function runC1dPilot({gate,open,readCloudflareUsage,resumeFrom=0,signal=new AbortController().signal,onEvent=()=>{},clock=()=>Date.now(),sleep=delay,wait=bounded}){
@@ -313,7 +316,7 @@ export async function runC1dPilot({gate,open,readCloudflareUsage,resumeFrom=0,si
   check(!signal.aborted,"canceled");
   const startedAt=clock();
   const trials=buildC1dTrials(),selected=selectC1dTrials(trials,resumeFrom),estimates=estimateC1dBatch(trials,resumeFrom);
-  const results={cloudflare:0,groq:0};
+  const results={cloudflare:null,groq:null};
   onEvent({type:"start",suite:C1D_SUITE_ID,resumeFrom,plannedTrials:estimates.cloudflare.calls+estimates.groq.calls,totalTrials:trials.length*C1D_PROVIDERS.length,
     cases:C1D_CASES.length,conditions:[...C1D_CONDITIONS],providers:C1D_PROVIDERS.map(p=>({provider:p,model:MODELS[p]})),
     estimated:{cloudflare:estimates.cloudflare,groq:estimates.groq}});
@@ -338,8 +341,12 @@ export async function runC1dPilot({gate,open,readCloudflareUsage,resumeFrom=0,si
   }finally{await gate.revoke(groqDevice.deviceId);}
   return Object.freeze({
     suite:C1D_SUITE_ID,totalTrials:trials.length*C1D_PROVIDERS.length,resumeFrom,plannedTrials:estimates.cloudflare.calls+estimates.groq.calls,
-    completedTrials:results.cloudflare+results.groq,
-    byProvider:results,caseCount:C1D_CASES.length,conditionCount:C1D_CONDITIONS.length,
+    completedTrials:results.cloudflare.completed+results.groq.completed,
+    recordedTrials:results.cloudflare.recorded+results.groq.recorded,
+    lengthLimitedTrials:results.cloudflare.lengthLimited+results.groq.lengthLimited,
+    byProvider:{cloudflare:results.cloudflare.completed,groq:results.groq.completed},
+    recordedByProvider:{cloudflare:results.cloudflare.recorded,groq:results.groq.recorded},
+    lengthLimitedByProvider:{cloudflare:results.cloudflare.lengthLimited,groq:results.groq.lengthLimited},caseCount:C1D_CASES.length,conditionCount:C1D_CONDITIONS.length,
     elapsedMs:Math.max(0,clock()-startedAt)
   });
 }
