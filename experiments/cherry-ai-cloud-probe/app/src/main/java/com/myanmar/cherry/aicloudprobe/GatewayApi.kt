@@ -123,12 +123,14 @@ class GatewayApi(
     private fun chatBody(prompt: String, allowGroq: Boolean, quality: QualityProfile): JSONObject {
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
         val request = JSONObject()
-            .put("version", 1)
+            .put("version", quality.requestVersion)
             .put("requestId", java.util.UUID.randomUUID().toString())
             .put("taskId", java.util.UUID.randomUUID().toString())
             .put("messages", messages)
-            .put("maxTokens", quality.maxTokens)
-            .put("effort", quality.effort)
+        if (quality.requestVersion == 1) {
+            request.put("maxTokens", requireNotNull(quality.maxTokens))
+                .put("effort", requireNotNull(quality.effort))
+        }
         val consent = JSONObject()
             .put("version", 1)
             .put("cloudflare", true)

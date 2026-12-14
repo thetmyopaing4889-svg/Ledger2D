@@ -4,6 +4,9 @@ export const LEASE_MS=120000;
 const DAY=86400000, MIN=60000, LEASE=LEASE_MS, ANALYTICS_LAG=300000;
 export const FALLBACK_TEST_PROMPT="1250 + 3750 = ? Answer only the number.";
 const utcDayStart=now=>Math.floor(now/DAY)*DAY;
+const freshCf=(s,now)=>s.cfReadStatus?.status==="ok"&&Number.isSafeInteger(s.cfReadStatus.at)&&
+  s.cfReadStatus.at>=utcDayStart(now)&&s.cfReadStatus.at<=now&&now-s.cfReadStatus.at<=MIN&&
+  s.cfUsage?.day===utcDayStart(now)&&Number.isFinite(s.cfUsage.neurons)&&s.cfUsage.neurons>=0;
 const hex64=/^[0-9a-f]{64}$/;
 const idPattern=/^[A-Za-z0-9_-]{16,80}$/;
 const check=(ok,code)=>{if(!ok)throw new ProtocolError(code);};
@@ -235,8 +238,8 @@ export class SecurityGate{
       return t?{state:t.state,at:t.at,expires:t.expires,devicePrefix:t.deviceId.slice(0,12)}:{state:"not_armed"};
     });
   }
-  async begin(deviceId,credential,request,secondaryConsent=true,preparedPayloads=null,routePolicy=null){
-    check(typeof secondaryConsent==='boolean','invalid_request');
+  async begin(deviceId,credential,request,secondaryConsent=true,preparedPayloads=null,routePolicy=null,requireFreshCloudflare=false){
+    check(typeof secondaryConsent==='boolean'&&typeof requireFreshCloudflare==='boolean','invalid_request');
     if(routePolicy!==null){
       check(routePolicy&&typeof routePolicy==="object"&&!Array.isArray(routePolicy)&&
         Object.keys(routePolicy).length===2&&Object.hasOwn(routePolicy,"preferredProvider")&&
@@ -263,7 +266,8 @@ export class SecurityGate{
       const preferred=mode==="groq"?"groq":mode==="cloudflare"?"cloudflare":
         routePolicy?.preferredProvider??"cloudflare";
       const allowAlternate=mode==="auto"&&(routePolicy?.allowAlternate??true);
-      const cfAvailable=this.available(s,now,deviceId,"cloudflare",cf.units);
+      if(requireFreshCloudflare&&preferred==="cloudflare")check(freshCf(s,now),"analytics_unavailable");
+      const cfAvailable=(!requireFreshCloudflare||freshCf(s,now))&&this.available(s,now,deviceId,"cloudflare",cf.units);
       const groqAvailable=allowGroq&&this.available(s,now,deviceId,"groq",g.units);
       let provider=null;
       if(mode==="cloudflare")provider=cfAvailable?"cloudflare":null;
@@ -285,6 +289,7 @@ export class SecurityGate{
       s.lease={id:leaseId,device:deviceId,requestId:r.requestId,taskId:r.taskId,
         expires:now+LEASE,provider,secondaryAllowed:allowGroq,primaryAllowed,
         fallbackProvider,cloudflareUnits:cf.units,groqUnits:g.units};
+      if(requireFreshCloudflare)s.lease.requireFreshCloudflare=true;
       this.charge(s,now,deviceId,provider,provider==="cloudflare"?cf.units:g.units,leaseId);
       const t=s.fallbackTest;
       const simulatePrimaryFailure=provider==="cloudflare"&&mode==="auto"&&allowGroq&&
@@ -392,6 +397,7 @@ export class SecurityGate{
       check(l.fallbackProvider===target,"fallback_denied");
       check(canFallback({provider:l.provider,targetProvider:target,code,visible,toolStarted,canceled,
         secondaryAllowed:l.secondaryAllowed,primaryAllowed:l.primaryAllowed===true}),"fallback_denied");
+      if(target==="cloudflare"&&l.requireFreshCloudflare===true)check(freshCf(s,now),"analytics_unavailable");
       const units=target==="groq"?l.groqUnits:l.cloudflareUnits;
       if(target==="groq")check(units<=LIMITS.groqMinute,"groq_budget_too_large");
       check(this.available(s,now,l.device,target,units),"quota_exhausted");

@@ -257,7 +257,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
@@ -329,7 +329,11 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       fields(v.consent,["version","cloudflare","groq","scope"]);
       requireOk(v.consent.version===1&&v.consent.cloudflare===true&&typeof v.consent.groq==="boolean"&&
         v.consent.scope==="synthetic-development-only","consent_required");
-      const request=validateRequest(v.request);
+      // v2 normal chat is explicitly injected; v1 diagnostics are unchanged.
+      const automatic=v.request?.version===2;
+      if(automatic)requireOk(typeof autoChat?.normalizeRequest==="function"&&typeof autoChat?.prepareRequest==="function","disabled");
+      const request=validateRequest(automatic?autoChat.normalizeRequest(v.request):v.request);
+      const prepare=automatic?autoChat.prepareRequest:prepareRequest;
       requireOk(!r.signal.aborted,"canceled");
       if(typeof readCloudflareUsage==="function"){
         await gate.refreshCloudflareUsage(device,credential,request,readCloudflareUsage);
@@ -339,14 +343,15 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       // provide this callback yet, so the existing v1 path remains unchanged.
       const taskStart=clock();
       const prepareRemaining=()=>deadlineMs-(clock()-taskStart);
-      const prepared=typeof prepareRequest==="function"?await bounded(
-        Promise.resolve().then(()=>prepareRequest(request,{
+      const prepared=typeof prepare==="function"?await bounded(
+        Promise.resolve().then(()=>prepare(request,{
           gate,deviceId:device,credential,requestConsent:v.consent.groq,
           deadlineMs,remainingMs:Math.max(0,prepareRemaining()),firstMs,idleMs,leaseMs:LEASE_MS,now:clock(),signal:r.signal
         })),r.signal,Math.max(1,prepareRemaining()),"deadline_too_short"
       ):null;
       requireOk(!r.signal.aborted,"canceled");
       requireOk(prepareRemaining()>0,"deadline_too_short");
+      if(automatic)requireOk(prepared!==null&&prepared!==undefined,"state_unavailable");
       let effectiveRequest=request,payloads=null,routePolicy=null;
       if(prepared!==null){
         requireOk(prepared&&typeof prepared==="object"&&!Array.isArray(prepared),"invalid_request");
@@ -372,8 +377,10 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
           requireOk(ceiling>=0&&chosen>=0&&chosen<=ceiling,"invalid_request");
         }
         payloads=prepared.payloads;
+        if(automatic)requireOk(prepared.mode==="adaptive"&&routePolicy!==null&&payloads!==null&&payloads!==undefined&&
+          offset===0&&effectiveRequest.effort===request.effort,"invalid_request");
       }
-      const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads,routePolicy);
+      const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads,routePolicy,automatic);
       const abort=new AbortController(),start=taskStart,key=lease.leaseId;
       active.set(key,{device,abort});
       const cancel=()=>abort.abort();

@@ -9,6 +9,7 @@ import {reserveEstimateForPayload,LEASE_MS} from "./security.mjs";
 import {prepareC1cRequest} from "./c1c/prepare-request.mjs";
 import {createQualityBridge} from "./c1c/quality-bridge.mjs";
 import {createRoleAwarePreparer} from "./c1f/role-preparer.mjs";
+import {createAutoChatPolicy} from "./c1f/auto-chat.mjs";
 import {createValidatedTaskEvidence} from "./c1e/role-router.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
@@ -919,4 +920,105 @@ test("Groq-primary quality role is not blocked by stale Cloudflare analytics and
  assert.equal(dispatched.provider,"groq");
  assert.equal(f.state().attempts.length,1);
  assert.equal(f.state().lease,null);
+});
+
+
+const autoInput=(content="မင်္ဂလာပါ",messages=null)=>({version:2,requestId:base.requestId,taskId:base.taskId,
+ messages:messages??[{role:"user",content}]});
+const autoOptions=(extra={})=>qualityOptions({prepareRequest:null,
+ autoChat:createAutoChatPolicy({resolveEvidence:async()=>null}),...extra});
+
+test("v2 is opt-in and v1 diagnostics retain their explicit simple cap",async()=>{
+ let payload;
+ const f=await fixture(async(p,x)=>{payload=x;return ok();});
+ const r=await f.chat(consent,autoInput());assert.equal(r.status,503);
+ assert.deepEqual(f.calls,[]);
+ const e=await events(await f.chat());assert.equal(e.at(-1).status,"complete");
+ assert.equal(payload.max_completion_tokens,512);assert.equal(payload.chat_template_kwargs.enable_thinking,false);
+});
+
+test("auto normal chat chooses quality without tiers or keyword-only length rules and preserves all history",async()=>{
+ for(const q of ["မင်္ဂလာပါ","တိုတိုပဲ ပြောပါ","အသေးစိတ်ရှင်းပြပါ","Explain backup vs sync in Burmese"]){
+  let payload;
+  const input=autoInput(q,[{role:"user",content:"Keep Backup and Sync in scope."},{role:"assistant",content:"Understood."},{role:"user",content:q}]);
+  const f=await fixture(async(p,x)=>{payload=x;return ok();},true,autoOptions());
+  const e=await events(await f.chat(consent,input));
+  assert.equal(e.at(-1).status,"complete");assert.equal(e.at(-1).version,1);
+  assert.equal(e.at(-1).taskId,input.taskId);assert.deepEqual(f.calls,["cloudflare"]);
+  assert.equal(payload.max_completion_tokens,4096);
+  assert.equal(payload.chat_template_kwargs.enable_thinking,true);
+  assert.deepEqual(payload.messages.slice(1),input.messages);
+  assert.match(payload.messages[0].content,/maximum, not a target/);
+  assert.equal(f.state().attempts[0].units,reserveEstimateForPayload("cloudflare",payload,4096).units);
+ }
+});
+
+test("auto explicit task is one Groq call with medium reasoning and exact feasible reservation",async()=>{
+ const autoChat=createAutoChatPolicy({resolveEvidence:async()=>createValidatedTaskEvidence({kind:"validated_records",itemCount:2,byteLength:640})});
+ let payload;const f=await fixture(async(p,x)=>{payload=x;return ok();},true,autoOptions({autoChat}));
+ const input=autoInput("ဒီစာရင်းကို စစ်ပေးပါ");
+ const e=await events(await f.chat(consent,input));
+ assert.equal(e.at(-1).status,"complete");assert.deepEqual(f.calls,["groq"]);
+ assert.equal(payload.reasoning_effort,"medium");
+ assert.ok(payload.max_completion_tokens>=2048&&payload.max_completion_tokens<=4096);
+ assert.equal(f.state().attempts[0].units,reserveEstimateForPayload("groq",payload,payload.max_completion_tokens).units);
+});
+
+test("auto missing evidence or ambiguous advice remains Gemma, and denied Groq consent never sends Groq",async()=>{
+ for(const [q,evidence,allow] of [["ဒီစာရင်းကို စစ်ပေးပါ",null,true],["ဒီဖိုင်အကြောင်း မင်းဘယ်လိုထင်လဲ",true,true],["ဒီစာရင်းကို စစ်ပေးပါ",true,false]]){
+  const autoChat=createAutoChatPolicy({resolveEvidence:async()=>evidence?createValidatedTaskEvidence({kind:"validated_records",itemCount:2,byteLength:640}):null});
+  const f=await fixture(undefined,true,autoOptions({autoChat}));
+  assert.equal((await events(await f.chat({...consent,groq:allow},autoInput(q)))).at(-1).status,"complete");
+  assert.deepEqual(f.calls,["cloudflare"]);
+ }
+});
+
+test("auto rejects client model, cap, effort, route or evidence fields before any model call",async()=>{
+ for(const x of [{maxTokens:4096},{effort:"deep"},{provider:"groq"},{routePolicy:{}},{evidence:{}},{model:"other"}]){
+  const f=await fixture(undefined,true,autoOptions());
+  const r=await f.chat(consent,{...autoInput(),...x});
+  assert.equal(r.status,400);assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,0);
+ }
+});
+
+test("auto no silent v1 fallback on missing preparation, short deadline or unavailable quota",async()=>{
+ for(const [opts,code] of [
+  [autoOptions({autoChat:{...createAutoChatPolicy({resolveEvidence:async()=>null}),prepareRequest:async()=>null}}),"state_unavailable"],
+  [autoOptions({deadlineMs:90000}),"deadline_too_short"],
+  [autoOptions({readCloudflareUsage:async()=>({neurons:8000})}),"budget_insufficient"]
+ ]){
+  const f=await fixture(undefined,true,opts);
+  const r=await f.chat({...consent,groq:false},autoInput());assert.equal((await r.json()).error,code);
+  assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,0);
+ }
+});
+
+test("auto same-cap reciprocal fallback preserves context and only charges the two actual attempts",async()=>{
+ const autoChat=createAutoChatPolicy({resolveEvidence:async()=>createValidatedTaskEvidence({kind:"validated_records",itemCount:2,byteLength:640})});
+ const payloads=[];const f=await fixture(async(p,x)=>{payloads.push({p,x});if(p==="groq")throw new ProtocolError("upstream_unavailable");return ok();},true,autoOptions({autoChat}));
+ const e=await events(await f.chat(consent,autoInput("ဒီစာရင်းကို စစ်ပေးပါ")));
+ assert.equal(e.at(-1).status,"complete");assert.deepEqual(f.calls,["groq","cloudflare"]);
+ assert.equal(payloads[0].x.max_completion_tokens,payloads[1].x.max_completion_tokens);
+ assert.deepEqual(payloads[0].x.messages.slice(1),payloads[1].x.messages.slice(1));
+ for(let i=0;i<2;i++)assert.equal(f.state().attempts[i].units,reserveEstimateForPayload(payloads[i].p,payloads[i].x,payloads[i].x.max_completion_tokens).units);
+});
+
+test("auto Groq primary may run with stale Cloudflare analytics but cannot fall back to Cloudflare",async()=>{
+ const autoChat=createAutoChatPolicy({resolveEvidence:async()=>createValidatedTaskEvidence({kind:"validated_records",itemCount:2,byteLength:640})});
+ const f=await fixture(async()=>{throw new ProtocolError("upstream_unavailable");},true,autoOptions({autoChat,readCloudflareUsage:async()=>({status:"http_403"})}));
+ const e=await events(await f.chat(consent,autoInput("ဒီစာရင်းကို စစ်ပေးပါ")));
+ assert.equal(e.at(-1).code,"upstream_unavailable");assert.deepEqual(f.calls,["groq"]);
+});
+
+test("auto evidence resolver is never called for unauthorized device",async()=>{
+ let count=0;const autoChat=createAutoChatPolicy({resolveEvidence:async()=>{count++;return null;}});
+ const f=await fixture(undefined,true,autoOptions({autoChat,readCloudflareUsage:undefined}));
+ const r=await f.send("chat",{request:autoInput(),consent},randomSecret(),f.d.deviceId);
+ assert.equal(r.status,401);assert.equal(count,0);assert.deepEqual(f.calls,[]);
+});
+
+test("auto policy is absent from the default Worker constructor",()=>{
+ const source=readFileSync(new URL("./gateway.mjs",import.meta.url),"utf8");
+ const constructor=source.slice(source.indexOf("constructor(ctx,env)"),source.indexOf("  fetch(r){return this.handle"));
+ assert.equal(source.includes("./c1f/auto-chat.mjs"),false);assert.equal(constructor.includes("autoChat"),false);
 });

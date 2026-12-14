@@ -81,14 +81,14 @@ class CloudProbeActivity : Activity() {
             isChecked = false
             column.addView(this)
         }
-        label("Answer quality (completion cap includes reasoning)")
+        label("Development mode (Auto uses server-managed quality)")
         quality = Spinner(this).apply {
             adapter = ArrayAdapter(this@CloudProbeActivity, android.R.layout.simple_spinner_dropdown_item,
                 QualityProfile.entries.map { it.label })
             setSelection(QualityProfile.STANDARD.ordinal)
             column.addView(this)
         }
-        label("Deep uses Cloudflare only within the current Groq minute budget. Fallback may be unavailable; no silent shortening. Select Short for the fixed fallback diagnostic.")
+        label("Deep uses Cloudflare only within the current Groq minute budget. Fallback may be unavailable; no silent shortening. Select Short for the fixed fallback diagnostic. Auto v2 requires a separately enabled gateway; current v1 diagnostics remain available.")
         prompt = edit("Synthetic Burmese test prompt", 3).apply {
             setText("မင်္ဂလာပါ ချယ်ရီ။ စမ်းသပ်မေးခွန်းကို မြန်မာလို အတိုချုံးဖြေပါ။")
         }
