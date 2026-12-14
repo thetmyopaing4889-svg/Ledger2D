@@ -96,6 +96,21 @@ test("daily attempts cap, rolling expiry, no reset on process recreation",async(
  f.advance(86400001);
  assert.equal((await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_test_9999"})).provider,"cloudflare");
 });
+test("Groq rolling request cap stays conservative and releases after one minute",async()=>{
+ const f=fixture(),d=await f.gate.enroll(await f.gate.issuePairing(true,"groq"));
+ assert.equal(LIMITS.groqRpm,8);assert.equal(LIMITS.attemptsDay,80);
+ const request=i=>({...base,requestId:"request_groq_rpm_"+String(i).padStart(4,"0"),
+  taskId:"task_groq_rpm_"+String(i).padStart(4,"0"),messages:[{role:"user",content:"x"}],maxTokens:64});
+ for(let i=1;i<=LIMITS.groqRpm;i++){
+  const lease=await f.gate.begin(d.deviceId,d.credential,request(i),true);
+  assert.equal(lease.provider,"groq");f.gate.finish(lease.leaseId,"groq",null);
+ }
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,request(9),true),"quota_exhausted");
+ f.advance(60001);
+ const next=await f.gate.begin(d.deviceId,d.credential,request(10),true);
+ assert.equal(next.provider,"groq");f.gate.finish(next.leaseId,"groq",null);
+});
+
 test("storage failure fails closed; durable adapter transaction contract",async()=>{
  let writes=0,state;
  const storage={transactionSync:fn=>fn(),kv:{get:()=>structuredClone(state),put:(_,s)=>{writes++;state=structuredClone(s);}}};
