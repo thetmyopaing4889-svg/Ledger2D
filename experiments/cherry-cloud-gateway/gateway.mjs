@@ -333,7 +333,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       const prepared=typeof prepareRequest==="function"?await bounded(
         Promise.resolve().then(()=>prepareRequest(request,{
           gate,deviceId:device,credential,requestConsent:v.consent.groq,
-          deadlineMs,remainingMs:Math.max(0,prepareRemaining()),firstMs,leaseMs:LEASE_MS,now:clock(),signal:r.signal
+          deadlineMs,remainingMs:Math.max(0,prepareRemaining()),firstMs,idleMs,leaseMs:LEASE_MS,now:clock(),signal:r.signal
         })),r.signal,Math.max(1,prepareRemaining()),"deadline_too_short"
       ):null;
       requireOk(!r.signal.aborted,"canceled");
@@ -369,11 +369,13 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
         requireOk(remaining()>0,"upstream_timeout");
         return bounded(p,abort.signal,Math.min(ms,remaining()),code);
       };
-      async function* chunks(stream){
+      async function* chunks(stream,phaseBudget){
         reader=stream.getReader();
         try{
           while(true){
-            const x=await wait(reader.read(),idleMs,"upstream_timeout");
+            const budget=phaseBudget();
+            requireOk(budget>0,"upstream_timeout");
+            const x=await wait(reader.read(),budget,"upstream_timeout");
             if(x.done)break;
             yield x.value;
           }
@@ -402,11 +404,15 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
               opening.then(s=>{if(abort.signal.aborted||!releaseSafe)void s?.cancel?.().catch(()=>{});},()=>{});
               try{stream=await wait(opening,firstMs,"upstream_timeout");opened=true;}
               catch(e){if(e.code==="upstream_timeout"||e.code==="canceled"||e.code==="upstream_transport_unknown")releaseSafe=false;throw e;}
-              const it=normalizeStream(provider,effectiveRequest,chunks(stream))[Symbol.asyncIterator]();
+              const firstDeadline=clock()+firstMs;
+              let meaningful=false;
+              const phaseBudget=()=>meaningful?idleMs:firstDeadline-clock();
+              const it=normalizeStream(provider,effectiveRequest,chunks(stream,phaseBudget))[Symbol.asyncIterator]();
               try{
-                let firstDeadline=clock()+firstMs,meaningful=false;
                 while(true){
-                  const next=await wait(it.next(),meaningful?idleMs:Math.max(1,firstDeadline-clock()),"upstream_timeout");
+                  const budget=phaseBudget();
+                  requireOk(budget>0,"upstream_timeout");
+                  const next=await wait(it.next(),budget,"upstream_timeout");
                   if(next.done)break;
                   const e=next.value;
                   requireOk(!abort.signal.aborted,"canceled");
@@ -420,6 +426,9 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
               }finally{void it.return?.().catch(()=>{});}
             }catch(e){attemptError=safeCode(e);if(opened&&(e.code==="upstream_timeout"||e.code==="canceled"))releaseSafe=false;}
             if(finished)return;
+            // An opened stream can still be computing remotely. Do not attempt
+            // fallback or release its lease on any uncertain terminal outcome.
+            if(opened)releaseSafe=false;
             // The Cloudflare adapter maps only confirmed 3036 to this code
             // before opening. Persist even when the owner denies secondary use.
             if(provider==="cloudflare"&&!opened&&attemptError==="quota_exhausted"){
@@ -433,9 +442,6 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
                 provider="groq";usage=null;continue;
               }catch(e){attemptError=safeCode(e);}
             }
-            // An opened stream may still be computing remotely after local
-            // cancellation/error. Conservatively keep lease until expiry.
-            if(opened&&!finished)releaseSafe=false;
             yield {...envelope(),type:abort.signal.aborted?"canceled":"error",code:abort.signal.aborted?"canceled":attemptError??"interrupted_stream",partial:visible};
             return;
           }
