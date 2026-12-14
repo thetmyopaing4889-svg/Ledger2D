@@ -1,0 +1,12 @@
+# Cherry Knowledge Library — Build 2205
+
+Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85097f3f14f0f2f368e1b1e9076797b3255. Owner-approved D1 documentation scope in commit 9aca40523057f2d3d62dffe9ddc4964932a93932. This library is a versioned review corpus, not a replacement engine or automatic training. Source facts must be distinguished from proposed agent behavior and unknowns. No personal data, secrets, or raw DB contents.
+
+## Initial verified coverage
+
+- [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. Five initial source files inspected in relevant excerpts. All other file bodies, tests, resources, migrations and owner-decision cross-checks remain to be reviewed.
+
+## Planned topics (not yet complete)
+
+App screens and workflows; data model/DAOs/repositories and data retention; entry/parser/import; ledger/settlement/commission/limits; voucher; live/result/history/closures; Analysis/Research/rules/Better Data; backup/restore/settings/security; Myanmar terminology and supported formats. Preserve original Research and all accepted flows. Check verified source and tests before asserting behavior. Ask owner to reconcile conflicts. Runtime tools and access scopes require separate validation; C2 residual acceptance remains open.
