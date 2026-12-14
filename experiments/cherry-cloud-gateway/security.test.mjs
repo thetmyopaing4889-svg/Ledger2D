@@ -308,3 +308,67 @@ test("admission snapshot is authenticated and reflects active reservation withou
  assert.equal(after.leaseActive,false);assert.equal(after.accountAttempts,1);
  assert.equal(JSON.stringify(after).includes(d.credential),false);
 });
+
+test("server role preference selects Groq directly and reserves its exact provider units",async()=>{
+ const f=fixture(),d=await device(f,true);
+ const policy={preferredProvider:"groq",allowAlternate:true};
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true,null,policy);
+ assert.equal(l.provider,"groq");
+ assert.equal(l.estimatedUnits,reserveEstimate("groq",base).units);
+ assert.equal(l.fallbackProvider,"cloudflare");
+ assert.equal(l.primaryAllowed,true);
+ assert.deepEqual(f.state().attempts.map(x=>({provider:x.provider,units:x.units})),
+  [{provider:"groq",units:reserveEstimate("groq",base).units}]);
+ f.gate.finish(l.leaseId,"groq",null);
+});
+
+test("preferred Groq uses Cloudflare only as the approved alternate when Groq headroom is exhausted",async()=>{
+ const f=fixture(),d=await device(f,true),policy={preferredProvider:"groq",allowAlternate:true};
+ const first=await f.gate.begin(d.deviceId,d.credential,base,true,null,policy);
+ assert.equal(first.provider,"groq");
+ f.gate.noteGroqRate(first.leaseId,{minuteTokens:{limit:8000,remaining:0,resetMs:60000}});
+ f.gate.finish(first.leaseId,"groq",null);
+ const second=await f.gate.begin(d.deviceId,d.credential,{...base,requestId:"role_route_req_0002"},true,null,policy);
+ assert.equal(second.provider,"cloudflare");
+ assert.equal(second.estimatedUnits,reserveEstimate("cloudflare",base).units);
+ assert.equal(second.fallbackProvider,"groq");
+ f.gate.finish(second.leaseId,"cloudflare",null);
+});
+
+test("owner diagnostic provider pins override server role preference and disable reciprocal fallback",async()=>{
+ const cf=fixture(),cfDevice=await cf.gate.enroll(await cf.gate.issuePairing(true,"cloudflare"));
+ const cfLease=await cf.gate.begin(cfDevice.deviceId,cfDevice.credential,base,true,null,
+  {preferredProvider:"groq",allowAlternate:true});
+ assert.equal(cfLease.provider,"cloudflare");assert.equal(cfLease.fallbackProvider,null);
+ cf.gate.finish(cfLease.leaseId,"cloudflare",null);
+ const gr=fixture(),grDevice=await gr.gate.enroll(await gr.gate.issuePairing(true,"groq"));
+ const grLease=await gr.gate.begin(grDevice.deviceId,grDevice.credential,base,true,null,
+  {preferredProvider:"cloudflare",allowAlternate:true});
+ assert.equal(grLease.provider,"groq");assert.equal(grLease.fallbackProvider,null);
+ gr.gate.finish(grLease.leaseId,"groq",null);
+});
+
+test("Groq to Cloudflare fallback is one-shot and charges the exact alternate reservation",async()=>{
+ const f=fixture(),d=await device(f,true);
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true,null,
+  {preferredProvider:"groq",allowAlternate:true});
+ assert.equal(l.provider,"groq");
+ const switched=f.gate.fallback(l.leaseId,{code:"upstream_unavailable",visible:false,
+  toolStarted:false,canceled:false,targetProvider:"cloudflare"});
+ assert.equal(switched.provider,"cloudflare");
+ assert.equal(switched.estimatedUnits,reserveEstimate("cloudflare",base).units);
+ assert.deepEqual(f.state().attempts.map(x=>x.provider),["groq","cloudflare"]);
+ assert.equal(f.state().lease.fallbackProvider,null);
+ assert.throws(()=>f.gate.fallback(l.leaseId,{code:"upstream_unavailable",visible:false,
+  toolStarted:false,canceled:false,targetProvider:"cloudflare"}),e=>e.code==="fallback_denied");
+ f.gate.finish(l.leaseId,"cloudflare",null);
+});
+
+test("role preference metadata is strict and cannot be used to bypass Groq consent",async()=>{
+ const f=fixture(),d=await device(f,true);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,base,true,null,
+  {preferredProvider:"groq",allowAlternate:true,provider:"groq"}),"invalid_request");
+ const noGroq=fixture(),deviceNoGroq=await device(noGroq,false);
+ await rejects(()=>noGroq.gate.begin(deviceNoGroq.deviceId,deviceNoGroq.credential,base,false,null,
+  {preferredProvider:"groq",allowAlternate:false}),"consent_required");
+});
