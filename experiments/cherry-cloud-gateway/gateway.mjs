@@ -3,7 +3,7 @@
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback,EFFORT_ORDER} from "./protocol.mjs";
 import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
-import {createC1dEvaluationResponse} from "./c1d/run-evaluation.mjs";
+import {createC1dEvaluationResponse,validateC1dCursor} from "./c1d/run-evaluation.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
 const requireOk=(v,c)=>{if(!v)throw err(c);};
@@ -273,12 +273,13 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
         requireOk(await equalSecret(ownerBearer(r),ownerSecret),"unauthorized");
         const v=await readJson(r);
         if(path==="/v1/c1d-eval"){
-          fields(v,["suite"]);
+          fields(v,Object.hasOwn(v,"resumeFrom")?["suite","resumeFrom"]:["suite"]);
           requireOk(v.suite==="synthetic-paired-pilot-v1","invalid_request");
+          const resumeFrom=validateC1dCursor(Object.hasOwn(v,"resumeFrom")?v.resumeFrom:0);
           requireOk(typeof runC1dEvaluation==="function","disabled");
           requireOk(!evaluationActive,"busy");
           evaluationActive=true;
-          try{return await runC1dEvaluation({request:r,gate,open,onClose:()=>{evaluationActive=false;}});}
+          try{return await runC1dEvaluation({request:r,gate,open,resumeFrom,onClose:()=>{evaluationActive=false;}});}
           catch(e){evaluationActive=false;throw e;}
         }
         if(path==="/v1/fallback-test"){
@@ -471,7 +472,7 @@ export class CherryGatewayState {
     });
     const gate=new SecurityGate(atomic),open=providers(env),readCloudflareUsage=accountUsageReader(env);
     this.handle=createHandler({gate,open,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,
-      runC1dEvaluation:env.C1D_EVAL_ENABLED==="true"?({request,gate,open,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,onClose}):null,
+      runC1dEvaluation:env.C1D_EVAL_ENABLED==="true"?({request,gate,open,resumeFrom,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,resumeFrom,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
   }
   fetch(r){return this.handle(r);}
