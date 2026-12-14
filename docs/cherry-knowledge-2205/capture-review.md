@@ -36,3 +36,7 @@ Reviewed fixtures cover Viber single candidate reversibility, canonical-anchor i
 
 ## Remaining gaps
 Full CaptureService, BatchActivity, MessengerStructure.filter and ViberStructure parsing bodies, permission/setup and service lifecycle, diagnostics retention/export, resources/manifests, legacy store paths and broader test coverage still need inspection. This chapter cannot certify capture correctness or resolve owner-observed recurrence of duplicate messages. Do not alter Build 2205 or integrate AI runtime until source, owner and C2 review gates permit it.
+
+
+## Follow-up checkpoint
+See [Import permission and lifecycle](import-permission-lifecycle.md). Selected permission/setup, manifest and service lifecycle excerpts are now reviewed. This does not close the full implementation, resources, physical test or remaining test-source gaps above.
