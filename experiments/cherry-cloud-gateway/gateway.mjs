@@ -469,9 +469,9 @@ export class CherryGatewayState {
       const now=Date.now(),prior=ctx.storage.kv.get("groq-diagnostic-at")??0;
       requireOk(now-prior>=10000,"rate_limited");ctx.storage.kv.put("groq-diagnostic-at",now);
     });
-    const gate=new SecurityGate(atomic),open=providers(env);
-    this.handle=createHandler({gate,open,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage:accountUsageReader(env),
-      runC1dEvaluation:env.C1D_EVAL_ENABLED==="true"?({request,gate,open,onClose})=>createC1dEvaluationResponse({request,gate,open,onClose}):null,
+    const gate=new SecurityGate(atomic),open=providers(env),readCloudflareUsage=accountUsageReader(env);
+    this.handle=createHandler({gate,open,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,
+      runC1dEvaluation:env.C1D_EVAL_ENABLED==="true"?({request,gate,open,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
   }
   fetch(r){return this.handle(r);}
