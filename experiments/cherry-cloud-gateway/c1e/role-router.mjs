@@ -6,14 +6,11 @@ const fail=code=>{throw new ProtocolError(code);};
 const check=(ok,code="invalid_request")=>{if(!ok)fail(code);};
 const plain=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const exact=(v,keys)=>plain(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
-const bytes=s=>new TextEncoder().encode(s).length;
-const TASK_KINDS=Object.freeze(["record_check","data_compare","data_transform","structured_multistep"]);
 const EVIDENCE_KINDS=Object.freeze(["structured_payload","attached_file","validated_records"]);
 const NATIVE_KINDS=Object.freeze(["exact_lookup","arithmetic","deterministic_compare","validated_action"]);
 const taskEvidenceBrand=new WeakSet();
 const nativeActionBrand=new WeakSet();
 
-function taskId(value){return typeof value==="string"&&/^[A-Za-z0-9_-]{16,80}$/.test(value);}
 function normalize(s){return s.normalize("NFC").toLowerCase().replace(/[\u200b\ufeff]/gu,"").replace(/\s+/gu," ").trim();}
 
 // Server-only constructor. Call only after the server has validated the actual
@@ -43,10 +40,10 @@ export function createRegisteredNativeAction(input,registeredHandlers){
 const howToQuestion=/(?:ဘယ်လိုလုပ်(?:ရ|တာ)?|ဘယ်လိုစစ်(?:ရ|တာ)?|ဆိုတာဘာလဲ|မင်းဘယ်လိုထင်|တိုင်ပင်|အကြံ(?:ပေး)?|what is|how do i|how to|should i|advice)/u;
 const explanationRequested=/(?:ရှင်းပြ(?:ပါ|ပေး)?|အကြောင်းရင်း|ဘာကြောင့်|ဘာကြောင့်|interpret|explain|why)/u;
 const taskPatterns=Object.freeze([
- {kind:"data_compare",pattern:/(?:တိုက်စစ်(?:ပေး|ပါ)(?=$|[\\s၊။,.!?]|ပြီး)|နှိုင်းယှဉ်(?:ပေး|ပါ)(?=$|[\\s၊။,.!?]|ပြီး)|ထပ်နေ.{0,24}(?:ရှာ|ဖယ်ထုတ်)(?:ပေး|ပါ)(?=$|[\\s၊။,.!?])|duplicate.{0,24}(?:find|remove|extract)|\\bcompare\\b|\\bdiff\\b)/u},
- {kind:"data_transform",pattern:/(?:ပြောင်း(?:ပေး|ပါ)(?=$|[\\s၊။,.!?])|ခွဲထုတ်(?:ပေး|ပါ)(?=$|[\\s၊။,.!?])|စီစဉ်(?:ပေး|ပါ)(?=$|[\\s၊။,.!?])|ဖော်မတ်(?:ပြောင်း)?|\\bconvert\\b|\\btransform\\b|\\bextract\\b|\\bsort\\b)/u},
+ {kind:"data_compare",pattern:/(?:တိုက်စစ်(?:ပေး|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|နှိုင်းယှဉ်(?:ပေး|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|ထပ်နေ.{0,24}(?:ရှာ|ဖယ်ထုတ်)(?:ပေး|ပါ)(?=$|[\s၊။,.!?])|duplicate.{0,24}(?:find|remove|extract)|\bcompare\b|\bdiff\b)/u},
+ {kind:"data_transform",pattern:/(?:ပြောင်း(?:ပေး|ပါ)(?=$|[\s၊။,.!?])|ခွဲထုတ်(?:ပေး|ပါ)(?=$|[\s၊။,.!?])|စီစဉ်(?:ပေး|ပါ)(?=$|[\s၊။,.!?])|ဖော်မတ်(?:ပြောင်း)?|\bconvert\b|\btransform\b|\bextract\b|\bsort\b)/u},
  {kind:"structured_multistep",pattern:/(?:အဆင့်ဆင့်လုပ်|အဆင့်ဆင့်လုပ်|ပြီးအောင်လုပ်|step[ -]by[ -]step)/u},
- {kind:"record_check",pattern:/(?:စစ်(?:ဆေး)?(?:ပေး|ပါ)(?=$|[\\s၊။,.!?]|ပြီး)|စစ်ပြီး(?=$|[\\s၊။,.!?])|\\baudit\\b|\\bvalidate\\b|\\bverify\\b|\\bcheck\\b)/u}
+ {kind:"record_check",pattern:/(?:စစ်(?:ဆေး)?(?:ပေး|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|စစ်ပြီး(?=$|[\s၊။,.!?])|\baudit\b|\bvalidate\b|\bverify\b|\bcheck\b)/u}
 ]);
 
 function classifyExplicitTask(query){
@@ -56,7 +53,8 @@ function classifyExplicitTask(query){
  const action=matches[0];
  // An explanatory/advice question without an explicit work verb stays conversational.
  // An explicit work verb plus an explanation request is a task with an optional explanation.
- const explicitBurmeseCommand=/(?:ပေး|ပါ)(?=$|[\\s၊။,.!?]|ပြီး)/u.test(q);\n const explicitEnglishCommand=/(?:\\bplease\\s+(?:check|verify|audit|validate|compare|convert|transform|extract|sort)\\b|\\bfor me\\b)/u.test(q);\n if(howToQuestion.test(q)&&!explicitBurmeseCommand&&!explicitEnglishCommand)return null;
+ const explicitBurmeseCommand=/(?:ပေး|ပါ)(?=$|[\s၊။,.!?]|ပြီး)/u.test(q);
+ const explicitEnglishCommand=/(?:\bplease\s+(?:check|verify|audit|validate|compare|convert|transform|extract|sort)\b|\bfor me\b)/u.test(q);\n if(howToQuestion.test(q)&&!explicitBurmeseCommand&&!explicitEnglishCommand)return null;
  const object=/(?:စာရင်း|ဒေတာ|အချက်အလက်|မှတ်တမ်း|ဇယား|ဖိုင်|file|data|record|table|csv|json|rows?|duplicate)/u.test(q);
  return object?{kind:action.kind,explanation:explanationRequested.test(q)}:null;
 }
@@ -112,7 +110,7 @@ export function routeRole(input){
   lane:"conversation",providerPreference:"cloudflare",
   reason:evidence?"no_unambiguous_explicit_task_intent":"conversation_default",
   taskId:request.taskId,taskKind:null,resultMode:"assistant_text",
-  gemmaFollowUp:"none",modelCalls:1,
+  gemmaFollowUp:"none",minimumModelCalls:1,maximumModelCalls:1,
   executionStatus:"not_executed_by_router",admissionAuthority:"SecurityGate.begin"
  });
 }
