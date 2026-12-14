@@ -14,8 +14,10 @@ const mockStream=(text="မင်္ဂလာပါ")=>new ReadableStream({start
   "data: "+JSON.stringify({choices:[],usage:{prompt_tokens:120,completion_tokens:20}})+"\n\n"+
   "data: [DONE]\n\n"));c.close();
 }});
+const TEST_NOW=1000000000,TEST_DAY_START=950400000;
+const testUsage=async()=>({neurons:100});
 function fakeGate(){
- let serial=0,state={devices:[],attempts:[],lease:null};
+ let serial=0,state={devices:[],attempts:[],lease:null,analytics:null};
  const deviceFor=id=>({deviceId:id,credential:"a".repeat(64)});
  const gate={
   async issuePairing(secondary,provider){return {secondary,provider,token:"pair_"+(++serial)};},
@@ -23,11 +25,23 @@ function fakeGate(){
   async admissionSnapshot(deviceId,credential){
     const d=state.devices.find(x=>x.deviceId===deviceId);assert.ok(d);assert.equal(d.credential,credential);
     const attempts=state.attempts;
-    return {now:1000000000,accountAttempts:attempts.length,deviceAttempts:attempts.filter(x=>x.device===deviceId).length,
+    return {now:TEST_NOW,accountAttempts:attempts.length,deviceAttempts:attempts.filter(x=>x.device===deviceId).length,
       leaseActive:!!state.lease,secondaryAllowed:true,diagnosticProvider:d.provider,
-      cloudflare:{reservedUnits:0,blockedUntil:0},
+      cloudflare:{reservedUnits:0,blockedUntil:0,
+        analyticsReadStatus:state.analytics?.status??"not_attempted",
+        analyticsReadAt:state.analytics?.at??null,
+        observedDay:state.analytics?.day??null,
+        observedNeurons:state.analytics?.neurons??null},
       groq:{dayReservedTokens:attempts.filter(x=>x.provider==="groq").reduce((n,x)=>n+x.units,0),
         minuteReservedTokens:0,minuteRequests:0,retryAt:0,minuteTokens:null,dayRequests:null}};
+  },
+  async refreshCloudflareUsage(deviceId,credential,request,readUsage){
+    const d=state.devices.find(x=>x.deviceId===deviceId);assert.ok(d);assert.equal(d.credential,credential);
+    let value;
+    try{value=await readUsage(TEST_DAY_START);}catch{value={status:"analytics_transport_error"};}
+    const valid=typeof value?.neurons==="number"&&Number.isFinite(value.neurons)&&value.neurons>=0;
+    state.analytics={status:valid?"ok":value?.status??"invalid_result",at:TEST_NOW,
+      day:valid?TEST_DAY_START:null,neurons:valid?value.neurons:null};
   },
   async begin(deviceId,credential,request,consent,payloads){
     assert.ok(consent);assert.ok(!state.lease);
@@ -50,8 +64,9 @@ function fakeGate(){
  };
  return gate;
 }
-const defaultSnapshot={now:1000000000,accountAttempts:0,deviceAttempts:0,leaseActive:false,
- cloudflare:{reservedUnits:0,blockedUntil:0},
+const defaultSnapshot={now:TEST_NOW,accountAttempts:0,deviceAttempts:0,leaseActive:false,
+ cloudflare:{reservedUnits:0,blockedUntil:0,analyticsReadStatus:"ok",analyticsReadAt:TEST_NOW,
+  observedDay:TEST_DAY_START,observedNeurons:100},
  groq:{dayReservedTokens:0,minuteReservedTokens:0,minuteRequests:0,retryAt:0,minuteTokens:null,dayRequests:null}};
 
 test("C1d pilot is fixed, synthetic-only and contains 5 cases × 3 conditions × 2 providers",()=>{
@@ -130,14 +145,40 @@ test("paired trials keep provider-specific adapters while matching model setting
 test("batch preflight blocks before inference if account, Cloudflare or Groq daily reserve is insufficient",()=>{
  const estimates=estimateC1dBatch();
  assert.throws(()=>preflightC1dBatch({...defaultSnapshot,accountAttempts:LIMITS.attemptsDay-1},estimates),e=>e.code==="quota_exhausted");
- assert.throws(()=>preflightC1dBatch({...defaultSnapshot,cloudflare:{reservedUnits:LIMITS.cloudflareDay-estimates.cloudflare.units+1,blockedUntil:0}},estimates),e=>e.code==="quota_exhausted");
+ assert.throws(()=>preflightC1dBatch({...defaultSnapshot,cloudflare:{...defaultSnapshot.cloudflare,reservedUnits:LIMITS.cloudflareDay-estimates.cloudflare.units+1,blockedUntil:0}},estimates),e=>e.code==="quota_exhausted");
  assert.throws(()=>preflightC1dBatch({...defaultSnapshot,groq:{...defaultSnapshot.groq,dayReservedTokens:LIMITS.groqDay-estimates.groq.units+1}},estimates),e=>e.code==="quota_exhausted");
  assert.throws(()=>preflightC1dBatch({...defaultSnapshot,groq:{...defaultSnapshot.groq,dayRequests:{remaining:estimates.groq.calls-1,resetAt:defaultSnapshot.now+10000}}},estimates),e=>e.code==="quota_exhausted");
 });
 
+test("batch preflight requires a fresh successful same-day Cloudflare account usage read",()=>{
+ const estimates=estimateC1dBatch();
+ const invalid=[
+  {...defaultSnapshot,cloudflare:{...defaultSnapshot.cloudflare,analyticsReadStatus:"http_403"}},
+  {...defaultSnapshot,cloudflare:{...defaultSnapshot.cloudflare,analyticsReadAt:TEST_NOW-60001}},
+  {...defaultSnapshot,cloudflare:{...defaultSnapshot.cloudflare,observedDay:TEST_DAY_START-86400000}},
+  {...defaultSnapshot,cloudflare:{...defaultSnapshot.cloudflare,observedNeurons:null}}
+ ];
+ for(const snapshot of invalid)
+  assert.throws(()=>preflightC1dBatch(snapshot,estimates),e=>e.code==="analytics_unavailable");
+});
+
+test("missing or failed account analytics stops C1d before any provider call and revokes the temporary device",async()=>{
+ const gate=fakeGate(),calls=[];
+ await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:async()=>({status:"http_403"}),open:async()=>{calls.push(1);return mockStream();},
+  signal:new AbortController().signal,sleep:async()=>{}}),e=>e.code==="analytics_unavailable");
+ assert.deepEqual(calls,[]);assert.equal(gate.state().devices.length,0);assert.equal(gate.state().attempts.length,0);
+});
+
+test("missing analytics reader fails before pairing or provider calls",async()=>{
+ const gate=fakeGate(),calls=[];
+ await assert.rejects(()=>runC1dPilot({gate,open:async()=>{calls.push(1);return mockStream();},
+  signal:new AbortController().signal,sleep:async()=>{}}),e=>e.code==="analytics_unavailable");
+ assert.deepEqual(calls,[]);assert.equal(gate.state().devices.length,0);
+});
+
 test("live runner uses two sequential temporary pinned devices, exact reservations and no fallback",async()=>{
  const gate=fakeGate(),calls=[],events=[];
- const summary=await runC1dPilot({gate,open:async(provider,payload)=>{
+ const summary=await runC1dPilot({gate,readCloudflareUsage:testUsage,open:async(provider,payload)=>{
   calls.push({provider,payload});return mockStream(provider==="groq"?"Groq answer":"Gemma answer");
  },signal:new AbortController().signal,onEvent:e=>events.push(e),sleep:async()=>{}});
  assert.equal(summary.totalTrials,30);assert.equal(summary.completedTrials,30);
@@ -154,14 +195,14 @@ test("live runner uses two sequential temporary pinned devices, exact reservatio
 test("preflight rejection performs zero model calls and temporary device is revoked",async()=>{
  const gate=fakeGate(),calls=[];
  gate.admissionSnapshot=async()=>({...defaultSnapshot,accountAttempts:LIMITS.attemptsDay});
- await assert.rejects(()=>runC1dPilot({gate,open:async()=>{calls.push(1);return mockStream();},
+ await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,open:async()=>{calls.push(1);return mockStream();},
   signal:new AbortController().signal,sleep:async()=>{}}),e=>e.code==="quota_exhausted");
  assert.deepEqual(calls,[]);assert.equal(gate.state().devices.length,0);assert.equal(gate.state().attempts.length,0);
 });
 
 test("provider stream without terminal completion stops safely and keeps the lease reserved",async()=>{
  const gate=fakeGate(),calls=[];
- await assert.rejects(()=>runC1dPilot({gate,open:async(provider)=>{calls.push(provider);return new ReadableStream({start(c){c.enqueue(enc.encode(frame("partial")));c.close();}});},
+ await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,open:async(provider)=>{calls.push(provider);return new ReadableStream({start(c){c.enqueue(enc.encode(frame("partial")));c.close();}});},
   signal:new AbortController().signal,sleep:async()=>{}}),e=>e.code==="interrupted_stream");
  assert.equal(calls.length,1);
  assert.ok(gate.state().lease);
@@ -176,7 +217,7 @@ test("Groq rate-limit wait honors cancellation without sending a Groq request",a
   return {...defaultSnapshot};
  };
  const controller=new AbortController();
- await assert.rejects(()=>runC1dPilot({gate,open:async(provider)=>{calls.push(provider);return mockStream();},
+ await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,open:async(provider)=>{calls.push(provider);return mockStream();},
   signal:controller.signal,sleep:async(ms,signal)=>{controller.abort();throw new ProtocolError("canceled");}}),e=>e.code==="canceled");
  assert.equal(calls.filter(x=>x==="groq").length,0);
  assert.equal(gate.state().devices.length,0);
