@@ -69,6 +69,7 @@ test("router core-only, unknown, clear and multi-label cases; no query or contex
   assert.throws(()=>routeSkills(""));
   assert.throws(()=>routeSkills("က".repeat(3000)));
   const secret="synthetic prior conversation must not be echoed in routing metadata";
+  const context={recentTurns:[{role:"user",content:secret}]};
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:String.fromCharCode(0)}]}));
   const x=routeSkills("အဲဒါ ဆက်လုပ်",context);
   assert.ok(!JSON.stringify(x).includes(secret));
