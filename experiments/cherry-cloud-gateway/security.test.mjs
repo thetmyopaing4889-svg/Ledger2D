@@ -372,3 +372,13 @@ test("role preference metadata is strict and cannot be used to bypass Groq conse
  await rejects(()=>noGroq.gate.begin(deviceNoGroq.deviceId,deviceNoGroq.credential,base,false,null,
   {preferredProvider:"groq",allowAlternate:false}),"consent_required");
 });
+
+test("direct Groq role with alternate disabled cannot switch providers",async()=>{
+ const f=fixture(),d=await device(f,true);
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true,null,
+  {preferredProvider:"groq",allowAlternate:false});
+ assert.equal(l.provider,"groq");assert.equal(l.fallbackProvider,null);
+ assert.throws(()=>f.gate.fallback(l.leaseId,{code:"upstream_unavailable",visible:false,
+  toolStarted:false,canceled:false,targetProvider:"cloudflare"}),e=>e.code==="fallback_denied");
+ f.gate.finish(l.leaseId,"groq",null);
+});
