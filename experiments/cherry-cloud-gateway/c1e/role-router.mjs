@@ -40,10 +40,10 @@ export function createRegisteredNativeAction(input,registeredHandlers){
 const howToQuestion=/(?:ဘယ်လိုလုပ်(?:ရ|တာ)?|ဘယ်လိုစစ်(?:ရ|တာ)?|ဆိုတာဘာလဲ|မင်းဘယ်လိုထင်|တိုင်ပင်|အကြံ(?:ပေး)?|what is|how do i|how to|should i|advice)/u;
 const explanationRequested=/(?:ရှင်းပြ(?:ပါ|ပေး)?|အကြောင်းရင်း|ဘာကြောင့်|ဘာကြောင့်|interpret|explain|why)/u;
 const taskPatterns=Object.freeze([
- {kind:"data_compare",pattern:/(?:တိုက်စစ်(?:ပေး|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|နှိုင်းယှဉ်(?:ပေး|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|ထပ်နေ.{0,24}(?:ရှာ|ဖယ်ထုတ်)(?:ပေး|ပါ)(?=$|[\s၊။,.!?])|duplicate.{0,24}(?:find|remove|extract)|\bcompare\b|\bdiff\b)/u},
- {kind:"data_transform",pattern:/(?:ပြောင်း(?:ပေး|ပါ)(?=$|[\s၊။,.!?])|ခွဲထုတ်(?:ပေး|ပါ)(?=$|[\s၊။,.!?])|စီစဉ်(?:ပေး|ပါ)(?=$|[\s၊။,.!?])|ဖော်မတ်(?:ပြောင်း)?|\bconvert\b|\btransform\b|\bextract\b|\bsort\b)/u},
+ {kind:"data_compare",pattern:/(?:တိုက်စစ်(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|နှိုင်းယှဉ်(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|ထပ်နေ.{0,24}(?:ရှာ|ဖယ်ထုတ်)(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?])|duplicate.{0,24}(?:find|remove|extract)|\bcompare\b|\bdiff\b)/u},
+ {kind:"data_transform",pattern:/(?:ပြောင်း(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?])|ခွဲထုတ်(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?])|စီစဉ်(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?])|ဖော်မတ်(?:ပြောင်း)?|\bconvert\b|\btransform\b|\bextract\b|\bsort\b)/u},
  {kind:"structured_multistep",pattern:/(?:အဆင့်ဆင့်လုပ်|အဆင့်ဆင့်လုပ်|ပြီးအောင်လုပ်|step[ -]by[ -]step)/u},
- {kind:"record_check",pattern:/(?:စစ်(?:ဆေး)?(?:ပေး|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|စစ်ပြီး(?=$|[\s၊။,.!?])|\baudit\b|\bvalidate\b|\bverify\b|\bcheck\b)/u}
+ {kind:"record_check",pattern:/(?:စစ်(?:ဆေး)?(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?]|ပြီး)|စစ်ပြီး(?=$|[\s၊။,.!?])|\baudit\b|\bvalidate\b|\bverify\b|\bcheck\b)/u}
 ]);
 
 function classifyExplicitTask(query){
@@ -53,7 +53,7 @@ function classifyExplicitTask(query){
  const action=matches[0];
  // An explanatory/advice question without an explicit work verb stays conversational.
  // An explicit work verb plus an explanation request is a task with an optional explanation.
- const explicitBurmeseCommand=/(?:ပေး|ပါ)(?=$|[\s၊။,.!?]|ပြီး)/u.test(q);
+ const explicitBurmeseCommand=/(?:ပေး(?:ပါ)?|ပါ)(?=$|[\s၊။,.!?]|ပြီး)/u.test(q);
  const explicitEnglishCommand=/(?:\bplease\s+(?:check|verify|audit|validate|compare|convert|transform|extract|sort)\b|\bfor me\b)/u.test(q);\n if(howToQuestion.test(q)&&!explicitBurmeseCommand&&!explicitEnglishCommand)return null;
  const object=/(?:စာရင်း|ဒေတာ|အချက်အလက်|မှတ်တမ်း|ဇယား|ဖိုင်|file|data|record|table|csv|json|rows?|duplicate)/u.test(q);
  return object?{kind:action.kind,explanation:explanationRequested.test(q)}:null;
