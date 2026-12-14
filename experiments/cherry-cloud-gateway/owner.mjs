@@ -140,7 +140,7 @@ if(qualityStart)qualityStart.onclick=async()=>{
   if(!qualityTerminal){recordClientInterruption("missing_terminal");status.textContent="Study interrupted: final server result missing. Outcome unknown. Copy the partial report; do not restart.";} 
   qualityCopy.hidden=!qualityReport;
  }catch(e){
-  if(acceptedStream&&!qualityTerminal){recordClientInterruption(e.name==="AbortError"?"client_canceled":"stream_interrupted");status.textContent="Study interrupted: server outcome unknown. "+(e.name==="AbortError"?"Stopped by owner.":"Connection or result error.")+" Copy the partial report; do not restart.";}
+  if(acceptedStream&&!qualityTerminal){qualityAbort?.abort();recordClientInterruption(e.name==="AbortError"?"client_canceled":"stream_interrupted");status.textContent="Study interrupted: server outcome unknown. "+(e.name==="AbortError"?"Stopped by owner.":"Connection or result error.")+" Copy the partial report; do not restart.";}
   else if(e.name==="AbortError")status.textContent="Owner canceled the request; server outcome unverified.";
   else status.textContent=e.message;
  }finally{

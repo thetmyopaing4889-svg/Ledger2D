@@ -515,7 +515,7 @@ export function createC1dQualityEvaluationResponse({request,gate,open,readCloudf
   };
   let finished=false,heartbeat=null;
   const stopHeartbeat=()=>{if(heartbeat!==null){clearInterval(heartbeat);heartbeat=null;}};
-  const relay=()=>abort.abort();
+  const relay=()=>{stopHeartbeat();abort.abort();};
   const finalize=()=>{
     if(finished)return;
     finished=true;stopHeartbeat();

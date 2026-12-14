@@ -124,5 +124,6 @@ test("invalid result stream keeps the partial report and never retries",async()=
  await app.elements.get("c1d-quality-start").onclick();
  assert.match(app.elements.get("status").textContent,/server outcome unknown/);
  assert.match(app.elements.get("c1d-quality-results").textContent,/client_interruption.*stream_interrupted/);
+ assert.equal(app.requests[0].options.signal.aborted,true);
  assert.equal(app.fetchCalls(),1);
 });
