@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 32 main source files inspected in relevant excerpts; 36 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 52 main source files inspected in relevant excerpts; 45 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -18,6 +18,9 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 
 - [Import permission and lifecycle](import-permission-lifecycle.md): user-owned permission states, setup boundaries and service lifecycle; implementation details and physical validation remain open.
 - [Native financial and limit calculation contracts](financial-core.md): saved rates, financial snapshot distinctions, correction, warnings and rebate reconciliation; report/statement call sites pending.
+
+- [Statement, dashboard and weekly summary](statement-dashboard.md): recorded account scope, pending versus completed, saved-rate data and commission field naming caution; full UI coverage pending.
+- [Voucher and settlement JPEG](voucher-settlement.md): distinct exports, pagination and durable customer rebate recovery; full renderers and gallery validation pending.
 
 ## Planned topics (not yet complete)
 
