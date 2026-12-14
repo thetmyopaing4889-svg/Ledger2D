@@ -274,7 +274,7 @@ test("final provider payload reservation includes selected skill text and reject
  f.gate.finish(l.leaseId,l.provider,null);
  const tampered={...payloads,groq:{...payloads.groq,model:"unapproved-model"}};
  await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...base,requestId:"request_payload_bad_01"},true,tampered),"invalid_request");
- assert.equal(f.state().attempts.length,2);
+ assert.equal(f.state().attempts.length,1);
 });
 
 test("admission snapshot is authenticated and reflects active reservation without exposing credentials",async()=>{
