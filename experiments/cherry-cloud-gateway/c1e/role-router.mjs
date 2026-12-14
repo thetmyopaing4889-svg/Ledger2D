@@ -40,13 +40,13 @@ export function createRegisteredNativeAction(input,registeredHandlers){
  return action;
 }
 
-const explainOnly=/(?:ဘယ်လိုလုပ်(?:ရ|တာ)?|ဘယ်လိုစစ်(?:ရ|တာ)?|ဆိုတာဘာလဲ|ရှင်းပြ(?:ပါ|ပေး)?|တိုင်ပင်|အကြံ(?:ပေး)?|မင်းဘယ်လိုထင်|ဘာကြောင့်|ဘာကြောင့်|why|how do i|what is|explain|advice)/u;
+const howToQuestion=/(?:ဘယ်လိုလုပ်(?:ရ|တာ)?|ဘယ်လိုစစ်(?:ရ|တာ)?|ဆိုတာဘာလဲ|မင်းဘယ်လိုထင်|တိုင်ပင်|အကြံ(?:ပေး)?|what is|how do i|how to|should i|advice)/u;
 const explanationRequested=/(?:ရှင်းပြ(?:ပါ|ပေး)?|အကြောင်းရင်း|ဘာကြောင့်|ဘာကြောင့်|interpret|explain|why)/u;
 const taskPatterns=Object.freeze([
- {kind:"data_compare",pattern:/(?:တိုက်စစ်(?:ပေး|ပါ)?|နှိုင်းယှဉ်(?:ပေး|ပါ)?|ထပ်နေ.{0,24}(?:ရှာ|ဖယ်ထုတ်)(?:ပေး|ပါ)?|duplicate.{0,24}(?:find|remove|extract))/u},
- {kind:"data_transform",pattern:/(?:ပြောင်း(?:ပေး|ပါ)?|ခွဲထုတ်(?:ပေး|ပါ)?|စီစဉ်(?:ပေး|ပါ)?|ဖော်မတ်(?:ပြောင်း)?|convert|transform|extract|sort)/u},
+ {kind:"data_compare",pattern:/(?:တိုက်စစ်(?:ပေး|ပါ)(?=$|[\\s၊။,.!?]|ပြီး)|နှိုင်းယှဉ်(?:ပေး|ပါ)(?=$|[\\s၊။,.!?]|ပြီး)|ထပ်နေ.{0,24}(?:ရှာ|ဖယ်ထုတ်)(?:ပေး|ပါ)(?=$|[\\s၊။,.!?])|duplicate.{0,24}(?:find|remove|extract)|\\bcompare\\b|\\bdiff\\b)/u},
+ {kind:"data_transform",pattern:/(?:ပြောင်း(?:ပေး|ပါ)(?=$|[\\s၊။,.!?])|ခွဲထုတ်(?:ပေး|ပါ)(?=$|[\\s၊။,.!?])|စီစဉ်(?:ပေး|ပါ)(?=$|[\\s၊။,.!?])|ဖော်မတ်(?:ပြောင်း)?|\\bconvert\\b|\\btransform\\b|\\bextract\\b|\\bsort\\b)/u},
  {kind:"structured_multistep",pattern:/(?:အဆင့်ဆင့်လုပ်|အဆင့်ဆင့်လုပ်|ပြီးအောင်လုပ်|step[ -]by[ -]step)/u},
- {kind:"record_check",pattern:/(?:စစ်(?:ဆေး)?(?:ပေး|ပါ)|စစ်ပြီး|audit|validate|verify|check)/u}
+ {kind:"record_check",pattern:/(?:စစ်(?:ဆေး)?(?:ပေး|ပါ)(?=$|[\\s၊။,.!?]|ပြီး)|စစ်ပြီး(?=$|[\\s၊။,.!?])|\\baudit\\b|\\bvalidate\\b|\\bverify\\b|\\bcheck\\b)/u}
 ]);
 
 function classifyExplicitTask(query){
@@ -56,7 +56,7 @@ function classifyExplicitTask(query){
  const action=matches[0];
  // An explanatory/advice question without an explicit work verb stays conversational.
  // An explicit work verb plus an explanation request is a task with an optional explanation.
- if(explainOnly.test(q)&&!action.pattern.test(q))return null;
+ const explicitBurmeseCommand=/(?:ပေး|ပါ)(?=$|[\\s၊။,.!?]|ပြီး)/u.test(q);\n const explicitEnglishCommand=/(?:\\bplease\\s+(?:check|verify|audit|validate|compare|convert|transform|extract|sort)\\b|\\bfor me\\b)/u.test(q);\n if(howToQuestion.test(q)&&!explicitBurmeseCommand&&!explicitEnglishCommand)return null;
  const object=/(?:စာရင်း|ဒေတာ|အချက်အလက်|မှတ်တမ်း|ဇယား|ဖိုင်|file|data|record|table|csv|json|rows?|duplicate)/u.test(q);
  return object?{kind:action.kind,explanation:explanationRequested.test(q)}:null;
 }
@@ -83,7 +83,7 @@ export function routeRole(input){
   return Object.freeze({
    lane:"native",providerPreference:null,reason:"registered_native_handler",
    taskId:request.taskId,taskKind:nativeAction.kind,handlerId:nativeAction.handlerId,
-   resultMode:"direct_result",gemmaFollowUp:"none",modelCalls:0,
+   resultMode:"direct_result",gemmaFollowUp:"none",minimumModelCalls:0,maximumModelCalls:0,
    executionStatus:"not_executed_by_router",admissionAuthority:"registered_native_handler"
   });
  }
@@ -96,7 +96,7 @@ export function routeRole(input){
    evidenceItemCount:evidence.itemCount,evidenceBytes:evidence.byteLength,
    resultMode:intent.explanation?"task_result_with_optional_explanation":"direct_result",
    gemmaFollowUp:intent.explanation?"optional_only_after_success":"none",
-   modelCalls:intent.explanation?1:1,
+   minimumModelCalls:1,maximumModelCalls:intent.explanation?2:1,
    executionStatus:"not_dispatched_by_router",admissionAuthority:"SecurityGate.begin"
   });
  }
@@ -104,7 +104,7 @@ export function routeRole(input){
   return Object.freeze({
    lane:"conversation",providerPreference:"cloudflare",reason:"task_evidence_missing",
    taskId:request.taskId,taskKind:intent.kind,resultMode:"assistant_text",
-   gemmaFollowUp:"none",modelCalls:1,clarification:"request_required_evidence",
+   gemmaFollowUp:"none",minimumModelCalls:1,maximumModelCalls:1,clarification:"request_required_evidence",
    executionStatus:"not_executed_by_router",admissionAuthority:"SecurityGate.begin"
   });
  }
