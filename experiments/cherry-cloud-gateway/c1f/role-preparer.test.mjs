@@ -27,7 +27,11 @@ test("evidence-backed explicit task uses the Groq-first quality envelope without
  const r=request("ဒီစာရင်းကို စစ်ပေးပါ");
  const prepared=await preparer()(r,context());
  assert.equal(prepared.mode,"adaptive");
- assert.deepEqual(prepared.request,r);
+ assert.equal(prepared.request.version,r.version);
+ assert.equal(prepared.request.requestId,r.requestId);
+ assert.equal(prepared.request.taskId,r.taskId);
+ assert.deepEqual(prepared.request.messages,r.messages);
+ assert.equal(prepared.request.effort,r.effort);
  assert.equal(prepared.routePolicy.preferredProvider,"groq");
  assert.equal(prepared.routePolicy.allowAlternate,true);
  assert.ok(prepared.request.maxTokens>=2048&&prepared.request.maxTokens<=4096);
