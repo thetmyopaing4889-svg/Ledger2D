@@ -430,3 +430,18 @@ test("incomplete simulated fallback is not labeled complete",async()=>{
  const e=await events(await f.chat(consent,{...base,messages:[{role:"user",content:"1250 + 3750 = ? Answer only the number."}]}));
  assert.equal(e.at(-1).status,"incomplete");assert.equal(f.state().fallbackTest.state,"groq_not_complete");
 });
+
+test("deep fallback is explicitly refused without truncating or invoking Groq",async()=>{
+ const f=await fixture(async()=>{throw new ProtocolError("upstream_unavailable");});
+ const e=await events(await f.chat(consent,{...base,effort:"deep",maxTokens:8192}));
+ assert.equal(e.at(-1).code,"groq_budget_too_large");
+ assert.deepEqual(f.calls,["cloudflare"]);
+ assert.equal(f.state().lease,null);
+});
+test("complex fallback preserves output cap and reasoning effort when it fits",async()=>{
+ const payloads=[];const f=await fixture(async(p,payload)=>{payloads.push({p,payload});if(p==="cloudflare")throw new ProtocolError("upstream_unavailable");return ok();});
+ const e=await events(await f.chat(consent,{...base,effort:"complex",maxTokens:4096}));
+ assert.equal(e.at(-1).status,"complete");
+ assert.deepEqual(f.calls,["cloudflare","groq"]);assert.equal(payloads[0].payload.max_completion_tokens,4096);
+ assert.equal(payloads[1].payload.max_completion_tokens,4096);assert.equal(payloads[1].payload.reasoning_effort,"medium");
+});

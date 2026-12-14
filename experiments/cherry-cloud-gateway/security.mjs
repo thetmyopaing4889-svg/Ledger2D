@@ -181,7 +181,8 @@ export class SecurityGate{
       check(mode!=="groq"||allowGroq,"consent_required");
       const provider=mode!=="groq"&&this.available(s,now,deviceId,"cloudflare",cf.units)?"cloudflare":
         allowGroq&&this.available(s,now,deviceId,"groq",g.units)?"groq":null;
-      check(provider,"quota_exhausted");
+      // Never silently reduce the requested quality to fit a fallback.
+      check(provider,allowGroq&&g.units>LIMITS.groqMinute?"groq_budget_too_large":"quota_exhausted");
       s.seen.push({device:deviceId,id:r.requestId,at:now});
       s.lease={id:leaseId,device:deviceId,requestId:r.requestId,taskId:r.taskId,
         expires:now+LEASE,provider,secondaryAllowed:allowGroq,groqUnits:g.units};
@@ -287,6 +288,7 @@ export class SecurityGate{
       check(s.devices.some(d=>d.id===l.device&&d.secondaryAllowed),"unauthorized");
       check(typeof visible==="boolean"&&typeof toolStarted==="boolean"&&typeof canceled==="boolean","invalid_request");
       check(canFallback({provider:l.provider,code,visible,toolStarted,canceled,secondaryAllowed:l.secondaryAllowed}),"fallback_denied");
+      check(l.groqUnits<=LIMITS.groqMinute,"groq_budget_too_large");
       check(this.available(s,now,l.device,"groq",l.groqUnits),"quota_exhausted");
       this.charge(s,now,l.device,"groq",l.groqUnits,l.id);l.provider="groq";
       if(s.fallbackTest?.leaseId===leaseId&&s.fallbackTest.state==="injected"){

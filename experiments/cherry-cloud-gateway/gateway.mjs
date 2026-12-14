@@ -9,7 +9,7 @@ const requireOk=(v,c)=>{if(!v)throw err(c);};
 const safeHeaders={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json=(v,status=200)=>Response.json(v,{status,headers:safeHeaders});
 const statusOf=c=>({unauthorized:401,consent_required:403,invalid_request:400,invalid_body:400,
-  quota_exhausted:429,busy:409,duplicate_request:409,device_limit:409,rate_limited:429,
+  quota_exhausted:429,groq_budget_too_large:429,busy:409,duplicate_request:409,device_limit:409,rate_limited:429,
   disabled:503,state_unavailable:503,not_found:404,method_not_allowed:405,body_timeout:408}[c]??503);
 const bearer=r=>{const m=/^Bearer ([0-9a-f]{64})$/.exec(r.headers.get("Authorization")??"");requireOk(m,"unauthorized");return m[1];};
 // Generated owner secrets may contain uppercase letters, digits and punctuation.

@@ -237,3 +237,22 @@ test("Cloudflare analytics failure categories are bounded and never overwrite a 
  const q=f.gate.cloudflareUsageStatus();assert.equal(q.observedNeurons,48.5);assert.equal(q.analyticsReadStatus,"graphql_forbidden");
  assert.equal(JSON.stringify(q).includes("private token detail"),false);
 });
+
+test("deep quality retains full reservation and cannot silently shrink to Groq TPM",async()=>{
+ const f=fixture(),d=await device(f,true),r={...base,effort:"deep",maxTokens:8192};
+ const cf=reserveEstimate("cloudflare",r),gr=reserveEstimate("groq",r);
+ assert.ok(gr.units>LIMITS.groqMinute);assert.equal(cf.outputCap,8192);
+ const l=await f.gate.begin(d.deviceId,d.credential,r,true);
+ assert.equal(l.provider,"cloudflare");assert.equal(l.estimatedUnits,cf.units);
+ assert.throws(()=>f.gate.fallback(l.leaseId,{code:"upstream_unavailable",visible:false,toolStarted:false,canceled:false}),e=>e.code==="groq_budget_too_large");
+ f.gate.noteCloudflareQuota(l.leaseId);f.gate.finish(l.leaseId,"cloudflare",null);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...r,requestId:"deep_budget_block_001"},true),"groq_budget_too_large");
+});
+test("complex request fits Groq only when conservative full prompt and output fit TPM",async()=>{
+ const f=fixture(),d=await f.gate.enroll(await f.gate.issuePairing(true,"groq"));
+ const r={...base,effort:"complex",maxTokens:4096};
+ const l=await f.gate.begin(d.deviceId,d.credential,r,true);
+ assert.equal(l.provider,"groq");assert.equal(l.estimatedUnits,reserveEstimate("groq",r).units);f.gate.finish(l.leaseId,"groq",null);
+ f.advance(61000);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,{...r,requestId:"complex_long_input_001",messages:[{role:"user",content:"က".repeat(1000)}]},true),"groq_budget_too_large");
+});

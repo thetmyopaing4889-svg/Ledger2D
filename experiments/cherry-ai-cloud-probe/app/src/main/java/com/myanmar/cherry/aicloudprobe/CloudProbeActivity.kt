@@ -8,6 +8,8 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.ArrayAdapter
+import android.widget.Spinner
 import android.widget.TextView
 import java.net.HttpURLConnection
 import java.util.concurrent.Executors
@@ -25,6 +27,7 @@ class CloudProbeActivity : Activity() {
     private lateinit var pairing: EditText
     private lateinit var prompt: EditText
     private lateinit var allowGroq: CheckBox
+    private lateinit var quality: Spinner
     private lateinit var status: TextView
     private lateinit var output: TextView
     private lateinit var pairButton: Button
@@ -64,7 +67,7 @@ class CloudProbeActivity : Activity() {
                 column.addView(this)
             }
 
-        label("Cherry AI • Cloud Probe B2c")
+        label("Cherry AI • Cloud Probe C1")
         label("Isolated technical test only. Use synthetic prompts. Do not enter ledger, customer or private data.")
         endpoint = edit("HTTPS Cloud Gateway origin, e.g. https://your-worker.example")
         pairing = edit("One-time device pairing code").apply {
@@ -78,6 +81,14 @@ class CloudProbeActivity : Activity() {
             isChecked = false
             column.addView(this)
         }
+        label("Answer quality (completion cap includes reasoning)")
+        quality = Spinner(this).apply {
+            adapter = ArrayAdapter(this@CloudProbeActivity, android.R.layout.simple_spinner_dropdown_item,
+                QualityProfile.entries.map { it.label })
+            setSelection(QualityProfile.STANDARD.ordinal)
+            column.addView(this)
+        }
+        label("Deep uses Cloudflare only within the current Groq minute budget. Fallback may be unavailable; no silent shortening. Select Short for the fixed fallback diagnostic.")
         prompt = edit("Synthetic Burmese test prompt", 3).apply {
             setText("မင်္ဂလာပါ ချယ်ရီ။ စမ်းသပ်မေးခွန်းကို မြန်မာလို အတိုချုံးဖြေပါ။")
         }
@@ -109,6 +120,7 @@ class CloudProbeActivity : Activity() {
         pairing.isEnabled = !busy && !stored
         prompt.isEnabled = !busy
         allowGroq.isEnabled = !busy
+        quality.isEnabled = !busy
         cancelButton.isEnabled = busy
     }
 
@@ -169,6 +181,7 @@ class CloudProbeActivity : Activity() {
             return
         }
         val groqConsent = allowGroq.isChecked
+        val selectedQuality = QualityProfile.entries[quality.selectedItemPosition]
         canceled.set(false)
         output.text = ""
         setBusy(true)
@@ -176,7 +189,7 @@ class CloudProbeActivity : Activity() {
         worker.execute {
             try {
                 api.streamSyntheticChat(
-                    base, paired, text, groqConsent,
+                    base, paired, text, groqConsent, selectedQuality,
                     onConnection = {
                         activeConnection.set(it)
                         if (canceled.get() && it != null) {
@@ -197,7 +210,9 @@ class CloudProbeActivity : Activity() {
                                 status.text = if (event.status == "complete") "Completed." else "Incomplete: ${event.reason}"
                             }
                             is ChatEvent.Failed -> runOnUiThread {
-                                status.text = "AI request failed: ${event.code} (partial=${event.partial})"
+                                status.text = if (event.code == "groq_budget_too_large")
+                                    "Groq cannot fit the requested quality in its minute budget. Choose a smaller profile explicitly or retry with Cloudflare."
+                                else "AI request failed: ${event.code} (partial=${event.partial})"
                             }
                             ChatEvent.Canceled -> runOnUiThread { status.text = "Request canceled by gateway." }
                         }
@@ -231,7 +246,9 @@ class CloudProbeActivity : Activity() {
     }
 
     private fun safeError(error: Exception): String = when (error) {
-        is GatewayApiException -> "Gateway rejected request: HTTP ${error.httpStatus} / ${error.code}"
+        is GatewayApiException -> if (error.code == "groq_budget_too_large")
+            "Groq cannot fit the requested quality in its minute budget. Choose a smaller profile explicitly or retry with Cloudflare."
+        else "Gateway rejected request: HTTP ${error.httpStatus} / ${error.code}"
         else -> "Network or security error. Check connection and pairing."
     }
 

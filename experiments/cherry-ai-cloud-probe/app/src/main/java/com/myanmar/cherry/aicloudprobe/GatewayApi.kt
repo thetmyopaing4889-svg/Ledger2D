@@ -55,6 +55,7 @@ class GatewayApi(
         paired: PairedDevice,
         prompt: String,
         allowGroqFallback: Boolean,
+        quality: QualityProfile,
         onConnection: (HttpURLConnection?) -> Unit,
         onEvent: (ChatEvent) -> Unit
     ) {
@@ -72,7 +73,7 @@ class GatewayApi(
             connection.setRequestProperty("Cache-Control", "no-store")
             connection.setRequestProperty("Authorization", "Bearer ${credentials.credential}")
             connection.setRequestProperty("X-Cherry-Device", credentials.deviceId)
-            writeJson(connection, chatBody(prompt, allowGroqFallback))
+            writeJson(connection, chatBody(prompt, allowGroqFallback, quality))
             val status = connection.responseCode
             if (status !in 200..299) {
                 throw failure(status, readResponseBody(connection, status))
@@ -119,15 +120,15 @@ class GatewayApi(
         }
     }
 
-    private fun chatBody(prompt: String, allowGroq: Boolean): JSONObject {
+    private fun chatBody(prompt: String, allowGroq: Boolean, quality: QualityProfile): JSONObject {
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
         val request = JSONObject()
             .put("version", 1)
             .put("requestId", java.util.UUID.randomUUID().toString())
             .put("taskId", java.util.UUID.randomUUID().toString())
             .put("messages", messages)
-            .put("maxTokens", 512)
-            .put("effort", "simple")
+            .put("maxTokens", quality.maxTokens)
+            .put("effort", quality.effort)
         val consent = JSONObject()
             .put("version", 1)
             .put("cloudflare", true)

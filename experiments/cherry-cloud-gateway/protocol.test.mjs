@@ -118,3 +118,16 @@ test("Cloudflare final summary is not a format-switch or completion bypass",asyn
  const wrongProvider=await collect(normalizeStream("groq",req,bytes(prefix+stop+summary+done)));
  assert.equal(wrongProvider.at(-1).type,"error");
 });
+
+test("quality effort tiers preserve legacy requests and pin bounded reasoning",()=>{
+ for(const [effort,maxTokens,thinking,reasoning] of [["simple",512,false,"low"],["standard",2048,false,"low"],["complex",4096,true,"medium"],["deep",8192,true,"high"]]){
+  const r={...req,effort,maxTokens};
+  assert.equal(buildPayload("cloudflare",r).max_completion_tokens,maxTokens);
+  assert.equal(buildPayload("cloudflare",r).chat_template_kwargs.enable_thinking,thinking);
+  assert.equal(buildPayload("groq",r).max_completion_tokens,maxTokens);
+  assert.equal(buildPayload("groq",r).reasoning_effort,reasoning);
+ }
+ assert.equal(validateRequest({...req,maxTokens:2048}).maxTokens,2048);
+ assert.equal(validateRequest({...req,effort:"complex",maxTokens:512}).maxTokens,512);
+ for(const [effort,maxTokens] of [["simple",2049],["standard",2049],["complex",4097],["deep",8193],["deep",63],["toString",512]])assert.throws(()=>validateRequest({...req,effort,maxTokens}));
+});

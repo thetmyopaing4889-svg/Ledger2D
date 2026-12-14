@@ -5,6 +5,9 @@ export const MODELS = Object.freeze({
 });
 const SYSTEM = "You are Cherry AI. Answer naturally in Burmese or the user's language. Be concise unless detail is requested. Do not invent app data or claim actions were performed.";
 const MAX_BYTES = 16000;
+// Preserve all v1 short/simple/complex requests previously accepted.
+// New effort levels are bounded, explicit quality preferences, not model-selected policy.
+export const EFFORT_CAPS = Object.freeze({simple:2048,standard:2048,complex:4096,deep:8192});
 export class ProtocolError extends Error {
   constructor(code) { super(code); this.name = "ProtocolError"; this.code = code; }
 }
@@ -20,8 +23,8 @@ export function validateRequest(input) {
   requireCondition(input.version === 1);
   for (const id of [input.requestId,input.taskId])
     requireCondition(typeof id === "string" && /^[A-Za-z0-9_-]{16,80}$/.test(id));
-  requireCondition(Number.isInteger(input.maxTokens) && input.maxTokens >= 64 && input.maxTokens <= 2048);
-  requireCondition(["simple","complex"].includes(input.effort));
+  requireCondition(typeof input.effort==="string" && Object.hasOwn(EFFORT_CAPS,input.effort));
+  requireCondition(Number.isInteger(input.maxTokens) && input.maxTokens >= 64 && input.maxTokens <= EFFORT_CAPS[input.effort]);
   requireCondition(Array.isArray(input.messages) && input.messages.length >= 1 &&
     input.messages.length <= 19 && input.messages.length % 2 === 1);
   const messages = input.messages.map((m,i) => {
@@ -43,8 +46,8 @@ export function buildPayload(provider, input) {
   };
   // No caller-controlled model, URL, system prompt, arbitrary tools or paid tier.
   if (provider === "cloudflare") return {...common,store:false,
-    chat_template_kwargs:{enable_thinking:r.effort==="complex"}};
-  return {...common,model:MODELS.groq,reasoning_effort:r.effort==="simple"?"low":"medium",include_reasoning:false,stream_options:{include_usage:true}};
+    chat_template_kwargs:{enable_thinking:r.effort==="complex"||r.effort==="deep"}};
+  return {...common,model:MODELS.groq,reasoning_effort:r.effort==="deep"?"high":r.effort==="complex"?"medium":"low",include_reasoning:false,stream_options:{include_usage:true}};
 }
 
 // Only classified upstream failures BEFORE visible output/side effects are eligible.
@@ -149,7 +152,7 @@ export async function* normalizeStream(provider, request, chunks) {
           Number.isSafeInteger(obj.usage.completion_tokens) && obj.usage.completion_tokens>=0,"unsupported_stream");
         cfSummary=true;
       } else if (provider==="cloudflare" && typeof obj.response==="string") {
-        requireCondition(r.effort==="simple" && !obj.tool_calls && !obj.reasoning_content &&
+        requireCondition((r.effort==="simple"||r.effort==="standard") && !obj.tool_calls && !obj.reasoning_content &&
           (!format || format==="legacy"),"unsupported_stream");
         format="legacy";delta=obj.response;
       } else if (Array.isArray(obj.choices)) {
