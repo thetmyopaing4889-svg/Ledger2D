@@ -526,7 +526,7 @@ export function createC1dQualityEvaluationResponse({request,gate,open,readCloudf
     start(controller){
       const send=value=>{
         if(finished)return;
-        try{controller.enqueue(enc.encode(JSON.stringify(value)+"\\n"));}catch{}
+        try{controller.enqueue(enc.encode(JSON.stringify(value)+"\n"));}catch{}
       };
       runC1dQualityPilot({gate,open,readCloudflareUsage,signal:abort.signal,onEvent:send,clock,sleep,wait})
         .then(summary=>send({type:"complete",summary}))
