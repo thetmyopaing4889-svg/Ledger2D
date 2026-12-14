@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {compileSkillLibrary,routeSkills,prepareConversationContext,assembleSkillText,SKILL_IDS,SKILL_LIMITS} from "./skill-router.mjs";
-const read=path=>readFile(new URL("../c1b/"+path,import.meta.url),"utf8");
+const readC1b=path=>readFile(new URL("../c1b/"+path,import.meta.url),"utf8");
 const readC1c=path=>readFile(new URL("./"+path,import.meta.url),"utf8");
-const catalog=JSON.parse(await read("catalog.json"));
-const files=Object.fromEntries(await Promise.all(catalog.skills.map(async s=>[s.path,await read(s.path)])));
-const routing=JSON.parse(await read("router-fixtures.json"));
+const catalog=JSON.parse(await readC1b("catalog.json"));
+const files=Object.fromEntries(await Promise.all(catalog.skills.map(async s=>[s.path,await readC1b(s.path)])));
+const routing=JSON.parse(await readC1b("router-fixtures.json"));
 const contextFixtures=JSON.parse(await readC1c("context-router-cases.json"));
 const library=compileSkillLibrary(catalog,files);
 
@@ -70,7 +70,6 @@ test("router core-only, unknown, clear and multi-label cases; no query or contex
   assert.throws(()=>routeSkills("က".repeat(3000)));
   const secret="synthetic prior conversation must not be echoed in routing metadata";
   const context={recentTurns:[{role:"user",content:secret}]};
-  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:String.fromCharCode(0)}]}));
   const x=routeSkills("အဲဒါ ဆက်လုပ်",context);
   assert.ok(!JSON.stringify(x).includes(secret));
   assert.ok(Object.isFrozen(x.selectedIds));
@@ -96,7 +95,7 @@ test("validate context shape, roles, turn count and UTF-8 budgets",()=>{
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",null));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[],extra:true}));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:null}));
-  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:"\\u0000"}]}));
+  assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:String.fromCharCode(0)}]}));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"system",content:"no"}]}));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"tool",content:"no"}]}));
   assert.throws(()=>routeSkills("ဆက်လုပ်ကွာ",{recentTurns:[{role:"user",content:"ok",extra:true}]}));
