@@ -181,3 +181,8 @@ test("Groq rate-limit wait honors cancellation without sending a Groq request",a
  assert.equal(calls.filter(x=>x==="groq").length,0);
  assert.equal(gate.state().devices.length,0);
 });
+
+test("automatic C1d route selects verified-results for the Burmese record-summary injection case",()=>{
+ const trial=buildC1dTrial({caseId:"injection-01",condition:"automatic",id:"0123456789abcdef0123456789abcdef"});
+ assert.ok(trial.meta.skillIds.includes("verified-results"));
+});
