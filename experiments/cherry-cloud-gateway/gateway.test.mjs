@@ -868,15 +868,55 @@ test("default Durable Object does not import or inject the optional C1e/C1f prep
  assert.equal(constructor.includes("prepareRequest"),false);
 });
 
-test("C1e intent, C1c preparation and SecurityGate dispatch integrate to one direct Groq call",async()=>{
- const prepareRequest=createRoleAwarePreparer({mode:"fixed",resolveEvidence:async()=>createValidatedTaskEvidence({
+test("C1e direct task role, C1c Quality Envelope and SecurityGate integrate to one Groq call",async()=>{
+ const prepareRequest=createRoleAwarePreparer({minimumCompletionTokens:2048,resolveEvidence:async()=>createValidatedTaskEvidence({
   kind:"validated_records",itemCount:2,byteLength:640
  })});
- const f=await fixture(async()=>ok(),true,{prepareRequest});
- const e=await events(await f.chat(consent,{...base,messages:[{role:"user",content:"ဒီစာရင်းကို စစ်ပေးပါ"}]}));
+ const input={...base,requestId:"request_c1f_quality_0001",taskId:"task_c1f_quality_00001",
+  effort:"complex",maxTokens:4096,messages:[{role:"user",content:"ဒီစာရင်းကို စစ်ပေးပါ"}]};
+ let dispatched;
+ const f=await fixture(async(provider,payload)=>{dispatched={provider,payload};return ok();},true,qualityOptions({prepareRequest}));
+ const e=await events(await f.chat(consent,input));
  assert.equal(e.at(-1).status,"complete");
  assert.equal(e.at(-1).provider,"groq");
  assert.deepEqual(f.calls,["groq"]);
  assert.deepEqual(f.state().attempts.map(x=>x.provider),["groq"]);
+ assert.equal(dispatched.provider,"groq");
+ assert.equal(dispatched.payload.reasoning_effort,"medium");
+ assert.ok(dispatched.payload.max_completion_tokens>=2048&&dispatched.payload.max_completion_tokens<=4096);
+ assert.equal(f.state().attempts[0].units,reserveEstimateForPayload("groq",dispatched.payload,dispatched.payload.max_completion_tokens).units);
+ assert.equal(f.state().lease,null);
+});
+
+test("C1f role-aware quality preparation keeps ordinary conversation on Gemma",async()=>{
+ const prepareRequest=createRoleAwarePreparer({minimumCompletionTokens:2048,resolveEvidence:async()=>createValidatedTaskEvidence({
+  kind:"validated_records",itemCount:2,byteLength:640
+ })});
+ const input={...base,requestId:"request_c1f_chat_00001",taskId:"task_c1f_chat_000001",
+  effort:"complex",maxTokens:4096,messages:[{role:"user",content:"ဒီဖိုင်အကြောင်း မင်းဘယ်လိုထင်လဲ"}]};
+ const f=await fixture(async()=>ok(),true,qualityOptions({prepareRequest}));
+ const e=await events(await f.chat(consent,input));
+ assert.equal(e.at(-1).status,"complete");
+ assert.equal(e.at(-1).provider,"cloudflare");
+ assert.deepEqual(f.calls,["cloudflare"]);
+ assert.deepEqual(f.state().attempts.map(x=>x.provider),["cloudflare"]);
+ assert.equal(f.state().lease,null);
+});
+
+test("Groq-primary quality role is not blocked by stale Cloudflare analytics and does not enable uncertain Cloudflare fallback",async()=>{
+ const prepareRequest=createRoleAwarePreparer({minimumCompletionTokens:2048,resolveEvidence:async()=>createValidatedTaskEvidence({
+  kind:"validated_records",itemCount:2,byteLength:640
+ })});
+ const input={...base,requestId:"request_c1f_stale_0001",taskId:"task_c1f_stale_000001",
+  effort:"complex",maxTokens:4096,messages:[{role:"user",content:"ဒီစာရင်းကို စစ်ပေးပါ"}]};
+ let dispatched;
+ const f=await fixture(async(provider,payload)=>{dispatched={provider,payload};return ok();},true,
+  qualityOptions({prepareRequest,readCloudflareUsage:async()=>({status:"http_403"})}));
+ const e=await events(await f.chat(consent,input));
+ assert.equal(e.at(-1).status,"complete");
+ assert.equal(e.at(-1).provider,"groq");
+ assert.deepEqual(f.calls,["groq"]);
+ assert.equal(dispatched.provider,"groq");
+ assert.equal(f.state().attempts.length,1);
  assert.equal(f.state().lease,null);
 });

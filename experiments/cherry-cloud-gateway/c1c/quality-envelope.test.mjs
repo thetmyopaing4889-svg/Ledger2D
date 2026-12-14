@@ -93,3 +93,39 @@ test("real offline SecurityGate authenticates and atomically admits exact planne
  const result=await gate.finish(lease.leaseId,"cloudflare",{inputTokens:50,outputTokens:30},"complete");
  assert.equal(result.chargedUnits,lease.estimatedUnits);
 });
+
+ 
+test("quality envelope honors a trusted Groq role preference while preserving the default Cloudflare-first policy",()=>{
+ const groq=planQualityEnvelope(request(),snapshot(),{...policy,preferredProvider:"groq"});
+ assert.equal(groq.meta.preferredProvider,"groq");
+ assert.deepEqual(groq.meta.providerOrder,["groq","cloudflare"]);
+ assert.deepEqual(groq.meta.eligibleProviders,["groq","cloudflare"]);
+ const legacy=planQualityEnvelope(request(),snapshot(),policy);
+ assert.equal(legacy.meta.preferredProvider,"cloudflare");
+ assert.deepEqual(legacy.meta.providerOrder,["cloudflare","groq"]);
+});
+
+test("Groq-primary quality planning does not depend on stale Cloudflare analytics and disables that alternate",()=>{
+ const s=snapshot();s.cloudflare.analyticsReadStatus="http_403";
+ const p=planQualityEnvelope(request(),s,{...policy,preferredProvider:"groq"});
+ assert.equal(p.meta.preferredProvider,"groq");
+ assert.deepEqual(p.meta.eligibleProviders,["groq"]);
+});
+
+test("Cloudflare-primary quality planning fails closed on stale analytics instead of silently switching to Groq",()=>{
+ const s=snapshot();s.cloudflare.analyticsReadStatus="http_403";
+ rejects(()=>planQualityEnvelope(request(),s,{...policy,preferredProvider:"cloudflare"}),"analytics_unavailable");
+});
+
+test("owner diagnostic provider pin overrides the server role preference",()=>{
+ const s=snapshot();s.diagnosticProvider="cloudflare";
+ const p=planQualityEnvelope(request(),s,{...policy,preferredProvider:"groq"});
+ assert.equal(p.meta.preferredProvider,"cloudflare");
+ assert.deepEqual(p.meta.providerOrder,["cloudflare"]);
+ assert.deepEqual(p.meta.eligibleProviders,["cloudflare"]);
+});
+
+test("a disabled alternate cannot be selected merely because it has capacity",()=>{
+ const s=snapshot();s.cloudflare.reservedUnits=LIMITS.cloudflareDay;
+ rejects(()=>planQualityEnvelope(request(),s,{...policy,preferredProvider:"cloudflare",allowAlternate:false}),"budget_insufficient");
+});

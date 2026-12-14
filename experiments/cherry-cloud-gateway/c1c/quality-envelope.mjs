@@ -32,8 +32,8 @@ function freshCloudflare(s){
 }
 function fits(s,provider,estimate,consent){
  if(estimate.inputEstimate+estimate.outputCap>contextLimit[provider])return false;
- if(provider==="cloudflare")return s.diagnosticProvider!=="groq"&&s.cloudflare.blockedUntil<=s.now&&
-  estimate.units<=LIMITS.cloudflareDay-s.cloudflare.reservedUnits;
+ if(provider==="cloudflare")return s.diagnosticProvider!=="groq"&&freshCloudflare(s)&&
+  s.cloudflare.blockedUntil<=s.now&&estimate.units<=LIMITS.cloudflareDay-s.cloudflare.reservedUnits;
  const g=s.groq;
  if(s.diagnosticProvider==="cloudflare"||!s.secondaryAllowed||consent!==true||g.retryAt>s.now||
    g.minuteRequests>=LIMITS.groqRpm||estimate.units>LIMITS.groqDay-g.dayReservedTokens||
@@ -75,24 +75,33 @@ export function buildQualityEnvelopePayloads(requestInput,skillIds){
 
 // Internal experiment only: trusted caller supplies a quality floor and upper envelope.
 // Neither is inferred from keywords. A result is advisory, not admission or fallback permission.
-export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionTokens,timing,requestConsent=false,signal}={}){
+export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionTokens,timing,requestConsent=false,signal,
+ preferredProvider=null,allowAlternate=true}={}){
  const request=validateRequest(requestInput);
  check(["complex","deep"].includes(request.effort),"budget_insufficient");
  check(Number.isSafeInteger(minimumCompletionTokens)&&minimumCompletionTokens>=64&&
    minimumCompletionTokens<=request.maxTokens,"invalid_request");
  check(typeof requestConsent==="boolean","invalid_request");
+ check(preferredProvider===null||["cloudflare","groq"].includes(preferredProvider),"invalid_request");
+ check(typeof allowAlternate==="boolean","invalid_request");
  check(!signal?.aborted,"canceled");checkTiming(timing);
  const s=validateSnapshot(snapshot);
  check(!s.leaseActive,"busy");
  check(s.accountAttempts<LIMITS.attemptsDay&&s.deviceAttempts<LIMITS.deviceDay,"quota_exhausted");
  if(s.diagnosticProvider==="groq")check(s.secondaryAllowed&&requestConsent,"consent_required");
- if(s.diagnosticProvider!=="groq")check(freshCloudflare(s),"analytics_unavailable");
+ // An owner diagnostic pin always overrides the role preference. Cloudflare
+ // must have a fresh same-day usage observation when it is the selected primary.
+ const pinned=s.diagnosticProvider!=="auto";
+ const primary=pinned?s.diagnosticProvider:(preferredProvider??"cloudflare");
+ if(primary==="cloudflare")check(freshCloudflare(s),"analytics_unavailable");
+ const alternate=primary==="cloudflare"?"groq":"cloudflare";
+ const providerOrder=pinned?[primary]:(allowAlternate?[primary,alternate]:[primary]);
  const history=selectRecentHistory(request.messages);
  const route=routeSkills(request.messages.at(-1).content,{recentTurns:history});
  const suffix=qualitySuffix(route.selectedIds);
  // Keep the entire already bounded caller-supplied message sequence. Never silently trim to fit.
- let chosen=null,preferredProvider=null;
- for(const provider of providers){
+ let chosen=null,planningProvider=null;
+ for(const provider of providerOrder){
   let low=minimumCompletionTokens,high=request.maxTokens,best=null;
   while(low<=high){
    check(!signal?.aborted,"canceled");
@@ -100,13 +109,13 @@ export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionToke
    if(fits(s,provider,trial.estimates[provider],requestConsent)){best=trial;low=mid+1;}
    else high=mid-1;
   }
-  if(best){chosen=best;preferredProvider=provider;break;}
+  if(best){chosen=best;planningProvider=provider;break;}
  }
  check(chosen,"budget_insufficient");
  check(!signal?.aborted,"canceled");
- const eligibleProviders=providers.filter(p=>fits(s,p,chosen.estimates[p],requestConsent));
+ const eligibleProviders=providerOrder.filter(p=>fits(s,p,chosen.estimates[p],requestConsent));
  return Object.freeze({policy:QUALITY_ENVELOPE_ID,request:chosen.request,payloads:chosen.payloads,
-  meta:Object.freeze({preferredProvider,eligibleProviders,requestedCeiling:request.maxTokens,
+  meta:Object.freeze({preferredProvider:planningProvider,eligibleProviders,providerOrder:[...providerOrder],requestedProviderPreference:preferredProvider??"cloudflare",requestedCeiling:request.maxTokens,
    grantedCeiling:chosen.request.maxTokens,minimumCompletionTokens,
    ceilingReduced:chosen.request.maxTokens<request.maxTokens,effort:request.effort,
    skillIds:[...route.selectedIds],messageCount:request.messages.length,
