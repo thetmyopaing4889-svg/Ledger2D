@@ -291,11 +291,28 @@ test("first-visible timeout aborts pending stream cleanup and retains uncertain 
  await new Promise(resolve=>setImmediate(resolve));assert.equal(canceled,true);
 });
 
-test("incomplete terminal response is not counted as successful or replayed",async()=>{
+test("verified length-limited response is recorded but not counted successful or replayed",async()=>{
+ const gate=fakeGate(),events=[];let calls=0;
+ const summary=await runC1dPilot({gate,readCloudflareUsage:testUsage,resumeFrom:28,open:async()=>{
+  calls++;
+  if(calls!==1)return mockStream();
+  return new ReadableStream({start(c){
+   c.enqueue(enc.encode(frame("partial")+frame("","length")+"data: [DONE]"+String.fromCharCode(10,10)));c.close();
+  }});
+ },onEvent:e=>events.push(e),sleep:async()=>{}});
+ const trials=events.filter(e=>e.type==="trial");
+ assert.equal(calls,2);assert.equal(trials[0].status,"incomplete");assert.equal(trials[0].reason,"length");
+ assert.equal(trials[0].recorded,true);assert.equal(trials[1].ordinal,29);
+ assert.equal(summary.recordedTrials,2);assert.equal(summary.completedTrials,1);assert.equal(summary.lengthLimitedTrials,1);
+ assert.deepEqual(summary.recordedByProvider,{cloudflare:0,groq:2});
+ assert.equal(gate.state().lease,null);
+});
+
+test("unverified terminal response still stops without recording a completed observation",async()=>{
  const gate=fakeGate(),events=[];
- await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,resumeFrom:3,open:async()=>new ReadableStream({start(c){
-  c.enqueue(enc.encode(frame("partial")+frame("","length")+"data: [DONE]\\n\\n".replaceAll("\\n","\n")));c.close();
+ await assert.rejects(()=>runC1dPilot({gate,readCloudflareUsage:testUsage,resumeFrom:28,open:async()=>new ReadableStream({start(c){
+  c.enqueue(enc.encode(frame("partial")+frame("","content_filter")+"data: [DONE]"+String.fromCharCode(10,10)));c.close();
  }}),onEvent:e=>events.push(e),sleep:async()=>{}}),e=>e.code==="incomplete_trial");
- assert.equal(events.find(e=>e.type==="trial").status,"incomplete");
- assert.equal(gate.state().attempts.length,1);assert.equal(gate.state().lease,null);
+ assert.equal(events.find(e=>e.type==="trial").recorded,false);
+ assert.equal(gate.state().attempts.length,1);
 });
