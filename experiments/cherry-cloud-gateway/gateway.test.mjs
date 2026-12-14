@@ -8,6 +8,8 @@ import {ProtocolError,buildPayload} from "./protocol.mjs";
 import {reserveEstimateForPayload,LEASE_MS} from "./security.mjs";
 import {prepareC1cRequest} from "./c1c/prepare-request.mjs";
 import {createQualityBridge} from "./c1c/quality-bridge.mjs";
+import {createRoleAwarePreparer} from "./c1f/role-preparer.mjs";
+import {createValidatedTaskEvidence} from "./c1e/role-router.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
 const frame=(content,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta:{content},finish_reason}]})+"\n\n";
@@ -864,4 +866,17 @@ test("default Durable Object does not import or inject the optional C1e/C1f prep
  assert.ok(start>=0&&end>start);
  const constructor=source.slice(start,end);
  assert.equal(constructor.includes("prepareRequest"),false);
+});
+
+test("C1e intent, C1c preparation and SecurityGate dispatch integrate to one direct Groq call",async()=>{
+ const prepareRequest=createRoleAwarePreparer({mode:"fixed",resolveEvidence:async()=>createValidatedTaskEvidence({
+  kind:"validated_records",itemCount:2,byteLength:640
+ })});
+ const f=await fixture(async()=>ok(),true,{prepareRequest});
+ const e=await events(await f.chat(consent,{...base,messages:[{role:"user",content:"ဒီစာရင်းကို စစ်ပေးပါ"}]}));
+ assert.equal(e.at(-1).status,"complete");
+ assert.equal(e.at(-1).provider,"groq");
+ assert.deepEqual(f.calls,["groq"]);
+ assert.deepEqual(f.state().attempts.map(x=>x.provider),["groq"]);
+ assert.equal(f.state().lease,null);
 });
