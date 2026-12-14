@@ -74,46 +74,53 @@ el("list").onclick=()=>run(async()=>{
  status.textContent=r.devices.length+" paired device(s). Re-enter owner secret before revoking.";
 });
 
-const c1d=el("c1d"),c1dConfirm=el("c1d-confirm"),c1dStart=el("c1d-start"),c1dCancel=el("c1d-cancel"),c1dStop=el("c1d-stop"),c1dResults=el("c1d-results"),c1dCopy=el("c1d-copy");
-let c1dAbort=null,c1dReport="";
+const c1d=el("c1d"),c1dConfirm=el("c1d-confirm"),c1dResume=el("c1d-resume"),c1dPlan=el("c1d-plan"),c1dStart=el("c1d-start"),c1dCancel=el("c1d-cancel"),c1dStop=el("c1d-stop"),c1dResults=el("c1d-results"),c1dCopy=el("c1d-copy");
+let c1dAbort=null,c1dReport="",c1dNext=0;
+function readC1dCursor(){const raw=c1dResume.value;const n=Number(raw);return /^(0|[1-9][0-9]?)$/.test(raw)&&Number.isSafeInteger(n)&&n>=0&&n<30?n:null;}
+function updateC1dPlan(){const n=readC1dCursor();c1dStart.disabled=n===null;c1dPlan.textContent=n===null?"Enter a whole number 0–29.":(30-n)+" attempts from trial "+(n+1)+"/30. "+(n?"Earlier trials are skipped using your saved report.":"Fresh full pilot.");c1dStart.textContent=n===null?"Confirm and start":"Confirm and start "+(30-n)+" attempts";}
+
 function acceptC1dLine(line){
  if(!line)return;
  let item;try{item=JSON.parse(line);}catch{status.textContent="Invalid C1d result stream.";return;}
  c1dReport+=JSON.stringify(item)+"\\n";
  c1dResults.textContent=c1dReport;
- if(item.type==="progress")status.textContent="C1d "+item.provider+": "+item.completed+"/"+item.total+" — "+item.caseId+" / "+item.condition;
- else if(item.type==="trial")status.textContent="C1d "+item.provider+" "+item.caseId+" / "+item.condition+": "+item.status+(item.code?" ("+item.code+")":"");
- else if(item.type==="start")status.textContent="C1d started: "+item.totalTrials+" synthetic provider attempts.";
- else if(item.type==="complete")status.textContent="C1d complete: "+item.summary.completedTrials+"/"+item.summary.totalTrials+" attempts.";
- else if(item.type==="error")status.textContent="C1d stopped safely: "+item.code+". Partial results remain on this page.";
+ if(item.type==="progress")status.textContent="C1d trial "+(Number.isInteger(item.ordinal)?item.ordinal+1:"?")+"/30 — "+item.provider+" / "+item.caseId+" / "+item.condition;
+ else if(item.type==="trial"){if(item.status==="complete"&&!item.code&&item.ordinal===c1dNext)c1dNext++;status.textContent="C1d "+item.provider+" "+item.caseId+" / "+item.condition+": "+item.status+(item.code?" ("+item.code+")":"")+(item.timeoutPhase?" ["+item.timeoutPhase+"]":"");}
+ else if(item.type==="start")status.textContent="C1d started: "+(item.plannedTrials??item.totalTrials)+" synthetic provider attempts.";
+ else if(item.type==="complete")status.textContent="C1d batch complete: "+item.summary.completedTrials+"/"+(item.summary.plannedTrials??item.summary.totalTrials)+" attempts. Copy report.";
+ else if(item.type==="error")status.textContent="C1d stopped safely: "+item.code+". Copy partial report. Next resume value: "+c1dNext+" (confirm against report).";
 }
 if(c1d){
  status.textContent="Owner controls ready. No model calls have been made.";
  c1d.onclick=()=>{
   if(busy||c1dAbort)return;
-  c1dConfirm.hidden=false;
-  status.textContent="Review the 30-attempt synthetic pilot, then choose Confirm and start. No provider calls have been made.";
+  c1dConfirm.hidden=false;updateC1dPlan();
+  status.textContent="Review the selected synthetic pilot, then choose Confirm and start. No provider calls have been made by opening this panel.";
  };
 }
+if(c1dResume)c1dResume.oninput=updateC1dPlan;
 if(c1dCancel)c1dCancel.onclick=()=>{
  if(busy||c1dAbort)return;
  c1dConfirm.hidden=true;
  status.textContent="C1d cancelled. No provider calls were made.";
 };
 if(c1dStart)c1dStart.onclick=async()=>{
- if(busy||c1dAbort)return;
+ if(busy||c1dAbort||c1dConfirm.hidden)return;
+ const resumeFrom=readC1dCursor();
+ if(resumeFrom===null){updateC1dPlan();return;}
  const key=secret.value;
  if(!key){status.textContent="Enter your owner admin secret first.";return;}
  if(!/^[\x21-\x7e]{16,256}$/.test(key)){status.textContent="Owner secret format is invalid.";return;}
  secret.value="";
  c1dConfirm.hidden=true;
  busy=true;for(const id of ["pair","list","diag","usage","groqUsage","fallbackStatus"])el(id).disabled=true;
- c1dAbort=new AbortController();c1d.disabled=true;c1dStart.disabled=true;c1dCancel.disabled=true;c1dStop.hidden=false;c1dResults.hidden=false;c1dCopy.hidden=true;c1dReport="";
- c1dResults.textContent="Starting C1d synthetic pilot…";
+ c1dAbort=new AbortController();c1d.disabled=true;c1dStart.disabled=true;c1dCancel.disabled=true;c1dStop.hidden=false;c1dResults.hidden=false;c1dCopy.hidden=true;c1dNext=resumeFrom;if(resumeFrom===0)c1dReport="";
+ c1dResults.textContent=c1dReport||"Starting C1d synthetic pilot…";
+ status.textContent="Starting "+(30-resumeFrom)+" attempts…";
  try{
   const r=await fetch("/v1/c1d-eval",{method:"POST",credentials:"omit",cache:"no-store",redirect:"error",signal:c1dAbort.signal,
    headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-   body:JSON.stringify({suite:"synthetic-paired-pilot-v1"})});
+   body:JSON.stringify({suite:"synthetic-paired-pilot-v1",resumeFrom})});
   if(!r.ok){let code="request_rejected";try{code=(await r.json()).error??code;}catch{}throw new Error("C1d request rejected: "+code);}
   if(!r.body)throw new Error("C1d result stream unavailable.");
   const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
@@ -141,7 +148,7 @@ const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Re
 export function ownerPage(request,{c1dEnabled=false}={}){
  const url=new URL(request.url);
  if(request.method!=="GET")return null;
- if(url.pathname==="/owner")return new Response(html.replace("__C1D_CONTROLS__",c1dEnabled?"<div id=\"c1d-controls\"><button id=\"c1d\" type=\"button\">Run C1d synthetic pilot (30 attempts)</button><section id=\"c1d-confirm\" class=\"confirm-panel\" hidden role=\"group\" aria-label=\"Confirm synthetic pilot\"><p><strong>30 synthetic attempts</strong> across 5 test cases, 3 conditions and 2 AI providers. This uses Cloudflare and Groq quota. No Cherry app, ledger, customer or private-chat data is sent.</p><button id=\"c1d-start\" type=\"button\">Confirm and start 30 attempts</button><button id=\"c1d-cancel\" type=\"button\">Cancel</button></section><button id=\"c1d-stop\" type=\"button\" hidden>Stop C1d</button><button id=\"c1d-copy\" type=\"button\" hidden>Copy C1d report</button><pre id=\"c1d-results\" hidden></pre></div>":""),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+ if(url.pathname==="/owner")return new Response(html.replace("__C1D_CONTROLS__",c1dEnabled?"<div id=\"c1d-controls\"><button id=\"c1d\" type=\"button\">Run C1d synthetic pilot (30 attempts)</button><section id=\"c1d-confirm\" class=\"confirm-panel\" hidden role=\"group\" aria-label=\"Confirm synthetic pilot\"><p>Fixed suite: 5 cases, 3 conditions, 2 providers. No private or ledger data is sent. Quota is used only after confirmation.</p><label>Earlier consecutive successful trials (0 = fresh, 3 = resume at trial 4)<input id=\"c1d-resume\" type=\"number\" min=\"0\" max=\"29\" step=\"1\" value=\"0\" inputmode=\"numeric\"></label><p id=\"c1d-plan\" role=\"status\"></p><button id=\"c1d-start\" type=\"button\">Confirm and start 30 attempts</button><button id=\"c1d-cancel\" type=\"button\">Cancel</button></section><button id=\"c1d-stop\" type=\"button\" hidden>Stop C1d</button><button id=\"c1d-copy\" type=\"button\" hidden>Copy C1d report</button><pre id=\"c1d-results\" hidden></pre></div>":""),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
  if(url.pathname==="/owner.js")return new Response(script,{headers:{...headers,"Content-Type":"application/javascript; charset=utf-8"}});
  return null;
 }
