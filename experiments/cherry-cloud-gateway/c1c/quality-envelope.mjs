@@ -59,6 +59,20 @@ function candidate(request,cap,suffix){
  return {request:effective,payloads,estimates};
 }
 
+// Shared payload construction for the fixed matched quality experiment and the
+// normal offline planner. Only server-owned diagnostic code may choose skills.
+function qualitySuffix(skillIds){
+ const skills=assembleSkillText(library,skillIds);
+ const suffix="\n\n"+guide+(skills.text?"\n\n"+skills.text:"");
+ check(utf8(suffix)<=5000,"invalid_request");
+ return suffix;
+}
+export function buildQualityEnvelopePayloads(requestInput,skillIds){
+ const request=validateRequest(requestInput);
+ check(["complex","deep"].includes(request.effort)&&Array.isArray(skillIds),"invalid_request");
+ return candidate(request,request.maxTokens,qualitySuffix(skillIds));
+}
+
 // Internal experiment only: trusted caller supplies a quality floor and upper envelope.
 // Neither is inferred from keywords. A result is advisory, not admission or fallback permission.
 export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionTokens,timing,requestConsent=false,signal}={}){
@@ -75,9 +89,7 @@ export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionToke
  if(s.diagnosticProvider!=="groq")check(freshCloudflare(s),"analytics_unavailable");
  const history=selectRecentHistory(request.messages);
  const route=routeSkills(request.messages.at(-1).content,{recentTurns:history});
- const skills=assembleSkillText(library,route.selectedIds);
- const suffix="\n\n"+guide+(skills.text?"\n\n"+skills.text:"");
- check(utf8(suffix)<=5000,"invalid_request");
+ const suffix=qualitySuffix(route.selectedIds);
  // Keep the entire already bounded caller-supplied message sequence. Never silently trim to fit.
  let chosen=null,preferredProvider=null;
  for(const provider of providers){
