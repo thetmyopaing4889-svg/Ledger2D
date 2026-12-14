@@ -5,8 +5,17 @@
   "required": [
     "suite",
     "totalTrials",
+    "resumeFrom",
+    "plannedTrials",
     "completedTrials",
-    "byProvider"
+    "recordedTrials",
+    "lengthLimitedTrials",
+    "byProvider",
+    "recordedByProvider",
+    "lengthLimitedByProvider",
+    "caseCount",
+    "conditionCount",
+    "elapsedMs"
   ],
   "properties": {
     "suite": {
@@ -38,6 +47,74 @@
           "maximum": 15
         }
       }
+    },
+    "resumeFrom": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 29
+    },
+    "plannedTrials": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30
+    },
+    "recordedTrials": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "lengthLimitedTrials": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "recordedByProvider": {
+      "type": "object",
+      "required": [
+        "cloudflare",
+        "groq"
+      ],
+      "properties": {
+        "cloudflare": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "groq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        }
+      }
+    },
+    "lengthLimitedByProvider": {
+      "type": "object",
+      "required": [
+        "cloudflare",
+        "groq"
+      ],
+      "properties": {
+        "cloudflare": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "groq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        }
+      }
+    },
+    "caseCount": {
+      "const": 5
+    },
+    "conditionCount": {
+      "const": 3
+    },
+    "elapsedMs": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "additionalProperties": false
