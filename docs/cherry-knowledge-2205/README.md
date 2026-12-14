@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 103 main source files inspected in relevant excerpts; 62 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 118 main source files inspected in relevant excerpts; 72 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -27,6 +27,9 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 
 - [2D Analysis, Summary and Research](analysis-research.md): eight approved checks, shared versus strict history, typed Research and unknown evidence boundaries; full UI/method audit pending.
 - [Rules reader and feedback](rules-feedback.md): 98 reader rules/10 books, versioned prospective evidence and separate scoring metrics; full rule-by-rule review and Better Data pending.
+
+- [Better Data architecture and evidence](better-data.md): active tabs, native engine, snapshot and lifetime distinctions; individual rule audit pending.
+- [Explicit Math discovery and checkpoint boundaries](math-discovery.md): current V3 UI, bounded native service, restore/cancel and legacy distinction; full internals pending.
 
 ## Planned topics (not yet complete)
 
