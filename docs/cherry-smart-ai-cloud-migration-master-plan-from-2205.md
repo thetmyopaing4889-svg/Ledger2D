@@ -400,3 +400,11 @@ This is an additional substage within C1, not a change to the product roadmap. I
 - Existing v1 diagnostic tests and C1f.1 tests remain green; default Worker remains inactive until a separate rollout review.
 - Only after C1g acceptance: prepare a separate Dev rollout review for explicit owner approval, then C2 real-phone lifecycle/security verification. Gate D still requires explicit owner discussion and approval.
 
+
+
+## C1g implementation receipt — 2026-12-14
+- Implemented the opt-in v2 automatic chat request adapter: normal client requests omit effort/maxTokens; the server chooses a feasible bound with the existing quality bridge. The initial server-owned envelope is 2,048–4,096 output tokens with the existing conservative reservation policy; these are safety bounds, not response-length tiers. Gemma thinking and GPT-OSS medium are fixed before dispatch for this trial. Existing v1 diagnostic requests retain their original contract.
+- Retained role-aware direct dispatch, owner pins, consent, exact final payload accounting and safe reciprocal fallback. The new atomic v2 freshness guard rejects expired Cloudflare analytics at admission or reciprocal fallback. The isolated Android probe exposes Auto separately; its prior v1 default and product Android app remain unchanged.
+- Code/test head: cf813afba2d2b5b7eb10a7b9188745b1833672ad. Initial full CI [49297133745](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49297133745): 243/243 Node tests, both dry-runs, local runtime/SQLite smoke and isolated Android probe checks passed. Follow-up [49297447938](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49297447938): 245/245 Node tests and contract job passed, including two expiry-at-admission/fallback regression cases; Android probe recheck passed.
+- Diff from C1f.1 documentation baseline: nine files, all under isolated gateway/probe experiments. No production app, permissions, main branch, secrets, or live Cloudflare deployment changed. The default Worker does not activate the auto policy. No live inference or real-device validation yet.
+- Next gate: separate Dev rollout review and owner approval, then C2 physical-phone verification. App knowledge/native tool integration (Gate D) remains subject to explicit owner discussion. No implicit deployment.
