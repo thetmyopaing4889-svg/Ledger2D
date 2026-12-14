@@ -382,3 +382,27 @@ test("direct Groq role with alternate disabled cannot switch providers",async()=
   toolStarted:false,canceled:false,targetProvider:"cloudflare"}),e=>e.code==="fallback_denied");
  f.gate.finish(l.leaseId,"groq",null);
 });
+
+
+test("automatic chat rechecks Cloudflare analytics atomically at admission",async()=>{
+ const f=fixture(),d=await device(f,true);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,base,async()=>({neurons:42}));
+ f.advance(60001);
+ await rejects(()=>f.gate.begin(d.deviceId,d.credential,base,true,null,
+  {preferredProvider:"cloudflare",allowAlternate:true},true),"analytics_unavailable");
+ assert.equal(f.state().attempts.length,0);
+ assert.equal(f.state().lease,null);
+});
+
+test("automatic reciprocal fallback rejects analytics that expired during the Groq attempt",async()=>{
+ const f=fixture(),d=await device(f,true);
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,base,async()=>({neurons:42}));
+ const l=await f.gate.begin(d.deviceId,d.credential,base,true,null,
+  {preferredProvider:"groq",allowAlternate:true},true);
+ assert.equal(l.provider,"groq");
+ f.advance(60001);
+ assert.throws(()=>f.gate.fallback(l.leaseId,{code:"upstream_unavailable",visible:false,
+  toolStarted:false,canceled:false,targetProvider:"cloudflare"}),e=>e.code==="analytics_unavailable");
+ assert.deepEqual(f.state().attempts.map(x=>x.provider),["groq"]);
+ f.gate.finish(l.leaseId,"groq",null);
+});
