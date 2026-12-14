@@ -297,6 +297,12 @@ test("admission snapshot is authenticated and reflects active reservation withou
  await rejects(()=>f.gate.admissionSnapshot(d.deviceId,randomSecret()),"unauthorized");
  const before=await f.gate.admissionSnapshot(d.deviceId,d.credential);
  assert.equal(before.leaseActive,false);assert.equal(before.accountAttempts,0);
+ assert.equal(before.cloudflare.analyticsReadStatus,"not_attempted");
+ await f.gate.refreshCloudflareUsage(d.deviceId,d.credential,base,async()=>({neurons:42}));
+ const refreshed=await f.gate.admissionSnapshot(d.deviceId,d.credential);
+ assert.equal(refreshed.cloudflare.analyticsReadStatus,"ok");
+ assert.equal(refreshed.cloudflare.observedDay,950400000);
+ assert.equal(refreshed.cloudflare.observedNeurons,42);
  const l=await f.gate.begin(d.deviceId,d.credential,base,true);
  const during=await f.gate.admissionSnapshot(d.deviceId,d.credential);
  assert.equal(during.leaseActive,true);assert.equal(during.accountAttempts,1);assert.equal(during.deviceAttempts,1);
