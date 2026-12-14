@@ -100,7 +100,7 @@ export function routeSkills(query,context){
   const signals=[];
   const mark=(id,reason)=>signals.push(Object.freeze({id,reason}));
   const social=/^(?:မင်္ဂလာပါ(?: သူငယ်ချင်း)?|ကျေးဇူးတင်ပါတယ်|hello|hi)[။.! ]*$/u.test(q);
-  const explanation=/(ရှင်းပြ|အသေးစိတ်|အတိုချုံးပြော|အတိုချုံးဖြေ|အားသာချက်|အားနည်းချက်|ဘာကြောင့်|ဘာကြောင့်|trade.off|သုံးသပ်|အဆင့်လိုက်|အဆင့်လိုက်|ကွာတာ|ဆိုတာ.{0,40}ဘာလဲ|အဓိပ္ပါယ်|\\bdefinition\\b|\\bwhat is\\b|\\bexplain\\b|\\bcompare\\b)/u.test(q);
+  const explanation=/(ရှင်းပြ|အသေးစိတ်|အတိုချုံးပြော|အတိုချုံးဖြေ|အားသာချက်|အားနည်းချက်|ဘာကြောင့်|ဘာကြောင့်|trade.off|သုံးသပ်|အဆင့်လိုက်|အဆင့်လိုက်|ကွာတာ|ဆိုတာ.{0,40}ဘာလဲ|အဓိပ္ပါယ်|\bdefinition\b|\bwhat is\b|\bexplain\b|\bcompare\b)/u.test(q);
   const numeric=/[0-9၀-၉]/u.test(q);
   const evidence=/(\btotal\b|\breceipt\b|\bprovisional\b|\bverified\b|\bsnapshot\b|\bresult\b|\bstatus\b|\blookup\b|စုစုပေါင်း|ရလဒ်|စာရင်း)/u.test(q);
   const arithmetic=numeric&&(/[+×÷*=]/u.test(q)||/တိတိကျကျတွက်/u.test(q));

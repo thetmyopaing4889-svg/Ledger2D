@@ -72,6 +72,7 @@ test("history selector keeps only the newest four complete pairs and never trunc
 test("adaptive depth uses current intent and selected skills without a router model call",()=>{
   assert.equal(selectResponseDepth("မင်္ဂလာပါ",[]),"simple");
   assert.equal(selectResponseDepth("API ဆိုတာ ဘာလဲ",["response-reasoning"]),"standard");
+  assert.equal(selectResponseDepth("Explain the difference between a preview and an actual completed action.",["response-reasoning"]),"standard");
   assert.equal(selectResponseDepth("Backup နဲ့ Sync ကွာတာ အားသာချက် အားနည်းချက်နဲ့ ပြော",["response-reasoning"]),"complex");
   assert.equal(selectResponseDepth("ဒီစနစ်ကို အပြည့်အစုံ အသေးစိတ်ရှင်းပြပြီး အဆင့်လိုက်ပြော",["response-reasoning"]),"deep");
   assert.equal(selectResponseDepth("ဒီတစ်ခါပဲ အတိုချုံးဖြေ",["response-reasoning"]),"simple");

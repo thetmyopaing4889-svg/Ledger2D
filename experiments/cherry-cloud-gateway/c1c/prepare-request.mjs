@@ -15,7 +15,7 @@ const encoder=new TextEncoder();
 const fail=code=>{throw new ProtocolError(code);};
 const check=(ok,code="invalid_request")=>{if(!ok)fail(code);};
 const utf8=value=>encoder.encode(value).length;
-const normalize=value=>value.normalize("NFC").toLowerCase().replace(/\\s+/gu," ").trim();
+const normalize=value=>value.normalize("NFC").toLowerCase().replace(/\s+/gu," ").trim();
 
 export function selectResponseDepth(query,selectedIds){
   check(typeof query==="string"&&Array.isArray(selectedIds),"invalid_request");
