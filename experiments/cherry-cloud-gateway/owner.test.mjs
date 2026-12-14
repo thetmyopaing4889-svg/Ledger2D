@@ -21,7 +21,7 @@ async function mountOwnerPage({secretValue=""}={}){
   const context={document,window:{addEventListener(){}},navigator:{clipboard:{writeText:async()=>{}}},
     fetch,AbortController,TextDecoder,setTimeout:()=>1,clearTimeout(){},
     confirm(){throw new Error("Native confirm dialogs must not be required.");},console};
-  vm.runInNewContext(script,context,{filename:"owner.js"});
+  new vm.Script(script,{filename:"owner.js"}).runInNewContext(context);
   return {elements,html,fetchCalls:()=>fetchCalls,requests};
 }
 
