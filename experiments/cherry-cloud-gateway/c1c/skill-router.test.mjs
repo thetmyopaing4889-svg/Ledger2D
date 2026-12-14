@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {compileSkillLibrary,routeSkills,prepareConversationContext,assembleSkillText,SKILL_IDS,SKILL_LIMITS} from "./skill-router.mjs";
 const read=path=>readFile(new URL("../c1b/"+path,import.meta.url),"utf8");
+const readC1c=path=>readFile(new URL("./"+path,import.meta.url),"utf8");
 const catalog=JSON.parse(await read("catalog.json"));
 const files=Object.fromEntries(await Promise.all(catalog.skills.map(async s=>[s.path,await read(s.path)])));
 const routing=JSON.parse(await read("router-fixtures.json"));
-const contextFixtures=JSON.parse(await read("./context-router-cases.json"));
+const contextFixtures=JSON.parse(await readC1c("context-router-cases.json"));
 const library=compileSkillLibrary(catalog,files);
 
 test("compile exact reviewed library; only procedure and cautions are projected",()=>{
