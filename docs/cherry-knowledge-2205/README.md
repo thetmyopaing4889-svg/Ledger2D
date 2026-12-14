@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 81 main source files inspected in relevant excerpts; 53 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 103 main source files inspected in relevant excerpts; 62 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -24,6 +24,9 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 
 - [Live Result and current-day persistence](live-result.md): Yangon schedule, separate Luke/SET/temporary/Room roles and current-day auto-save; full reducer/coordinator and physical validation pending.
 - [History Update and OFF archive](history-recovery.md): initial archive, later missing-only repair, manual lock and external closure boundaries; UI/backup and full audit pending.
+
+- [2D Analysis, Summary and Research](analysis-research.md): eight approved checks, shared versus strict history, typed Research and unknown evidence boundaries; full UI/method audit pending.
+- [Rules reader and feedback](rules-feedback.md): 98 reader rules/10 books, versioned prospective evidence and separate scoring metrics; full rule-by-rule review and Better Data pending.
 
 ## Planned topics (not yet complete)
 
