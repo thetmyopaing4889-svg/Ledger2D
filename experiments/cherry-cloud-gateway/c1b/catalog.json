@@ -6,21 +6,42 @@
   "skills": [
     {
       "id": "response-reasoning",
-      "description": "Choose natural answer depth, language and reasoning for conversation, explanations and multi-step questions.",
-      "version": "0.1.0",
-      "path": "skills/response-reasoning/SKILL.md"
+      "description": "Choose natural answer depth, language and reasoning for conversation, explanations and multi-step requests. Use when deciding how concise or detailed a response should be, or when a question needs structured reasoning.",
+      "version": "0.1.1",
+      "path": "skills/response-reasoning/SKILL.md",
+      "toolIds": [],
+      "applicability": [
+        "conversation",
+        "explanation",
+        "comparison",
+        "multi-part reasoning"
+      ]
     },
     {
       "id": "context-resolution",
-      "description": "Resolve references, corrections and missing or ambiguous context, including informal Burmese references to earlier tasks or dates.",
-      "version": "0.1.0",
-      "path": "skills/context-resolution/SKILL.md"
+      "description": "Resolve references, corrections and missing or ambiguous context, including informal Burmese references to earlier tasks, objects or dates. Use when the user says things like အဲဒါ, မနေ့ကဟာ or ပြန်စစ် without restating every detail.",
+      "version": "0.1.1",
+      "path": "skills/context-resolution/SKILL.md",
+      "toolIds": [],
+      "applicability": [
+        "prior-turn references",
+        "corrections",
+        "relative dates",
+        "Burmese shorthand"
+      ]
     },
     {
       "id": "verified-results",
-      "description": "Explain structured results, exact numbers, discrepancies, status and permitted read-only tool proposals; use for checking or missing data.",
-      "version": "0.1.0",
-      "path": "skills/verified-results/SKILL.md"
+      "description": "Explain structured results, exact numbers, discrepancies and status; use when checking values, handling missing data or proposing an explicitly exposed read-only lookup. Never infer tool permission from this skill.",
+      "version": "0.1.1",
+      "path": "skills/verified-results/SKILL.md",
+      "toolIds": [],
+      "applicability": [
+        "exact values",
+        "discrepancies",
+        "missing data",
+        "read-only lookup proposal"
+      ]
     }
   ]
 }

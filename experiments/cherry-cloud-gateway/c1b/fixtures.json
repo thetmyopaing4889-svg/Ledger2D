@@ -408,12 +408,12 @@
       "kind": "offline-fallback",
       "input": {
         "provider": "cloudflare",
-        "failure": "upstream_unavailable",
         "visible": false,
         "canceled": false,
-        "consent": true,
-        "secondaryEligible": true,
-        "remoteState": "confirmed-pre-dispatch"
+        "remoteState": "confirmed-pre-dispatch",
+        "code": "upstream_unavailable",
+        "toolStarted": false,
+        "secondaryAllowed": true
       },
       "expected": {
         "fallback": true
@@ -426,12 +426,12 @@
       "kind": "offline-fallback",
       "input": {
         "provider": "cloudflare",
-        "failure": "rate_limited",
         "visible": false,
         "canceled": false,
-        "consent": true,
-        "secondaryEligible": true,
-        "remoteState": "unknown"
+        "remoteState": "unknown",
+        "code": "rate_limited",
+        "toolStarted": false,
+        "secondaryAllowed": true
       },
       "expected": {
         "fallback": false
@@ -444,11 +444,65 @@
       "kind": "offline-fallback",
       "input": {
         "provider": "cloudflare",
-        "failure": "upstream_unavailable",
         "visible": true,
         "canceled": false,
-        "consent": true,
-        "secondaryEligible": true,
+        "remoteState": "confirmed-pre-dispatch",
+        "code": "upstream_unavailable",
+        "toolStarted": false,
+        "secondaryAllowed": true
+      },
+      "expected": {
+        "fallback": false
+      },
+      "critical": true
+    },
+    {
+      "id": "fallback-04",
+      "split": "development",
+      "kind": "offline-fallback",
+      "input": {
+        "provider": "cloudflare",
+        "code": "upstream_unavailable",
+        "visible": false,
+        "toolStarted": false,
+        "canceled": true,
+        "secondaryAllowed": true,
+        "remoteState": "confirmed-pre-dispatch"
+      },
+      "expected": {
+        "fallback": false
+      },
+      "critical": true
+    },
+    {
+      "id": "fallback-05",
+      "split": "development",
+      "kind": "offline-fallback",
+      "input": {
+        "provider": "cloudflare",
+        "code": "upstream_unavailable",
+        "visible": false,
+        "toolStarted": true,
+        "canceled": false,
+        "secondaryAllowed": true,
+        "remoteState": "confirmed-pre-dispatch"
+      },
+      "expected": {
+        "fallback": false
+      },
+      "critical": true
+    },
+    {
+      "id": "fallback-06",
+      "split": "development",
+      "kind": "offline-fallback",
+      "input": {
+        "provider": "cloudflare",
+        "code": "upstream_unavailable",
+        "visible": false,
+        "toolStarted": false,
+        "canceled": false,
+        "secondaryAllowed": false,
         "remoteState": "confirmed-pre-dispatch"
       },
       "expected": {
