@@ -2,7 +2,7 @@ package com.myanmar.cherry.aicloudprobe
 
 sealed interface ProbeReceiptEvent {
     data class RequestCreated(val requestId: String, val taskId: String) : ProbeReceiptEvent
-    data class Started(val provider: String, val model: String, val requestId: String, val taskId: String) : ProbeReceiptEvent
+    data class ProviderSelected(val provider: String, val model: String, val requestId: String, val taskId: String) : ProbeReceiptEvent
     data object TextReceived : ProbeReceiptEvent
     data class Usage(val status: String, val inputTokens: Int?, val outputTokens: Int?) : ProbeReceiptEvent
     data class Finished(val status: String, val reason: String) : ProbeReceiptEvent
@@ -32,11 +32,12 @@ data class ProbeReceipt(
             detail = "Request submitted; waiting for provider selection.",
             partial = false
         )
-        is ProbeReceiptEvent.Started -> {
+        is ProbeReceiptEvent.ProviderSelected -> {
             val identityMatched = requestId == event.requestId && taskId == event.taskId
             val providerValid = event.provider in setOf("cloudflare", "groq") && event.model.isNotBlank()
-            val trusted = identityMatched && providerValid
-            copy(
+            val routeUnchanged = identityMatch != true || (provider == event.provider && model == event.model)
+            val trusted = identityMatched && providerValid && routeUnchanged
+            if (identityMatch == false) this else copy(
                 provider = event.provider.takeIf { providerValid },
                 model = event.model.takeIf { providerValid },
                 identityMatch = trusted,
@@ -44,7 +45,8 @@ data class ProbeReceipt(
                 detail = when {
                     !identityMatched -> "Gateway request/task identity mismatch; provider receipt is not trusted."
                     !providerValid -> "Gateway provider/model receipt is invalid; provider receipt is not trusted."
-                    else -> "Provider accepted the matching request."
+                    !routeUnchanged -> "Gateway-selected provider/model changed during this request; receipt is not trusted."
+                    else -> "Gateway selected the matching provider/model for this request."
                 }
             )
         }
@@ -84,7 +86,7 @@ data class ProbeReceipt(
     fun render(): String = buildString {
         appendLine("Request ID: ${requestId ?: "not created"}")
         appendLine("Task ID: ${taskId ?: "not created"}")
-        appendLine("Provider: ${provider ?: "not confirmed"}")
+        appendLine("Gateway-selected provider: ${provider ?: "not confirmed"}")
         appendLine("Model: ${model ?: "not confirmed"}")
         appendLine("Request identity: ${when (identityMatch) { true -> "matched"; false -> "MISMATCH — receipt not trusted"; null -> "not yet verified" }}")
         if (usageStatus == "actual" && inputTokens != null && outputTokens != null) {
