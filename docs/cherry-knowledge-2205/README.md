@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 173 main source files inspected in relevant excerpts; 103 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 200 main source files inspected in relevant excerpts; 115 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -39,6 +39,9 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 
 - [Operational helpers and review screens](operational-helpers.md): native analysis groups, format parity, date and result-display policy, history and commission screens; large-screen bodies pending.
 - [LIVE cache, coordination and reducers](live-internals.md): cold start, request/reference lifecycle, pure state transitions and serialized effects; full bodies and device validation pending.
+
+- [Rule presentation and comparable evidence](rule-presentation.md): successful shelf versus ranking, period and pending-draw lifecycle, native source references; full rule-level audit pending.
+- [Discovery generations and prospective journal](discovery-generations.md): active V3 versus retained component responsibilities and separate persisted evidence; full internals/call sites pending.
 
 ## Planned topics (not yet complete)
 
