@@ -2,18 +2,18 @@
 // Caller supplies the existing server-owned Bearer authorization and Groq rate functions.
 // No deployment, retry, fallback or automatic lease release is performed here.
 import {ProtocolError,classifyHttp} from '../cherry-cloud-gateway/protocol.mjs';
-import {buildGroqStructuredTaskPayload,readGroqStructuredResponse} from '../cherry-cloud-gateway/c1f/structured-task.mjs';
+import {isStructuredTaskPlan,readGroqStructuredResponse} from '../cherry-cloud-gateway/c1f/structured-task.mjs';
 const check=(ok,code='invalid_request')=>{if(!ok)throw new ProtocolError(code);};
 const fail=code=>{throw new ProtocolError(code);};
-export async function openGroqStructuredTask({authorization,payload,request,fetcher=(url,init)=>globalThis.fetch(url,init),
+export async function openGroqStructuredTask({authorization,plan,fetcher=(url,init)=>globalThis.fetch(url,init),
  signal,wait,onGroqRate,rateHeaders,maxBytes=65536}={}){
  check(typeof authorization==='string'&&authorization.startsWith('Bearer ')&&authorization.length>16&&
   authorization.length<=4096&&!/[\r\n]/.test(authorization),'unauthorized');
  check(typeof fetcher==='function'&&typeof wait==='function'&&typeof onGroqRate==='function'&&
   typeof rateHeaders==='function','invalid_request');
  check(!signal?.aborted,'canceled');
- const expected=buildGroqStructuredTaskPayload(request);
- check(JSON.stringify(payload)===JSON.stringify(expected),'invalid_request');
+ check(isStructuredTaskPlan(plan),'invalid_request');
+ const request=plan.request,payload=plan.payloads.groq;
  const pending=Promise.resolve().then(()=>fetcher('https://api.groq.com/openai/v1/chat/completions',{
   method:'POST',redirect:'manual',signal,headers:{Authorization:authorization,'Content-Type':'application/json'},
   body:JSON.stringify(payload)
