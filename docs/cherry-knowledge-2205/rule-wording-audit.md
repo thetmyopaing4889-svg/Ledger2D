@@ -52,3 +52,7 @@ See [sections 2–4 audit](rule-audit-sections-2-4.md) for 16 additional branch/
 
 ## Further follow-up
 See [sections 5–6 audit](rule-audit-sections-5-6.md): 34 additional branch/disposition reviews and one table (20 body cells). Cumulative 57/98 at this limited audit level. Full semantic, owner and test parity remains open.
+
+
+## Final first-pass rule disposition checkpoint
+See [sections 8–10 audit](rule-audit-sections-8-10.md): remaining 41 entries and 40 table body cells. Cumulative 98/98 limited review, 150 table body cells across five tables. Full semantic, source-image, owner and fixture parity remain open.

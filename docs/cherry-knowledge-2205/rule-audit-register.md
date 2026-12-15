@@ -66,47 +66,47 @@ Raw/component source map has 79 keys representing 78 canonical IDs, including tw
 | cherry-055 | (89) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
 | cherry-056 | (92) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
 | cherry-057 | (94) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
-| cherry-073 | နောက်ပိတ်အလိုက် အသေတွဲဇယား | 8 | No | 10×3 | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-074 | 00 အပူး နှင့် ၅ ဘရိတ်မူ | 8 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-075 | 0 နှင့် 1 သတိထားရန်အတွဲ | 8 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-076 | 80 R ထွက်လျှင် အပြီးခွေမူ | 8 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-077 | 67 R ထွက်လျှင် အပြီးခွေမူ | 8 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-078 | 0 ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-079 | 74 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-080 | 48 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-081 | 71 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-082 | 15 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-083 | 88 ပူးထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-084 | 13 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-085 | ညနေပိုင်း 4 ထိပ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-086 | တနင်္လာမနက် 7 ထိပ်မူ | 8 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-087 | ကြာသပတေး/သောကြာ ထိပ်ပေါင်း ပါဝါတွဲမူ | 8 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-088 | တနင်္လာ–သောကြာ ပါဝါမူ | 9 | Yes | — | Not mapped | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-089 | WaiLin 2D နေ့စဉ် တစ်လုံးပိုင်မူ | 9 | Yes | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-090 | ဂဏန်း 1–5 တွဲဖက်ပတ်သီးမူ | 9 | No | 5×2 | Not mapped | Not mapped | Not mapped | Editorial/table introduction; see audit; Engine/time parity pending |
-| new-mob-double | လူမိုက်ကြီးအပူး | 10 | No | — | Present | Not mapped | Present | Added text; image provenance pending; Engine/time parity pending |
-| new-mob-wheel | လူမိုက်အခွေ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-bk-50 | 5/0 ဘရိတ်ကြီးမူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-special-9072 | အလယ်နက္ခတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-special-3103 | အလယ်သီးအိုက်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-born-75 | 75 ပြန်ထွက်မူ | 10 | No | — | Present | Not mapped | Present | Added text; image provenance pending; Engine/time parity pending |
-| new-bk-0chain | 0 လက်နှင့် အလယ်ပူးဘရိတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-double-chain | အပူးထွက်ပြီး ပေါင်းခြင်းကပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-bk-evening7 | ညနေ 7 ပိတ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-bk-six | 6 ဘရိတ်အခွေမူ | 10 | No | — | Present | Present | Present | Added text; image provenance pending; Engine/time parity pending |
-| new-session-match | ည/မနက် ဘရိတ်တူနှင့် အလယ်ကွက်တူမူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-day-mon | တနင်္လာနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-day-tue | အင်္ဂါနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-day-wed | ဗုဒ္ဓဟူးနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-day-thufri | ကြာသပတေး/သောကြာ ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-day-fri | သောကြာနေ့ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-bk-19r | 19R နောက် 1 ဘရိတ်မူ | 10 | No | — | Present | Not mapped | Present | Added text; image provenance pending; Engine/time parity pending |
-| new-born-50 | 50 နောက် 3/8 ထိပ်မူ | 10 | No | — | Present | Present | Present | Added text; image provenance pending; Engine/time parity pending |
-| new-groups-j | မြန်မာပါဝါ J မှ နက္ခတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-born-return1 | ပြန်ကျလက်နှင့် 1 ပိတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-special-967197 | 96R၊ 71R၊ 97R ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-special-khant | 2D Ko Khant ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
-| new-groups-weekly | အပတ်စဉ်မပျောက်တတ်သည့် မူများ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Engine/time parity pending |
+| cherry-073 | နောက်ပိတ်အလိုက် အသေတွဲဇယား | 8 | No | 10×3 | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-074 | 00 အပူး နှင့် ၅ ဘရိတ်မူ | 8 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-075 | 0 နှင့် 1 သတိထားရန်အတွဲ | 8 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; No canonical component mapping; see sections 8–10 audit |
+| cherry-076 | 80 R ထွက်လျှင် အပြီးခွေမူ | 8 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-077 | 67 R ထွက်လျှင် အပြီးခွေမူ | 8 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-078 | 0 ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-079 | 74 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-080 | 48 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-081 | 71 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-082 | 15 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-083 | 88 ပူးထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-084 | 13 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-085 | ညနေပိုင်း 4 ထိပ်မူ | 8 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-086 | တနင်္လာမနက် 7 ထိပ်မူ | 8 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-087 | ကြာသပတေး/သောကြာ ထိပ်ပေါင်း ပါဝါတွဲမူ | 8 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-088 | တနင်္လာ–သောကြာ ပါဝါမူ | 9 | Yes | — | Not mapped | Not mapped | Not mapped | Text found in original section; No canonical component mapping; see sections 8–10 audit |
+| cherry-089 | WaiLin 2D နေ့စဉ် တစ်လုံးပိုင်မူ | 9 | Yes | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 8–10 audit |
+| cherry-090 | ဂဏန်း 1–5 တွဲဖက်ပတ်သီးမူ | 9 | No | 5×2 | Not mapped | Not mapped | Not mapped | Editorial/table introduction; see audit; No canonical component mapping; see sections 8–10 audit |
+| new-mob-double | လူမိုက်ကြီးအပူး | 10 | No | — | Present | Not mapped | Present | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-mob-wheel | လူမိုက်အခွေ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-bk-50 | 5/0 ဘရိတ်ကြီးမူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-special-9072 | အလယ်နက္ခတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-special-3103 | အလယ်သီးအိုက်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-born-75 | 75 ပြန်ထွက်မူ | 10 | No | — | Present | Not mapped | Present | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-bk-0chain | 0 လက်နှင့် အလယ်ပူးဘရိတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-double-chain | အပူးထွက်ပြီး ပေါင်းခြင်းကပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-bk-evening7 | ညနေ 7 ပိတ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-bk-six | 6 ဘရိတ်အခွေမူ | 10 | No | — | Present | Present | Present | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-session-match | ည/မနက် ဘရိတ်တူနှင့် အလယ်ကွက်တူမူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-day-mon | တနင်္လာနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-day-tue | အင်္ဂါနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-day-wed | ဗုဒ္ဓဟူးနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-day-thufri | ကြာသပတေး/သောကြာ ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-day-fri | သောကြာနေ့ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-bk-19r | 19R နောက် 1 ဘရိတ်မူ | 10 | No | — | Present | Not mapped | Present | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-born-50 | 50 နောက် 3/8 ထိပ်မူ | 10 | No | — | Present | Present | Present | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
+| new-groups-j | မြန်မာပါဝါ J မှ နက္ခတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-born-return1 | ပြန်ကျလက်နှင့် 1 ပိတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-special-967197 | 96R၊ 71R၊ 97R ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-special-khant | 2D Ko Khant ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Added text; image provenance pending; No canonical component mapping; see sections 8–10 audit |
+| new-groups-weekly | အပတ်စဉ်မပျောက်တတ်သည့် မူများ | 10 | No | — | Present | Not mapped | Not mapped | Added text; image provenance pending; Mapped branch inspected; see sections 8–10 audit |
 
 ## Next audit boundary
 Review original-source wording and actual engine implementation, applicable time scope, evidence units/version, exact unsupported/partial behavior and fixture coverage separately. Do not infer equivalence by names or generate missing examples. Historical outcomes are descriptive, not guaranteed predictions. No app code changed.

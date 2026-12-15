@@ -58,6 +58,11 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 
 - [Rule audit sections 5–6](rule-audit-sections-5-6.md): 34 additional branch/disposition reviews, calendar/session/week lifecycle and 20 matching table cells; cumulative 57/98 limited reviews.
 
+- [Rule audit sections 8–10](rule-audit-sections-8-10.md): final 41 first-pass branch/disposition reviews, remaining table body comparisons and added-source provenance limitations.
+
+## Rule audit checkpoint
+All 98 canonical records now have first-pass source/component disposition review; all five tables (150 body cells) compared with original source fields. Full semantic, owner, image provenance and test parity remain open. This is not D1 completion or runtime authorization.
+
 ## Source inventory checkpoint
 All 238 main Kotlin/Java paths now have at least a relevant excerpt reviewed, and 31 shared capture paths have excerpt coverage. This is FIRST-PASS FILE COVERAGE ONLY, not full implementation verification or D1 completion. Remaining work includes body-level and call-site coverage, rule-by-rule 98-entry source parity, Myanmar terminology, resource/manifest/variant/test inventory, cross-chapter conflict review, and owner acceptance. No test newly executed; no runtime library publication or original App changes.
 
