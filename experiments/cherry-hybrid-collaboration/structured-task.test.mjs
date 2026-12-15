@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildGroqStructuredTaskPayload,buildStructuredTaskPayloads,structuredTaskSchema,normalizeGroqStructuredCompletion,readGroqStructuredResponse} from '../cherry-cloud-gateway/c1f/structured-task.mjs';
+import {buildPayload,MODELS} from '../cherry-cloud-gateway/protocol.mjs';
+import {SecurityGate} from '../cherry-cloud-gateway/security.mjs';
+import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from '../cherry-cloud-gateway/c1f/dev-auto.mjs';
+const T='strict-task-000001',R='strict-request-0001';
+const request=(content=SYNTHETIC_TASK_PROMPT)=>({version:1,taskId:T,requestId:R,effort:'complex',maxTokens:4096,messages:[{role:'user',content}]});
+const arithmetic={actualTotal:200,reportedTotal:210,difference:10},pending={aStatus:'pending',bValue:0};
+const response=(content=JSON.stringify(arithmetic),over={})=>({id:'chatcmpl-test-001',object:'chat.completion',model:MODELS.groq,
+ choices:[{index:0,message:{role:'assistant',content},finish_reason:'stop'}],
+ usage:{prompt_tokens:55,completion_tokens:19,total_tokens:74},...over});
+function gateFixture(pin='auto'){
+ let state,now=1000000000;const gate=new SecurityGate(cb=>{const r=cb(structuredClone(state));state=structuredClone(r.state);return r.value;},()=>now);
+ return {gate,state:()=>structuredClone(state),enroll:async()=>{const pairing=await gate.issuePairing(true,pin);return gate.enroll(pairing);}};
+}
+test('Groq strict schema task payload is non-streaming; ordinary Gemma payload is unchanged',()=>{
+ const r=request(),p=buildGroqStructuredTaskPayload(r),base=buildPayload('groq',r),pair=buildStructuredTaskPayloads(r);
+ assert.equal(p.model,MODELS.groq);assert.equal(p.stream,false);assert.equal(Object.hasOwn(p,'stream_options'),false);
+ assert.deepEqual(p.response_format,{type:'json_schema',json_schema:{name:'cherry_task_result_v1',strict:true,schema:structuredTaskSchema(r)}});
+ assert.equal(p.include_reasoning,false);assert.equal(p.reasoning_effort,'medium');
+ assert.equal(base.stream,true);assert.ok(base.stream_options.include_usage);
+ assert.deepEqual(pair.cloudflare,buildPayload('cloudflare',r));assert.equal(pair.cloudflare.stream,true);
+ assert.equal(pair.groq.stream,false);
+ const s=structuredTaskSchema(request(SYNTHETIC_KNOWLEDGE_PROMPT));
+ assert.deepEqual(s.required,['aStatus','bValue']);assert.equal(s.additionalProperties,false);
+ assert.deepEqual(s.properties.aStatus.enum,['pending']);assert.deepEqual(s.properties.bValue.enum,[0]);
+});
+test('only exact server-owned fixtures can request structured task schema',()=>{
+ for(const r of [request('calculate 120+80'),request(SYNTHETIC_TASK_PROMPT+' altered'),request('မင်္ဂလာပါ')]){
+  assert.throws(()=>buildGroqStructuredTaskPayload(r),{code:'unsupported_fixture'});
+ }
+});
+test('non-stream completion binds model, request and task and validates exact ground truth',()=>{
+ const a=normalizeGroqStructuredCompletion(response(),request());
+ assert.deepEqual(a.facts,arithmetic);assert.deepEqual(a.usage,{inputTokens:55,outputTokens:19});
+ assert.deepEqual(a.event,{version:1,requestId:R,taskId:T,provider:'groq',model:MODELS.groq,type:'finish',status:'complete',reason:'stop'});
+ assert.equal(a.provenance.kind,'strict_json_schema_plus_synthetic_ground_truth');
+ const b=normalizeGroqStructuredCompletion(response(JSON.stringify(pending)),request(SYNTHETIC_KNOWLEDGE_PROMPT));
+ assert.deepEqual(b.facts,pending);
+});
+test('rejects wrong model, object, choice count, role, finish, refusal and tools',()=>{
+ const cases=[
+  response(JSON.stringify(arithmetic),{model:'other'}),
+  response(JSON.stringify(arithmetic),{object:'chat.completion.chunk'}),
+  response(JSON.stringify(arithmetic),{choices:[]}),
+  response(JSON.stringify(arithmetic),{choices:[{index:0,message:{role:'user',content:'{}'},finish_reason:'stop'}]}),
+  response(JSON.stringify(arithmetic),{choices:[{index:0,message:{role:'assistant',content:'{}'},finish_reason:'length'}]}),
+  response(JSON.stringify(arithmetic),{choices:[{index:0,message:{role:'assistant',content:'{}',refusal:'no'},finish_reason:'stop'}]}),
+  response(JSON.stringify(arithmetic),{choices:[{index:0,message:{role:'assistant',content:'{}',tool_calls:[]},finish_reason:'stop'}]}),
+  response(JSON.stringify(arithmetic),{choices:[{index:0,message:{role:'assistant',content:'{}'},finish_reason:'stop'},{index:1,message:{role:'assistant',content:'{}'},finish_reason:'stop'}]})
+ ];
+ for(const r of cases)assert.throws(()=>normalizeGroqStructuredCompletion(r,request()));
+});
+test('rejects malformed, duplicate-key, extra, missing, wrong-type and wrong-value JSON',()=>{
+ const cases=['not json','{"actualTotal":200,"actualTotal":200,"reportedTotal":210,"difference":10}',
+  '{"actualTotal":200,"reportedTotal":210,"difference":10,"extra":1}',
+  '{"actualTotal":200,"reportedTotal":210}',
+  '{"actualTotal":"200","reportedTotal":210,"difference":10}',
+  '{"actualTotal":199,"reportedTotal":210,"difference":11}'];
+ for(const content of cases)assert.throws(()=>normalizeGroqStructuredCompletion(response(content),request()));
+});
+test('rejects missing, malformed and inconsistent actual usage',()=>{
+ for(const usage of [null,{}, {prompt_tokens:-1,completion_tokens:1},
+  {prompt_tokens:1,completion_tokens:2,total_tokens:99},{prompt_tokens:1.5,completion_tokens:2}]){
+  assert.throws(()=>normalizeGroqStructuredCompletion(response(JSON.stringify(arithmetic),{usage}),request()),{code:'invalid_usage'});
+ }
+});
+test('bounded HTTP reader accepts application/json only and rejects SSE, redirect, error and oversized bodies',async()=>{
+ const valid=()=>new Response(JSON.stringify(response()),{status:200,headers:{'content-type':'application/json; charset=utf-8'}});
+ assert.deepEqual((await readGroqStructuredResponse(valid(),request())).facts,arithmetic);
+ await assert.rejects(()=>readGroqStructuredResponse(new Response('data: {}\n\n',{status:200,headers:{'content-type':'text/event-stream'}}),request()),{code:'unsupported_response'});
+ await assert.rejects(()=>readGroqStructuredResponse(new Response('redirect',{status:302,headers:{location:'https://elsewhere.invalid'}}),request()),{code:'upstream_redirect_blocked'});
+ await assert.rejects(()=>readGroqStructuredResponse(new Response('busy',{status:429}),request()),{code:'rate_limited'});
+ await assert.rejects(()=>readGroqStructuredResponse(new Response('x'.repeat(5000),{status:200,headers:{'content-type':'application/json'}}),request(),{maxBytes:1024}),{code:'response_too_large'});
+});
+test('SecurityGate server-only structured admission reserves exact final payload once',async()=>{
+ const f=gateFixture(),d=await f.enroll(),r=request(),payloads=buildStructuredTaskPayloads(r);
+ const lease=await f.gate.beginStructuredTask(d.deviceId,d.credential,r,true,payloads);
+ assert.equal(lease.provider,'groq');assert.equal(lease.fallbackProvider,null);assert.ok(lease.estimatedUnits>0);
+ assert.equal(f.state().attempts.length,1);assert.equal(f.state().attempts[0].provider,'groq');
+ await assert.rejects(()=>f.gate.beginStructuredTask(d.deviceId,d.credential,r,true,payloads),{code:'duplicate_request'});
+ assert.equal(f.state().attempts.length,1);
+});
+test('ordinary begin rejects structured payload; altered payloads cannot bypass exact reservation',async()=>{
+ const f=gateFixture(),d=await f.enroll(),r=request(),payloads=buildStructuredTaskPayloads(r);
+ await assert.rejects(()=>f.gate.begin(d.deviceId,d.credential,r,true,payloads,{preferredProvider:'groq',allowAlternate:false},false),{code:'invalid_request'});
+ const tampered=structuredClone(payloads);tampered.groq.response_format.json_schema.strict=false;
+ await assert.rejects(()=>f.gate.beginStructuredTask(d.deviceId,d.credential,r,true,tampered),{code:'invalid_request'});
+ const extra=structuredClone(payloads);extra.cloudflare.user='client-choice';
+ await assert.rejects(()=>f.gate.beginStructuredTask(d.deviceId,d.credential,r,true,extra),{code:'invalid_request'});
+ assert.equal(f.state().attempts.length,0);assert.equal(f.state().lease,null);
+});
+test('owner Cloudflare diagnostic pin blocks Groq structured task before charge',async()=>{
+ const f=gateFixture('cloudflare'),d=await f.enroll(),r=request(),payloads=buildStructuredTaskPayloads(r);
+ await assert.rejects(()=>f.gate.beginStructuredTask(d.deviceId,d.credential,r,true,payloads),{code:'provider_pinned'});
+ assert.equal(f.state().attempts.length,0);assert.equal(f.state().lease,null);assert.equal(f.state().seen.length,0);
+});
+test('Groq consent is still required and no reservation occurs without it',async()=>{
+ const f=gateFixture(),d=await f.enroll(),r=request(),payloads=buildStructuredTaskPayloads(r);
+ await assert.rejects(()=>f.gate.beginStructuredTask(d.deviceId,d.credential,r,false,payloads),{code:'consent_required'});
+ assert.equal(f.state().attempts.length,0);assert.equal(f.state().lease,null);
+});
