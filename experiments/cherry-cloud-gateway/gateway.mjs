@@ -3,6 +3,7 @@
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback,EFFORT_ORDER} from "./protocol.mjs";
 import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
+import {structuredTaskFixture} from "./c1f/structured-task.mjs";
 import {createC1dEvaluationResponse,createC1dQualityEvaluationResponse,validateC1dCursor,C1D_QUALITY_SUITE_ID,C1D_QUALITY_CONFIRMATION} from "./c1d/run-evaluation.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
@@ -257,7 +258,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,structuredTask=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
@@ -266,7 +267,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
     try{
       const path=new URL(r.url).pathname;
       if(evaluationActive&&path!=="/v1/c1d-eval"&&path!=="/v1/c1d-quality-eval")throw err("busy");
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test","/v1/c1d-eval","/v1/c1d-quality-eval"].includes(path),"not_found");
+      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/structured-task","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test","/v1/c1d-eval","/v1/c1d-quality-eval"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
       if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"||path==="/v1/fallback-test"||path==="/v1/c1d-eval"||path==="/v1/c1d-quality-eval"){
@@ -329,6 +330,25 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       fields(v.consent,["version","cloudflare","groq","scope"]);
       requireOk(v.consent.version===1&&v.consent.cloudflare===true&&typeof v.consent.groq==="boolean"&&
         v.consent.scope==="synthetic-development-only","consent_required");
+      if(path==="/v1/structured-task"){
+        requireOk(typeof structuredTask==="function","disabled");
+        const request=validateRequest(v.request),fixture=structuredTaskFixture(request);
+        requireOk(fixture!==null,"invalid_request");
+        requireOk(v.consent.groq===true,"consent_required");
+        requireOk(!r.signal.aborted,"canceled");
+        // Existing account authentication is checked before the private task claim.
+        await gate.admissionSnapshot(device,credential);
+        requireOk(!r.signal.aborted,"canceled");
+        const key="structured:"+device+":"+request.taskId;
+        requireOk(!active.has(key),"duplicate_request");
+        const abort=new AbortController(),cancel=()=>abort.abort();
+        active.set(key,{device,abort});
+        r.signal.addEventListener("abort",cancel,{once:true});
+        if(r.signal.aborted)cancel();
+        try{return json(await structuredTask({request,fixture,deviceId:device,credential,
+          signal:abort.signal,consent:v.consent,clock}));}
+        finally{abort.abort();active.delete(key);r.signal.removeEventListener("abort",cancel);}
+      }
       // v2 normal chat is explicitly injected; v1 diagnostics are unchanged.
       const automatic=v.request?.version===2;
       if(automatic)requireOk(typeof autoChat?.normalizeRequest==="function"&&typeof autoChat?.prepareRequest==="function","disabled");
@@ -500,7 +520,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
 }
 // Private, account-scoped DO. No public access to state or internal lease methods.
 // No deployment is performed by this source/CI. Default configuration is disabled.
-export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null}={}){
+export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null,structuredCoordinatorFactory=null}={}){
     const atomic=durableAtomic(ctx.storage);
     const throttle=()=>ctx.storage.transactionSync(()=>{
       const now=Date.now(), prior=ctx.storage.kv.get("enrollment-attempts")??[];
@@ -513,7 +533,45 @@ export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null
       requireOk(now-prior>=10000,"rate_limited");ctx.storage.kv.put("groq-diagnostic-at",now);
     });
     const gate=new SecurityGate(atomic),open=providers(env),readCloudflareUsage=accountUsageReader(env);
-    return createHandler({gate,open,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,
+    const structuredTask=typeof structuredCoordinatorFactory==="function"&&env.CHERRY_STRUCTURED_TASK_ENABLED==="true"&&
+      env.CHERRY_COMMUNICATION_V11_ENABLED==="true"&&env.CHERRY_COMMUNICATION_V12_ENABLED==="true"&&autoChat!==null?
+      async({request,fixture,deviceId,credential,signal,consent,clock})=>{
+        const readConsent=p=>!signal.aborted&&consent[p]===true;
+        const runtime={
+          authorization:groqAuthorization(env),
+          claim:(r,kind,e)=>gate.claimStructuredTask(deviceId,credential,r,kind,e),
+          markDispatch:(claimId,leaseId,p)=>gate.markStructuredDispatch(deviceId,credential,claimId,leaseId,p),
+          save:(claimId,outcome)=>gate.saveStructuredOutcome(deviceId,claimId,outcome),
+          async openStream(input,stageSignal,limit){
+            requireOk(input.provider==="cloudflare","invalid_request");
+            const remaining=()=>limit-clock();
+            const wait=(p,ms)=>{requireOk(remaining()>0,"upstream_timeout");return bounded(p,stageSignal,Math.min(ms,remaining()),"upstream_timeout");};
+            const opening=Promise.resolve().then(()=>{
+              requireOk(!stageSignal.aborted&&remaining()>0,"canceled");
+              return open("cloudflare",input.payload,stageSignal);
+            });
+            let accepted=false,failed=false;
+            opening.then(stream=>{if(failed||stageSignal.aborted)void stream?.cancel?.().catch(()=>{});},()=>{});
+            let stream;
+            try{stream=await wait(opening,45000);accepted=true;}
+            finally{if(!accepted)failed=true;}
+            return (async function*(){
+              const reader=stream.getReader();const firstDeadline=clock()+45000;let gotBytes=false;
+              try{while(true){
+                const x=await wait(reader.read(),gotBytes?25000:firstDeadline-clock());
+                if(x.done)break;
+                if(x.value.byteLength)gotBytes=true;
+                yield x.value;
+              }}finally{try{void reader.cancel().catch(()=>{});reader.releaseLock();}catch{}}
+            })();
+          }
+        };
+        const coordinator=structuredCoordinatorFactory({gate,deviceId,credential,clock,readConsent,
+          readAnalytics:readCloudflareUsage,fetchFixture:(url,init)=>globalThis.fetch(url,init)},runtime);
+        return coordinator.run({request,conversationId:request.taskId,explanationRequestId:crypto.randomUUID(),
+          materialExplanation:fixture==="pendingZero",signal});
+      }:null;
+    return createHandler({gate,open,structuredTask,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,
       runLegacyC1dEvaluation:env.C1D_LEGACY_EVAL_ENABLED==="true"?({request,gate,open,resumeFrom,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,resumeFrom,onClose}):null,
       runC1dQualityEvaluation:env.C1D_QUALITY_EVAL_ENABLED==="true"?({request,gate,open,readCloudflareUsage,onClose})=>createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
