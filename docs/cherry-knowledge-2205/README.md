@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 200 main source files inspected in relevant excerpts; 115 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 238 main source files inspected in relevant excerpts; 127 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -42,6 +42,13 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 
 - [Rule presentation and comparable evidence](rule-presentation.md): successful shelf versus ranking, period and pending-draw lifecycle, native source references; full rule-level audit pending.
 - [Discovery generations and prospective journal](discovery-generations.md): active V3 versus retained component responsibilities and separate persisted evidence; full internals/call sites pending.
+
+- [Theme and presentation controls](theme-presentation.md): typography, bilingual labels, decorative and action-control boundaries.
+- [Settlement and analysis presentation](rendering-analysis-ui.md): renderer and artwork roles, real versus demo analysis, Research guide and audit.
+- [V2 support-file inventory](v2-support-inventory.md): versioned checkpoint and replay/benchmark boundaries.
+
+## Source inventory checkpoint
+All 238 main Kotlin/Java paths now have at least a relevant excerpt reviewed, and 31 shared capture paths have excerpt coverage. This is FIRST-PASS FILE COVERAGE ONLY, not full implementation verification or D1 completion. Remaining work includes body-level and call-site coverage, rule-by-rule 98-entry source parity, Myanmar terminology, resource/manifest/variant/test inventory, cross-chapter conflict review, and owner acceptance. No test newly executed; no runtime library publication or original App changes.
 
 ## Planned topics (not yet complete)
 
