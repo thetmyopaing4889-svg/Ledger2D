@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SecurityGate,durableAtomic,randomSecret} from '../security.mjs';
+import {SecurityGate,durableAtomic,randomSecret,LIMITS,reserveEstimateForPayload} from '../security.mjs';
+import {MODELS} from '../protocol.mjs';
 import {createHandler} from '../gateway.mjs';
 import {CherryGatewayState} from '../gateway.c1g-dev.mjs';
 import {planStructuredTaskEnvelope} from '../c1c/quality-envelope.mjs';
@@ -84,12 +85,58 @@ test('actual Dev entry defaults off; explicitly enabled candidate denies unaffor
  try{
   const off=new CherryGatewayState({storage:db},env);
   assert.equal((await send(r=>off.fetch(r),d)).status,503);
+  await gate.change((s,now)=>{s.attempts.push({at:now,device:d.deviceId,provider:'groq',units:LIMITS.groqMinute,leaseId:'prior-reservation',finishedAt:now});});
   const onEnv={...env,CHERRY_STRUCTURED_TASK_ENABLED:'true'},on=new CherryGatewayState({storage:db},onEnv);
   const res=await send(r=>on.fetch(r),d),out=await res.json();
   assert.equal(res.status,200,JSON.stringify(out));assert.equal(out.status,'task_unverified');assert.equal(out.reason,'budget_insufficient');assert.equal(fetches,0);
-  assert.equal(db.kv.get('security-v1').attempts.length,0);
+  assert.equal(db.kv.get('security-v1').attempts.length,1);
   assert.equal(db.kv.get('security-v1').structuredTasks[0].status,'task_unverified');
   const recreated=new CherryGatewayState({storage:db},onEnv),again=await (await send(r=>recreated.fetch(r),d)).json();
   assert.equal(again.reason,'duplicate_request');assert.equal(fetches,0);
  }finally{globalThis.fetch=original;}
+});
+
+
+test('guarded actual Dev handler retains adaptive floor and independently admits material explanation after 40s',async t=>{
+ let now=1000000000;
+ t.mock.method(Date,'now',()=>now);
+ const db=storage(),gate=new SecurityGate(durableAtomic(db)),d=await gate.enroll(await gate.issuePairing(true));
+ const calls=[],payloads=[];
+ const env={DEV_GATEWAY_ENABLED:'true',FREE_ACCOUNTS_CONFIRMED:'true',C1G_AUTO_CHAT_ENABLED:'true',
+  CHERRY_COMMUNICATION_V11_ENABLED:'true',CHERRY_COMMUNICATION_V12_ENABLED:'true',CHERRY_STRUCTURED_TASK_ENABLED:'true',
+  GROQ_API_KEY:'synthetic-secret-only',OWNER_ADMIN_SECRET:'synthetic-owner-secret-only',
+  CF_ANALYTICS_ACCOUNT_ID:'a'.repeat(32),CF_ANALYTICS_READ_TOKEN:'synthetic-analytics-only',
+  AI:{run:async(model,payload)=>{
+   assert.equal(model,MODELS.cloudflare);calls.push('cloudflare');
+   payloads.push(payload);now+=35000;
+   const enc=new TextEncoder(),chunks=[{choices:[{index:0,delta:{content:'Synthetic explanation.'},finish_reason:null}]},
+     {choices:[{index:0,delta:{},finish_reason:'stop'}],usage:{prompt_tokens:50,completion_tokens:30}}];
+   return new ReadableStream({start(c){for(const chunk of chunks)c.enqueue(enc.encode('data: '+JSON.stringify(chunk)+'\n\n'));c.enqueue(enc.encode('data: [DONE]\n\n'));c.close();}});
+  }}};
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+  if(url==='https://api.groq.com/openai/v1/chat/completions'){
+   calls.push('groq');payloads.push(JSON.parse(init.body));now+=40000;
+   return new Response(JSON.stringify({id:'fixture-completion',object:'chat.completion',model:MODELS.groq,
+    choices:[{index:0,message:{role:'assistant',content:'{"aStatus":"pending","bValue":0}'},finish_reason:'stop'}],
+    usage:{prompt_tokens:50,completion_tokens:30,total_tokens:80}}),{headers:{'content-type':'application/json'}});
+  }
+  assert.equal(url,'https://api.cloudflare.com/client/v4/graphql');calls.push('analytics');
+  return Response.json({data:{viewer:{accounts:[{aiInferenceAdaptiveGroups:[{sum:{totalNeurons:12}}]}]}}});
+ });
+ const on=new CherryGatewayState({storage:db},env),res=await send(r=>on.fetch(r),d),out=await res.json();
+ assert.equal(res.status,200,JSON.stringify(out));assert.equal(out.status,'verified_result_with_explanation',JSON.stringify(out));
+ assert.deepEqual(out.result.facts,{aStatus:'pending',bValue:0});assert.equal(out.explanationAuthoritative,false);
+ assert.deepEqual(calls,['groq','analytics','cloudflare']);
+ assert.ok(payloads[0].max_completion_tokens>=2048&&payloads[0].max_completion_tokens<=4096);
+ assert.equal(payloads[0].reasoning_effort,'medium');
+ assert.equal(payloads[0].stream,false);
+ assert.ok(payloads[0].messages[0].content.includes('structured task stage'));
+ assert.ok(payloads[0].messages[0].content.includes('Skill: verified-results (v0.1.2)'));
+ assert.ok(payloads[1].messages[0].content.includes('Skill: response-reasoning (v0.1.2)'));
+ const state=db.kv.get('security-v1');
+ assert.equal(state.attempts[0].units,reserveEstimateForPayload('groq',payloads[0],payloads[0].max_completion_tokens).units);
+ assert.ok(state.attempts[0].units<=LIMITS.groqMinute);
+ assert.deepEqual(state.attempts.map(x=>x.provider),['groq','cloudflare']);
+ assert.equal(state.lease,null);assert.equal(state.structuredTasks[0].status,'verified_result_with_explanation');
+ assert.equal(now,1000075000);
 });
