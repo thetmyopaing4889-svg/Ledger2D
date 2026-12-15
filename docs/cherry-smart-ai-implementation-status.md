@@ -581,3 +581,7 @@ D2a curation triage of the 27 partial candidates is recorded in experiments/cher
 ## D2a curation checkpoint regression receipt — 2026-12-15
 
 After adding the offline curation status report, the existing Node D2a retrieval workflow also ran on commit 74e8c7a29d5b7d397469040c0850e0878ec45b49: CI run 49515662745, job 152441529148 completed success, 36/36 tests, zero failures/cancellations/skips. This rechecks the existing synthetic retrieval contract at the curation checkpoint. It does not approve the real candidate excerpts, source distribution, provider egress, private database access or D2b–D4. No production code, model, Worker, permission, main, Build 2205 or UI change.
+
+## C2 residual-risk owner review handoff — 2026-12-15
+
+See [C2 residual-risk and temporary-access owner review](cherry-smart-ai-c2-residual-owner-review-2026-12-15.md). This consolidates prior evidence and remaining unknowns without closing C2 or authorizing D2b–D4. No new device test, revocation, inference or deployment was performed.
