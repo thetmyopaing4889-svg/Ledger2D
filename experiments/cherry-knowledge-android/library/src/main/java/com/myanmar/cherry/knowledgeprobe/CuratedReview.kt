@@ -48,8 +48,21 @@ internal class CuratedReview private constructor(private val content:Map<String,
             }
             return CuratedReview(data.toMap())
         }
+        // Reviewed topic aliases only, not a language model or intent/permission inference.
+        private val questionAliases=mapOf(
+            "home-summary-states" to listOf("စာရင်းမရှိသေး", "စာရင်းဖတ်မရ", "စာရင်းရလဒ် အတည်မပြု", "weekly summary", "စာရင်းအနှစ်ချုပ်"),
+            "theme-language" to listOf("မြန်မာဖောင့်", "မြန်မာ font", "မြန်မာစာလုံး", "dark mode", "light mode", "noto sans myanmar"),
+            "session-terms" to listOf("ပိတ်ရက်", "အတိတ်ရလဒ်များ", "ထီပေါက်စဉ်", "မနက် ညနေ", "draw session"),
+            "control-dimensions" to listOf("selectorMinHeight", "fabSafeBottom", "selector အမြင့်", "fab အောက်နေရာ"),
+            "label-catalog-boundary" to listOf("UiLabelCatalog", "ဘာသာပြန် catalog", "presentation-only vocabulary"),
+            "device-calendar" to listOf("DeviceCalendar", "ဖုန်းရက်စွဲ", "device date", "Clock.systemDefaultZone")
+        )
+        private fun compact(s:String)=norm(s).filterNot { it.isWhitespace() }
         private fun norm(s:String)=Normalizer.normalize(s,Normalizer.Form.NFKC).lowercase(Locale.ROOT)
     }
+    enum class QuestionStatus { CANDIDATE, AMBIGUOUS, UNAVAILABLE }
+    data class QuestionMatches(val status:QuestionStatus,val ids:List<String>,
+        val review:String="partial-candidate",val egress:String="denied")
     fun task(destination:Destination,allowed:Set<String>):Task {
         require(destination==Destination.LOCAL) { "egress_denied" }
         require(allowed.isNotEmpty() && allowed.all { content.containsKey(it) }) { "scope" }
@@ -69,6 +82,22 @@ internal class CuratedReview private constructor(private val content:Map<String,
                 val hay=norm(p.title+" "+p.id+" "+content.getValue(p.id))
                 words.all { it in hay }
             }.map { it.id }.take(5)
+        }
+        /** Candidate routing only. Unknown and multi-topic questions never select a fact. */
+        @Synchronized fun question(kind:FixtureKind,query:String):QuestionMatches {
+            begin()
+            require(query.isNotBlank() && query.length<=320) { "query" }
+            val normalized=compact(query)
+            require(normalized.isNotEmpty() && normalized.length<=320) { "query" }
+            val matches=pins.filter { p ->
+                p.kind==kind && p.id in scope &&
+                    questionAliases.getValue(p.id).any { compact(it) in normalized }
+            }.map { it.id }
+            return when(matches.size){
+                0 -> QuestionMatches(QuestionStatus.UNAVAILABLE,emptyList())
+                1 -> QuestionMatches(QuestionStatus.CANDIDATE,matches)
+                else -> QuestionMatches(QuestionStatus.AMBIGUOUS,matches)
+            }
         }
         @Synchronized fun read(kind:FixtureKind,id:String):Evidence {
             begin()
