@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {buildGroqStructuredTaskPayload,buildStructuredTaskPayloads,structuredTaskSchema,normalizeGroqStructuredCompletion,readGroqStructuredResponse} from './structured-task.mjs';
 import {buildPayload,MODELS} from '../protocol.mjs';
 import {SecurityGate} from '../security.mjs';
+import {openGroqStructuredTask} from '../gateway.mjs';
 import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from './dev-auto.mjs';
 const T='strict-task-000001',R='strict-request-0001';
 const request=(content=SYNTHETIC_TASK_PROMPT)=>({version:1,taskId:T,requestId:R,effort:'complex',maxTokens:4096,messages:[{role:'user',content}]});
@@ -100,4 +101,39 @@ test('Groq consent is still required and no reservation occurs without it',async
  const f=gateFixture(),d=await f.enroll(),r=request(),payloads=buildStructuredTaskPayloads(r);
  await assert.rejects(()=>f.gate.beginStructuredTask(d.deviceId,d.credential,r,false,payloads),{code:'consent_required'});
  assert.equal(f.state().attempts.length,0);assert.equal(f.state().lease,null);
+});
+
+test('Groq structured adapter reuses auth, manual redirects, rate headers and bounded non-stream parsing',async()=>{
+ const r=request(),payloads=buildStructuredTaskPayloads(r);let sent=null,rate=null,calls=0;
+ const result=await openGroqStructuredTask({GROQ_API_KEY:'synthetic-secret-only'},payloads.groq,r,{
+  fetcher:async(url,init)=>{calls++;sent={url,init};return new Response(JSON.stringify(response()),{status:200,headers:{
+   'content-type':'application/json','x-ratelimit-limit-tokens':'8000','x-ratelimit-remaining-tokens':'7000',
+   'x-ratelimit-reset-tokens':'10s','x-ratelimit-limit-requests':'1000','x-ratelimit-remaining-requests':'999',
+   'x-ratelimit-reset-requests':'1h'}});},
+  wait:async p=>await p,onGroqRate:async value=>{rate=value;}
+ });
+ assert.deepEqual(result.facts,arithmetic);assert.equal(calls,1);assert.equal(sent.url,'https://api.groq.com/openai/v1/chat/completions');
+ assert.equal(sent.init.method,'POST');assert.equal(sent.init.redirect,'manual');assert.equal(sent.init.headers.Authorization,'Bearer synthetic-secret-only');
+ assert.deepEqual(JSON.parse(sent.init.body),payloads.groq);assert.equal(rate.minuteTokens.remaining,7000);assert.equal(rate.dayRequests.remaining,999);
+});
+test('Groq structured adapter does not follow redirects or retry transport, quota, or timeout failures',async()=>{
+ const r=request(),payload=buildGroqStructuredTaskPayload(r);let calls=0;
+ const call=opts=>openGroqStructuredTask({GROQ_API_KEY:'synthetic-secret-only'},payload,r,{fetcher:async()=>{calls++;return opts.response;},
+  wait:opts.wait??(async p=>await p),onGroqRate:async()=>{}});
+ await assert.rejects(()=>call({response:new Response('redirect',{status:302,headers:{location:'https://elsewhere.invalid'}})}),{code:'upstream_redirect_blocked'});
+ await assert.rejects(()=>call({response:new Response('quota',{status:429})}),{code:'rate_limited'});
+ assert.equal(calls,2);
+ calls=0;await assert.rejects(()=>openGroqStructuredTask({GROQ_API_KEY:'synthetic-secret-only'},payload,r,{
+  fetcher:async()=>{calls++;throw new Error('network failed');},wait:async p=>await p,onGroqRate:async()=>{}}),{code:'upstream_transport_unknown'});
+ assert.equal(calls,1);
+ calls=0;await assert.rejects(()=>openGroqStructuredTask({GROQ_API_KEY:'synthetic-secret-only'},payload,r,{
+  fetcher:async()=>{calls++;return new Response(JSON.stringify(response()),{status:200,headers:{'content-type':'application/json'}});},
+  wait:async()=>{throw new Error('deadline');},onGroqRate:async()=>{}}),{code:'upstream_transport_unknown'});
+ assert.equal(calls,1);
+});
+test('Groq structured adapter rejects a changed payload before network dispatch',async()=>{
+ const r=request(),payload=buildGroqStructuredTaskPayload(r);payload.response_format.json_schema.strict=false;let calls=0;
+ await assert.rejects(()=>openGroqStructuredTask({GROQ_API_KEY:'synthetic-secret-only'},payload,r,{
+  fetcher:async()=>{calls++;return new Response('{}');},wait:async p=>await p,onGroqRate:async()=>{}}),{code:'invalid_request'});
+ assert.equal(calls,0);
 });

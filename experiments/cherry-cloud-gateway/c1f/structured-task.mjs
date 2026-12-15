@@ -90,17 +90,18 @@ export function normalizeGroqStructuredCompletion(response,requestInput){
   fixture,facts:Object.freeze(facts),usage:Object.freeze({inputTokens:usage.prompt_tokens,outputTokens:usage.completion_tokens}),
   provenance:Object.freeze({kind:'strict_json_schema_plus_synthetic_ground_truth',fixture,provider:'groq',responseId:response.id})});
 }
-export async function readGroqStructuredResponse(response,requestInput,{maxBytes=65536,signal}={}){
+export async function readGroqStructuredResponse(response,requestInput,{maxBytes=65536,signal,wait}={}){
  check(Number.isSafeInteger(maxBytes)&&maxBytes>=1024&&maxBytes<=262144,'invalid_request');
  check(response&&Number.isInteger(response.status)&&response.headers,'invalid_response');
  if(response.status>=300&&response.status<400){void response.body?.cancel?.().catch?.(()=>{});throw new ProtocolError('upstream_redirect_blocked');}
  if(!response.ok){void response.body?.cancel?.().catch?.(()=>{});throw new ProtocolError(classifyHttp(response.status));}
- check((response.headers.get('content-type')??'').toLowerCase().includes('application/json'),'unsupported_response');
+ const media=(response.headers.get('content-type')??'').split(';',1)[0].trim().toLowerCase();check(media==='application/json','unsupported_response');
  check(response.body&&typeof response.body.getReader==='function','missing_body');
+ check(wait===undefined||typeof wait==='function','invalid_request');
  const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,body='',complete=false;
  try{
   while(true){
-   check(!signal?.aborted,'canceled');const x=await reader.read();if(x.done){complete=true;break;}
+   check(!signal?.aborted,'canceled');const read=reader.read();const x=wait?await wait(read):await read;if(x.done){complete=true;break;}
    size+=x.value.byteLength;check(size<=maxBytes,'response_too_large');body+=decoder.decode(x.value,{stream:true});
   }
   body+=decoder.decode();let parsed;try{parsed=JSON.parse(body);}catch{throw new ProtocolError('invalid_json');}
