@@ -85,7 +85,7 @@ test('bounded HTTP reader accepts application/json only and rejects SSE, redirec
  await assert.rejects(()=>readGroqStructuredResponse(new Response('x'.repeat(5000),{status:200,headers:{'content-type':'application/json'}}),request(),{maxBytes:1024}),{code:'response_too_large'});
 });
 test('quality planner preserves v1.2 guide and required task skills in exact structured payload',async()=>{
- const f=gateFixture(),d=await f.enroll(),r=request(),plan=await planFor(f.gate,d,r);
+ const f=gateFixture(),d=await f.enroll(),r=request(SYNTHETIC_KNOWLEDGE_PROMPT),plan=await planFor(f.gate,d,r);
  assert.equal(plan.meta.preferredProvider,'groq');assert.equal(plan.meta.allowAlternate,false);
  assert.ok(plan.meta.skillIds.includes('response-reasoning'));assert.ok(plan.meta.skillIds.includes('verified-results'));
  assert.ok(plan.payloads.groq.messages[0].content.includes(COMMUNICATION_GUIDE_V12));
