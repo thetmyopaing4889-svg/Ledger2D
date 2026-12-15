@@ -10,7 +10,8 @@ import java.nio.charset.StandardCharsets
 import javax.net.ssl.HttpsURLConnection
 
 sealed interface ChatEvent {
-    data class Started(val provider: String) : ChatEvent
+    data class RequestCreated(val requestId: String, val taskId: String) : ChatEvent
+    data class Started(val provider: String, val model: String, val requestId: String, val taskId: String) : ChatEvent
     data class Text(val value: String) : ChatEvent
     data class Usage(val status: String, val inputTokens: Int?, val outputTokens: Int?) : ChatEvent
     data class Finished(val status: String, val reason: String) : ChatEvent
@@ -62,6 +63,9 @@ class GatewayApi(
         require(prompt.isNotBlank() && prompt.toByteArray(StandardCharsets.UTF_8).size <= 4000) {
             "Synthetic test prompt must be between 1 and 4,000 UTF-8 bytes."
         }
+        val requestId = java.util.UUID.randomUUID().toString()
+        val taskId = java.util.UUID.randomUUID().toString()
+        onEvent(ChatEvent.RequestCreated(requestId, taskId))
         val connection = open(paired.requireOrigin(endpoint), "/v1/chat")
         val credentials = paired.credentials
         try {
@@ -88,7 +92,12 @@ class GatewayApi(
                         throw IOException("invalid_gateway_event")
                     }
                     when (json.optString("type")) {
-                        "start" -> onEvent(ChatEvent.Started(json.optString("provider")))
+                        "start" -> onEvent(ChatEvent.Started(
+                            json.optString("provider"),
+                            json.optString("model"),
+                            json.optString("requestId"),
+                            json.optString("taskId")
+                        ))
                         "text_delta" -> onEvent(ChatEvent.Text(json.optString("text")))
                         "usage" -> onEvent(
                             ChatEvent.Usage(
@@ -124,8 +133,8 @@ class GatewayApi(
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
         val request = JSONObject()
             .put("version", quality.requestVersion)
-            .put("requestId", java.util.UUID.randomUUID().toString())
-            .put("taskId", java.util.UUID.randomUUID().toString())
+            .put("requestId", requestId)
+            .put("taskId", taskId)
             .put("messages", messages)
         if (quality.requestVersion == 1) {
             request.put("maxTokens", requireNotNull(quality.maxTokens))
