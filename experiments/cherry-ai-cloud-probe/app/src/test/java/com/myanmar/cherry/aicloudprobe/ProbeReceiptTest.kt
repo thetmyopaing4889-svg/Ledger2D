@@ -1,0 +1,50 @@
+package com.myanmar.cherry.aicloudprobe
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProbeReceiptTest {
+    @Test fun preservesRequestProviderModelUsageAndTerminalReceipt() {
+        val receipt = ProbeReceipt()
+            .accept(ProbeReceiptEvent.RequestCreated("req-123", "task-456"))
+            .accept(ProbeReceiptEvent.Started("groq", "openai/gpt-oss-120b"))
+            .accept(ProbeReceiptEvent.Usage("actual", 120, 35))
+            .accept(ProbeReceiptEvent.Finished("complete", "stop"))
+
+        assertEquals("req-123", receipt.requestId)
+        assertEquals("task-456", receipt.taskId)
+        assertEquals("groq", receipt.provider)
+        assertEquals("openai/gpt-oss-120b", receipt.model)
+        assertEquals(120, receipt.inputTokens)
+        assertEquals(35, receipt.outputTokens)
+        assertEquals("complete", receipt.terminal)
+        val rendered = receipt.render()
+        assertTrue(rendered.contains("Provider-reported tokens: input 120 / output 35"))
+        assertTrue(rendered.contains("Per-request quota charge: not exposed"))
+    }
+
+    @Test fun keepsUnknownUsageAndDoesNotInventProviderOrModel() {
+        val receipt = ProbeReceipt()
+            .accept(ProbeReceiptEvent.RequestCreated("req-1", "task-1"))
+            .accept(ProbeReceiptEvent.Usage("unknown", null, null))
+            .markUnknown("Transport ended; remote completion unknown.")
+
+        assertEquals(null, receipt.provider)
+        assertEquals(null, receipt.model)
+        assertEquals("unknown", receipt.usageStatus)
+        assertEquals("unknown", receipt.terminal)
+        assertTrue(receipt.render().contains("Provider-reported token usage: unavailable"))
+        assertTrue(receipt.render().contains("remote completion unknown"))
+    }
+
+    @Test fun preservesPartialErrorAndCancellationAsDifferentOutcomes() {
+        val failed = ProbeReceipt().accept(ProbeReceiptEvent.Failed("upstream_timeout", true))
+        assertEquals("error", failed.terminal)
+        assertEquals(true, failed.partial)
+
+        val canceled = ProbeReceipt().accept(ProbeReceiptEvent.Canceled)
+        assertEquals("canceled", canceled.terminal)
+        assertTrue(canceled.render().contains("Gateway reported cancellation"))
+    }
+}
