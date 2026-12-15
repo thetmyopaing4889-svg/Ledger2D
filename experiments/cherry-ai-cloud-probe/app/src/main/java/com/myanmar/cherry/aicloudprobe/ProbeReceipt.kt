@@ -57,7 +57,7 @@ data class ProbeReceipt(
         is ProbeReceiptEvent.Finished -> if (identityMatch != true) this else copy(
             terminal = event.status,
             detail = event.reason,
-            partial = if (event.status == "complete") false else null
+            partial = if (event.status == "complete") false else partial
         )
         is ProbeReceiptEvent.Failed -> if (identityMatch != true) this else copy(
             terminal = "error",
