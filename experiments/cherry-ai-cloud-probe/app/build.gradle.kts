@@ -12,8 +12,8 @@ android {
         applicationId = "com.myanmar.cherry.aicloudprobe.c2"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "gate-c2-receipt-sidecar"
+        versionCode = 5
+        versionName = "gate-c2-contextual-knowledge"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -25,4 +25,19 @@ kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+}
+
+// Share the isolated retrieval implementation, not fixture or curated/source assets.
+val knowledgeProject = rootProject.projectDir.resolve("../cherry-knowledge-android")
+val generatedKnowledgeAssets = layout.buildDirectory.dir("generated/cherryKnowledgeAssets")
+val generateContextKnowledgeAssets = tasks.register<Exec>("generateContextKnowledgeAssets") {
+    workingDir(knowledgeProject)
+    commandLine("node", "generate-corpus-assets.mjs", "--probe")
+    outputs.dir(generatedKnowledgeAssets.map { it.dir("d2a-corpus") })
+    outputs.upToDateWhen { false }
+}
+android.sourceSets.getByName("main").java.srcDir(knowledgeProject.resolve("library/src/main/java"))
+android.sourceSets.getByName("main").assets.srcDir(generatedKnowledgeAssets)
+tasks.matching { it.name == "preBuild" || it.name == "testDebugUnitTest" }.configureEach {
+    dependsOn(generateContextKnowledgeAssets)
 }

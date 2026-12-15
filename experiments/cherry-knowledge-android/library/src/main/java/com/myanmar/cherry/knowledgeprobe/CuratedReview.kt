@@ -89,6 +89,16 @@ internal class CuratedReview private constructor(private val content:Map<String,
             "better-data-engine-boundary" to listOf("better data engine", "legacy math"),
             "management-scope" to listOf("agent dashboard", "customer dashboard", "ဒိုင် dashboard", "ထိုးသား dashboard")
         )
+        // Alias routing is independent of curated/source asset bodies.
+        internal fun aliasMatches(kind:FixtureKind,query:String,scope:Set<String>):List<String>{
+            require(query.isNotBlank() && query.length<=320) { "query" }
+            val normalized=compact(query)
+            require(normalized.isNotEmpty() && normalized.length<=320) { "query" }
+            return pins.filter { p ->
+                p.kind==kind && p.id in scope &&
+                    questionAliases[p.id].orEmpty().any { compact(it) in normalized }
+            }.map { it.id }
+        }
         private fun compact(s:String)=norm(s).filterNot { it.isWhitespace() }
         private fun norm(s:String)=Normalizer.normalize(s,Normalizer.Form.NFKC).lowercase(Locale.ROOT)
     }
@@ -118,13 +128,7 @@ internal class CuratedReview private constructor(private val content:Map<String,
         /** Candidate routing only. Unknown and multi-topic questions never select a fact. */
         @Synchronized fun question(kind:FixtureKind,query:String):QuestionMatches {
             begin()
-            require(query.isNotBlank() && query.length<=320) { "query" }
-            val normalized=compact(query)
-            require(normalized.isNotEmpty() && normalized.length<=320) { "query" }
-            val matches=pins.filter { p ->
-                p.kind==kind && p.id in scope &&
-                    questionAliases[p.id].orEmpty().any { compact(it) in normalized }
-            }.map { it.id }
+            val matches=aliasMatches(kind,query,scope)
             return when(matches.size){
                 0 -> QuestionMatches(QuestionStatus.UNAVAILABLE,emptyList())
                 1 -> QuestionMatches(QuestionStatus.CANDIDATE,matches)

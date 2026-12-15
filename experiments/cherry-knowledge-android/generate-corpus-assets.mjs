@@ -15,7 +15,12 @@ assert.equal(blob(indexBytes),anchor.knowledge.indexBlob);
 const index=JSON.parse(indexBytes);
 assert.equal(index.inventory.length,53);assert.equal(index.knowledgeCommit,anchor.knowledge.commit);
 assert.equal(index.productCommit,anchor.productCommit);
-const out=resolve(here,'library/build/generated/cherryKnowledgeAssets/d2a-corpus');
+const args=process.argv.slice(2);
+assert.ok(args.every(x=>x==='--write-pins'||x==='--probe')&&args.length===new Set(args).size);
+assert.ok(!(args.includes('--probe')&&args.includes('--write-pins')));
+const out=args.includes('--probe')
+ ?resolve(here,'../cherry-ai-cloud-probe/app/build/generated/cherryKnowledgeAssets/d2a-corpus')
+ :resolve(here,'library/build/generated/cherryKnowledgeAssets/d2a-corpus');
 rmSync(out,{recursive:true,force:true});mkdirSync(out,{recursive:true});
 const pins={},rows=[];let count=0,total=0;
 for(const doc of index.inventory){

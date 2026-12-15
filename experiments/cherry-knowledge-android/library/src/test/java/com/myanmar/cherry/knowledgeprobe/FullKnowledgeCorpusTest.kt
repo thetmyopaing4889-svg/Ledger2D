@@ -64,6 +64,19 @@ class FullKnowledgeCorpusTest {
         reject{t.prepare(req,"backup restore",true,true)}
     }
 
+    @Test fun contextOnlyMatchesFullLibraryWithoutCuratedBodies(){
+        val isolated=LocalKnowledgeLibrary.openContextOnly(full())
+        assertTrue(isolated.candidates().none{it.localBodyAvailable})
+        reject{isolated.startLocalTask(task,setOf("session-terms")){0}}
+        for(q in listOf("ပိတ်ရက်ဆိုတာ ဘာလဲ","History Result Update ဘယ်လိုအလုပ်လုပ်လဲ","Quick Entry parser")){
+            val expected=requireNotNull(library().startContextTask(task){0}.prepare(req,q,true,true))
+            val actual=requireNotNull(isolated.startContextTask(task){0}.prepare(req,q,true,true))
+            assertEquals(expected.wireRequest(),actual.wireRequest())
+            assertEquals(expected.wireConsent(),actual.wireConsent())
+            assertEquals(expected.evidenceReferences(),actual.evidenceReferences())
+        }
+    }
+
     @Test fun burmeseAliasReusesExactReviewedLineRanges(){
         val l=library()
         val r=requireNotNull(l.startContextTask(task,setOf("myanmar-domain-glossary")){0}

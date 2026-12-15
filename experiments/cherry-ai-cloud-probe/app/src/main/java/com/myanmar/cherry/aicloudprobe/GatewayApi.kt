@@ -1,5 +1,6 @@
 package com.myanmar.cherry.aicloudprobe
 
+import com.myanmar.cherry.knowledgeprobe.LocalKnowledgeLibrary
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -65,6 +66,32 @@ class GatewayApi(
         }
         val requestId = java.util.UUID.randomUUID().toString()
         val taskId = java.util.UUID.randomUUID().toString()
+        streamChatEnvelope(endpoint, paired, chatBody(prompt, allowGroqFallback, quality, requestId, taskId),
+            requestId, taskId, onConnection, onEvent)
+    }
+
+    fun streamContextualChat(
+        endpoint: String,
+        paired: PairedDevice,
+        request: LocalKnowledgeLibrary.ContextualKnowledgeRequest,
+        onConnection: (HttpURLConnection?) -> Unit,
+        onEvent: (ChatEvent) -> Unit
+    ) {
+        val body = JSONObject()
+            .put("request", JSONObject(request.wireRequest()))
+            .put("consent", JSONObject(request.wireConsent()))
+        streamChatEnvelope(endpoint, paired, body, request.requestId, request.taskId, onConnection, onEvent)
+    }
+
+    private fun streamChatEnvelope(
+        endpoint: String,
+        paired: PairedDevice,
+        body: JSONObject,
+        requestId: String,
+        taskId: String,
+        onConnection: (HttpURLConnection?) -> Unit,
+        onEvent: (ChatEvent) -> Unit
+    ) {
         onEvent(ChatEvent.RequestCreated(requestId, taskId))
         val connection = open(paired.requireOrigin(endpoint), "/v1/chat")
         val credentials = paired.credentials
@@ -77,7 +104,7 @@ class GatewayApi(
             connection.setRequestProperty("Cache-Control", "no-store")
             connection.setRequestProperty("Authorization", "Bearer ${credentials.credential}")
             connection.setRequestProperty("X-Cherry-Device", credentials.deviceId)
-            writeJson(connection, chatBody(prompt, allowGroqFallback, quality, requestId, taskId))
+            writeJson(connection, body)
             val status = connection.responseCode
             if (status !in 200..299) {
                 throw failure(status, readResponseBody(connection, status))

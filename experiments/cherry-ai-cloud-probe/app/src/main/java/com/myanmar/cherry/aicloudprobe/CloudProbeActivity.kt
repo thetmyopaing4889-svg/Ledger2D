@@ -1,5 +1,6 @@
 package com.myanmar.cherry.aicloudprobe
 
+import com.myanmar.cherry.knowledgeprobe.LocalKnowledgeLibrary
 import android.app.Activity
 import android.os.Bundle
 import android.view.ViewGroup
@@ -16,18 +17,24 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/** Isolated cloud transport probe. Synthetic text only; no ledger or production app integration. */
+/** Isolated cloud transport probe. Synthetic and pinned Knowledge only; no ledger or production integration. */
 class CloudProbeActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val activeConnection = AtomicReference<HttpURLConnection?>(null)
     private val canceled = AtomicBoolean(false)
     private val api = GatewayApi()
+    // Immutable verified Knowledge; accessed only on the single worker thread.
+    private var contextLibrary: LocalKnowledgeLibrary? = null
     private lateinit var credentialStore: EncryptedCredentialStore
     private lateinit var endpoint: EditText
     private lateinit var pairing: EditText
     private lateinit var prompt: EditText
     private lateinit var allowGroq: CheckBox
     private lateinit var quality: Spinner
+    private lateinit var knowledgeConsent: CheckBox
+    private lateinit var knowledgeButton: Button
+    private lateinit var evidence: TextView
+    private val knowledgePrefs by lazy { getSharedPreferences("knowledge-consent-v2", MODE_PRIVATE) }
     private lateinit var status: TextView
     private lateinit var receipt: TextView
     private lateinit var output: TextView
@@ -71,7 +78,7 @@ class CloudProbeActivity : Activity() {
             }
 
         label("Cherry AI • Cloud Probe C2")
-        label("Isolated technical test only. Use synthetic prompts. Do not enter ledger, customer or private data.")
+        label("Isolated technical test: synthetic prompts or questions about Build 2205 Knowledge. Do not enter ledger, customer or private data.")
         endpoint = edit("HTTPS Cloud Gateway origin, e.g. https://your-worker.example")
         pairing = edit("One-time device pairing code").apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -92,7 +99,7 @@ class CloudProbeActivity : Activity() {
             column.addView(this)
         }
         label("Deep uses Cloudflare only within the current Groq minute budget. Fallback may be unavailable; no silent shortening. Select Short for the fixed fallback diagnostic. Auto v2 requires a separately enabled gateway; current v1 diagnostics remain available.")
-        prompt = edit("Synthetic Burmese test prompt", 3).apply {
+        prompt = edit("Synthetic test or app Knowledge question", 3).apply {
             setText("မင်္ဂလာပါ ချယ်ရီ။ စမ်းသပ်မေးခွန်းကို မြန်မာလို အတိုချုံးဖြေပါ။")
         }
         syntheticTaskButton = button("Fill synthetic Groq task (does not send)") {
@@ -101,11 +108,26 @@ class CloudProbeActivity : Activity() {
             // Consent is never granted by the fixture helper.
         }
         sendButton = button("Send synthetic test • stream answer") { sendPrompt() }
+        knowledgeConsent = CheckBox(this).apply {
+            text = "Allow relevant Build 2205 Knowledge and my question to Gemma or Groq (saved; revoke here)"
+            isChecked = knowledgePrefs.getBoolean("allowed", false)
+            setOnCheckedChangeListener { _, checked ->
+                knowledgePrefs.edit().putBoolean("allowed", checked).apply()
+                if (::knowledgeButton.isInitialized) setBusy(false)
+            }
+            column.addView(this)
+        }
+        knowledgeButton = button("Ask Cherry • app Knowledge (Auto)") { sendPrompt(contextual = true) }
+        evidence = TextView(this).apply {
+            textSize = 13f
+            setTextIsSelectable(true)
+            column.addView(this)
+        }
         collaborationButton = button("Test v25 • Groq + Gemma (synthetic only)") { testCollaboration() }
         cancelButton = button("Cancel request") { cancelRequest() }.apply { isEnabled = false }
         clearButton = button("Clear paired device") { clearDevice() }
         status = TextView(this).apply { text = "Not connected."; textSize = 14f; setPadding(0, 16, 0, 8); column.addView(this) }
-        label("Last request receipt (synthetic only)")
+        label("Last request receipt")
         receipt = TextView(this).apply {
             text = "No request receipt yet."
             textSize = 13f
@@ -117,7 +139,7 @@ class CloudProbeActivity : Activity() {
         try {
             credentialStore.load()?.let {
                 endpoint.setText(it.origin)
-                status.text = "Device paired. Ready for a synthetic test."
+                status.text = "Device paired. Ready for a diagnostic."
             }
         } catch (_: Exception) {
             status.text = "Stored pairing cannot be read. Clear and pair again."
@@ -133,6 +155,8 @@ class CloudProbeActivity : Activity() {
         pairButton.isEnabled = !busy && !stored
         sendButton.isEnabled = !busy && hasPairedDevice()
         collaborationButton.isEnabled = !busy && hasPairedDevice()
+        knowledgeButton.isEnabled = !busy && hasPairedDevice() && knowledgeConsent.isChecked
+        knowledgeConsent.isEnabled = !busy && hasPairedDevice()
         clearButton.isEnabled = !busy
         endpoint.isEnabled = !busy && !stored
         pairing.isEnabled = !busy && !stored
@@ -181,7 +205,7 @@ class CloudProbeActivity : Activity() {
         }
     }
 
-    private fun sendPrompt() {
+    private fun sendPrompt(contextual: Boolean = false) {
         val base = endpoint.text.toString()
         val text = prompt.text.toString()
         val paired = try { credentialStore.load() } catch (e: Exception) {
@@ -195,7 +219,15 @@ class CloudProbeActivity : Activity() {
             status.text = e.message ?: "Invalid HTTPS gateway address."
             return
         }
-        if (text.isBlank() || text.toByteArray(Charsets.UTF_8).size > 4000) {
+        if (contextual && !knowledgeConsent.isChecked) {
+            status.text = "Enable saved Knowledge consent first."
+            return
+        }
+        if (contextual && (text.isBlank() || text.length > 320 || text.toByteArray(Charsets.UTF_8).size > 1200 || '\u0000' in text)) {
+            status.text = "Ask an app question up to 320 characters / 1,200 UTF-8 bytes."
+            return
+        }
+        if (!contextual && (text.isBlank() || text.toByteArray(Charsets.UTF_8).size > 4000)) {
             status.text = "Use a synthetic prompt up to 4,000 UTF-8 bytes."
             return
         }
@@ -203,22 +235,21 @@ class CloudProbeActivity : Activity() {
         val selectedQuality = QualityProfile.entries[quality.selectedItemPosition]
         canceled.set(false)
         output.text = ""
+        evidence.text = ""
         receipt.text = "Preparing request receipt..."
         setBusy(true)
-        status.text = "Connecting to Cloudflare..."
+        status.text = if (contextual) "Finding relevant Knowledge locally..." else "Connecting to Cloudflare..."
         worker.execute {
             var requestReceipt = ProbeReceipt()
             try {
-                api.streamSyntheticChat(
-                    base, paired, text, groqConsent, selectedQuality,
-                    onConnection = {
+                val connect: (HttpURLConnection?) -> Unit = {
                         activeConnection.set(it)
                         if (canceled.get() && it != null) {
                         it.disconnect()
                         throw java.io.IOException("canceled")
                     }
-                    },
-                    onEvent = { event ->
+                }
+                val receive: (ChatEvent) -> Unit = { event ->
                         requestReceipt = when (event) {
                             is ChatEvent.RequestCreated -> requestReceipt.accept(
                                 ProbeReceiptEvent.RequestCreated(event.requestId, event.taskId)
@@ -242,21 +273,54 @@ class CloudProbeActivity : Activity() {
                         when (event) {
                             is ChatEvent.RequestCreated -> runOnUiThread { status.text = "Request created; connecting..." }
                             is ChatEvent.ProviderSelected -> runOnUiThread { status.text = "Gateway route: ${event.provider} / ${event.model}" }
-                            is ChatEvent.Text -> runOnUiThread { output.append(event.value) }
+                            is ChatEvent.Text -> {
+                                if (contextual && requestReceipt.identityMatch != true) throw java.io.IOException("unverified_route")
+                                runOnUiThread { output.append(event.value) }
+                            }
                             is ChatEvent.Usage -> Unit
                             is ChatEvent.Finished -> runOnUiThread {
-                                status.text = if (event.status == "complete") "Completed." else "Incomplete: ${event.reason}"
+                                status.text = if (contextual && requestReceipt.identityMatch != true) "Completion not verified; see receipt."
+                                    else if (event.status == "complete") "Completed." else "Incomplete: ${event.reason}"
                             }
                             is ChatEvent.Failed -> runOnUiThread {
                                 status.text = if (event.code == "groq_budget_too_large")
-                                    "Groq cannot fit the requested quality in its minute budget. Choose a smaller profile explicitly or retry with Cloudflare."
+                                    if (contextual) "Free quota cannot fit this Knowledge request. Narrow the question or try later; no automatic retry."
+                                    else "Groq cannot fit the requested quality in its minute budget. Choose a smaller profile explicitly or retry with Cloudflare."
                                 else "AI request failed: ${event.code} (partial=${event.partial})"
                             }
                             ChatEvent.Canceled -> runOnUiThread { status.text = "Gateway reported cancellation." }
                         }
                         runOnUiThread { receipt.text = snapshot }
+                }
+                if (contextual) {
+                    val request = try {
+                        ContextualProbe.prepare(text, knowledgePrefs.getBoolean("allowed", false),
+                            canceled::get) {
+                            contextLibrary ?: LocalKnowledgeLibrary.openContextOnly(assets, LocalKnowledgeLibrary.BASE_BUILD,
+                                LocalKnowledgeLibrary.PRODUCT, LocalKnowledgeLibrary.KNOWLEDGE).also { contextLibrary = it }
+                        }
+                    } catch (_: Exception) {
+                        runOnUiThread {
+                            status.text = if (canceled.get()) "Canceled before sending." else "Local Knowledge verification failed."
+                            receipt.text = "No request sent."
+                        }
+                        return@execute
                     }
-                )
+                    if (request == null || canceled.get()) {
+                        runOnUiThread {
+                            status.text = if (canceled.get()) "Canceled before sending." else "No relevant Knowledge found locally."
+                            receipt.text = "No request sent."
+                        }
+                        return@execute
+                    }
+                    val references = request.evidenceReferences().joinToString("\n") {
+                        "${it["path"]}:${it["startLine"]}–${it["endLine"]} (${it["review"]})"
+                    }
+                    runOnUiThread { evidence.text = "Selected Knowledge evidence (Build 2205):\n$references" }
+                    api.streamContextualChat(base, paired, request, connect, receive)
+                } else {
+                    api.streamSyntheticChat(base, paired, text, groqConsent, selectedQuality, connect, receive)
+                }
             } catch (e: Exception) {
                 requestReceipt = if (e is GatewayApiException) {
                     requestReceipt.markRejected(e.code)
@@ -291,6 +355,7 @@ class CloudProbeActivity : Activity() {
         }
         canceled.set(false)
         output.text = ""
+        evidence.text = ""
         receipt.text = "Preparing structured test receipt..."
         setBusy(true)
         status.text = "Testing v25 collaboration with fixed synthetic facts..."
@@ -328,6 +393,8 @@ class CloudProbeActivity : Activity() {
     private fun clearDevice() {
         try {
             credentialStore.clear()
+            knowledgeConsent.isChecked = false
+            knowledgePrefs.edit().remove("allowed").apply()
             status.text = "Local credential cleared. Owner must revoke the old device on the gateway."
             setBusy(false)
         } catch (e: Exception) {
@@ -337,7 +404,7 @@ class CloudProbeActivity : Activity() {
 
     private fun safeError(error: Exception): String = when (error) {
         is GatewayApiException -> when (error.code) {
-            "disabled" -> "Selected gateway mode is not enabled. Auto requires the approved Dev rollout."
+            "disabled" -> "Selected gateway mode is not enabled. Auto/Knowledge requires the approved Dev rollout."
             "groq_budget_too_large", "budget_insufficient", "quota_exhausted" -> "Free capacity is insufficient for this request. Narrow the scope or try later; no automatic retry."
             "analytics_unavailable" -> "Cloudflare quota cannot be verified. No automatic retry."
             else -> "Gateway rejected request: HTTP ${error.httpStatus} / ${error.code}"

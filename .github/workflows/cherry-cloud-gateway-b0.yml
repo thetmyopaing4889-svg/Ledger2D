@@ -5,6 +5,7 @@ on:
     paths:
       - 'experiments/cherry-cloud-gateway/**'
       - 'experiments/cherry-ai-cloud-probe/**'
+      - 'experiments/cherry-knowledge-android/**'
       - '.github/workflows/cherry-cloud-gateway-b0.yml'
 permissions:
   contents: read
@@ -86,6 +87,9 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Compile and test isolated Android cloud probe only
         run: |
           set -euo pipefail
@@ -100,7 +104,34 @@ jobs:
           "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.cherry.aicloudprobe.c2'"
           "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           grep -F "android.permission.INTERNET" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
+          test "$(grep -c "^uses-permission" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt")" = 1
           if grep -E 'WRITE_SECURE_SETTINGS|BIND_ACCESSIBILITY_SERVICE|SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|RECORD_AUDIO|CAMERA' "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"; then exit 1; fi
+
+      - name: Verify exact Knowledge corpus assets; no curated/source fixture bodies
+        run: |
+          python3 - <<'PY'
+          import pathlib, json, zipfile, hashlib, xml.etree.ElementTree as ET
+          root=pathlib.Path('experiments/cherry-ai-cloud-probe/app')
+          index=json.loads(pathlib.Path('experiments/cherry-knowledge-d2a/review-index.json').read_text())
+          docs={pathlib.Path(p['path']).stem:p for p in index['inventory']}
+          expected={'assets/d2a-corpus/manifest.tsv'}|{'assets/d2a-corpus/'+name+'.md' for name in docs}
+          with zipfile.ZipFile(root/'build/outputs/apk/debug/app-debug.apk') as z:
+              assert {n for n in z.namelist() if n.startswith('assets/') and not n.endswith('/')}==expected
+              for name,p in docs.items():
+                  b=z.read('assets/d2a-corpus/'+name+'.md')
+                  assert len(b)==p['bytes'] and hashlib.sha1(b'blob '+str(len(b)).encode()+b'\x00'+b).hexdigest()==p['blob']
+                  assert b==pathlib.Path(p['path']).read_bytes()
+              m=z.read('assets/d2a-corpus/manifest.tsv')
+              assert m==(root/'build/generated/cherryKnowledgeAssets/d2a-corpus/manifest.tsv').read_bytes()
+              assert len(m.splitlines())==637 and len(docs)==53
+              print('Probe Knowledge assets=53/53 chunks=637 bytes='+str(sum(p['bytes'] for p in docs.values())))
+          suites=[ET.parse(p).getroot() for p in (root/'build/test-results/testDebugUnitTest').glob('TEST-*.xml')]
+          counts={k:sum(int(s.get(k,0)) for s in suites) for k in ['tests','failures','errors','skipped']}
+          assert suites and counts['failures']==counts['errors']==counts['skipped']==0
+          context=[s for s in suites if s.get('name','').endswith('.ContextualProbeTest')]
+          assert len(context)==1 and int(context[0].get('tests',0))==4
+          print('Probe unit tests',counts)
+          PY
 
       - name: Upload isolated cloud probe APK and unit test evidence
         uses: actions/upload-artifact@v4
