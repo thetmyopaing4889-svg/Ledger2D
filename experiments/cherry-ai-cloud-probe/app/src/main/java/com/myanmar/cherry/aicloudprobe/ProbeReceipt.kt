@@ -31,7 +31,7 @@ data class ProbeReceipt(
         )
         is ProbeReceiptEvent.Started -> copy(
             provider = event.provider,
-            model = event.model.ifBlank { null },
+            model = event.model.takeIf { it.isNotBlank() },
             detail = "Provider accepted the request."
         )
         is ProbeReceiptEvent.Usage -> copy(
