@@ -29,7 +29,7 @@ export function buildGroqStructuredTaskPayload(requestInput){
  const payload=buildPayload('groq',r);
  payload.stream=false;
  delete payload.stream_options;
- payload.messages[0].content+='\\nFor this task result, output only the JSON object matching the required schema. Do not include Markdown, prose, explanations, reasoning traces, or extra fields. Use only the supplied synthetic records.';
+ payload.messages[0].content+'\nFor this task result, output only the JSON object matching the required schema. Do not include Markdown, prose, explanations, reasoning traces, or extra fields. Use only the supplied synthetic records.';
  payload.response_format={type:'json_schema',json_schema:{name:'cherry_task_result_v1',strict:true,schema:structuredClone(FIXTURES[fixture].schema)}};
  return payload;
 }
@@ -39,10 +39,10 @@ export function buildStructuredTaskPayloads(requestInput){
 }
 function assertNoDuplicateKeys(source){
  let i=0,duplicate=false;
- const ws=()=>{while(i<source.length&&/\\s/.test(source[i]))i++;};
+ const ws=()=>{while(i<source.length&&/\s/.test(source[i]))i++;};
  const string=()=>{
   const start=i++;let escaped=false;
-  while(i<source.length){const c=source[i++];if(escaped){escaped=false;continue;}if(c==='\\\\'){escaped=true;continue;}if(c==='"')return JSON.parse(source.slice(start,i));}
+  while(i<source.length){const c=source[i++];if(escaped){escaped=false;continue;}if(c==='\\'){escaped=true;continue;}if(c==='"')return JSON.parse(source.slice(start,i));}
   throw new ProtocolError('invalid_json');
  };
  const value=depth=>{
@@ -56,7 +56,7 @@ function assertNoDuplicateKeys(source){
   }
   if(c==='['){i++;ws();if(source[i]===']'){i++;return;}while(i<source.length){value(depth+1);ws();if(source[i]===']'){i++;return;}check(source[i++ ]===',','invalid_json');}throw new ProtocolError('invalid_json');}
   if(c==='"'){string();return;}
-  const start=i;while(i<source.length&&!/[\\s,\\]}]/.test(source[i]))i++;
+  const start=i;while(i<source.length&&!/[\s,\]}]/.test(source[i]))i++;
   check(i>start,'invalid_json');
  };
  value(0);ws();check(i===source.length&&!duplicate,'invalid_json');
