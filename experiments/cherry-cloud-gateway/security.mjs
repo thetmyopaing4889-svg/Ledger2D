@@ -1,5 +1,6 @@
 // B1a: private state/authorization contract. No model invocation or public endpoint.
 import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
+import {buildStructuredTaskPayloads} from "./c1f/structured-task.mjs";
 export const LEASE_MS=120000;
 const DAY=86400000, MIN=60000, LEASE=LEASE_MS, ANALYTICS_LAG=300000;
 export const FALLBACK_TEST_PROMPT="1250 + 3750 = ? Answer only the number.";
@@ -38,6 +39,16 @@ export function reserveEstimateForPayload(provider,payload,outputCap){
   const input=new TextEncoder().encode(serialized).length+512;
   const units=provider==="cloudflare"?Math.ceil((input*9091+outputCap*27273)/1000000):input+outputCap;
   return {units,inputEstimate:input,outputCap};
+}
+function preparedStructuredEstimates(request,payloads){
+  check(payloads!==null&&typeof payloads==="object"&&!Array.isArray(payloads)&&
+    Object.keys(payloads).length===2&&Object.hasOwn(payloads,"cloudflare")&&Object.hasOwn(payloads,"groq"),"invalid_request");
+  const expected=buildStructuredTaskPayloads(request);
+  check(JSON.stringify(payloads)===JSON.stringify(expected),"invalid_request");
+  return {
+    cloudflare:reserveEstimateForPayload("cloudflare",expected.cloudflare,request.maxTokens),
+    groq:reserveEstimateForPayload("groq",expected.groq,request.maxTokens)
+  };
 }
 function preparedEstimates(request,payloads){
   check(payloads!==null&&typeof payloads==="object"&&!Array.isArray(payloads)&&
@@ -238,8 +249,12 @@ export class SecurityGate{
       return t?{state:t.state,at:t.at,expires:t.expires,devicePrefix:t.deviceId.slice(0,12)}:{state:"not_armed"};
     });
   }
-  async begin(deviceId,credential,request,secondaryConsent=true,preparedPayloads=null,routePolicy=null,requireFreshCloudflare=false){
-    check(typeof secondaryConsent==='boolean'&&typeof requireFreshCloudflare==='boolean','invalid_request');
+  async begin(deviceId,credential,request,secondaryConsent=true,preparedPayloads=null,routePolicy=null,requireFreshCloudflare=false,payloadContract='standard',requiredProvider=null){
+    check(typeof secondaryConsent==='boolean'&&typeof requireFreshCloudflare==='boolean'&&
+      ['standard','groq-structured-task-v1'].includes(payloadContract)&&
+      (requiredProvider===null||requiredProvider==='groq'),'invalid_request');
+    check(payloadContract==='standard'?requiredProvider===null:
+      (requiredProvider==='groq'&&routePolicy?.preferredProvider==='groq'&&routePolicy?.allowAlternate===false&&preparedPayloads!==null),'invalid_request');
     if(routePolicy!==null){
       check(routePolicy&&typeof routePolicy==="object"&&!Array.isArray(routePolicy)&&
         Object.keys(routePolicy).length===2&&Object.hasOwn(routePolicy,"preferredProvider")&&
@@ -249,7 +264,8 @@ export class SecurityGate{
     }
     const r=validateRequest(request),hash=await digestSecret(credential);
     check(typeof deviceId==="string"&&hex64.test(deviceId),"unauthorized");
-    const estimates=preparedPayloads===null?{cloudflare:reserveEstimate("cloudflare",r),groq:reserveEstimate("groq",r)}:preparedEstimates(r,preparedPayloads);
+    const estimates=preparedPayloads===null?{cloudflare:reserveEstimate("cloudflare",r),groq:reserveEstimate("groq",r)}:
+      payloadContract==='groq-structured-task-v1'?preparedStructuredEstimates(r,preparedPayloads):preparedEstimates(r,preparedPayloads);
     const cf=estimates.cloudflare,g=estimates.groq;
     const leaseId=randomSecret();
     return this.change((s,now)=>{
@@ -274,6 +290,9 @@ export class SecurityGate{
       else if(mode==="groq")provider=groqAvailable?"groq":null;
       else if(preferred==="groq")provider=groqAvailable?"groq":allowAlternate&&cfAvailable?"cloudflare":null;
       else provider=cfAvailable?"cloudflare":allowAlternate&&groqAvailable?"groq":null;
+      // A structured Groq task is Groq-only. Owner diagnostic pins are
+      // checked inside this same transaction before any request/charge is recorded.
+      if(requiredProvider==='groq'&&mode==='cloudflare')check(false,"provider_pinned");
       // Never silently reduce the requested quality to fit another provider.
       if(!provider){
         const groqRequired=(mode==="groq"||(mode==="auto"&&preferred==="groq"&&!allowAlternate));
@@ -283,6 +302,7 @@ export class SecurityGate{
         check(!(allowGroq&&groqOnlyOrNeeded&&g.units>LIMITS.groqMinute),"groq_budget_too_large");
         check(false,"quota_exhausted");
       }
+      check(requiredProvider===null||provider===requiredProvider,"provider_mismatch");
       const fallbackProvider=allowAlternate?(provider==="cloudflare"?(allowGroq?"groq":null):"cloudflare"):null;
       const primaryAllowed=fallbackProvider==="cloudflare";
       s.seen.push({device:deviceId,id:r.requestId,at:now});
@@ -299,6 +319,14 @@ export class SecurityGate{
       return {leaseId,provider,secondaryAllowed:allowGroq,primaryAllowed,fallbackProvider,
         expires:s.lease.expires,estimatedUnits:provider==="cloudflare"?cf.units:g.units,simulatePrimaryFailure};
     });
+  }
+  // Server-only structured task admission. Client requests cannot choose this
+  // contract; exact fixture payloads are rebuilt and checked before atomic charge.
+  async beginStructuredTask(deviceId,credential,request,secondaryConsent,preparedPayloads){
+    check(typeof secondaryConsent==='boolean'&&preparedPayloads!==null,'invalid_request');
+    const r=validateRequest(request);
+    return this.begin(deviceId,credential,r,secondaryConsent,preparedPayloads,
+      {preferredProvider:'groq',allowAlternate:false},false,'groq-structured-task-v1','groq');
   }
   available(s,now,device,provider,units){
     const a=s.attempts.filter(x=>x.at>now-DAY), matching=a.filter(x=>x.provider===provider);
