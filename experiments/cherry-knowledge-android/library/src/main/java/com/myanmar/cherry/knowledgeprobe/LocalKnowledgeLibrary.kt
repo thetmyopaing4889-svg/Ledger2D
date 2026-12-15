@@ -28,6 +28,33 @@ class LocalKnowledgeLibrary private constructor(private val review: CuratedRevie
         val egress get() = "denied"
     }
 
+    /**
+     * Typed release envelope for the narrowly approved Dev route. It does not grant
+     * installed-build attestation, perform transport, or allow other local Evidence.
+     * The caller serializes the request and consent fields separately.
+     */
+    class ReviewedKnowledgeRequest internal constructor(
+        val requestId:String, val taskId:String, val id:String, val text:String,
+        val groqConsent:Boolean
+    ) {
+        val version=3
+        val baseBuild=BASE_BUILD
+        val product=PRODUCT
+        val knowledge=KNOWLEDGE
+        val consentVersion=1
+        val cloudflareConsent=true
+        val consentScope="reviewed-knowledge-v1"
+        fun wireRequest():Map<String,Any> = mapOf(
+            "version" to version,"requestId" to requestId,"taskId" to taskId,
+            "baseBuild" to baseBuild,"product" to product,"knowledge" to knowledge,
+            "id" to id,"text" to text
+        )
+        fun wireConsent():Map<String,Any> = mapOf(
+            "version" to consentVersion,"cloudflare" to cloudflareConsent,
+            "groq" to groqConsent,"scope" to consentScope
+        )
+    }
+
     companion object {
         const val BASE_BUILD=2205
         const val PRODUCT=CuratedReview.PRODUCT
@@ -58,6 +85,7 @@ class LocalKnowledgeLibrary private constructor(private val review: CuratedRevie
         private var last=start
         private var closed=false
         private var ops=0
+        private var releasePrepared=false
         private fun begin(){
             require(!closed && ops<12) { "closed_or_limit" }
             val now=clock()
@@ -98,6 +126,21 @@ class LocalKnowledgeLibrary private constructor(private val review: CuratedRevie
                 result.pin.startLine==candidate.startLine && result.pin.endLine==candidate.endLine &&
                 result.pin.caveat==candidate.caveat) { "provenance_mismatch" }
             return Evidence(candidate,result.text)
+        }
+        /**
+         * One explicitly consented, local, scoped candidate only. The gateway independently
+         * validates the exact approved bytes and chooses the provider using existing Auto.
+         * No user question, history, source text, provider override or database input.
+         */
+        @Synchronized fun prepareReviewedKnowledge(
+            requestId:String,id:String,cloudflareConsent:Boolean,groqConsent:Boolean
+        ):ReviewedKnowledgeRequest {
+            require(!releasePrepared && cloudflareConsent) { "consent_or_release_limit" }
+            require(requestId.matches(Regex("[A-Za-z0-9_-]{16,80}")) && requestId!=taskId) { "request_id" }
+            require(id in setOf("home-summary-states","theme-language","session-terms")) { "release_denied" }
+            val evidence=read(Kind.KNOWLEDGE,id)
+            releasePrepared=true
+            return ReviewedKnowledgeRequest(requestId,taskId,id,evidence.text,groqConsent)
         }
         @Synchronized fun cancel(){closed=true;local?.cancel()}
     }

@@ -257,7 +257,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,structuredTask=null,resolveStructuredFixture=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,knowledgeChat=null,structuredTask=null,resolveStructuredFixture=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
@@ -327,8 +327,9 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       const v=await readJson(r);fields(v,["request","consent"]);
       requireOk(v.consent&&typeof v.consent==="object"&&!Array.isArray(v.consent),"consent_required");
       fields(v.consent,["version","cloudflare","groq","scope"]);
+      const reviewed=v.consent.scope==="reviewed-knowledge-v1";
       requireOk(v.consent.version===1&&v.consent.cloudflare===true&&typeof v.consent.groq==="boolean"&&
-        v.consent.scope==="synthetic-development-only","consent_required");
+        (v.consent.scope==="synthetic-development-only"||(reviewed&&path==="/v1/chat")),"consent_required");
       if(path==="/v1/structured-task"){
         requireOk(typeof structuredTask==="function"&&typeof resolveStructuredFixture==="function","disabled");
         const request=validateRequest(v.request),fixture=resolveStructuredFixture(request);
@@ -348,10 +349,20 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
           signal:abort.signal,consent:v.consent,clock}));}
         finally{abort.abort();active.delete(key);r.signal.removeEventListener("abort",cancel);}
       }
+      // Reviewed Knowledge is a separate opt-in scope, with the same Auto path.
+      // Authenticate the paired device before verifying any candidate content.
+      let chatInput=v.request;
+      if(reviewed){
+        requireOk(typeof knowledgeChat==="function"&&autoChat!==null,"disabled");
+        requireOk(!r.signal.aborted,"canceled");
+        await gate.admissionSnapshot(device,credential);
+        requireOk(!r.signal.aborted,"canceled");
+        chatInput=await knowledgeChat(v.request,r.signal);
+      }
       // v2 normal chat is explicitly injected; v1 diagnostics are unchanged.
-      const automatic=v.request?.version===2;
+      const automatic=chatInput?.version===2;
       if(automatic)requireOk(typeof autoChat?.normalizeRequest==="function"&&typeof autoChat?.prepareRequest==="function","disabled");
-      const request=validateRequest(automatic?autoChat.normalizeRequest(v.request):v.request);
+      const request=validateRequest(automatic?autoChat.normalizeRequest(chatInput):chatInput);
       const prepare=automatic?autoChat.prepareRequest:prepareRequest;
       const timing=automatic&&autoTiming?autoTiming:{deadlineMs,firstMs,idleMs};
       const chatDeadline=timing.deadlineMs,chatFirst=timing.firstMs,chatIdle=timing.idleMs;
@@ -519,7 +530,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
 }
 // Private, account-scoped DO. No public access to state or internal lease methods.
 // No deployment is performed by this source/CI. Default configuration is disabled.
-export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null,structuredCoordinatorFactory=null,resolveStructuredFixture=null}={}){
+export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null,knowledgeChat=null,structuredCoordinatorFactory=null,resolveStructuredFixture=null}={}){
     const atomic=durableAtomic(ctx.storage);
     const throttle=()=>ctx.storage.transactionSync(()=>{
       const now=Date.now(), prior=ctx.storage.kv.get("enrollment-attempts")??[];
@@ -570,7 +581,7 @@ export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null
         return coordinator.run({request,conversationId:request.taskId,explanationRequestId:crypto.randomUUID(),
           materialExplanation:fixture==="pendingZero",signal});
       }:null;
-    return createHandler({gate,open,structuredTask,resolveStructuredFixture,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,
+    return createHandler({gate,open,structuredTask,resolveStructuredFixture,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,knowledgeChat,
       runLegacyC1dEvaluation:env.C1D_LEGACY_EVAL_ENABLED==="true"?({request,gate,open,resumeFrom,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,resumeFrom,onClose}):null,
       runC1dQualityEvaluation:env.C1D_QUALITY_EVAL_ENABLED==="true"?({request,gate,open,readCloudflareUsage,onClose})=>createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});

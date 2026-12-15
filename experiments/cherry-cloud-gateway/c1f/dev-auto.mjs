@@ -1,4 +1,5 @@
 // C1g guarded Dev preparation: one exact synthetic task, no product data/tools.
+import {reviewedKnowledgeRequest} from "./reviewed-knowledge.mjs";
 import {createAutoChatPolicy} from "./auto-chat.mjs";
 import {createValidatedTaskEvidence} from "../c1e/role-router.mjs";
 import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from "./task-fixtures.mjs";
@@ -25,5 +26,6 @@ export function devAutoOptions(env){
  const persona=trial&&env.CHERRY_COMMUNICATION_V12_ENABLED==="true";
  return {autoChat:createAutoChatPolicy({resolveEvidence:trial?resolveCommunicationEvidence:resolveSyntheticEvidence,
   communicationRevision:persona?"v1.2":trial?"v1.1":"legacy"}),
+  ...(persona&&env.CHERRY_REVIEWED_KNOWLEDGE_ENABLED==="true"?{knowledgeChat:reviewedKnowledgeRequest}:{}),
   autoTiming:Object.freeze({deadlineMs:110000,firstMs:45000,idleMs:25000})};
 }

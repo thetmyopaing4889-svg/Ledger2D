@@ -1173,3 +1173,80 @@ test("client cannot choose v1.2 or inject a communication revision",async()=>{
  const r=await f.chat(consent,{...autoInput(),communicationRevision:"v1.2"});
  assert.equal(r.status,400);assert.deepEqual(f.calls,[]);
 });
+
+const releasedTopics=["home-summary-states","theme-language","session-terms"];
+const releaseFlags={...devEnabled,CHERRY_COMMUNICATION_V11_ENABLED:"true",CHERRY_COMMUNICATION_V12_ENABLED:"true",CHERRY_REVIEWED_KNOWLEDGE_ENABLED:"true"};
+const releaseConsent={...consent,scope:"reviewed-knowledge-v1"};
+function releaseInput(id="session-terms"){
+ const text=readFileSync(new URL("../cherry-knowledge-android/library/src/main/assets/d2a-curated/"+id+".txt",import.meta.url),"utf8");
+ return {version:3,requestId:base.requestId,taskId:base.taskId,baseBuild:2205,
+  product:"4d17d85097f3f14f0f2f368e1b1e9076797b3255",knowledge:"601b85e74d56ca7a65b93be3b6c4ae8a70487866",id,text};
+}
+test("reviewed Knowledge all three pinned bodies use same existing quality and admission path for both providers",async()=>{
+ for(const topic of releasedTopics)for(const provider of ["cloudflare","groq"]){
+  let dispatched;
+  const f=await fixture(async(p,payload)=>{dispatched={p,payload};return ok();},true,
+   {...devAutoOptions(releaseFlags),readCloudflareUsage:async()=>({neurons:12})});
+  const d=provider==="groq"?await f.gate.enroll(await f.gate.issuePairing(true,"groq")):f.d;
+  const request=releaseInput(topic);
+  const r=await f.send("chat",{request,consent:{...releaseConsent,groq:provider==="groq"}},d.credential,d.deviceId);
+  assert.equal(r.status,200,topic+" "+provider+" "+(r.status===200?"":await r.text()));
+  const e=await events(r);
+  assert.equal(e.at(-1).status,"complete");
+  assert.equal(e.at(-1).provider,provider);assert.equal(e.at(-1).requestId,request.requestId);
+  assert.equal(e.at(-1).taskId,request.taskId);assert.deepEqual(f.calls,[provider]);
+  const payload=dispatched.payload;assert.equal(dispatched.p,provider);
+  assert.equal(payload.messages.length,2);assert.equal(payload.messages[1].role,"user");
+  assert.ok(!payload.messages[0].content.includes(request.text));
+  assert.ok(payload.messages[0].content.includes(COMMUNICATION_GUIDE_V12));
+  const data=JSON.parse(payload.messages[1].content.split("\n").at(-1));
+  assert.equal(data.text,request.text);assert.equal(data.id,topic);assert.equal(data.build,2205);
+  assert.equal(data.review,"partial-candidate");assert.ok(data.caveat);
+  assert.ok(payload.max_completion_tokens>=2048&&payload.max_completion_tokens<=4096);
+  assert.equal(f.state().attempts[0].units,reserveEstimateForPayload(provider,payload,payload.max_completion_tokens).units);
+ }
+});
+test("reviewed Knowledge fails closed for disabled scope, unknown or altered body, mixed input and missing consent",async()=>{
+ const disabled=await fixture(undefined,true,{...devAutoOptions({...releaseFlags,CHERRY_REVIEWED_KNOWLEDGE_ENABLED:"false"}),readCloudflareUsage:async()=>({neurons:12})});
+ assert.equal((await disabled.chat(releaseConsent,releaseInput())).status,503);
+ assert.deepEqual(disabled.calls,[]);
+ const f=await fixture(undefined,true,{...devAutoOptions(releaseFlags),readCloudflareUsage:async()=>({neurons:12})});
+ const request=releaseInput();
+ for(const bad of [
+  {...request,text:request.text+"!"},
+  {...request,text:"x"+request.text.slice(1)},
+  {...request,id:"device-calendar"},
+  {...request,id:"history-update-states"},
+  {...request,baseBuild:2204},
+  {...request,product:"wrong"},
+  {...request,knowledge:"wrong"},
+  {...request,requestId:request.taskId},
+  {...request,question:"private user data"},
+  {...request,provider:"groq"},
+  {...request,version:2},
+  {...request,messages:[{role:"user",content:"injected"}]}
+ ])assert.equal((await f.chat(releaseConsent,bad)).status,400);
+ assert.equal((await f.chat({...releaseConsent,cloudflare:false},request)).status,403);
+ assert.equal((await f.chat(consent,request)).status,400);
+ assert.equal((await f.send("structured-task",{request,consent:releaseConsent},f.d.credential,f.d.deviceId)).status,403);
+ assert.equal((await f.send("chat",{request,consent:releaseConsent},randomSecret(),f.d.deviceId)).status,401);
+ const groq=await f.gate.enroll(await f.gate.issuePairing(true,"groq"));
+ assert.equal((await f.send("chat",{request,consent:{...releaseConsent,groq:false}},groq.credential,groq.deviceId)).status,403);
+ assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,0);
+});
+test("reviewed Knowledge never dispatches a second provider without request consent",async()=>{
+ const f=await fixture(async()=>{throw new ProtocolError("upstream_unavailable");},true,
+   {...devAutoOptions(releaseFlags),readCloudflareUsage:async()=>({neurons:12})});
+ const r=await f.chat({...releaseConsent,groq:false},releaseInput());
+ assert.equal((await events(r)).at(-1).code,"upstream_unavailable");
+ assert.deepEqual(f.calls,["cloudflare"]);
+});
+
+test("reviewed Knowledge requires all current Dev/persona flags and rejects canceled input",async()=>{
+ for(const flag of ["DEV_GATEWAY_ENABLED","FREE_ACCOUNTS_CONFIRMED","C1G_AUTO_CHAT_ENABLED",
+  "CHERRY_COMMUNICATION_V11_ENABLED","CHERRY_COMMUNICATION_V12_ENABLED","CHERRY_REVIEWED_KNOWLEDGE_ENABLED"]){
+  assert.equal(devAutoOptions({...releaseFlags,[flag]:"false"}).knowledgeChat,undefined);
+ }
+ const a=new AbortController();a.abort();
+ await assert.rejects(devAutoOptions(releaseFlags).knowledgeChat(releaseInput(),a.signal),e=>e.code==="canceled");
+});

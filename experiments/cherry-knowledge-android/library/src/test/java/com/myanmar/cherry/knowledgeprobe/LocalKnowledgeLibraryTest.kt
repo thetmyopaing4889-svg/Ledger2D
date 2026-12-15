@@ -50,4 +50,45 @@ class LocalKnowledgeLibraryTest {
         assertEquals(setOf("entry-import-states","backup-confirmation","profile-draft-save","external-closure-projection","calendar-session-display"),
             lib.candidates().filter{!it.localBodyAvailable}.map{it.id}.toSet())
     }
+
+    @Test fun reviewedReleaseUsesExactLocalTextAndVersion() {
+        val lib=library()
+        for(topic in listOf("home-summary-states","theme-language","session-terms")){
+            val t=lib.startLocalTask(id,setOf(topic)){0}
+            val r=t.prepareReviewedKnowledge("release-request-0001",topic,true,false)
+            assertEquals(3,r.version);assertEquals(2205,r.baseBuild)
+            assertEquals(CuratedReview.PRODUCT,r.product);assertEquals(CuratedReview.KNOWLEDGE,r.knowledge)
+            assertEquals(topic,r.id);assertEquals(id,r.taskId)
+            assertEquals(localReviewAsset(topic+".txt").readText(),r.text)
+            assertEquals("reviewed-knowledge-v1",r.consentScope)
+            assertTrue(r.cloudflareConsent);assertFalse(r.groqConsent)
+            assertEquals(setOf("version","requestId","taskId","baseBuild","product","knowledge","id","text"),r.wireRequest().keys)
+            assertEquals(r.text,r.wireRequest()["text"])
+            assertEquals(mapOf("version" to 1,"cloudflare" to true,"groq" to false,"scope" to "reviewed-knowledge-v1"),r.wireConsent())
+            reject{t.prepareReviewedKnowledge("release-request-0002",topic,true,true)}
+        }
+    }
+    @Test fun releaseRequiresExplicitConsentAndScope(){
+        val lib=library()
+        val t=lib.startLocalTask(id,setOf("session-terms")){0}
+        reject{t.prepareReviewedKnowledge("release-request-0001","session-terms",false,true)}
+        reject{t.prepareReviewedKnowledge("release-request-0001","theme-language",true,true)}
+        reject{t.prepareReviewedKnowledge(id,"session-terms",true,true)}
+        val r=t.prepareReviewedKnowledge("release-request-0001","session-terms",true,true)
+        assertTrue(r.groqConsent)
+    }
+    @Test fun noOtherKnowledgeOrSourceMayBeReleased(){
+        val lib=library()
+        for(c in lib.candidates().filter{it.id !in setOf("home-summary-states","theme-language","session-terms")}){
+            val t=lib.startLocalTask(id,setOf(c.id)){0}
+            reject{t.prepareReviewedKnowledge("release-request-0001",c.id,true,true)}
+        }
+    }
+    @Test fun canceledAndExpiredReleaseFails(){
+        val lib=library();var now=0L
+        val a=lib.startLocalTask(id,setOf("session-terms")){now}
+        a.cancel();reject{a.prepareReviewedKnowledge("release-request-0001","session-terms",true,true)}
+        val b=lib.startLocalTask(id,setOf("session-terms")){now}
+        now=5000;reject{b.prepareReviewedKnowledge("release-request-0001","session-terms",true,true)}
+    }
 }
