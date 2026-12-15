@@ -127,3 +127,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 ## Final audit checkpoint F2 — 2026-12-15
 
 - [Discrepancy register and acceptance handoff](final-audit-checkpoint-f2.md): confirmed အထူး / MANUAL display distinction; consolidated 11 outstanding discrepancy/evidence categories with preservation-first dispositions. Selected financial source ranges rechecked; owner decisions, complete semantic/anchor validation, C2 residual and D2–D4 implementation approval remain open. No runtime activation or product change.
+
+## Final audit checkpoint F3 — 2026-12-15
+
+- [Four-layer integration proposal and citation integrity review](../cherry-smart-ai-four-layer-integration-proposal.md): scanned 53 pre-proposal Knowledge files, checked 95 source line-link occurrences and 3 internal heading links, normalized 16 source endpoints in five documents. Proposed version-matched curated local Knowledge/Source Reference, bounded native read-only interfaces and staged D2–D4 acceptance. Source storage and implementation await owner approval; C2 residual and F2 semantic evidence gaps remain open. No runtime change or new tests.
