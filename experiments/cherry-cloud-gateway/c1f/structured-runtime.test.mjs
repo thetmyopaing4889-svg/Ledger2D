@@ -4,6 +4,7 @@ import {SecurityGate,durableAtomic,randomSecret} from '../security.mjs';
 import {createHandler} from '../gateway.mjs';
 import {CherryGatewayState} from '../gateway.c1g-dev.mjs';
 import {planStructuredTaskEnvelope} from '../c1c/quality-envelope.mjs';
+import {structuredTaskFixture} from './structured-task.mjs';
 import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from './task-fixtures.mjs';
 const T='runtime-task-000001',R='runtime-req-0000001',E='runtime-exp-0000001';
 const request=content=>({version:1,taskId:T,requestId:R,messages:[{role:'user',content}],maxTokens:4096,effort:'complex'});
@@ -23,7 +24,7 @@ const send=(handle,d,r=request(SYNTHETIC_KNOWLEDGE_PROMPT),c=consent,extra={})=>
  body:JSON.stringify({request:r,consent:c,...extra})}));
 test('guarded structured route rejects disabled, invalid auth, missing consent, arbitrary fixture and extra client controls',async()=>{
  const f=await setup();let calls=0;
- const make=structuredTask=>createHandler({gate:f.gate,enabled:true,ownerSecret:randomSecret(),open:()=>{throw Error('unexpected provider');},structuredTask});
+ const make=structuredTask=>createHandler({gate:f.gate,enabled:true,ownerSecret:randomSecret(),open:()=>{throw Error('unexpected provider');},structuredTask,resolveStructuredFixture:structuredTaskFixture});
  const off=make(null),on=make(async()=>{calls++;return {status:'injected'};});
  assert.equal((await send(off,f.d)).status,503);
  assert.equal((await send(on,{...f.d,credential:randomSecret()})).status,401);
@@ -85,7 +86,7 @@ test('actual Dev entry defaults off; explicitly enabled candidate denies unaffor
   assert.equal((await send(r=>off.fetch(r),d)).status,503);
   const onEnv={...env,CHERRY_STRUCTURED_TASK_ENABLED:'true'},on=new CherryGatewayState({storage:db},onEnv);
   const res=await send(r=>on.fetch(r),d),out=await res.json();
-  assert.equal(out.status,'task_unverified');assert.equal(out.reason,'budget_insufficient');assert.equal(fetches,0);
+  assert.equal(res.status,200,JSON.stringify(out));assert.equal(out.status,'task_unverified');assert.equal(out.reason,'budget_insufficient');assert.equal(fetches,0);
   assert.equal(db.kv.get('security-v1').attempts.length,0);
   assert.equal(db.kv.get('security-v1').structuredTasks[0].status,'task_unverified');
   const recreated=new CherryGatewayState({storage:db},onEnv),again=await (await send(r=>recreated.fetch(r),d)).json();
