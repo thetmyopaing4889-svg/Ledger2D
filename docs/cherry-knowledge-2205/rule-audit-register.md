@@ -1,0 +1,107 @@
+# Canonical reader rule audit register — Build 2205
+
+Status: D1 offline inventory, not an executable skill or completed rule-by-rule validation. Source [two_d_rules_reader.json](https://github.com/thetmyopaing4889-svg/Ledger2D/blob/4d17d85097f3f14f0f2f368e1b1e9076797b3255/app/src/main/assets/two_d_rules_reader.json). 98 unique canonical IDs, 10 books; all book references resolve. Every record has populated text/example fields; five have table fields. Titles and section values below are direct metadata, not proof of rule behavior or predictive validity. Each row needs original-source wording, applicable time scope, engine correspondence, evidence unit/version, unsupported/partial mapping and fixture review. No inferred equivalence, no scoring or formula instructions published. Cross-listing is preserved.
+
+| ID | Reader title | Source section | Book IDs | Body/source/engine parity |
+|---|---|---|---|---|
+| cherry-001 | ထိပ်တူ / ပိတ်တူမူ | 1 | category-sessions | Pending individual audit |
+| cherry-002 | ဘရိတ်တူမူ | 1 | category-bk, category-sessions | Pending individual audit |
+| cherry-003 | ဘေးတစ်စောင်း ဘရိတ်တူမူ | 1 | category-bk, category-sessions | Pending individual audit |
+| cherry-004 | Modern / Internet ထိပ်တူ၊ ပိတ်တူမူ | 1 | category-sessions | Pending individual audit |
+| cherry-005 | Modern / Internet ဘရိတ်တူမူ | 1 | category-bk, category-sessions | Pending individual audit |
+| cherry-006 | အလယ်သတ်ကွင်း အဓိပ္ပာယ် | 1 | category-sessions | Pending individual audit |
+| cherry-007 | အလယ်အထက်/အောက် ဘရိတ်တူလက္ခဏာ | 1 | category-sessions | Pending individual audit |
+| cherry-008 | ဂဏန်း 0–9 အလိုက် ဇယား | 2 | category-dead, category-follow | Pending individual audit |
+| cherry-009 | ပါဝါထဲမှ (16 - 94 - 83) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
+| cherry-010 | ပါဝါထဲမှ (50 - 27) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
+| cherry-011 | ညီအစ်ကိုထဲမှ (12 - 65 - 32) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
+| cherry-012 | ညီအစ်ကိုထဲမှ (34 - 45 - 67 - 78 - 89) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
+| cherry-013 | နက္ခတ်ထဲမှ (35 - 81) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
+| cherry-014 | အပူးအလိုက် | 3 | category-groups | Pending individual audit |
+| cherry-015 | ညီအစ်ကိုအလိုက် | 3 | category-groups | Pending individual audit |
+| cherry-016 | နက္ခတ်အလိုက် | 3 | category-groups | Pending individual audit |
+| cherry-017 | ၉ ဘရိတ် နှင့် ၇ ဘရိတ် အလိုက် | 3 | category-bk | Pending individual audit |
+| cherry-018 | နောက်ဆက်တွဲ အလိုက်ဂဏန်းများ | 3 | category-groups | Pending individual audit |
+| cherry-019 | ၆ ကွက် ဆတိုးအုပ်စုမူ | 3 | category-groups | Pending individual audit |
+| cherry-020 | အပတ်စဉ် အထွက်အများဆုံး ဂဏန်းများ | 3 | category-groups | Pending individual audit |
+| cherry-021 | အပူး 00–99 အပြီးခွေနှင့် မွေးဂဏန်းဇယား | 4 | category-born, category-double | Pending individual audit |
+| cherry-022 | ခဲထွက်ရက် အလယ်ရက်နေ့တွင် အပူးဆင်းခဲ့လျှင် | 4 | category-double | Pending individual audit |
+| cherry-023 | အလယ်အပူးမူ (44 အပူးမူ) | 4 | category-double | Pending individual audit |
+| cherry-024 | တနင်္လာနေ့ 1 နှစ်လုံး/သုံးလုံး မူ | 5 | category-days | Pending individual audit |
+| cherry-025 | တနင်္လာနေ့တွင် (9) လာပါက | 5 | category-days | Pending individual audit |
+| cherry-026 | တနင်္လာနေ့တွင် (3) လာပါက | 5 | category-days | Pending individual audit |
+| cherry-027 | တနင်္လာနေ့တွင် (5) လာပါက | 5 | category-days | Pending individual audit |
+| cherry-028 | တနင်္လာမနက် ဘရိတ်အလိုက်ဇယား | 5 | category-bk, category-days | Pending individual audit |
+| cherry-029 | ဗုဒ္ဓဟူးနေ့ ညနေထွက်ဂဏန်း အပူးဖြစ်ခဲ့လျှင် | 5 | category-days | Pending individual audit |
+| cherry-030 | သောကြာနေ့ (မနက် Or ညနေ) ပါဝါထွက်ခဲ့လျှင် | 5 | category-days | Pending individual audit |
+| cherry-031 | ပိတ်ရက်ရှိတဲ့ တစ်ပတ်အတွင်း (ရက်တိုအပတ်) | 5 | category-days | Pending individual audit |
+| cherry-032 | (01) / (01) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-033 | (04) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-034 | (06) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-035 | (07) / (70) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-036 | (09) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-037 | (10) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-038 | (12) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-039 | (14) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-040 | (17) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-041 | (23) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-042 | (27) / (27) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-043 | (43) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-044 | (49) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-045 | (54) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-046 | (57) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-047 | (59) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-048 | (64) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-049 | (65) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-050 | (69) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-051 | 78 ထွက်လျှင် — ပါဝါပဒေသာမူ | 6 | category-born | Pending individual audit |
+| cherry-052 | (79) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-053 | (83) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-054 | (84) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-055 | (89) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-056 | (92) ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-057 | (94) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
+| cherry-073 | နောက်ပိတ်အလိုက် အသေတွဲဇယား | 8 | category-dead | Pending individual audit |
+| cherry-074 | 00 အပူး နှင့် ၅ ဘရိတ်မူ | 8 | category-double | Pending individual audit |
+| cherry-075 | 0 နှင့် 1 သတိထားရန်အတွဲ | 8 | category-special | Pending individual audit |
+| cherry-076 | 80 R ထွက်လျှင် အပြီးခွေမူ | 8 | category-double | Pending individual audit |
+| cherry-077 | 67 R ထွက်လျှင် အပြီးခွေမူ | 8 | category-double | Pending individual audit |
+| cherry-078 | 0 ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
+| cherry-079 | 74 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
+| cherry-080 | 48 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
+| cherry-081 | 71 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
+| cherry-082 | 15 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
+| cherry-083 | 88 ပူးထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
+| cherry-084 | 13 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
+| cherry-085 | ညနေပိုင်း 4 ထိပ်မူ | 8 | category-days | Pending individual audit |
+| cherry-086 | တနင်္လာမနက် 7 ထိပ်မူ | 8 | category-days | Pending individual audit |
+| cherry-087 | ကြာသပတေး/သောကြာ ထိပ်ပေါင်း ပါဝါတွဲမူ | 8 | category-days | Pending individual audit |
+| cherry-088 | တနင်္လာ–သောကြာ ပါဝါမူ | 9 | category-special | Pending individual audit |
+| cherry-089 | WaiLin 2D နေ့စဉ် တစ်လုံးပိုင်မူ | 9 | category-special | Pending individual audit |
+| cherry-090 | ဂဏန်း 1–5 တွဲဖက်ပတ်သီးမူ | 9 | category-follow | Pending individual audit |
+| new-mob-double | လူမိုက်ကြီးအပူး | 10 | category-mob | Pending individual audit |
+| new-mob-wheel | လူမိုက်အခွေ | 10 | category-mob | Pending individual audit |
+| new-bk-50 | 5/0 ဘရိတ်ကြီးမူ | 10 | category-bk | Pending individual audit |
+| new-special-9072 | အလယ်နက္ခတ်မူ | 10 | category-special | Pending individual audit |
+| new-special-3103 | အလယ်သီးအိုက်မူ | 10 | category-special | Pending individual audit |
+| new-born-75 | 75 ပြန်ထွက်မူ | 10 | category-born | Pending individual audit |
+| new-bk-0chain | 0 လက်နှင့် အလယ်ပူးဘရိတ်မူ | 10 | category-bk | Pending individual audit |
+| new-double-chain | အပူးထွက်ပြီး ပေါင်းခြင်းကပ်မူ | 10 | category-double | Pending individual audit |
+| new-bk-evening7 | ညနေ 7 ပိတ်မူ | 10 | category-bk | Pending individual audit |
+| new-bk-six | 6 ဘရိတ်အခွေမူ | 10 | category-bk | Pending individual audit |
+| new-session-match | ည/မနက် ဘရိတ်တူနှင့် အလယ်ကွက်တူမူ | 10 | category-sessions | Pending individual audit |
+| new-day-mon | တနင်္လာနေ့ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
+| new-day-tue | အင်္ဂါနေ့ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
+| new-day-wed | ဗုဒ္ဓဟူးနေ့ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
+| new-day-thufri | ကြာသပတေး/သောကြာ ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
+| new-day-fri | သောကြာနေ့ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
+| new-bk-19r | 19R နောက် 1 ဘရိတ်မူ | 10 | category-bk | Pending individual audit |
+| new-born-50 | 50 နောက် 3/8 ထိပ်မူ | 10 | category-born | Pending individual audit |
+| new-groups-j | မြန်မာပါဝါ J မှ နက္ခတ်မူ | 10 | category-groups | Pending individual audit |
+| new-born-return1 | ပြန်ကျလက်နှင့် 1 ပိတ်မူ | 10 | category-born | Pending individual audit |
+| new-special-967197 | 96R၊ 71R၊ 97R ဆက်စပ်မူ | 10 | category-special | Pending individual audit |
+| new-special-khant | 2D Ko Khant ဆက်စပ်မူ | 10 | category-special | Pending individual audit |
+| new-groups-weekly | အပတ်စဉ်မပျောက်တတ်သည့် မူများ | 10 | category-groups | Pending individual audit |
+
+## Review boundary
+Do not equate all 98 reader records with active executable rules or supported scores. Use the original asset and reviewed evidence mappings, retaining unresolved differences. Historical success is descriptive, not a calibrated forecast. No rule behavior, source text or app code changed.

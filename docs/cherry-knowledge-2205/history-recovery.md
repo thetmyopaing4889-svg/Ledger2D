@@ -26,3 +26,7 @@ Read test names and selected assertions cover initial archive-only, later missin
 
 ## Open
 Full first-use legacy inference, complete recovery source parser, UI and all projections, backup/restore interaction with preferences and audit, complete test replay and physical validation. No runtime, original code, permission or build changes.
+
+
+## Owner workflow cross-reference
+See [App usage workflow map](app-workflows.md) for the exact Settings button label and Idle/Working/Success/Error behavior verified against the baseline Settings and ViewModel. This is guidance only, not an invocation or a test of actual recovery.
