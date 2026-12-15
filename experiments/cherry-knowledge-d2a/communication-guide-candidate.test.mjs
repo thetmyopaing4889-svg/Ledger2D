@@ -109,3 +109,16 @@ test('unchanged real offline SecurityGate admits exact final candidate payload o
   await gate.finish(lease.leaseId,provider,{inputTokens:50,outputTokens:30},'complete');
  }
 });
+
+test('compare candidate and baseline Groq capacity by case, including tightest skill mix',()=>{
+ const rows=[];
+ for(const [i,prompt] of prompts.entries()){
+  const r=request(prompt),opts={...options,preferredProvider:'groq',allowAlternate:false};
+  const get=planner=>{try{const p=planner(r,snapshot(),opts);return {cap:p.request.maxTokens,units:p.meta.estimated.groq.units};}catch(e){if(e.code!=='budget_insufficient')throw e;return {denied:true};}};
+  const before=get(oldPlan),after=get(plan);
+  rows.push({case:i+1,before,after});
+ }
+ console.log('CommunicationBudgetComparison '+JSON.stringify(rows));
+ // Do not silently promote a candidate that newly blocks a formerly eligible case.
+ assert.ok(rows.every(x=>x.before.denied||!x.after.denied),'candidate newly denies an eligible baseline case');
+});
