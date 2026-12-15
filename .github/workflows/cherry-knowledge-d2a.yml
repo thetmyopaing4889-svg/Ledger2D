@@ -19,4 +19,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test experiments/cherry-knowledge-d2a/retrieval.test.mjs experiments/cherry-knowledge-d2a/synthetic-provider-bridge.test.mjs experiments/cherry-knowledge-d2a/answer-quality-audit.test.mjs experiments/cherry-knowledge-d2a/communication-guide-candidate.test.mjs
+      - run: node --test experiments/cherry-knowledge-d2a/retrieval.test.mjs experiments/cherry-knowledge-d2a/synthetic-provider-bridge.test.mjs experiments/cherry-knowledge-d2a/answer-quality-audit.test.mjs experiments/cherry-knowledge-d2a/communication-guide-candidate.test.mjs experiments/cherry-knowledge-d2a/communication-guide-v12-candidate.test.mjs
