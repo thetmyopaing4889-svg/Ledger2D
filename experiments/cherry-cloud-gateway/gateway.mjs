@@ -432,7 +432,13 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
                   provider==="groq"?rate=>gate.noteGroqRate(key,rate):undefined);
               });
               opening.then(s=>{if(abort.signal.aborted||!releaseSafe)void s?.cancel?.().catch(()=>{});},()=>{});
-              try{stream=await wait(opening,chatFirst,"upstream_timeout");opened=true;}
+              try{
+                stream=await wait(opening,chatFirst,"upstream_timeout");opened=true;
+                // An iterator return during a yielded text/usage event bypasses
+                // the post-loop checks. Mark uncertainty as soon as a stream
+                // opens; only a verified finish may release this lease early.
+                releaseSafe=false;
+              }
               catch(e){if(e.code==="upstream_timeout"||e.code==="canceled"||e.code==="upstream_transport_unknown")releaseSafe=false;throw e;}
               const firstDeadline=clock()+chatFirst;
               let meaningful=false;
