@@ -29,8 +29,8 @@ function terminalMatches(event,task,requestId,provider){
 }
 // Only trusted synthetic test code may call this seam. All receipts and
 // admission snapshots are simulated; no method is an HTTP/client interface.
-export function createOfflineTaskLedger({clock,maxTasks=32,timingPolicy='single-window'}={}){
- check(typeof clock==='function'&&Number.isSafeInteger(maxTasks)&&maxTasks>=1&&maxTasks<=128&&['single-window','staged-candidate'].includes(timingPolicy));
+export function createOfflineTaskLedger({clock,maxTasks=32,timingPolicy='single-window',snapshotMaxAgeMs=0}={}){
+ check(typeof clock==='function'&&Number.isSafeInteger(maxTasks)&&maxTasks>=1&&maxTasks<=128&&['single-window','staged-candidate'].includes(timingPolicy)&&integer(snapshotMaxAgeMs)&&snapshotMaxAgeMs<=1000);
  const tasks=new Map(),requests=new Set();let last=-1;
  const time=()=>{const n=clock();check(integer(n)&&n>=last&&n<=Number.MAX_SAFE_INTEGER-220000,'invalid_clock');last=n;return n;};
  const get=(taskId,conversationId)=>{
@@ -51,7 +51,7 @@ export function createOfflineTaskLedger({clock,maxTasks=32,timingPolicy='single-
    check(tasks.size<maxTasks,'ledger_full');
    const now=time();
    const eligible=route.gemmaFollowUp==='optional_only_after_success'&&materialExplanation;
-   const staged=timingPolicy==='staged-candidate'&&eligible;
+   const staged=timingPolicy==='staged-candidate'&&eligible&&consent.cloudflare;
    const t={taskId:r.taskId,conversationId,taskRequestId:r.requestId,fixture,createdAt:now,deadline:now+(staged?220000:110000),taskDeadline:now+110000,explanationDeadline:null,
     taskStatus:'awaiting_mock_terminal',result:null,explanationStatus:eligible?'eligible_after_success':'not_needed',
     explanationRequestId:null,cloudflareConsent:consent.cloudflare};
@@ -85,7 +85,7 @@ export function createOfflineTaskLedger({clock,maxTasks=32,timingPolicy='single-
     check(!signal?.aborted,'canceled');
     check(t.cloudflareConsent&&cloudflareConsent,'consent_required');
     check(remaining>0,'task_deadline');
-    check(snapshot&&snapshot.now===now&&['auto','cloudflare'].includes(snapshot.diagnosticProvider),'explanation_snapshot_unavailable');
+    check(snapshot&&integer(snapshot.now)&&snapshot.now<=now&&now-snapshot.now<=snapshotMaxAgeMs&&['auto','cloudflare'].includes(snapshot.diagnosticProvider),'explanation_snapshot_unavailable');
     const data={facts:t.result.facts,provenance:t.result.provenance};
     const r=validateRequest({version:1,requestId,taskId,effort:'complex',maxTokens:4096,messages:[{role:'user',
      content:'Explain these independently validated synthetic facts in natural Burmese. Preserve exact facts; pending is a status, zero is a numeric value. Do not infer verification, actual records, actions or capabilities. Evidence: '+JSON.stringify(data)}]});
