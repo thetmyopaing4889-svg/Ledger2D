@@ -22,6 +22,8 @@ C1G_AUTO_CHAT_ENABLED = "true"
 CHERRY_COMMUNICATION_V11_ENABLED = "true"
 # v1.2 candidate: preserve v1.1 as a separate rollback revision.
 CHERRY_COMMUNICATION_V12_ENABLED = "true"
+# Runtime candidate stays disabled until separate owner review and rollout.
+CHERRY_STRUCTURED_TASK_ENABLED = "false"
 
 [ai]
 binding = "AI"
