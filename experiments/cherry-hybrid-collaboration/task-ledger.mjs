@@ -29,15 +29,15 @@ function terminalMatches(event,task,requestId,provider){
 }
 // Only trusted synthetic test code may call this seam. All receipts and
 // admission snapshots are simulated; no method is an HTTP/client interface.
-export function createOfflineTaskLedger({clock,maxTasks=32}={}){
- check(typeof clock==='function'&&Number.isSafeInteger(maxTasks)&&maxTasks>=1&&maxTasks<=128);
+export function createOfflineTaskLedger({clock,maxTasks=32,timingPolicy='single-window'}={}){
+ check(typeof clock==='function'&&Number.isSafeInteger(maxTasks)&&maxTasks>=1&&maxTasks<=128&&['single-window','staged-candidate'].includes(timingPolicy));
  const tasks=new Map(),requests=new Set();let last=-1;
- const time=()=>{const n=clock();check(integer(n)&&n>=last&&n<=Number.MAX_SAFE_INTEGER-110000,'invalid_clock');last=n;return n;};
+ const time=()=>{const n=clock();check(integer(n)&&n>=last&&n<=Number.MAX_SAFE_INTEGER-220000,'invalid_clock');last=n;return n;};
  const get=(taskId,conversationId)=>{
   const t=tasks.get(taskId);check(t&&t.conversationId===conversationId,'task_scope_denied');return t;
  };
  const copy=t=>structuredClone(t);
- const usable=t=>{check(time()<t.deadline,'task_deadline');};
+ const usable=(t,deadline=t.deadline)=>{check(time()<deadline,'task_deadline');};
  return Object.freeze({
   begin({request,conversationId,consent,materialExplanation}){
    const r=validateRequest(request);
@@ -50,8 +50,10 @@ export function createOfflineTaskLedger({clock,maxTasks=32}={}){
    check(!tasks.has(r.taskId)&&!requests.has(r.requestId),'duplicate_task');
    check(tasks.size<maxTasks,'ledger_full');
    const now=time();
-   const t={taskId:r.taskId,conversationId,taskRequestId:r.requestId,fixture,createdAt:now,deadline:now+110000,
-    taskStatus:'awaiting_mock_terminal',result:null,explanationStatus:route.gemmaFollowUp==='optional_only_after_success'&&materialExplanation?'eligible_after_success':'not_needed',
+   const eligible=route.gemmaFollowUp==='optional_only_after_success'&&materialExplanation;
+   const staged=timingPolicy==='staged-candidate'&&eligible;
+   const t={taskId:r.taskId,conversationId,taskRequestId:r.requestId,fixture,createdAt:now,deadline:now+(staged?220000:110000),taskDeadline:now+110000,explanationDeadline:null,
+    taskStatus:'awaiting_mock_terminal',result:null,explanationStatus:eligible?'eligible_after_success':'not_needed',
     explanationRequestId:null,cloudflareConsent:consent.cloudflare};
    tasks.set(r.taskId,t);requests.add(r.requestId);
    return {mode:'offline_task_proposal',providerPreference:'groq',task:copy(t)};
@@ -60,7 +62,7 @@ export function createOfflineTaskLedger({clock,maxTasks=32}={}){
    const t=get(taskId,conversationId);
    check(t.taskStatus==='awaiting_mock_terminal','task_already_recorded');
    // Expiry, mismatched identity or malformed terminal never authorizes explanation.
-   usable(t);
+   usable(t,t.taskDeadline);
    const complete=terminalMatches(event,t,t.taskRequestId,'groq');
    if(!complete||!validFacts(t.fixture,result)){
     t.taskStatus=complete?'invalid_result':'unverified_task';t.explanationStatus='blocked_task';
@@ -79,7 +81,7 @@ export function createOfflineTaskLedger({clock,maxTasks=32}={}){
    // A denied or failed explanation cannot become an implicit retry.
    requests.add(requestId);t.explanationRequestId=requestId;t.explanationStatus='denied';
    try{
-    const now=time(),remaining=t.deadline-now;
+    const now=time(),remaining=Math.min(110000,t.deadline-now);
     check(!signal?.aborted,'canceled');
     check(t.cloudflareConsent&&cloudflareConsent,'consent_required');
     check(remaining>0,'task_deadline');
@@ -91,9 +93,9 @@ export function createOfflineTaskLedger({clock,maxTasks=32}={}){
      timing:{remainingMs:remaining,firstMs:45000,idleMs:25000,leaseMs:120000},
      preferredProvider:'cloudflare',allowAlternate:false,requestConsent:false,communicationRevision:'v1.2',signal});
     check(plan.meta.preferredProvider==='cloudflare'&&plan.meta.eligibleProviders.length===1&&plan.meta.eligibleProviders[0]==='cloudflare','explanation_provider_mismatch');
-    t.explanationStatus='planned_not_dispatched';
+    t.explanationStatus='planned_not_dispatched';t.explanationDeadline=now+remaining;
     return {mode:'offline_advisory_only',provider:'cloudflare',allowAlternate:false,request:structuredClone(plan.request),
-     payload:structuredClone(plan.payloads.cloudflare),estimate:structuredClone(plan.meta.estimated.cloudflare),task:copy(t)};
+     payload:structuredClone(plan.payloads.cloudflare),preparedPayloads:structuredClone(plan.payloads),estimate:structuredClone(plan.meta.estimated.cloudflare),task:copy(t)};
    }catch(e){
     t.explanationStatus=e.code==='canceled'?'canceled':'denied';
     return {mode:'direct_verified_result',reason:e.code??'state_unavailable',task:copy(t)};
@@ -101,7 +103,7 @@ export function createOfflineTaskLedger({clock,maxTasks=32}={}){
   },
   recordExplanationTerminal({taskId,conversationId,event}){
    const t=get(taskId,conversationId);check(t.explanationStatus==='planned_not_dispatched','explanation_not_planned');
-   usable(t);
+   usable(t,t.explanationDeadline);
    const complete=terminalMatches(event,t,t.explanationRequestId,'cloudflare');
    // Terminal receipt is NOT semantic validation of generated explanation.
    t.explanationStatus=complete?'mock_transport_complete':'unverified_explanation';

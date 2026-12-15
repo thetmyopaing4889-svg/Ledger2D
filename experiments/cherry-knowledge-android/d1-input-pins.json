@@ -12,9 +12,9 @@
     "egress": "denied"
   },
   "coreInstructions": {
-    "path": "docs/cherry-ai-core-instructions-v1.md",
-    "blob": "d6e86c4ce3bde9b17ea3f6fc8edbad3d1e17316a",
-    "version": "1.1-draft",
+    "path": "docs/cherry-ai-core-instructions-v1.2.md",
+    "blob": "45758c73c218e7c93b472418d041587324b7ba44",
+    "version": "1.2-draft",
     "status": "specification-only-not-active",
     "toolAuthority": false
   },
