@@ -38,3 +38,9 @@ Implementation candidate commit bfe6e19472d8c9e64e88bcc40061bb5e6324fc6c adds th
 ## Non-stream transport adapter candidate — CI pending
 
 Added an isolated server-injected adapter in `experiments/cherry-hybrid-collaboration/groq-structured-adapter.mjs`. It requires the caller to supply the existing server-owned Bearer authorization, existing Groq rate-header parser and atomic rate recorder, and the caller's bounded wait callback. It sends exactly the server-built strict-schema payload with `redirect:manual`, rejects redirects, parses a bounded JSON response and performs no retry/fallback. It is not imported by `gateway.mjs`, not wired to a live route, and does not release a lease. The caller must retain the lease on any timeout/unknown remote outcome. CI pending.
+
+## Quality-envelope / quota finding
+
+The strict task payload now inherits the exact same quality-planner system suffix as the standard route: selected C1c skills plus the approved Core v1.2 communication guide. SecurityGate validates the sealed planner result and reserves the exact final Groq payload, not a raw base prompt.
+
+The two-skill pending/zero fixture with the v1.2 guide does not fit the current 6,000 Groq TPM local cap at the 2,048-token minimum; the planner correctly returns `budget_insufficient` before reservation. Do not silently reduce the quality floor or change the 6,000 cap. A 512-token floor is used only in offline tests to inspect exact payload composition and atomic admission for the tiny synthetic schema. This is a diagnostic test parameter, not an approved production setting, not a new profile, and not evidence of sufficient quality. Live callers remain gated until an owner-reviewed task-specific quality floor and current free quota headroom are established.

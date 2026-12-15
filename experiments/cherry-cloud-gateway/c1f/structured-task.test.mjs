@@ -16,7 +16,8 @@ const response=(content=JSON.stringify(arithmetic),over={})=>({id:'chatcmpl-test
  usage:{prompt_tokens:55,completion_tokens:19,total_tokens:74},...over});
 async function planFor(gate,device,requestInput=request()){
  const snapshot=await gate.admissionSnapshot(device.deviceId,device.credential);
- return planStructuredTaskEnvelope(requestInput,snapshot,{minimumCompletionTokens:2048,
+ // 512 is a diagnostic-only floor for these tiny synthetic schemas, not a production policy.
+ return planStructuredTaskEnvelope(requestInput,snapshot,{minimumCompletionTokens:512,
   timing:{remainingMs:110000,firstMs:45000,idleMs:25000,leaseMs:120000},
   requestConsent:true,communicationRevision:'v1.2'});
 }
@@ -93,6 +94,12 @@ test('quality planner preserves v1.2 guide and required task skills in exact str
  assert.equal(plan.payloads.groq.stream,false);assert.equal(plan.payloads.cloudflare.stream,true);
  assert.deepEqual(plan.payloads.groq.response_format.json_schema.required,['actualTotal','reportedTotal','difference']);
  assert.ok(plan.meta.estimated.groq.units>0);
+});
+test('quality planner refuses the 2048 floor when exact v1.2 plus skills cannot fit the current Groq minute cap',async()=>{
+ const f=gateFixture(),d=await f.enroll(),snapshot=await f.gate.admissionSnapshot(d.deviceId,d.credential);
+ assert.throws(()=>planStructuredTaskEnvelope(request(SYNTHETIC_KNOWLEDGE_PROMPT),snapshot,{minimumCompletionTokens:2048,
+  timing:{remainingMs:110000,firstMs:45000,idleMs:25000,leaseMs:120000},requestConsent:true,communicationRevision:'v1.2'}),{code:'budget_insufficient'});
+ assert.equal(f.state().attempts.length,0);assert.equal(f.state().lease,null);
 });
 test('SecurityGate server-only structured admission reserves exact quality-enriched final payload once',async()=>{
  const f=gateFixture(),d=await f.enroll(),r=request(),plan=await planFor(f.gate,d,r);
