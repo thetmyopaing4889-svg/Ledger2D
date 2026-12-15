@@ -36,11 +36,9 @@ class ProbeReceiptTest {
         assertEquals(null, receipt.model)
         assertEquals("unknown", receipt.usageStatus)
         assertEquals("unknown", receipt.terminal)
-        assertEquals(null, receipt.partial)
-        assertTrue(receipt.render().contains("Partial output: unknown"))
-        assertTrue(receipt.render().contains("Provider-reported token usage: unavailable"))
         assertEquals(false, receipt.partial)
         assertTrue(receipt.render().contains("Partial output: no"))
+        assertTrue(receipt.render().contains("Provider-reported token usage: unavailable"))
         assertTrue(receipt.render().contains("remote completion unknown"))
     }
 
@@ -58,6 +56,19 @@ class ProbeReceiptTest {
         assertEquals(null, receipt.inputTokens)
         assertEquals(false, receipt.partial)
         assertTrue(receipt.render().contains("MISMATCH"))
+    }
+
+    @Test fun rejectsUnrecognizedProviderOrBlankModel() {
+        val receipt = ProbeReceipt()
+            .accept(ProbeReceiptEvent.RequestCreated("req", "task"))
+            .accept(ProbeReceiptEvent.Started("other", "", "req", "task"))
+            .accept(ProbeReceiptEvent.Usage("actual", 10, 5))
+
+        assertEquals(false, receipt.identityMatch)
+        assertEquals("protocol_mismatch", receipt.terminal)
+        assertEquals(null, receipt.provider)
+        assertEquals(null, receipt.model)
+        assertEquals(null, receipt.inputTokens)
     }
 
     @Test fun preservesPartialErrorAndCancellationAsDifferentOutcomes() {
