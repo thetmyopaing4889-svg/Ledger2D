@@ -15,3 +15,7 @@ Sources: [DirectEntryBatchWriter.kt](https://github.com/thetmyopaing4889-svg/Led
 
 ## Future scope guard
 D1 is descriptive only. No direct SQL, write access, new parser, automatic entry/confirmation, or new capture permissions. Future tool handoff must be scoped, use the native workflow and preserve owner confirmation. Remaining tests and exact ordinary entry/repository/edit flows need review before tool publication.
+
+
+## Workflow state reference
+See [Quick Entry and Import workflow states](workflow-entry-import.md) for reviewed UI messages and draft/preview/receipt distinctions.

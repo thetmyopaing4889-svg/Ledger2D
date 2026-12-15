@@ -40,3 +40,7 @@ This workflow map covers feature-level navigation and boundaries, not a complete
 
 ## Detailed Settings workflow
 See [Settings, historical repair and backup/restore states](workflow-settings-recovery.md) for exact reviewed labels, status messages, owner confirmation and failure boundaries. This is documentary guidance only; no live operation or test execution.
+
+
+## Detailed Home and entry state references
+See [Home and navigation](workflow-home-navigation.md) and [Quick Entry and Import states](workflow-entry-import.md). These are source-derived state and display descriptions, not execution or permission authorization.

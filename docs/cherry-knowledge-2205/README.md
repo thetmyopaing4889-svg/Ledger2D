@@ -65,6 +65,9 @@ All 98 canonical records now have first-pass source/component disposition review
 
 - [Detailed Settings and recovery workflows](workflow-settings-recovery.md): exact UI states, history summary interpretation, backup inspection vs restore and recovery/restart boundaries.
 
+- [Home and navigation workflow states](workflow-home-navigation.md): current routes, weekly summary and commission display, floating cherry boundaries.
+- [Quick Entry and Import workflow state reference](workflow-entry-import.md): native state distinctions, error and receipt interpretation, permission/review boundaries; no action authorization.
+
 ## Source inventory checkpoint
 All 238 main Kotlin/Java paths now have at least a relevant excerpt reviewed, and 31 shared capture paths have excerpt coverage. This is FIRST-PASS FILE COVERAGE ONLY, not full implementation verification or D1 completion. Remaining work includes body-level and call-site coverage, rule-by-rule 98-entry source parity, Myanmar terminology, resource/manifest/variant/test inventory, cross-chapter conflict review, and owner acceptance. No test newly executed; no runtime library publication or original App changes.
 

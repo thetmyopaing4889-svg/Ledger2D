@@ -40,3 +40,7 @@ Full CaptureService, BatchActivity, MessengerStructure.filter and ViberStructure
 
 ## Follow-up checkpoint
 See [Import permission and lifecycle](import-permission-lifecycle.md). Selected permission/setup, manifest and service lifecycle excerpts are now reviewed. This does not close the full implementation, resources, physical test or remaining test-source gaps above.
+
+
+## Workflow state reference
+See [Quick Entry and Import workflow states](workflow-entry-import.md) for existing permission-state, review and hand-off boundaries. No new capture authorization.
