@@ -111,3 +111,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 ## Final audit checkpoint C2 — 2026-12-15
 
 - [Checkpoint C2](final-audit-checkpoint-c2.md): deeper migration, archive compatibility and inclusion, committed/pending restore recovery, marks and preference persistence, missing-result recovery. Knowledge-audit C2 is distinct from cloud C2 acceptance. No new test run or real restore; source and device validation remain open.
+
+## Final audit checkpoint D1 — 2026-12-15
+
+- [Reader terminology and success evidence](final-audit-checkpoint-d1.md): rechecked source discrepancies, raw/offered/version/lifetime evidence and actual ranked shelf call site. First-pass 98/98 dispositions remain limited; owner provenance and semantic parity unresolved. This checkpoint is not overall D1 acceptance. No new tests or runtime action.
