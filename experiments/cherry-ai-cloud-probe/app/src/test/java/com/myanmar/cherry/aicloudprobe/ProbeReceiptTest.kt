@@ -19,6 +19,7 @@ class ProbeReceiptTest {
         assertEquals(120, receipt.inputTokens)
         assertEquals(35, receipt.outputTokens)
         assertEquals("complete", receipt.terminal)
+        assertEquals(false, receipt.partial)
         val rendered = receipt.render()
         assertTrue(rendered.contains("Provider-reported tokens: input 120 / output 35"))
         assertTrue(rendered.contains("Per-request quota charge: not exposed"))
@@ -34,6 +35,8 @@ class ProbeReceiptTest {
         assertEquals(null, receipt.model)
         assertEquals("unknown", receipt.usageStatus)
         assertEquals("unknown", receipt.terminal)
+        assertEquals(null, receipt.partial)
+        assertTrue(receipt.render().contains("Partial output: unknown"))
         assertTrue(receipt.render().contains("Provider-reported token usage: unavailable"))
         assertTrue(receipt.render().contains("remote completion unknown"))
     }
@@ -46,5 +49,9 @@ class ProbeReceiptTest {
         val canceled = ProbeReceipt().accept(ProbeReceiptEvent.Canceled)
         assertEquals("canceled", canceled.terminal)
         assertTrue(canceled.render().contains("Gateway reported cancellation"))
+
+        val rejected = ProbeReceipt().markRejected("consent_required")
+        assertEquals("rejected", rejected.terminal)
+        assertEquals(false, rejected.partial)
     }
 }
