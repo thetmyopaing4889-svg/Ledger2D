@@ -32,40 +32,40 @@ Raw/component source map has 79 keys representing 78 canonical IDs, including tw
 | cherry-021 | အပူး 00–99 အပြီးခွေနှင့် မွေးဂဏန်းဇယား | 4 | No | 10×3 | Two projections | Not mapped | Present | Editorial/table introduction; see audit; Mapped branch inspected; see sections 2–4 audit |
 | cherry-022 | ခဲထွက်ရက် အလယ်ရက်နေ့တွင် အပူးဆင်းခဲ့လျှင် | 4 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; No canonical component mapping; see sections 2–4 audit |
 | cherry-023 | အလယ်အပူးမူ (44 အပူးမူ) | 4 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
-| cherry-024 | တနင်္လာနေ့ 1 နှစ်လုံး/သုံးလုံး မူ | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-025 | တနင်္လာနေ့တွင် (9) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-026 | တနင်္လာနေ့တွင် (3) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-027 | တနင်္လာနေ့တွင် (5) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-028 | တနင်္လာမနက် ဘရိတ်အလိုက်ဇယား | 5 | Yes | 10×2 | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-029 | ဗုဒ္ဓဟူးနေ့ ညနေထွက်ဂဏန်း အပူးဖြစ်ခဲ့လျှင် | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-030 | သောကြာနေ့ (မနက် Or ညနေ) ပါဝါထွက်ခဲ့လျှင် | 5 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-031 | ပိတ်ရက်ရှိတဲ့ တစ်ပတ်အတွင်း (ရက်တိုအပတ်) | 5 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-032 | (01) / (01) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-033 | (04) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-034 | (06) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-035 | (07) / (70) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-036 | (09) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-037 | (10) R ထွက်လျှင် | 6 | No | — | Present | Present | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-038 | (12) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-039 | (14) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-040 | (17) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-041 | (23) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-042 | (27) / (27) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-043 | (43) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-044 | (49) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-045 | (54) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-046 | (57) R ထွက်လျှင် | 6 | No | — | Present | Present | Present | Text found in original section; Engine/time parity pending |
-| cherry-047 | (59) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-048 | (64) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-049 | (65) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-050 | (69) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-051 | 78 ထွက်လျှင် — ပါဝါပဒေသာမူ | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-052 | (79) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-053 | (83) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-054 | (84) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-055 | (89) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-056 | (92) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-057 | (94) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
+| cherry-024 | တနင်္လာနေ့ 1 နှစ်လုံး/သုံးလုံး မူ | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-025 | တနင်္လာနေ့တွင် (9) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-026 | တနင်္လာနေ့တွင် (3) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-027 | တနင်္လာနေ့တွင် (5) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-028 | တနင်္လာမနက် ဘရိတ်အလိုက်ဇယား | 5 | Yes | 10×2 | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-029 | ဗုဒ္ဓဟူးနေ့ ညနေထွက်ဂဏန်း အပူးဖြစ်ခဲ့လျှင် | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-030 | သောကြာနေ့ (မနက် Or ညနေ) ပါဝါထွက်ခဲ့လျှင် | 5 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-031 | ပိတ်ရက်ရှိတဲ့ တစ်ပတ်အတွင်း (ရက်တိုအပတ်) | 5 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; No canonical component mapping; see sections 5–6 audit |
+| cherry-032 | (01) / (01) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-033 | (04) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-034 | (06) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-035 | (07) / (70) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-036 | (09) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-037 | (10) R ထွက်လျှင် | 6 | No | — | Present | Present | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-038 | (12) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-039 | (14) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-040 | (17) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-041 | (23) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-042 | (27) / (27) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-043 | (43) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-044 | (49) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-045 | (54) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-046 | (57) R ထွက်လျှင် | 6 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-047 | (59) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-048 | (64) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-049 | (65) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-050 | (69) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-051 | 78 ထွက်လျှင် — ပါဝါပဒေသာမူ | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-052 | (79) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-053 | (83) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-054 | (84) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-055 | (89) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-056 | (92) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
+| cherry-057 | (94) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 5–6 audit |
 | cherry-073 | နောက်ပိတ်အလိုက် အသေတွဲဇယား | 8 | No | 10×3 | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
 | cherry-074 | 00 အပူး နှင့် ၅ ဘရိတ်မူ | 8 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
 | cherry-075 | 0 နှင့် 1 သတိထားရန်အတွဲ | 8 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |

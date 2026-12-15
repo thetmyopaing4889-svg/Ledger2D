@@ -48,3 +48,7 @@ Section 1: all seven reviewed for textual provenance and mapped branch or descri
 
 ## Follow-up review
 See [sections 2–4 audit](rule-audit-sections-2-4.md) for 16 additional branch/disposition reviews and 90 original table-body cells. Cumulative 23 of 98 entries reviewed at this limited level. The earlier remaining-work statement describes its original checkpoint; full semantic and fixture parity remain open.
+
+
+## Further follow-up
+See [sections 5–6 audit](rule-audit-sections-5-6.md): 34 additional branch/disposition reviews and one table (20 body cells). Cumulative 57/98 at this limited audit level. Full semantic, owner and test parity remains open.
