@@ -7,10 +7,10 @@ const check=(ok,code="invalid_request")=>{if(!ok)throw new ProtocolError(code);}
 // client tiers. The existing complex payload provides Gemma thinking / GPT-OSS
 // medium. The actual granted maximum is computed from the exact payload/quota.
 export function createAutoChatPolicy({resolveEvidence,clock=()=>Date.now(),
- minimumCompletionTokens=2048,maximumCompletionTokens=4096}={}){
+ minimumCompletionTokens=2048,maximumCompletionTokens=4096,communicationRevision="legacy"}={}){
  check(Number.isSafeInteger(minimumCompletionTokens)&&Number.isSafeInteger(maximumCompletionTokens)&&
   minimumCompletionTokens>=64&&minimumCompletionTokens<=maximumCompletionTokens&&maximumCompletionTokens<=4096);
- const prepare=createRoleAwarePreparer({minimumCompletionTokens,resolveEvidence,clock});
+ const prepare=createRoleAwarePreparer({minimumCompletionTokens,resolveEvidence,clock,communicationRevision});
  return Object.freeze({
   normalizeRequest(input){
    const keys=["version","requestId","taskId","messages"];

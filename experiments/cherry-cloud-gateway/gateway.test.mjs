@@ -10,7 +10,8 @@ import {prepareC1cRequest} from "./c1c/prepare-request.mjs";
 import {createQualityBridge} from "./c1c/quality-bridge.mjs";
 import {createRoleAwarePreparer} from "./c1f/role-preparer.mjs";
 import {createAutoChatPolicy} from "./c1f/auto-chat.mjs";
-import {devAutoOptions,SYNTHETIC_TASK_PROMPT} from "./c1f/dev-auto.mjs";
+import {devAutoOptions,SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from "./c1f/dev-auto.mjs";
+import {COMMUNICATION_GUIDE_V11} from "./c1c/communication-guide.mjs";
 import {createValidatedTaskEvidence} from "./c1e/role-router.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
@@ -1088,4 +1089,41 @@ test("Dev auto deadline includes analytics preparation latency",async()=>{
   readCloudflareUsage:async()=>{now+=110001;return {neurons:12};}});
  const r=await f.chat(consent,autoInput());
  assert.equal((await r.json()).error,"deadline_too_short");assert.deepEqual(f.calls,[]);
+});
+
+test("Dev v1.1 communication opt-in sends exact common guide to selected provider only",async()=>{
+ const flag={...devEnabled,CHERRY_COMMUNICATION_V11_ENABLED:"true"};
+ for(const [q,allowed,want] of [
+ ["Pending နဲ့ Zero က ဘာကွာလဲ ရှင်းပြပါ။",false,"cloudflare"],
+ [SYNTHETIC_TASK_PROMPT,true,"groq"],
+ [SYNTHETIC_KNOWLEDGE_PROMPT,true,"groq"],
+ [SYNTHETIC_KNOWLEDGE_PROMPT,false,"cloudflare"],
+ [SYNTHETIC_KNOWLEDGE_PROMPT.replace("A=pending","A=missing"),true,"cloudflare"]
+ ]){
+  let dispatched;const f=await fixture(async(provider,payload)=>{dispatched={provider,payload};return ok();},true,
+   {...devAutoOptions(flag),readCloudflareUsage:async()=>({neurons:12})});
+  const response=await f.chat({...consent,groq:allowed},autoInput(q));
+  assert.equal(response.status,200);
+  assert.equal((await events(response)).at(-1).status,"complete");
+  assert.deepEqual(f.calls,[want]);
+  assert.equal(dispatched.provider,want);
+  assert.ok(dispatched.payload.messages[0].content.includes(COMMUNICATION_GUIDE_V11));
+  assert.equal(dispatched.payload.messages[0].content.split(COMMUNICATION_GUIDE_V11).length,2);
+  assert.equal(dispatched.payload.messages.at(-1).content,q);
+  assert.ok(dispatched.payload.max_completion_tokens>=2048&&dispatched.payload.max_completion_tokens<=4096);
+ }
+});
+test("Dev v1.1 flag off keeps baseline; v1 diagnostics remain unchanged even with flag on",async()=>{
+ for(const [env,input] of [[devEnabled,autoInput(SYNTHETIC_KNOWLEDGE_PROMPT)],[{...devEnabled,CHERRY_COMMUNICATION_V11_ENABLED:"true"},base]]){
+  let dispatched;const f=await fixture(async(p,x)=>{dispatched=x;return ok();},true,
+   {...devAutoOptions(env),readCloudflareUsage:async()=>({neurons:12})});
+  assert.equal((await events(await f.chat(consent,input))).at(-1).status,"complete");
+  assert.deepEqual(f.calls,["cloudflare"]);
+  assert.ok(!dispatched.messages[0].content.includes(COMMUNICATION_GUIDE_V11));
+ }
+});
+test("client cannot inject communication revision into v2 request",async()=>{
+ const f=await fixture(undefined,true,{...devAutoOptions({...devEnabled,CHERRY_COMMUNICATION_V11_ENABLED:"true"}),readCloudflareUsage:async()=>({neurons:12})});
+ const r=await f.chat(consent,{...autoInput(),communicationRevision:"v1.1"});
+ assert.equal(r.status,400);assert.deepEqual(f.calls,[]);
 });

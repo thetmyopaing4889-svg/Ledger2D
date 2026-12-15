@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {COMMUNICATION_GUIDE_V11} from '../cherry-cloud-gateway/c1c/communication-guide.mjs';
 import {COMMUNICATION_GUIDE,COMMUNICATION_GUIDE_ID} from './communication-guide-candidate.mjs';
 import {planQualityEnvelope as oldPlan} from '../cherry-cloud-gateway/c1c/quality-envelope.mjs';
 import {buildPayload} from '../cherry-cloud-gateway/protocol.mjs';
@@ -121,4 +122,12 @@ test('compare candidate and baseline Groq capacity by case, including tightest s
  console.log('CommunicationBudgetComparison '+JSON.stringify(rows));
  // Do not silently promote a candidate that newly blocks a formerly eligible case.
  assert.ok(rows.every(x=>x.before.denied||!x.after.denied),'candidate newly denies an eligible baseline case');
+});
+
+test('Dev integration uses identical tested text and actual planner matches offline candidate',()=>{
+ assert.equal(COMMUNICATION_GUIDE_V11,COMMUNICATION_GUIDE);
+ for(const prompt of prompts){
+  const r=request(prompt),s=snapshot(),opts={...options,requestConsent:false};
+  assert.deepEqual(oldPlan(r,s,{...opts,communicationRevision:'v1.1'}),plan(r,s,opts));
+ }
 });

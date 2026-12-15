@@ -4,6 +4,7 @@ import {LIMITS,LEASE_MS,reserveEstimateForPayload} from "../security.mjs";
 import {compileSkillLibrary,routeSkills,assembleSkillText} from "./skill-router.mjs";
 import {selectRecentHistory} from "./prepare-request.mjs";
 import {catalog,files} from "./skill-library.mjs";
+import {COMMUNICATION_GUIDE_V11,COMMUNICATION_REVISIONS} from "./communication-guide.mjs";
 const library=compileSkillLibrary(catalog,files);
 export const QUALITY_ENVELOPE_ID="quality-envelope-v1";
 const contextLimit=Object.freeze({cloudflare:256000,groq:131072});
@@ -61,9 +62,10 @@ function candidate(request,cap,suffix){
 
 // Shared payload construction for the fixed matched quality experiment and the
 // normal offline planner. Only server-owned diagnostic code may choose skills.
-function qualitySuffix(skillIds){
+function qualitySuffix(skillIds,communicationRevision="legacy"){
+ check(COMMUNICATION_REVISIONS.includes(communicationRevision),"invalid_request");
  const skills=assembleSkillText(library,skillIds);
- const suffix="\n\n"+guide+(skills.text?"\n\n"+skills.text:"");
+ const suffix="\n\n"+(communicationRevision==="v1.1"?COMMUNICATION_GUIDE_V11:guide)+(skills.text?"\n\n"+skills.text:"");
  check(utf8(suffix)<=5000,"invalid_request");
  return suffix;
 }
@@ -76,7 +78,7 @@ export function buildQualityEnvelopePayloads(requestInput,skillIds){
 // Internal experiment only: trusted caller supplies a quality floor and upper envelope.
 // Neither is inferred from keywords. A result is advisory, not admission or fallback permission.
 export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionTokens,timing,requestConsent=false,signal,
- preferredProvider=null,allowAlternate=true}={}){
+ preferredProvider=null,allowAlternate=true,communicationRevision="legacy"}={}){
  const request=validateRequest(requestInput);
  check(["complex","deep"].includes(request.effort),"budget_insufficient");
  check(Number.isSafeInteger(minimumCompletionTokens)&&minimumCompletionTokens>=64&&
@@ -98,7 +100,7 @@ export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionToke
  const providerOrder=pinned?[primary]:(allowAlternate?[primary,alternate]:[primary]);
  const history=selectRecentHistory(request.messages);
  const route=routeSkills(request.messages.at(-1).content,{recentTurns:history});
- const suffix=qualitySuffix(route.selectedIds);
+ const suffix=qualitySuffix(route.selectedIds,communicationRevision);
  // Keep the entire already bounded caller-supplied message sequence. Never silently trim to fit.
  let chosen=null,planningProvider=null;
  for(const provider of providerOrder){

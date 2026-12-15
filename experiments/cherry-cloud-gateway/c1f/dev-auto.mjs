@@ -11,9 +11,21 @@ export function resolveSyntheticEvidence(request){
  return createValidatedTaskEvidence({kind:"validated_records",itemCount:2,
   byteLength:new TextEncoder().encode(SYNTHETIC_TASK_PROMPT).length});
 }
+// One additional invented knowledge check, enabled only with the Dev communication trial.
+export const SYNTHETIC_KNOWLEDGE_PROMPT="ဒီစာရင်းကို စစ်ပေးပါ။ Synthetic records: A=pending, B=verified zero. Explain why these states differ in Burmese. Do not claim real app data.";
+export function resolveCommunicationEvidence(request){
+ const existing=resolveSyntheticEvidence(request);
+ if(existing)return existing;
+ const m=request.messages;
+ if(m.length!==1||m[0].role!=="user"||m[0].content!==SYNTHETIC_KNOWLEDGE_PROMPT)return null;
+ return createValidatedTaskEvidence({kind:"validated_records",itemCount:2,
+  byteLength:new TextEncoder().encode(SYNTHETIC_KNOWLEDGE_PROMPT).length});
+}
 export function devAutoOptions(env){
  if(env.DEV_GATEWAY_ENABLED!=="true"||env.FREE_ACCOUNTS_CONFIRMED!=="true"||
   env.C1G_AUTO_CHAT_ENABLED!=="true")return {};
- return {autoChat:createAutoChatPolicy({resolveEvidence:resolveSyntheticEvidence}),
+ const trial=env.CHERRY_COMMUNICATION_V11_ENABLED==="true";
+ return {autoChat:createAutoChatPolicy({resolveEvidence:trial?resolveCommunicationEvidence:resolveSyntheticEvidence,
+  communicationRevision:trial?"v1.1":"legacy"}),
   autoTiming:Object.freeze({deadlineMs:110000,firstMs:45000,idleMs:25000})};
 }

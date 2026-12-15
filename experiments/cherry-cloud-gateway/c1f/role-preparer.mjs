@@ -10,10 +10,10 @@ const check=(ok,code="invalid_request")=>{if(!ok)throw new ProtocolError(code);}
 // The public client cannot choose a provider, route policy, or evidence descriptor.
 export function createRoleAwarePreparer(options={}){
  check(options&&typeof options==="object"&&!Array.isArray(options),"invalid_request");
- check(Object.keys(options).every(k=>["minimumCompletionTokens","resolveEvidence","clock"].includes(k)),"invalid_request");
- const {minimumCompletionTokens,resolveEvidence,clock}=options;
+ check(Object.keys(options).every(k=>["minimumCompletionTokens","resolveEvidence","clock","communicationRevision"].includes(k)),"invalid_request");
+ const {minimumCompletionTokens,resolveEvidence,clock,communicationRevision="legacy"}=options;
  check(typeof resolveEvidence==="function","invalid_request");
- const prepareQuality=createQualityBridge({minimumCompletionTokens,clock});
+ const prepareQuality=createQualityBridge({minimumCompletionTokens,clock,communicationRevision});
  return async (request,context)=>{
   check(!context?.signal?.aborted,"canceled");
   const evidence=await resolveEvidence(request,context);

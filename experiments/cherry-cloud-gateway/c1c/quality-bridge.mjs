@@ -1,11 +1,12 @@
 // Explicit offline/server-injected bridge only. The default Worker does not enable it.
 import {ProtocolError,validateRequest} from "../protocol.mjs";
 import {planQualityEnvelope} from "./quality-envelope.mjs";
+import {COMMUNICATION_REVISIONS} from "./communication-guide.mjs";
 const check=(ok,code)=>{if(!ok)throw new ProtocolError(code);};
 
-export function createQualityBridge({minimumCompletionTokens,clock=()=>Date.now()}={}){
+export function createQualityBridge({minimumCompletionTokens,clock=()=>Date.now(),communicationRevision="legacy"}={}){
  check(Number.isSafeInteger(minimumCompletionTokens)&&minimumCompletionTokens>=64&&minimumCompletionTokens<=8192,"invalid_request");
- check(typeof clock==="function","invalid_request");
+ check(typeof clock==="function"&&COMMUNICATION_REVISIONS.includes(communicationRevision),"invalid_request");
  return async (input,context)=>{
   const request=validateRequest(input);
   check(request.maxTokens>=minimumCompletionTokens,"quality_ceiling_too_low");
@@ -24,7 +25,7 @@ export function createQualityBridge({minimumCompletionTokens,clock=()=>Date.now(
   const end=clock();
   check(Number.isSafeInteger(end)&&end>=start,"deadline_too_short");
   const result=planQualityEnvelope(request,snapshot,{
-   minimumCompletionTokens,requestConsent:context.requestConsent,signal:context.signal,
+   minimumCompletionTokens,communicationRevision,requestConsent:context.requestConsent,signal:context.signal,
    preferredProvider:routePolicy?.preferredProvider??null,
    allowAlternate:routePolicy?.allowAlternate??true,
    timing:{remainingMs:context.remainingMs-(end-context.now),firstMs:context.firstMs,

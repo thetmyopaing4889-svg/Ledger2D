@@ -18,6 +18,8 @@ FREE_ACCOUNTS_CONFIRMED = "true"
 C1D_LEGACY_EVAL_ENABLED = "false"
 C1D_QUALITY_EVAL_ENABLED = "false"
 C1G_AUTO_CHAT_ENABLED = "true"
+# Dev-only communication candidate; deployment requires owner-approved rollout.
+CHERRY_COMMUNICATION_V11_ENABLED = "true"
 
 [ai]
 binding = "AI"
