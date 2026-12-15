@@ -1,6 +1,6 @@
 // B1a: private state/authorization contract. No model invocation or public endpoint.
 import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
-import {buildStructuredTaskPayloads,isStructuredTaskPlan} from "./c1f/structured-task.mjs";
+import {buildStructuredTaskPayloads,isStructuredTaskPlan,structuredTaskFixture} from "./c1f/structured-task.mjs";
 export const LEASE_MS=120000;
 const DAY=86400000, MIN=60000, LEASE=LEASE_MS, ANALYTICS_LAG=300000;
 export const FALLBACK_TEST_PROMPT="1250 + 3750 = ? Answer only the number.";
@@ -331,7 +331,7 @@ export class SecurityGate{
   // is persisted. The 24h replay boundary matches the existing request window.
   async claimStructuredTask(deviceId,credential,request,fixture,explanationRequestId){
     const r=validateRequest(request),hash=await digestSecret(credential);
-    check(['arithmetic','pendingZero'].includes(fixture)&&idPattern.test(explanationRequestId)&&explanationRequestId!==r.requestId,"invalid_request");
+    check(['arithmetic','pendingZero'].includes(fixture)&&structuredTaskFixture(r)===fixture&&typeof explanationRequestId==='string'&&idPattern.test(explanationRequestId)&&explanationRequestId!==r.requestId,"invalid_request");
     const claimId=randomSecret();
     return this.change((s,now)=>{
       const device=s.devices.find(d=>d.id===deviceId&&equalHash(d.hash,hash));
@@ -348,13 +348,13 @@ export class SecurityGate{
   }
   async markStructuredDispatch(deviceId,credential,claimId,leaseId,provider){
     const hash=await digestSecret(credential);
-    return this.change(s=>{
+    return this.change((s,now)=>{
       const d=s.devices.find(x=>x.id===deviceId&&equalHash(x.hash,hash));
       check(d,"unauthorized");
       check(provider==="groq"||provider==="cloudflare","invalid_request");
       check(provider==="groq"?d.secondaryAllowed===true&&(d.diagnosticProvider??"auto")!=="cloudflare":(d.diagnosticProvider??"auto")!=="groq","consent_required");
       const t=s.structuredTasks?.find(x=>x.claimId===claimId&&x.device===deviceId),l=s.lease;
-      check(t&&l&&l.id===leaseId&&l.device===deviceId&&l.taskId===t.taskId&&l.provider===provider&&
+      check(t&&t.at>now-DAY&&l&&l.id===leaseId&&l.device===deviceId&&l.taskId===t.taskId&&l.provider===provider&&
         l.requestId===(provider==="groq"?t.requestId:t.explanationRequestId),"stale_lease");
       check(!t.stages.some(x=>x.provider===provider),"duplicate_request");
       check(provider==="groq"?t.status==="claimed":t.status==="verified"&&t.fixture==="pendingZero","invalid_request");
@@ -363,11 +363,11 @@ export class SecurityGate{
     });
   }
   saveStructuredOutcome(deviceId,claimId,{status,facts=null,receipts=[]}){
-    return this.change(s=>{
+    return this.change((s,now)=>{
       const t=s.structuredTasks?.find(x=>x.claimId===claimId&&x.device===deviceId);
-      check(t,"state_unavailable");
+      check(t&&t.at>now-DAY,"state_unavailable");
       check(["verified","direct_verified_result","task_unverified","verified_result_with_explanation"].includes(status),"invalid_request");
-      check(Array.isArray(receipts)&&receipts.length<=2,"invalid_request");
+      check(Array.isArray(receipts)&&receipts.length<=2&&new Set(receipts.map(r=>r.provider)).size===receipts.length,"invalid_request");
       check(!["direct_verified_result","task_unverified","verified_result_with_explanation"].includes(t.status),"duplicate_request");
       if(facts!==null){
         const expected=t.fixture==="arithmetic"?{actualTotal:200,reportedTotal:210,difference:10}:{aStatus:"pending",bValue:0};
