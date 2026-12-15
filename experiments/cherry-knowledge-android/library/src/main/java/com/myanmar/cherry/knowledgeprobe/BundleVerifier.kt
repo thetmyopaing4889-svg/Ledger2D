@@ -33,6 +33,12 @@ internal object BundleVerifier {
         verify(identity) { name -> assets.open("d2a-fixture/" + name) }
 
     internal fun verify(identity: FixtureIdentity, open: (String) -> InputStream): Boolean {
+        load(identity, open)
+        return true
+    }
+
+    // Capture the verified bytes in one pass; never verify then reopen mutable assets.
+    internal fun load(identity: FixtureIdentity, open: (String) -> InputStream): VerifiedFixture {
         require(identity == expected) { "identity_mismatch" }
         val manifest = bounded(open("manifest.txt"))
         require(sha(manifest) == MANIFEST) { "manifest_mismatch" }
@@ -42,17 +48,22 @@ internal object BundleVerifier {
             "build=${identity.build}", "commit=${identity.commit}", "variant=${identity.variant}",
             "knowledgeRevision=${identity.knowledgeRevision}", "sourceRevision=${identity.sourceRevision}")) { "manifest_identity" }
         // Fixed fields at indexes 6 and 7; final newline at index 8.
-        return verifyEntries(lines, open)
+        return VerifiedFixture(identity, verifyEntries(lines, open))
     }
 
-    private fun verifyEntries(lines: List<String>, open: (String) -> InputStream): Boolean {
+    private fun verifyEntries(lines: List<String>, open: (String) -> InputStream): Map<FixtureKind, String> {
+        val result = mutableMapOf<FixtureKind, String>()
         for ((index, name) in listOf("knowledge", "source").withIndex()) {
             val line = lines[6 + index]
             require(line.startsWith("$name=")) { "entry_shape" }
             val hash = line.substringAfter('=')
             require(hash.matches(Regex("[a-f0-9]{64}"))) { "entry_hash_shape" }
-            require(sha(bounded(open("$name.txt"))) == hash) { "entry_mismatch" }
+            val bytes = bounded(open("$name.txt"))
+            require(sha(bytes) == hash) { "entry_mismatch" }
+            val text = bytes.toString(Charsets.UTF_8)
+            require(text.toByteArray(Charsets.UTF_8).contentEquals(bytes)) { "invalid_utf8" }
+            result[FixtureKind.entries[index]] = text
         }
-        return true
+        return result.toMap()
     }
 }
