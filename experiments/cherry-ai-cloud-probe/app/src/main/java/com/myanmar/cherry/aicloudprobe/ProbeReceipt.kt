@@ -19,14 +19,15 @@ data class ProbeReceipt(
     val outputTokens: Int? = null,
     val terminal: String = "waiting",
     val detail: String? = null,
-    val partial: Boolean = false
+    val partial: Boolean? = null
 ) {
     fun accept(event: ProbeReceiptEvent): ProbeReceipt = when (event) {
         is ProbeReceiptEvent.RequestCreated -> copy(
             requestId = event.requestId,
             taskId = event.taskId,
             terminal = "waiting",
-            detail = "Request submitted; waiting for provider selection."
+            detail = "Request submitted; waiting for provider selection.",
+            partial = null
         )
         is ProbeReceiptEvent.Started -> copy(
             provider = event.provider,
@@ -40,7 +41,8 @@ data class ProbeReceipt(
         )
         is ProbeReceiptEvent.Finished -> copy(
             terminal = event.status,
-            detail = event.reason
+            detail = event.reason,
+            partial = if (event.status == "complete") false else null
         )
         is ProbeReceiptEvent.Failed -> copy(
             terminal = "error",
@@ -58,6 +60,12 @@ data class ProbeReceipt(
         detail = reason
     )
 
+    fun markRejected(code: String): ProbeReceipt = copy(
+        terminal = "rejected",
+        detail = "Gateway rejected before a streaming provider receipt: $code",
+        partial = false
+    )
+
     fun render(): String = buildString {
         appendLine("Request ID: ${requestId ?: "not created"}")
         appendLine("Task ID: ${taskId ?: "not created"}")
@@ -69,7 +77,7 @@ data class ProbeReceipt(
             appendLine("Provider-reported token usage: unavailable")
         }
         appendLine("Terminal status: $terminal")
-        appendLine("Partial output: ${if (partial) "yes" else "not confirmed"}")
+        appendLine("Partial output: ${when (partial) { true -> "yes"; false -> "no"; null -> "unknown" }}")
         append("Per-request quota charge: not exposed by the current gateway; do not infer it from token counts.")
         if (!detail.isNullOrBlank()) appendLine().append("Detail: $detail")
     }
