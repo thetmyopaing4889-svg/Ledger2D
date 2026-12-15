@@ -1,0 +1,7 @@
+/**
+ * Presentation-only vocabulary. No numeric ledger rules, persisted data,
+ * agent/customer names, or user-entered bet messages pass through this catalog.
+ * Returns null when the UI label has no explicit translation.
+ */
+object UiLabelCatalog {
+    // Canonical screen vocabulary. Keys are fixed UI labels; user-provided names are never translated.

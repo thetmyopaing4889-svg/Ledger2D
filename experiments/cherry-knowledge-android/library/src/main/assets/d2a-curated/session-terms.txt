@@ -1,0 +1,5 @@
+| အကြိမ် / ပွဲ | Draw session (morning or evening) in a specific date; not interchangeable with day or week. |
+| မနက် / ညနေ | MORNING / EVENING native session; selected working date/session and LIVE clock are separate. |
+| ထီပေါက်စဉ် / ပေါက်ဂဏန်း | Existing result view / saved result; distinguish LIVE display, temporary, confirmed and stored winner. |
+| အတိတ်ရလဒ်များ | Historical result archive and update; not current LIVE polling or a reset. |
+| ပိတ်ရက် / OFF | Owner-defined closure and externally observed OFF have separate records and authority; missing result is neither. |

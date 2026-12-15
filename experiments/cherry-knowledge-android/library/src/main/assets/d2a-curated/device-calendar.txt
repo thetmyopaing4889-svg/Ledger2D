@@ -1,0 +1,4 @@
+/** Supplies the actual device calendar date for Home, independently of the working context. */
+object DeviceCalendar {
+    fun today(clock: Clock = Clock.systemDefaultZone()): LocalDate = LocalDate.now(clock)
+}

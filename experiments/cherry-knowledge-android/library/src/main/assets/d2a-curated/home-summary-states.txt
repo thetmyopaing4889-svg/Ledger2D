@@ -1,0 +1,10 @@
+| Observed state | Interpretation |
+|---|---|
+| Loading / unavailable amount | Native read not complete; dash is not zero. |
+| “စာရင်းရလဒ် အတည်မပြုရသေးပါ” | Displayed result and operational confirmation are not equivalent. |
+| “စာရင်းမရှိသေးပါ” | Native ready summary has no rows; not a failure to read. |
+| “စာရင်းဖတ်မရပါ။ ပြန်ဖွင့်ကြည့်ပါ။” | Native read error; do not substitute a fabricated summary. |
+| ပိတ် / Closed | Selected date marked closed; not a missing-result placeholder. |
+| “ပိတ်မည်” | Close dialog; no mutation. |
+
+Native read is keyed by date/session/winner/revision; exact totals must come from the native summary. Do not expose individual data absent approved scoped access.
