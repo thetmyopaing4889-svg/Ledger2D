@@ -3,7 +3,6 @@
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback,EFFORT_ORDER} from "./protocol.mjs";
 import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
-import {structuredTaskFixture} from "./c1f/structured-task.mjs";
 import {createC1dEvaluationResponse,createC1dQualityEvaluationResponse,validateC1dCursor,C1D_QUALITY_SUITE_ID,C1D_QUALITY_CONFIRMATION} from "./c1d/run-evaluation.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
@@ -258,7 +257,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,structuredTask=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,structuredTask=null,resolveStructuredFixture=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
@@ -331,8 +330,8 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       requireOk(v.consent.version===1&&v.consent.cloudflare===true&&typeof v.consent.groq==="boolean"&&
         v.consent.scope==="synthetic-development-only","consent_required");
       if(path==="/v1/structured-task"){
-        requireOk(typeof structuredTask==="function","disabled");
-        const request=validateRequest(v.request),fixture=structuredTaskFixture(request);
+        requireOk(typeof structuredTask==="function"&&typeof resolveStructuredFixture==="function","disabled");
+        const request=validateRequest(v.request),fixture=resolveStructuredFixture(request);
         requireOk(fixture!==null,"invalid_request");
         requireOk(v.consent.groq===true,"consent_required");
         requireOk(!r.signal.aborted,"canceled");
@@ -520,7 +519,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
 }
 // Private, account-scoped DO. No public access to state or internal lease methods.
 // No deployment is performed by this source/CI. Default configuration is disabled.
-export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null,structuredCoordinatorFactory=null}={}){
+export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null,structuredCoordinatorFactory=null,resolveStructuredFixture=null}={}){
     const atomic=durableAtomic(ctx.storage);
     const throttle=()=>ctx.storage.transactionSync(()=>{
       const now=Date.now(), prior=ctx.storage.kv.get("enrollment-attempts")??[];
@@ -533,7 +532,7 @@ export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null
       requireOk(now-prior>=10000,"rate_limited");ctx.storage.kv.put("groq-diagnostic-at",now);
     });
     const gate=new SecurityGate(atomic),open=providers(env),readCloudflareUsage=accountUsageReader(env);
-    const structuredTask=typeof structuredCoordinatorFactory==="function"&&env.CHERRY_STRUCTURED_TASK_ENABLED==="true"&&
+    const structuredTask=typeof structuredCoordinatorFactory==="function"&&typeof resolveStructuredFixture==="function"&&env.CHERRY_STRUCTURED_TASK_ENABLED==="true"&&
       env.CHERRY_COMMUNICATION_V11_ENABLED==="true"&&env.CHERRY_COMMUNICATION_V12_ENABLED==="true"&&autoChat!==null?
       async({request,fixture,deviceId,credential,signal,consent,clock})=>{
         const readConsent=p=>!signal.aborted&&consent[p]===true;
@@ -567,11 +566,11 @@ export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null
           }
         };
         const coordinator=structuredCoordinatorFactory({gate,deviceId,credential,clock,readConsent,
-          readAnalytics:readCloudflareUsage,fetchFixture:(url,init)=>globalThis.fetch(url,init)},runtime);
+          readAnalytics:readCloudflareUsage??(async()=>({status:'analytics_unavailable'})),fetchFixture:(url,init)=>globalThis.fetch(url,init)},runtime);
         return coordinator.run({request,conversationId:request.taskId,explanationRequestId:crypto.randomUUID(),
           materialExplanation:fixture==="pendingZero",signal});
       }:null;
-    return createHandler({gate,open,structuredTask,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,
+    return createHandler({gate,open,structuredTask,resolveStructuredFixture,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,
       runLegacyC1dEvaluation:env.C1D_LEGACY_EVAL_ENABLED==="true"?({request,gate,open,resumeFrom,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,resumeFrom,onClose}):null,
       runC1dQualityEvaluation:env.C1D_QUALITY_EVAL_ENABLED==="true"?({request,gate,open,readCloudflareUsage,onClose})=>createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
