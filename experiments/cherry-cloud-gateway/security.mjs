@@ -327,6 +327,67 @@ export class SecurityGate{
     return this.begin(deviceId,credential,r,secondaryConsent,plan,
       {preferredProvider:'groq',allowAlternate:false},false,'groq-structured-task-v1','groq');
   }
+  // Private Dev structured task journal. No prompt, credential or model prose
+  // is persisted. The 24h replay boundary matches the existing request window.
+  async claimStructuredTask(deviceId,credential,request,fixture,explanationRequestId){
+    const r=validateRequest(request),hash=await digestSecret(credential);
+    check(['arithmetic','pendingZero'].includes(fixture)&&idPattern.test(explanationRequestId)&&explanationRequestId!==r.requestId,"invalid_request");
+    const claimId=randomSecret();
+    return this.change((s,now)=>{
+      const device=s.devices.find(d=>d.id===deviceId&&equalHash(d.hash,hash));
+      check(device,"unauthorized");
+      check(device.secondaryAllowed===true&&(device.diagnosticProvider??"auto")!=="cloudflare","consent_required");
+      check(!s.lease,"busy");
+      const tasks=(s.structuredTasks??[]).filter(t=>t.at>now-DAY);
+      check(!tasks.some(t=>t.device===deviceId&&(t.taskId===r.taskId||[t.requestId,t.explanationRequestId].includes(r.requestId)||[t.requestId,t.explanationRequestId].includes(explanationRequestId))),"duplicate_request");
+      check(tasks.length<200,"quota_exhausted");
+      tasks.push({claimId,device:deviceId,taskId:r.taskId,requestId:r.requestId,explanationRequestId,fixture,at:now,stages:[],status:"claimed",facts:null});
+      s.structuredTasks=tasks;
+      return claimId;
+    });
+  }
+  async markStructuredDispatch(deviceId,credential,claimId,leaseId,provider){
+    const hash=await digestSecret(credential);
+    return this.change(s=>{
+      const d=s.devices.find(x=>x.id===deviceId&&equalHash(x.hash,hash));
+      check(d,"unauthorized");
+      check(provider==="groq"||provider==="cloudflare","invalid_request");
+      check(provider==="groq"?d.secondaryAllowed===true&&(d.diagnosticProvider??"auto")!=="cloudflare":(d.diagnosticProvider??"auto")!=="groq","consent_required");
+      const t=s.structuredTasks?.find(x=>x.claimId===claimId&&x.device===deviceId),l=s.lease;
+      check(t&&l&&l.id===leaseId&&l.device===deviceId&&l.taskId===t.taskId&&l.provider===provider&&
+        l.requestId===(provider==="groq"?t.requestId:t.explanationRequestId),"stale_lease");
+      check(!t.stages.some(x=>x.provider===provider),"duplicate_request");
+      check(provider==="groq"?t.status==="claimed":t.status==="verified"&&t.fixture==="pendingZero","invalid_request");
+      t.stages.push({provider,requestId:l.requestId,status:"dispatch_intent"});
+      return true;
+    });
+  }
+  saveStructuredOutcome(deviceId,claimId,{status,facts=null,receipts=[]}){
+    return this.change(s=>{
+      const t=s.structuredTasks?.find(x=>x.claimId===claimId&&x.device===deviceId);
+      check(t,"state_unavailable");
+      check(["verified","direct_verified_result","task_unverified","verified_result_with_explanation"].includes(status),"invalid_request");
+      check(Array.isArray(receipts)&&receipts.length<=2,"invalid_request");
+      check(!["direct_verified_result","task_unverified","verified_result_with_explanation"].includes(t.status),"duplicate_request");
+      if(facts!==null){
+        const expected=t.fixture==="arithmetic"?{actualTotal:200,reportedTotal:210,difference:10}:{aStatus:"pending",bValue:0};
+        check(t.stages.some(x=>x.provider==="groq")&&facts&&Object.keys(facts).length===Object.keys(expected).length&&Object.keys(expected).every(k=>Object.is(facts[k],expected[k])),"invalid_result");
+        t.facts={...expected};
+      }
+      check(status==="task_unverified"?t.facts===null:t.facts!==null,"invalid_result");
+      if(status==="verified_result_with_explanation")check(t.stages.some(x=>x.provider==="cloudflare"),"invalid_result");
+      const unitsOk=v=>v===null||Number.isSafeInteger(v)&&v>=0&&v<=100000000;
+      t.receipts=receipts.map(r=>{
+        check(r.taskId===t.taskId&&["groq","cloudflare"].includes(r.provider)&&r.requestId===(r.provider==="groq"?t.requestId:t.explanationRequestId),"invalid_request");
+        check(["complete","incomplete","unknown_terminal","not_opened"].includes(r.status),"invalid_request");
+        const reserved=r.reservation?.units??null,reconciled=r.reconciledLocal?.units??null;
+        const input=r.providerTokens?.inputTokens??null,output=r.providerTokens?.outputTokens??null;
+        check([reserved,reconciled,input,output].every(unitsOk),"invalid_request");
+        return {provider:r.provider,requestId:r.requestId,status:r.status,reserved,reconciled,input,output};
+      });
+      t.status=status;return true;
+    });
+  }
   available(s,now,device,provider,units){
     const a=s.attempts.filter(x=>x.at>now-DAY), matching=a.filter(x=>x.provider===provider);
     const sum=arr=>arr.reduce((n,x)=>n+x.units,0);
