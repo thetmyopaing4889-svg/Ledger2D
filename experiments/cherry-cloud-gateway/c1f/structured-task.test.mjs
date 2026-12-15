@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildGroqStructuredTaskPayload,buildStructuredTaskPayloads,structuredTaskSchema,normalizeGroqStructuredCompletion,readGroqStructuredResponse} from '../cherry-cloud-gateway/c1f/structured-task.mjs';
-import {buildPayload,MODELS} from '../cherry-cloud-gateway/protocol.mjs';
-import {SecurityGate} from '../cherry-cloud-gateway/security.mjs';
-import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from '../cherry-cloud-gateway/c1f/dev-auto.mjs';
+import {buildGroqStructuredTaskPayload,buildStructuredTaskPayloads,structuredTaskSchema,normalizeGroqStructuredCompletion,readGroqStructuredResponse} from './structured-task.mjs';
+import {buildPayload,MODELS} from '../protocol.mjs';
+import {SecurityGate} from '../security.mjs';
+import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from './dev-auto.mjs';
 const T='strict-task-000001',R='strict-request-0001';
 const request=(content=SYNTHETIC_TASK_PROMPT)=>({version:1,taskId:T,requestId:R,effort:'complex',maxTokens:4096,messages:[{role:'user',content}]});
 const arithmetic={actualTotal:200,reportedTotal:210,difference:10},pending={aStatus:'pending',bValue:0};
