@@ -36,6 +36,7 @@ class CloudProbeActivity : Activity() {
     private lateinit var cancelButton: Button
     private lateinit var clearButton: Button
     private lateinit var syntheticTaskButton: Button
+    private lateinit var collaborationButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,6 +101,7 @@ class CloudProbeActivity : Activity() {
             // Consent is never granted by the fixture helper.
         }
         sendButton = button("Send synthetic test • stream answer") { sendPrompt() }
+        collaborationButton = button("Test v25 • Groq + Gemma (synthetic only)") { testCollaboration() }
         cancelButton = button("Cancel request") { cancelRequest() }.apply { isEnabled = false }
         clearButton = button("Clear paired device") { clearDevice() }
         status = TextView(this).apply { text = "Not connected."; textSize = 14f; setPadding(0, 16, 0, 8); column.addView(this) }
@@ -130,6 +132,7 @@ class CloudProbeActivity : Activity() {
         val stored = credentialStore.hasStored()
         pairButton.isEnabled = !busy && !stored
         sendButton.isEnabled = !busy && hasPairedDevice()
+        collaborationButton.isEnabled = !busy && hasPairedDevice()
         clearButton.isEnabled = !busy
         endpoint.isEnabled = !busy && !stored
         pairing.isEnabled = !busy && !stored
@@ -267,6 +270,47 @@ class CloudProbeActivity : Activity() {
                 runOnUiThread {
                     status.text = if (canceled.get()) "Canceled locally; remote completion unknown." else safeError(e)
                     receipt.text = snapshot
+                }
+            } finally {
+                activeConnection.set(null)
+                runOnUiThread { setBusy(false) }
+            }
+        }
+    }
+
+    private fun testCollaboration() {
+        val paired = try { credentialStore.load() } catch (e: Exception) {
+            status.text = safeError(e); return
+        } ?: run { status.text = "Pair this device first."; return }
+        val base = try { paired.requireOrigin(endpoint.text.toString()) } catch (e: Exception) {
+            status.text = safeError(e); return
+        }
+        if (!allowGroq.isChecked) {
+            status.text = "Check Allow Groq first to consent to this synthetic collaboration test."
+            return
+        }
+        canceled.set(false)
+        output.text = ""
+        receipt.text = "Preparing structured test receipt..."
+        setBusy(true)
+        status.text = "Testing v25 collaboration with fixed synthetic facts..."
+        worker.execute {
+            try {
+                val result = api.testStructuredCollaboration(base, paired) {
+                    activeConnection.set(it)
+                    if (canceled.get() && it != null) {
+                        it.disconnect()
+                        throw java.io.IOException("canceled")
+                    }
+                }
+                runOnUiThread {
+                    receipt.text = result
+                    status.text = "Structured response received. See the verified receipt."
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = if (canceled.get()) "Canceled locally; remote completion unknown." else safeError(e)
+                    receipt.text = "Structured receipt not verified. Do not automatically retry."
                 }
             } finally {
                 activeConnection.set(null)
