@@ -233,7 +233,7 @@ class CloudProbeActivity : Activity() {
                                 ProbeReceiptEvent.Failed(event.code, event.partial)
                             )
                             ChatEvent.Canceled -> requestReceipt.accept(ProbeReceiptEvent.Canceled)
-                            is ChatEvent.Text -> requestReceipt
+                            is ChatEvent.Text -> requestReceipt.accept(ProbeReceiptEvent.TextReceived)
                         }
                         val snapshot = requestReceipt.render()
                         when (event) {
