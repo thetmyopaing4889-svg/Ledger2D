@@ -634,3 +634,10 @@ After adding the offline curation status report, the existing Node D2a retrieval
 ## C2 residual-risk owner review handoff — 2026-12-15
 
 See [C2 residual-risk and temporary-access owner review](cherry-smart-ai-c2-residual-owner-review-2026-12-15.md). This consolidates prior evidence and remaining unknowns without closing C2 or authorizing D2b–D4. No new device test, revocation, inference or deployment was performed.
+
+## Owner C2 limited residual acceptance and D2a real-excerpt review — 2026-12-15
+
+In response to the preceding explicit C2 residual acceptance question, the owner agreed and delegated best-judgment continuation, requiring rechecks. Accept the documented limitations of exact upstream termination and provider billing, physical deadline and v21 inference evidence for continued bounded Dev/offline work; this is not evidence that the gaps are solved. Keep both existing temporary test enrollments unchanged under the prior disposition until validation is complete and identity/revocation can be handled safely. Do not clear credentials, re-pair, or revoke an unidentified device. No separate production distribution, actual model egress, real DB reads or D2b–D4 authorization inferred.
+
+Add an offline-only real-excerpt review search check for the 27 already pinned candidates using the existing verifier, exact immutable blob ranges, no new corpus text, no body output or published assets. Search returns metadata only; the candidate-specific queries are coverage checks, not a held-out semantic benchmark, model test, or runtime retrieval authorization. All excerpts remain partial and runtime/egress denied. CI result must be read before claiming success. UI consultation before F/G remains binding.
+

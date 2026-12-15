@@ -37,3 +37,10 @@ If the owner does not accept these residuals, keep D2b–D4 blocked and do not i
 ## Current D2a boundary
 
 The synthetic offline retrieval prototype and tests are complete at their recorded scope. The 53-document Knowledge Library, Core Instructions v1 and three skills remain unchanged and pinned. All 27 candidate excerpts remain partial, runtime not-approved and egress denied; five source references are for review only. Actual curated Knowledge/Source distribution, native DB reads, provider egress, production integration and UI work are not authorized by a generic “continue” instruction. The separate four-layer proposal still requires explicit owner review. F/G UI remains paused for the owner's additional input.
+
+## Owner C2 limited residual acceptance and D2a real-excerpt review — 2026-12-15
+
+In response to the preceding explicit C2 residual acceptance question, the owner agreed and delegated best-judgment continuation, requiring rechecks. Accept the documented limitations of exact upstream termination and provider billing, physical deadline and v21 inference evidence for continued bounded Dev/offline work; this is not evidence that the gaps are solved. Keep both existing temporary test enrollments unchanged under the prior disposition until validation is complete and identity/revocation can be handled safely. Do not clear credentials, re-pair, or revoke an unidentified device. No separate production distribution, actual model egress, real DB reads or D2b–D4 authorization inferred.
+
+Add an offline-only real-excerpt review search check for the 27 already pinned candidates using the existing verifier, exact immutable blob ranges, no new corpus text, no body output or published assets. Search returns metadata only; the candidate-specific queries are coverage checks, not a held-out semantic benchmark, model test, or runtime retrieval authorization. All excerpts remain partial and runtime/egress denied. CI result must be read before claiming success. UI consultation before F/G remains binding.
+
