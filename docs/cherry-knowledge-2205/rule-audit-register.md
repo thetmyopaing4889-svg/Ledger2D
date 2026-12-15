@@ -1,107 +1,112 @@
 # Canonical reader rule audit register — Build 2205
 
-Status: D1 offline inventory, not an executable skill or completed rule-by-rule validation. Source [two_d_rules_reader.json](https://github.com/thetmyopaing4889-svg/Ledger2D/blob/4d17d85097f3f14f0f2f368e1b1e9076797b3255/app/src/main/assets/two_d_rules_reader.json). 98 unique canonical IDs, 10 books; all book references resolve. Every record has populated text/example fields; five have table fields. Titles and section values below are direct metadata, not proof of rule behavior or predictive validity. Each row needs original-source wording, applicable time scope, engine correspondence, evidence unit/version, unsupported/partial mapping and fixture review. No inferred equivalence, no scoring or formula instructions published. Cross-listing is preserved.
+Status: D1 offline inventory and source-map audit. Immutable baseline 4d17d85097f3f14f0f2f368e1b1e9076797b3255. Sources [two_d_rules_reader.json](https://github.com/thetmyopaing4889-svg/Ledger2D/blob/4d17d85097f3f14f0f2f368e1b1e9076797b3255/app/src/main/assets/two_d_rules_reader.json), [two_d_rules_source.txt](https://github.com/thetmyopaing4889-svg/Ledger2D/blob/4d17d85097f3f14f0f2f368e1b1e9076797b3255/app/src/main/assets/two_d_rules_source.txt), [CherryLibrarySourceEvidence.kt](https://github.com/thetmyopaing4889-svg/Ledger2D/blob/4d17d85097f3f14f0f2f368e1b1e9076797b3255/app/src/main/java/com/myanmar/ledger2d/feature/main/CherryLibrarySourceEvidence.kt), [CherryLibrarySuccessBridge.kt](https://github.com/thetmyopaing4889-svg/Ledger2D/blob/4d17d85097f3f14f0f2f368e1b1e9076797b3255/app/src/main/java/com/myanmar/ledger2d/feature/main/CherryLibrarySuccessBridge.kt). Reader asset blob 49c681848f9f1bc8caf277c7b2d7416379c69986; original source asset blob cb0ff6e63b666acebfa185aed15132507d9ec185. No actual scoring, personal data, formula generation or runtime publication. Individual textual/temporal/engine behavioral parity remains open.
 
-| ID | Reader title | Source section | Book IDs | Body/source/engine parity |
-|---|---|---|---|---|
-| cherry-001 | ထိပ်တူ / ပိတ်တူမူ | 1 | category-sessions | Pending individual audit |
-| cherry-002 | ဘရိတ်တူမူ | 1 | category-bk, category-sessions | Pending individual audit |
-| cherry-003 | ဘေးတစ်စောင်း ဘရိတ်တူမူ | 1 | category-bk, category-sessions | Pending individual audit |
-| cherry-004 | Modern / Internet ထိပ်တူ၊ ပိတ်တူမူ | 1 | category-sessions | Pending individual audit |
-| cherry-005 | Modern / Internet ဘရိတ်တူမူ | 1 | category-bk, category-sessions | Pending individual audit |
-| cherry-006 | အလယ်သတ်ကွင်း အဓိပ္ပာယ် | 1 | category-sessions | Pending individual audit |
-| cherry-007 | အလယ်အထက်/အောက် ဘရိတ်တူလက္ခဏာ | 1 | category-sessions | Pending individual audit |
-| cherry-008 | ဂဏန်း 0–9 အလိုက် ဇယား | 2 | category-dead, category-follow | Pending individual audit |
-| cherry-009 | ပါဝါထဲမှ (16 - 94 - 83) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
-| cherry-010 | ပါဝါထဲမှ (50 - 27) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
-| cherry-011 | ညီအစ်ကိုထဲမှ (12 - 65 - 32) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
-| cherry-012 | ညီအစ်ကိုထဲမှ (34 - 45 - 67 - 78 - 89) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
-| cherry-013 | နက္ခတ်ထဲမှ (35 - 81) ကျခဲ့ပါက | 3 | category-groups | Pending individual audit |
-| cherry-014 | အပူးအလိုက် | 3 | category-groups | Pending individual audit |
-| cherry-015 | ညီအစ်ကိုအလိုက် | 3 | category-groups | Pending individual audit |
-| cherry-016 | နက္ခတ်အလိုက် | 3 | category-groups | Pending individual audit |
-| cherry-017 | ၉ ဘရိတ် နှင့် ၇ ဘရိတ် အလိုက် | 3 | category-bk | Pending individual audit |
-| cherry-018 | နောက်ဆက်တွဲ အလိုက်ဂဏန်းများ | 3 | category-groups | Pending individual audit |
-| cherry-019 | ၆ ကွက် ဆတိုးအုပ်စုမူ | 3 | category-groups | Pending individual audit |
-| cherry-020 | အပတ်စဉ် အထွက်အများဆုံး ဂဏန်းများ | 3 | category-groups | Pending individual audit |
-| cherry-021 | အပူး 00–99 အပြီးခွေနှင့် မွေးဂဏန်းဇယား | 4 | category-born, category-double | Pending individual audit |
-| cherry-022 | ခဲထွက်ရက် အလယ်ရက်နေ့တွင် အပူးဆင်းခဲ့လျှင် | 4 | category-double | Pending individual audit |
-| cherry-023 | အလယ်အပူးမူ (44 အပူးမူ) | 4 | category-double | Pending individual audit |
-| cherry-024 | တနင်္လာနေ့ 1 နှစ်လုံး/သုံးလုံး မူ | 5 | category-days | Pending individual audit |
-| cherry-025 | တနင်္လာနေ့တွင် (9) လာပါက | 5 | category-days | Pending individual audit |
-| cherry-026 | တနင်္လာနေ့တွင် (3) လာပါက | 5 | category-days | Pending individual audit |
-| cherry-027 | တနင်္လာနေ့တွင် (5) လာပါက | 5 | category-days | Pending individual audit |
-| cherry-028 | တနင်္လာမနက် ဘရိတ်အလိုက်ဇယား | 5 | category-bk, category-days | Pending individual audit |
-| cherry-029 | ဗုဒ္ဓဟူးနေ့ ညနေထွက်ဂဏန်း အပူးဖြစ်ခဲ့လျှင် | 5 | category-days | Pending individual audit |
-| cherry-030 | သောကြာနေ့ (မနက် Or ညနေ) ပါဝါထွက်ခဲ့လျှင် | 5 | category-days | Pending individual audit |
-| cherry-031 | ပိတ်ရက်ရှိတဲ့ တစ်ပတ်အတွင်း (ရက်တိုအပတ်) | 5 | category-days | Pending individual audit |
-| cherry-032 | (01) / (01) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-033 | (04) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-034 | (06) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-035 | (07) / (70) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-036 | (09) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-037 | (10) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-038 | (12) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-039 | (14) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-040 | (17) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-041 | (23) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-042 | (27) / (27) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-043 | (43) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-044 | (49) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-045 | (54) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-046 | (57) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-047 | (59) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-048 | (64) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-049 | (65) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-050 | (69) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-051 | 78 ထွက်လျှင် — ပါဝါပဒေသာမူ | 6 | category-born | Pending individual audit |
-| cherry-052 | (79) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-053 | (83) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-054 | (84) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-055 | (89) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-056 | (92) ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-057 | (94) R ထွက်လျှင် | 6 | category-born | Pending individual audit |
-| cherry-073 | နောက်ပိတ်အလိုက် အသေတွဲဇယား | 8 | category-dead | Pending individual audit |
-| cherry-074 | 00 အပူး နှင့် ၅ ဘရိတ်မူ | 8 | category-double | Pending individual audit |
-| cherry-075 | 0 နှင့် 1 သတိထားရန်အတွဲ | 8 | category-special | Pending individual audit |
-| cherry-076 | 80 R ထွက်လျှင် အပြီးခွေမူ | 8 | category-double | Pending individual audit |
-| cherry-077 | 67 R ထွက်လျှင် အပြီးခွေမူ | 8 | category-double | Pending individual audit |
-| cherry-078 | 0 ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
-| cherry-079 | 74 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
-| cherry-080 | 48 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
-| cherry-081 | 71 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
-| cherry-082 | 15 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
-| cherry-083 | 88 ပူးထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
-| cherry-084 | 13 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | category-follow | Pending individual audit |
-| cherry-085 | ညနေပိုင်း 4 ထိပ်မူ | 8 | category-days | Pending individual audit |
-| cherry-086 | တနင်္လာမနက် 7 ထိပ်မူ | 8 | category-days | Pending individual audit |
-| cherry-087 | ကြာသပတေး/သောကြာ ထိပ်ပေါင်း ပါဝါတွဲမူ | 8 | category-days | Pending individual audit |
-| cherry-088 | တနင်္လာ–သောကြာ ပါဝါမူ | 9 | category-special | Pending individual audit |
-| cherry-089 | WaiLin 2D နေ့စဉ် တစ်လုံးပိုင်မူ | 9 | category-special | Pending individual audit |
-| cherry-090 | ဂဏန်း 1–5 တွဲဖက်ပတ်သီးမူ | 9 | category-follow | Pending individual audit |
-| new-mob-double | လူမိုက်ကြီးအပူး | 10 | category-mob | Pending individual audit |
-| new-mob-wheel | လူမိုက်အခွေ | 10 | category-mob | Pending individual audit |
-| new-bk-50 | 5/0 ဘရိတ်ကြီးမူ | 10 | category-bk | Pending individual audit |
-| new-special-9072 | အလယ်နက္ခတ်မူ | 10 | category-special | Pending individual audit |
-| new-special-3103 | အလယ်သီးအိုက်မူ | 10 | category-special | Pending individual audit |
-| new-born-75 | 75 ပြန်ထွက်မူ | 10 | category-born | Pending individual audit |
-| new-bk-0chain | 0 လက်နှင့် အလယ်ပူးဘရိတ်မူ | 10 | category-bk | Pending individual audit |
-| new-double-chain | အပူးထွက်ပြီး ပေါင်းခြင်းကပ်မူ | 10 | category-double | Pending individual audit |
-| new-bk-evening7 | ညနေ 7 ပိတ်မူ | 10 | category-bk | Pending individual audit |
-| new-bk-six | 6 ဘရိတ်အခွေမူ | 10 | category-bk | Pending individual audit |
-| new-session-match | ည/မနက် ဘရိတ်တူနှင့် အလယ်ကွက်တူမူ | 10 | category-sessions | Pending individual audit |
-| new-day-mon | တနင်္လာနေ့ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
-| new-day-tue | အင်္ဂါနေ့ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
-| new-day-wed | ဗုဒ္ဓဟူးနေ့ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
-| new-day-thufri | ကြာသပတေး/သောကြာ ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
-| new-day-fri | သောကြာနေ့ဆက်စပ်မူ | 10 | category-days | Pending individual audit |
-| new-bk-19r | 19R နောက် 1 ဘရိတ်မူ | 10 | category-bk | Pending individual audit |
-| new-born-50 | 50 နောက် 3/8 ထိပ်မူ | 10 | category-born | Pending individual audit |
-| new-groups-j | မြန်မာပါဝါ J မှ နက္ခတ်မူ | 10 | category-groups | Pending individual audit |
-| new-born-return1 | ပြန်ကျလက်နှင့် 1 ပိတ်မူ | 10 | category-born | Pending individual audit |
-| new-special-967197 | 96R၊ 71R၊ 97R ဆက်စပ်မူ | 10 | category-special | Pending individual audit |
-| new-special-khant | 2D Ko Khant ဆက်စပ်မူ | 10 | category-special | Pending individual audit |
-| new-groups-weekly | အပတ်စဉ်မပျောက်တတ်သည့် မူများ | 10 | category-groups | Pending individual audit |
+## Verified structural facts
+98 unique canonical IDs; 75 records in original sections 1,2,3,4,5,6,8,9, and 23 in added section 10. All 98 have nonempty text. All have an example array, but only 7 contain nonempty example lines; 91 are empty. Five tables have consistent row widths. Ten books, 107 presentation entries, all references resolve and all canonical IDs represented. Repeated entry projections are intentional (including four entries of cherry-008 in category-follow); they are not extra canonical rules. Original source text has sections 1,2,3,4,5,6,8,9, not section 10. Added records require separate owner-source provenance review.
+Raw/component source map has 79 keys representing 78 canonical IDs, including two separate projections for cherry-021. 20 canonical IDs lack a raw/component mapping in the inspected map. Current direct offered bridge covers 18 canonical IDs. Legacy direct bridge plus its explicit double-table mappings are separate; presence does not mean a current score. Mapping is not evidence that every portion of source text is executable, that a recorded score exists, or that a rule is accurate. No mapped score may be synthesized for unsupported text.
 
-## Review boundary
-Do not equate all 98 reader records with active executable rules or supported scores. Use the original asset and reviewed evidence mappings, retaining unresolved differences. Historical success is descriptive, not a calibrated forecast. No rule behavior, source text or app code changed.
+## Individual register
+| ID | Reader title | Section | Example present | Table | Raw/component map | Current direct offered map | Legacy bridge map | Wording/time/engine parity |
+|---|---|---|---|---|---|---|---|---|
+| cherry-001 | ထိပ်တူ / ပိတ်တူမူ | 1 | Yes | — | Present | Present | Present | Pending |
+| cherry-002 | ဘရိတ်တူမူ | 1 | Yes | — | Present | Present | Present | Pending |
+| cherry-003 | ဘေးတစ်စောင်း ဘရိတ်တူမူ | 1 | No | — | Present | Present | Present | Pending |
+| cherry-004 | Modern / Internet ထိပ်တူ၊ ပိတ်တူမူ | 1 | No | — | Present | Present | Present | Pending |
+| cherry-005 | Modern / Internet ဘရိတ်တူမူ | 1 | No | — | Present | Present | Present | Pending |
+| cherry-006 | အလယ်သတ်ကွင်း အဓိပ္ပာယ် | 1 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| cherry-007 | အလယ်အထက်/အောက် ဘရိတ်တူလက္ခဏာ | 1 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| cherry-008 | ဂဏန်း 0–9 အလိုက် ဇယား | 2 | Yes | 10×6 | Present | Not mapped | Not mapped | Pending |
+| cherry-009 | ပါဝါထဲမှ (16 - 94 - 83) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Present | Pending |
+| cherry-010 | ပါဝါထဲမှ (50 - 27) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-011 | ညီအစ်ကိုထဲမှ (12 - 65 - 32) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-012 | ညီအစ်ကိုထဲမှ (34 - 45 - 67 - 78 - 89) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-013 | နက္ခတ်ထဲမှ (35 - 81) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-014 | အပူးအလိုက် | 3 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-015 | ညီအစ်ကိုအလိုက် | 3 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-016 | နက္ခတ်အလိုက် | 3 | No | — | Present | Not mapped | Present | Pending |
+| cherry-017 | ၉ ဘရိတ် နှင့် ၇ ဘရိတ် အလိုက် | 3 | Yes | — | Present | Not mapped | Present | Pending |
+| cherry-018 | နောက်ဆက်တွဲ အလိုက်ဂဏန်းများ | 3 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| cherry-019 | ၆ ကွက် ဆတိုးအုပ်စုမူ | 3 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-020 | အပတ်စဉ် အထွက်အများဆုံး ဂဏန်းများ | 3 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-021 | အပူး 00–99 အပြီးခွေနှင့် မွေးဂဏန်းဇယား | 4 | No | 10×3 | Two projections | Not mapped | Present | Pending |
+| cherry-022 | ခဲထွက်ရက် အလယ်ရက်နေ့တွင် အပူးဆင်းခဲ့လျှင် | 4 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| cherry-023 | အလယ်အပူးမူ (44 အပူးမူ) | 4 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-024 | တနင်္လာနေ့ 1 နှစ်လုံး/သုံးလုံး မူ | 5 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-025 | တနင်္လာနေ့တွင် (9) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-026 | တနင်္လာနေ့တွင် (3) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-027 | တနင်္လာနေ့တွင် (5) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-028 | တနင်္လာမနက် ဘရိတ်အလိုက်ဇယား | 5 | Yes | 10×2 | Present | Not mapped | Not mapped | Pending |
+| cherry-029 | ဗုဒ္ဓဟူးနေ့ ညနေထွက်ဂဏန်း အပူးဖြစ်ခဲ့လျှင် | 5 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-030 | သောကြာနေ့ (မနက် Or ညနေ) ပါဝါထွက်ခဲ့လျှင် | 5 | No | — | Present | Not mapped | Present | Pending |
+| cherry-031 | ပိတ်ရက်ရှိတဲ့ တစ်ပတ်အတွင်း (ရက်တိုအပတ်) | 5 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| cherry-032 | (01) / (01) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-033 | (04) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-034 | (06) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-035 | (07) / (70) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-036 | (09) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-037 | (10) R ထွက်လျှင် | 6 | No | — | Present | Present | Not mapped | Pending |
+| cherry-038 | (12) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-039 | (14) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-040 | (17) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-041 | (23) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-042 | (27) / (27) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-043 | (43) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-044 | (49) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-045 | (54) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-046 | (57) R ထွက်လျှင် | 6 | No | — | Present | Present | Present | Pending |
+| cherry-047 | (59) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-048 | (64) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-049 | (65) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-050 | (69) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-051 | 78 ထွက်လျှင် — ပါဝါပဒေသာမူ | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-052 | (79) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-053 | (83) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-054 | (84) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-055 | (89) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Present | Pending |
+| cherry-056 | (92) ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-057 | (94) R ထွက်လျှင် | 6 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-073 | နောက်ပိတ်အလိုက် အသေတွဲဇယား | 8 | No | 10×3 | Present | Not mapped | Not mapped | Pending |
+| cherry-074 | 00 အပူး နှင့် ၅ ဘရိတ်မူ | 8 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-075 | 0 နှင့် 1 သတိထားရန်အတွဲ | 8 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| cherry-076 | 80 R ထွက်လျှင် အပြီးခွေမူ | 8 | No | — | Present | Not mapped | Present | Pending |
+| cherry-077 | 67 R ထွက်လျှင် အပြီးခွေမူ | 8 | No | — | Present | Not mapped | Present | Pending |
+| cherry-078 | 0 ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Pending |
+| cherry-079 | 74 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Pending |
+| cherry-080 | 48 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Pending |
+| cherry-081 | 71 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Pending |
+| cherry-082 | 15 (R) ထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Pending |
+| cherry-083 | 88 ပူးထွက်ပြီး ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Pending |
+| cherry-084 | 13 (R) ထွက်လျှင် ပတ်သီး/ပိတ်မူ | 8 | No | — | Present | Present | Present | Pending |
+| cherry-085 | ညနေပိုင်း 4 ထိပ်မူ | 8 | No | — | Present | Present | Present | Pending |
+| cherry-086 | တနင်္လာမနက် 7 ထိပ်မူ | 8 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-087 | ကြာသပတေး/သောကြာ ထိပ်ပေါင်း ပါဝါတွဲမူ | 8 | No | — | Present | Not mapped | Not mapped | Pending |
+| cherry-088 | တနင်္လာ–သောကြာ ပါဝါမူ | 9 | Yes | — | Not mapped | Not mapped | Not mapped | Pending |
+| cherry-089 | WaiLin 2D နေ့စဉ် တစ်လုံးပိုင်မူ | 9 | Yes | — | Present | Present | Present | Pending |
+| cherry-090 | ဂဏန်း 1–5 တွဲဖက်ပတ်သီးမူ | 9 | No | 5×2 | Not mapped | Not mapped | Not mapped | Pending |
+| new-mob-double | လူမိုက်ကြီးအပူး | 10 | No | — | Present | Not mapped | Present | Pending |
+| new-mob-wheel | လူမိုက်အခွေ | 10 | No | — | Present | Not mapped | Not mapped | Pending |
+| new-bk-50 | 5/0 ဘရိတ်ကြီးမူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-special-9072 | အလယ်နက္ခတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-special-3103 | အလယ်သီးအိုက်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-born-75 | 75 ပြန်ထွက်မူ | 10 | No | — | Present | Not mapped | Present | Pending |
+| new-bk-0chain | 0 လက်နှင့် အလယ်ပူးဘရိတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-double-chain | အပူးထွက်ပြီး ပေါင်းခြင်းကပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-bk-evening7 | ညနေ 7 ပိတ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Pending |
+| new-bk-six | 6 ဘရိတ်အခွေမူ | 10 | No | — | Present | Present | Present | Pending |
+| new-session-match | ည/မနက် ဘရိတ်တူနှင့် အလယ်ကွက်တူမူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-day-mon | တနင်္လာနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Pending |
+| new-day-tue | အင်္ဂါနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Pending |
+| new-day-wed | ဗုဒ္ဓဟူးနေ့ဆက်စပ်မူ | 10 | No | — | Present | Not mapped | Not mapped | Pending |
+| new-day-thufri | ကြာသပတေး/သောကြာ ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-day-fri | သောကြာနေ့ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-bk-19r | 19R နောက် 1 ဘရိတ်မူ | 10 | No | — | Present | Not mapped | Present | Pending |
+| new-born-50 | 50 နောက် 3/8 ထိပ်မူ | 10 | No | — | Present | Present | Present | Pending |
+| new-groups-j | မြန်မာပါဝါ J မှ နက္ခတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-born-return1 | ပြန်ကျလက်နှင့် 1 ပိတ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-special-967197 | 96R၊ 71R၊ 97R ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-special-khant | 2D Ko Khant ဆက်စပ်မူ | 10 | No | — | Not mapped | Not mapped | Not mapped | Pending |
+| new-groups-weekly | အပတ်စဉ်မပျောက်တတ်သည့် မူများ | 10 | No | — | Present | Not mapped | Not mapped | Pending |
+
+## Next audit boundary
+Review original-source wording and actual engine implementation, applicable time scope, evidence units/version, exact unsupported/partial behavior and fixture coverage separately. Do not infer equivalence by names or generate missing examples. Historical outcomes are descriptive, not guaranteed predictions. No app code changed.

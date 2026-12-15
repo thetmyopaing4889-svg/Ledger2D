@@ -20,3 +20,7 @@ QuickFormat has 14 entries, displayed in rows of 1,3,3,3,4. MANUAL enum label is
 
 ## Proposed AI use (not implemented)
 Explain existing vocabulary based on verified source and owner-reviewed meanings. Do not interpret arbitrary regional shorthand or invent format support. Never silently normalize an unknown instruction to a different meaning. A future read-only native preview may expose authoritative parse/validation diagnostics within an explicitly approved scope; D2–D4 permissions and product integration are not granted here. Broader domain glossary (analysis-only labels, financial definitions, result sources) requires separate source review.
+
+
+## Follow-up glossary
+See [Myanmar domain glossary](myanmar-domain-glossary.md) for the wider app terminology and [canonical reader register](rule-audit-register.md) for structural evidence mapping. Regional shorthand and individual rule semantics still require owner/source validation.
