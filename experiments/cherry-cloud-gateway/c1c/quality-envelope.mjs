@@ -128,8 +128,12 @@ export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionToke
 // Server-only exact-fixture planner. It applies the same selected skills,
 // communication guide, timing and quota fit as the ordinary quality envelope,
 // then transforms only the Groq task payload to strict non-stream JSON Schema.
+// Stage-specific projection of the existing response-reasoning skill: the
+// structured provider returns facts only, while the explanation provider uses
+// the original full applicable skills. Keep the exact canonical skill library.
+const structuredReasoningProjection="Skill: response-reasoning (v0.1.2; structured task stage)\nIdentify the actual requested outcome and confirmed constraints. Reason carefully, cover all requested facts and verify completeness. Match depth to need; resolve missing material context or abstain. No padding, invented certainty or redundant model call. User-facing language, examples, explanations and next steps belong only to the later explanation when needed.";
 export function planStructuredTaskEnvelope(requestInput,snapshot,{minimumCompletionTokens,timing,requestConsent=false,
- signal,communicationRevision='v1.2'}={}){
+ signal,communicationRevision='v1.2',projectStructuredReasoning=false}={}){
  const request=validateRequest(requestInput);
  check(['complex','deep'].includes(request.effort),'budget_insufficient');
  check(Number.isSafeInteger(minimumCompletionTokens)&&minimumCompletionTokens>=64&&
@@ -144,7 +148,10 @@ export function planStructuredTaskEnvelope(requestInput,snapshot,{minimumComplet
  if(s.diagnosticProvider==='groq')check(s.secondaryAllowed,'consent_required');
  const history=selectRecentHistory(request.messages);
  const route=routeSkills(request.messages.at(-1).content,{recentTurns:history});
- const suffix=qualitySuffix(route.selectedIds,communicationRevision);
+ const fullSuffix=qualitySuffix(route.selectedIds,communicationRevision);
+ check(typeof projectStructuredReasoning==='boolean','invalid_request');
+ const suffix=projectStructuredReasoning&&route.selectedIds.includes('response-reasoning')?
+  fullSuffix.replace(library['response-reasoning'].excerpt,structuredReasoningProjection):fullSuffix;
  let low=minimumCompletionTokens,high=request.maxTokens,best=null;
  while(low<=high){
   check(!signal?.aborted,'canceled');
@@ -163,7 +170,7 @@ export function planStructuredTaskEnvelope(requestInput,snapshot,{minimumComplet
    providerOrder:Object.freeze(['groq']),requestedProviderPreference:'groq',requestedCeiling:request.maxTokens,
    grantedCeiling:best.request.maxTokens,minimumCompletionTokens,ceilingReduced:best.request.maxTokens<request.maxTokens,
    effort:request.effort,skillIds:Object.freeze([...route.selectedIds]),messageCount:request.messages.length,
-   communicationRevision,estimated:Object.freeze(best.estimates),actualUsage:null,advisory:true,allowAlternate:false})});
+   communicationRevision,projectStructuredReasoning,estimated:Object.freeze(best.estimates),actualUsage:null,advisory:true,allowAlternate:false})});
 }
 export async function prepareQualityEnvelope(request,context,policy){
  check(context&&context.gate&&typeof context.gate.admissionSnapshot==="function","state_unavailable");
