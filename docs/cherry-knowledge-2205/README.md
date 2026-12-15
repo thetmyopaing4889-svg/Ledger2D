@@ -123,3 +123,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 ## Final audit checkpoint F1 — 2026-12-15
 
 - [Source tree, resource provenance and acceptance gates](final-audit-checkpoint-f1.md): independent 512/512 path/blob match, 51-document link target audit (754 baseline, 132 relative, zero missing targets), resource/config inventory of 37 paths with explicit inspection levels, protected tree and remaining blocker register. Anchors, full semantic/fixture parity, binary rendering, owner acceptance and C2 residual remain open. No runtime integration or tests executed.
+
+## Final audit checkpoint F2 — 2026-12-15
+
+- [Discrepancy register and acceptance handoff](final-audit-checkpoint-f2.md): confirmed အထူး / MANUAL display distinction; consolidated 11 outstanding discrepancy/evidence categories with preservation-first dispositions. Selected financial source ranges rechecked; owner decisions, complete semantic/anchor validation, C2 residual and D2–D4 implementation approval remain open. No runtime activation or product change.
