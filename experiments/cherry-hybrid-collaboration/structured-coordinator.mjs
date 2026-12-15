@@ -10,11 +10,11 @@ const check=(ok,code)=>{if(!ok)throw new ProtocolError(code);};
 const reason=e=>e instanceof ProtocolError?e.code:'state_unavailable';
 const units=p=>p==='groq'?'token_estimate':'neuron_estimate';
 const timing=remainingMs=>({remainingMs,firstMs:45000,idleMs:25000,leaseMs:LEASE_MS});
-export function createStructuredSyntheticCoordinator({gate,deviceId,credential,clock,readConsent,readAnalytics,openFixture,fetchFixture,
- diagnosticFloor=false,timingPolicy='single-window'}){
+function createCoordinator({gate,deviceId,credential,clock,readConsent,readAnalytics,openFixture,fetchFixture,
+ diagnosticFloor=false,timingPolicy='single-window',runtime=null}){
  check(gate&&typeof clock==='function'&&typeof readConsent==='function'&&typeof readAnalytics==='function'&&typeof openFixture==='function'&&typeof fetchFixture==='function'&&typeof diagnosticFloor==='boolean','invalid_request');
  const ledger=createOfflineTaskLedger({clock,timingPolicy,maxTasks:1});
- let used=false,last=-1;
+ let used=false,last=-1,claimId=null;
  const now=()=>{const n=clock();check(Number.isSafeInteger(n)&&n>=0&&n>=last,'invalid_clock');last=n;return n;};
  const allowed=(provider,signal,deadline)=>{
   check(!signal?.aborted,'canceled');check(now()<deadline,'task_deadline');
@@ -37,10 +37,15 @@ export function createStructuredSyntheticCoordinator({gate,deviceId,credential,c
    check(limit-now()>=100000,'deadline_too_short');
    // Mark uncertainty before opening. The fixture callback may throw after
    // opening; do not infer that the remote stage stopped.
+   if(runtime){
+    await runtime.markDispatch(claimId,lease.leaseId,provider);
+    allowed(provider,signal,limit);
+   }
    if(structuredPlan){
     const controller=new AbortController();
     const abort=()=>controller.abort();
     signal?.addEventListener('abort',abort,{once:true});
+    if(signal?.aborted)abort();
     let first=true;
     const wait=p=>new Promise((resolve,reject)=>{
      let timer;
@@ -56,7 +61,7 @@ export function createStructuredSyntheticCoordinator({gate,deviceId,credential,c
     try{
      allowed('groq',signal,limit);
      opened=true;receipt.status='nonstream_opening';
-     const value=await openGroqStructuredTask({authorization:'Bearer synthetic-secret-only',plan:structuredPlan,
+     const value=await openGroqStructuredTask({authorization:runtime?runtime.authorization:'Bearer synthetic-secret-only',plan:structuredPlan,
       fetcher:(url,init)=>{allowed('groq',signal,limit);return fetchFixture(url,init);},signal:controller.signal,wait,
       rateHeaders:groqRateHeaders,onGroqRate:rate=>wait(gate.noteGroqRate(lease.leaseId,rate))});
      allowed('groq',signal,limit);
@@ -69,8 +74,10 @@ export function createStructuredSyntheticCoordinator({gate,deviceId,credential,c
     }finally{signal?.removeEventListener('abort',abort);controller.abort();}
    }
    opened=true;receipt.status='stream_opening';
-   const chunks=await openFixture({stage:name,provider,request:structuredClone(request),payload:structuredClone(payloads[provider])});
-   for await(const e of normalizeStream(provider,request,chunks)){
+   const input={stage:name,provider,request:structuredClone(request),payload:structuredClone(payloads[provider])};
+   const chunks=runtime?await runtime.openStream(input,signal,limit):await openFixture(input);
+   const events=normalizeStream(provider,request,chunks);
+   for await(const e of events){
     allowed(provider,signal,limit);
     check(e.taskId===request.taskId&&e.requestId===request.requestId&&e.provider===provider&&e.model===MODELS[provider],'terminal_identity_mismatch');
     if(e.type==='text_delta'){body+=e.text;receipt.status='streaming';}
@@ -100,12 +107,20 @@ export function createStructuredSyntheticCoordinator({gate,deviceId,credential,c
    check(!used,'duplicate_task');used=true;
    const r=validateRequest(request),scope={taskId:r.taskId,conversationId},receipts=[];
    let result=null,explanationText=null;
-   const response=(status,why=null)=>({status,reason:why,result:structuredClone(result),explanationText,
-    explanationAuthoritative:false,receipts:structuredClone(receipts)});
+   const response=async(status,why=null)=>{
+    const output={status,reason:why,result:structuredClone(result),explanationText,
+     explanationAuthoritative:false,receipts:structuredClone(receipts)};
+    if(runtime&&claimId){
+     try{await runtime.save(claimId,{status,facts:result?.facts??null,receipts});}
+     catch{output.reason='state_unavailable';output.explanationText=null;output.status=result?'direct_verified_result':'task_unverified';}
+    }
+    return output;
+   };
    try{
     const start=ledger.begin({request:r,conversationId,consent:{groq:readConsent('groq')===true,cloudflare:readConsent('cloudflare')===true},materialExplanation});
     if(start.mode!=='offline_task_proposal')return response('outside_fixture');
     allowed('groq',signal,start.task.taskDeadline);
+    if(runtime)claimId=await runtime.claim(r,start.task.fixture,explanationRequestId);
     const s=await gate.admissionSnapshot(deviceId,credential);
     const p=planStructuredTaskEnvelope(r,s,{minimumCompletionTokens:diagnosticFloor?512:2048,timing:timing(start.task.taskDeadline-now()),
      requestConsent:readConsent('groq')===true,communicationRevision:'v1.2',signal});
@@ -115,6 +130,7 @@ export function createStructuredSyntheticCoordinator({gate,deviceId,credential,c
     const recorded=ledger.recordTaskTerminal({...scope,event:a.terminal,result:a.facts});
     if(!recorded.result)return response('task_unverified',recorded.taskStatus);
     result=recorded.result;
+    if(runtime)await runtime.save(claimId,{status:'verified',facts:result.facts,receipts});
     if(recorded.explanationStatus!=='eligible_after_success')return response('direct_verified_result');
     allowed('cloudflare',signal,recorded.deadline);
     await gate.refreshCloudflareUsage(deviceId,credential,{requestId:explanationRequestId},readAnalytics);
@@ -126,8 +142,16 @@ export function createStructuredSyntheticCoordinator({gate,deviceId,credential,c
     const end=ledger.recordExplanationTerminal({...scope,event:b.terminal});
     if(end.explanationStatus!=='mock_transport_complete')return response('direct_verified_result','unverified_explanation');
     explanationText=b.body;
-    return response('verified_result_with_mock_explanation');
+    return response(runtime?'verified_result_with_explanation':'verified_result_with_mock_explanation');
    }catch(e){return response(result?'direct_verified_result':'task_unverified',reason(e));}
   }
  });
+}
+
+// Preserve the isolated regression interface. Runtime callers cannot select the
+// diagnostic floor or staged timing candidate through the separate factory.
+export function createStructuredSyntheticCoordinator(options){return createCoordinator({...options,runtime:null});}
+export function createStructuredRuntimeCoordinator(options,runtime){
+ check(runtime&&typeof runtime.authorization==='string'&&['claim','markDispatch','save','openStream'].every(k=>typeof runtime[k]==='function'),'invalid_request');
+ return createCoordinator({...options,openFixture:()=>{throw new ProtocolError('disabled');},diagnosticFloor:false,timingPolicy:'single-window',runtime});
 }
