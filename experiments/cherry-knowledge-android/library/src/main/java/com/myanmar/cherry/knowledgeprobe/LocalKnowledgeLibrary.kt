@@ -9,7 +9,7 @@ import java.util.Locale
  * Not a provider tool, an installed-build attestation, or runtime publication approval.
  * A trusted app dispatcher must own task scope; model arguments cannot create it.
  */
-class LocalKnowledgeLibrary private constructor(private val review: CuratedReview) {
+class LocalKnowledgeLibrary private constructor(private val review: CuratedReview,private val corpus:FullKnowledgeCorpus?=null) {
     enum class Kind { KNOWLEDGE, SOURCE }
     enum class Status { CANDIDATE, AMBIGUOUS, UNAVAILABLE, INDEX_ONLY }
     data class Document internal constructor(val path:String,val blob:String,val bytes:Int,val reviewQueue:String) {
@@ -61,8 +61,9 @@ class LocalKnowledgeLibrary private constructor(private val review: CuratedRevie
         const val KNOWLEDGE=CuratedReview.KNOWLEDGE
 
         fun open(assets:AssetManager,baseBuild:Int,product:String,knowledge:String):LocalKnowledgeLibrary =
-            LocalKnowledgeLibrary(CuratedReview.open(assets,baseBuild,product,knowledge))
-        internal fun open(review:CuratedReview)=LocalKnowledgeLibrary(review)
+            LocalKnowledgeLibrary(CuratedReview.open(assets,baseBuild,product,knowledge),
+                FullKnowledgeCorpus.open { assets.open("d2a-corpus/"+it) })
+        internal fun open(review:CuratedReview,corpus:FullKnowledgeCorpus?=null)=LocalKnowledgeLibrary(review,corpus)
         private fun norm(s:String)=Normalizer.normalize(s,Normalizer.Form.NFKC).lowercase(Locale.ROOT)
         private fun Kind.fixture()=if(this==Kind.KNOWLEDGE) FixtureKind.KNOWLEDGE else FixtureKind.SOURCE
     }
@@ -77,6 +78,54 @@ class LocalKnowledgeLibrary private constructor(private val review: CuratedRevie
         require(allowed.isNotEmpty() && allowed.all { id->KnowledgeCatalogPins.candidates.any { it.id==id } }) { "scope" }
         val local=KnowledgeCatalogPins.candidates.filter { it.localBodyAvailable && it.id in allowed }.map { it.id }.toSet()
         return Task(taskId,allowed,if(local.isEmpty()) null else review.task(Destination.LOCAL,local),clock)
+    }
+
+    /** Caller owns task identity and standing consent; no model-supplied scope. */
+    fun startContextTask(taskId:String,allowedDocumentIds:Set<String>?=null,
+        clock:()->Long={android.os.SystemClock.elapsedRealtime()}):ContextTask {
+        require(taskId.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {"task_id"}
+        val full=requireNotNull(corpus){"full_corpus_unavailable"}
+        val scope=allowedDocumentIds?.toSet()?:full.ids
+        require(scope.isNotEmpty()&&scope.all{it in full.ids}){"scope"}
+        val curatedIds=KnowledgeCatalogPins.candidates.filter{it.kind==Kind.KNOWLEDGE&&it.localBodyAvailable}.map{it.id}.toSet()
+        return ContextTask(taskId,full,scope,review.task(Destination.LOCAL,curatedIds),clock)
+    }
+    class ContextualKnowledgeRequest internal constructor(
+        val requestId:String,val taskId:String,val question:String,
+        private val evidence:List<FullKnowledgeCorpus.Chunk>,val groqConsent:Boolean
+    ){
+        fun wireRequest():Map<String,Any> = mapOf(
+            "version" to 4,"requestId" to requestId,"taskId" to taskId,"baseBuild" to BASE_BUILD,
+            "product" to PRODUCT,"knowledge" to KNOWLEDGE,"question" to question,
+            "entries" to evidence.map{mapOf("id" to it.id,"start" to it.start,"text" to it.text)}
+        )
+        fun wireConsent():Map<String,Any> = mapOf("version" to 1,
+            "cloudflare" to true,"groq" to groqConsent,"scope" to "app-knowledge-v2")
+        fun evidenceReferences():List<Map<String,Any>> = evidence.map{
+            mapOf("path" to it.doc.path,"blob" to it.doc.blob,"startLine" to it.startLine,
+                "endLine" to it.endLine,"review" to it.doc.reviewQueue)
+        }
+    }
+    class ContextTask internal constructor(private val taskId:String,private val corpus:FullKnowledgeCorpus,
+        private val scope:Set<String>,private val aliases:CuratedReview.Task,private val clock:()->Long){
+        private val start=clock()
+        private var closed=false
+        @Synchronized fun prepare(requestId:String,question:String,cloudflareConsent:Boolean,
+            groqConsent:Boolean,maxEvidenceBytes:Int=2400):ContextualKnowledgeRequest? {
+            require(!closed&&cloudflareConsent){"consent_or_closed"}
+            require(requestId.matches(Regex("[A-Za-z0-9_-]{16,80}"))&&requestId!=taskId){"request_id"}
+            require(question.isNotBlank()&&question.length<=320&&question.toByteArray(Charsets.UTF_8).size<=1200){"question"}
+            require(maxEvidenceBytes in 1200..3600){"byte_budget"}
+            val now=clock();require(start>=0&&now>=start&&now-start<5000){"deadline"}
+            val matches=aliases.question(FixtureKind.KNOWLEDGE,question).ids.toSet()
+            val boosted=KnowledgeCatalogPins.candidates.filter{it.id in matches}
+            val result=corpus.select(question,scope,boosted,maxEvidenceBytes)
+            val end=clock();require(end>=now&&end-start<5000){"deadline"}
+            closed=true;aliases.cancel()
+            if(result.isEmpty())return null
+            return ContextualKnowledgeRequest(requestId,taskId,question,result,groqConsent)
+        }
+        @Synchronized fun cancel(){closed=true;aliases.cancel()}
     }
 
     class Task internal constructor(val taskId:String,private val scope:Set<String>,

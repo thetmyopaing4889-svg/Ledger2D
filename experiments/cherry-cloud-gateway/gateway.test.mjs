@@ -13,6 +13,7 @@ import {createAutoChatPolicy} from "./c1f/auto-chat.mjs";
 import {devAutoOptions,SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from "./c1f/dev-auto.mjs";
 import {COMMUNICATION_GUIDE_V11,COMMUNICATION_GUIDE_V12} from "./c1c/communication-guide.mjs";
 import {createValidatedTaskEvidence} from "./c1e/role-router.mjs";
+import {CONTEXT_CORPUS} from "./c1f/context-corpus-pins.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
 const frame=(content,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta:{content},finish_reason}]})+"\n\n";
@@ -1249,4 +1250,67 @@ test("reviewed Knowledge requires all current Dev/persona flags and rejects canc
  }
  const a=new AbortController();a.abort();
  await assert.rejects(devAutoOptions(releaseFlags).knowledgeChat(releaseInput(),a.signal),e=>e.code==="canceled");
+});
+
+const contextualFlags={...releaseFlags,CHERRY_CONTEXTUAL_KNOWLEDGE_ENABLED:"true"};
+const contextualConsent={...consent,scope:"app-knowledge-v2"};
+function contextEntry(id,index=0){
+ const body=readFileSync(new URL("../../docs/cherry-knowledge-2205/"+id+".md",import.meta.url));
+ const [start,end]=CONTEXT_CORPUS[id][3][index];
+ return {id,start,text:body.subarray(start,end).toString("utf8")};
+}
+function contextInput(entries=[contextEntry("quick-entry")],question="In Burmese, describe Quick Entry."){
+ return {version:4,requestId:base.requestId,taskId:base.taskId,baseBuild:2205,
+  product:"4d17d85097f3f14f0f2f368e1b1e9076797b3255",knowledge:"601b85e74d56ca7a65b93be3b6c4ae8a70487866",question,entries};
+}
+test("full corpus contextual Knowledge keeps actual question and multiple verified documents in Auto",async()=>{
+ assert.equal(Object.keys(CONTEXT_CORPUS).length,53);
+ for(const provider of ["cloudflare","groq"]){
+  let dispatched;
+  const f=await fixture(async(p,payload)=>{dispatched={p,payload};return ok();},true,
+   {...devAutoOptions(contextualFlags),readCloudflareUsage:async()=>({neurons:12})});
+  const d=provider==="groq"?await f.gate.enroll(await f.gate.issuePairing(true,"groq")):f.d;
+  // Both use a non-pilot topic; one bounded chunk for Groq, two distinct docs for CF.
+  const request=contextInput(provider==="groq"?[contextEntry("foundation")]:
+   [contextEntry("quick-entry"),contextEntry("workflow-entry-import")],"In Burmese, describe these app features.");
+  const c={...contextualConsent,groq:provider==="groq"};
+  const response=await f.send("chat",{request,consent:c},d.credential,d.deviceId);
+  assert.equal(response.status,200,provider+" "+(response.status===200?"":await response.text()));
+  const e=await events(response);assert.equal(e.at(-1).status,"complete");
+  assert.equal(e.at(-1).requestId,request.requestId);assert.deepEqual(f.calls,[provider]);
+  const p=dispatched.payload,content=p.messages.at(-1).content;
+  assert.ok(content.startsWith(request.question+"\n"));assert.equal(p.messages.at(-1).role,"user");
+  const evidence=JSON.parse(content.split("\n").at(-1));
+  assert.deepEqual(evidence.map(v=>v.text),request.entries.map(v=>v.text));
+  assert.deepEqual(evidence.map(v=>v.doc),request.entries.map(v=>v.id));
+  assert.ok(evidence.every(v=>v.review&&v.blob&&v.lines.length===2));
+  assert.ok(p.max_completion_tokens>=2048&&p.max_completion_tokens<=4096);
+  assert.equal(f.state().attempts[0].units,reserveEstimateForPayload(provider,p,p.max_completion_tokens).units);
+ }
+});
+test("contextual Knowledge rejects wrong content, duplicate/scope, version, arbitrary path and client authority",async()=>{
+ const f=await fixture(undefined,true,{...devAutoOptions(contextualFlags),readCloudflareUsage:async()=>({neurons:12})});
+ const x=contextInput(),e=x.entries[0];
+ for(const bad of [
+  {...x,version:3}, {...x,question:""}, {...x,question:"x".repeat(321)}, {...x,baseBuild:2204},
+  {...x,entries:[]},{...x,entries:[e,e]},{...x,entries:[{...e,text:"x"+e.text.slice(1)}]},
+  {...x,entries:[{...e,start:e.start+1}]},{...x,entries:[{...e,id:"../app/src/secret.kt"}]},
+  {...x,entries:[{...e,provider:"groq"}]},{...x,provider:"groq"}
+ ])assert.equal((await f.chat(contextualConsent,bad)).status,400);
+ assert.equal((await f.chat({...contextualConsent,cloudflare:false},x)).status,403);
+ assert.equal((await f.chat(releaseConsent,x)).status,400);
+ assert.equal((await f.send("structured-task",{request:x,consent:contextualConsent},f.d.credential,f.d.deviceId)).status,403);
+ assert.equal((await f.send("chat",{request:x,consent:contextualConsent},randomSecret(),f.d.deviceId)).status,401);
+ assert.deepEqual(f.calls,[]);assert.equal(f.state().attempts.length,0);
+});
+test("contextual Knowledge gate is off by default, respects cancellation and byte limits",async()=>{
+ const f=await fixture(undefined,true,{...devAutoOptions(releaseFlags),readCloudflareUsage:async()=>({neurons:12})});
+ assert.equal((await f.chat(contextualConsent,contextInput())).status,503);
+ assert.deepEqual(f.calls,[]);
+ const normalize=devAutoOptions(contextualFlags).contextualKnowledgeChat;
+ const a=new AbortController();a.abort();
+ await assert.rejects(normalize(contextInput(),a.signal),e=>e.code==="canceled");
+ const entries=["source-inventory","variant-test-inventory","app-workflows","financial-core","quick-entry","backup-restore"].map(id=>contextEntry(id));
+ assert.ok(entries.reduce((n,e)=>n+encoder.encode(e.text).length,0)>3600);
+ await assert.rejects(normalize(contextInput(entries)),e=>e.code==="context_too_large");
 });

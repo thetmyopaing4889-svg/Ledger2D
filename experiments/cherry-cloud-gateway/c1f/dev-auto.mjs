@@ -1,4 +1,5 @@
 // C1g guarded Dev preparation: one exact synthetic task, no product data/tools.
+import {contextualKnowledgeRequest} from "./contextual-knowledge.mjs";
 import {reviewedKnowledgeRequest} from "./reviewed-knowledge.mjs";
 import {createAutoChatPolicy} from "./auto-chat.mjs";
 import {createValidatedTaskEvidence} from "../c1e/role-router.mjs";
@@ -27,5 +28,6 @@ export function devAutoOptions(env){
  return {autoChat:createAutoChatPolicy({resolveEvidence:trial?resolveCommunicationEvidence:resolveSyntheticEvidence,
   communicationRevision:persona?"v1.2":trial?"v1.1":"legacy"}),
   ...(persona&&env.CHERRY_REVIEWED_KNOWLEDGE_ENABLED==="true"?{knowledgeChat:reviewedKnowledgeRequest}:{}),
+  ...(persona&&env.CHERRY_CONTEXTUAL_KNOWLEDGE_ENABLED==="true"?{contextualKnowledgeChat:contextualKnowledgeRequest}:{}),
   autoTiming:Object.freeze({deadlineMs:110000,firstMs:45000,idleMs:25000})};
 }

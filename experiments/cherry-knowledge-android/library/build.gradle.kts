@@ -20,10 +20,16 @@ val generatedKnowledgeAssets = layout.buildDirectory.dir("generated/cherryKnowle
 val generateLocalKnowledgeAssets = tasks.register<Exec>("generateLocalKnowledgeAssets") {
     workingDir(rootProject.projectDir)
     commandLine("node", "generate-local-review-assets.mjs")
-    outputs.dir(generatedKnowledgeAssets)
+    outputs.dir(generatedKnowledgeAssets.map { it.dir("d2a-curated") })
+    outputs.upToDateWhen { false }
+}
+val generateFullKnowledgeAssets = tasks.register<Exec>("generateFullKnowledgeAssets") {
+    workingDir(rootProject.projectDir)
+    commandLine("node", "generate-corpus-assets.mjs")
+    outputs.dir(generatedKnowledgeAssets.map { it.dir("d2a-corpus") })
     outputs.upToDateWhen { false }
 }
 android.sourceSets.getByName("main").assets.srcDir(generatedKnowledgeAssets)
 tasks.matching { it.name == "preBuild" || it.name == "testDebugUnitTest" }.configureEach {
-    dependsOn(generateLocalKnowledgeAssets)
+    dependsOn(generateLocalKnowledgeAssets,generateFullKnowledgeAssets)
 }
