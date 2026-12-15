@@ -4,7 +4,6 @@ import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classi
 import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
 import {createC1dEvaluationResponse,createC1dQualityEvaluationResponse,validateC1dCursor,C1D_QUALITY_SUITE_ID,C1D_QUALITY_CONFIRMATION} from "./c1d/run-evaluation.mjs";
-import {buildGroqStructuredTaskPayload,readGroqStructuredResponse} from "./c1f/structured-task.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
 const err=(code)=>new ProtocolError(code);
 const requireOk=(v,c)=>{if(!v)throw err(c);};
@@ -207,36 +206,6 @@ export function groqRateHeaders(headers,status){
     }
   }
   return rate;
-}
-// Non-streaming Groq strict-schema task adapter. It is opt-in and does not
-// alter the ordinary streaming provider adapter below.
-export async function openGroqStructuredTask(env,payload,request,{fetcher=(url,init)=>globalThis.fetch(url,init),
-  signal,wait,onGroqRate,maxBytes=65536}={}){
-  requireOk(typeof fetcher==="function"&&typeof wait==="function"&&typeof onGroqRate==="function","invalid_request");
-  requireOk(!signal?.aborted,"canceled");
-  const expected=buildGroqStructuredTaskPayload(request);
-  requireOk(JSON.stringify(payload)===JSON.stringify(expected),"invalid_request");
-  const authorization=groqAuthorization(env);
-  const pending=Promise.resolve().then(()=>fetcher("https://api.groq.com/openai/v1/chat/completions",{
-    method:"POST",redirect:"manual",signal,headers:{Authorization:authorization,"Content-Type":"application/json"},
-    body:JSON.stringify(payload)
-  }));
-  pending.then(r=>{if(signal?.aborted)void r.body?.cancel().catch(()=>{});},()=>{});
-  let response;
-  try{response=await wait(pending);}
-  catch(e){
-    if(signal?.aborted)throw err("canceled");
-    if(e instanceof ProtocolError)throw e;
-    throw err("upstream_transport_unknown");
-  }
-  if(isRedirect(response)){void response.body?.cancel().catch(()=>{});throw err("upstream_redirect_blocked");}
-  const rate=groqRateHeaders(response.headers,response.status);
-  if(Object.keys(rate).length){
-    try{await onGroqRate(rate);}
-    catch{void response.body?.cancel().catch(()=>{});throw err("upstream_transport_unknown");}
-  }
-  if(!response.ok){void response.body?.cancel().catch(()=>{});throw err(classifyHttp(response.status));}
-  return readGroqStructuredResponse(response,request,{maxBytes,signal,wait});
 }
 // Real adapters are not invoked by tests. Unknown binding exceptions are not
 // assumed to be safe fallback conditions. No raw error/response body logging.
