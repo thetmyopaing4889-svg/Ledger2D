@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 238 main source files inspected in relevant excerpts; 181 distinct related test sources reviewed in excerpts, not executed (60 of 241 pending). 33 debug source excerpts (31 shared capture and 2 isolated SET probe), build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 238 main source files inspected in relevant excerpts; 241/241 listed test sources reviewed in excerpts, not executed (zero pending paths in test inventory). 33 debug source excerpts (31 shared capture and 2 isolated SET probe), build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -99,3 +99,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 ## Final audit checkpoint B2 — 2026-12-15
 
 - [Checkpoint B2](final-audit-checkpoint-b2.md): 28 additional LIVE, capture, evidence, Research, reader and UI test-source excerpts; 181/241 reviewed, 60 pending. Two additional isolated SET debug sources complete 33/33 debug-path excerpt coverage. No new execution or runtime authorization.
+
+## Final audit checkpoint B3 — 2026-12-15
+
+- [Checkpoint B3](final-audit-checkpoint-b3.md): remaining 60 test-source excerpts; all 241 test paths, 238 main paths and 33 debug paths now have first-pass excerpt coverage. This is not full body-level verification, test execution, D1 completion or publication approval. Next: high-risk body/call-site and resource/manifest parity, owner discrepancies and acceptance.
