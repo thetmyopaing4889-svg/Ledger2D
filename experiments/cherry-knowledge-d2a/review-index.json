@@ -1,0 +1,561 @@
+{
+  "schema": "d2a-review-index-v1",
+  "build": 2205,
+  "productCommit": "4d17d85097f3f14f0f2f368e1b1e9076797b3255",
+  "knowledgeCommit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+  "scope": "offline review metadata only; no runtime bundle",
+  "inventory": [
+    {
+      "path": "docs/cherry-knowledge-2205/README.md",
+      "blob": "e814fe46dec7eda738fc82fe82489967576d8445",
+      "bytes": 15839,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/analysis-research.md",
+      "blob": "c16d52674340dca67a2784689b2a05815ebd1f95",
+      "bytes": 10040,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/app-workflows.md",
+      "blob": "a58f88541cf0974226c187ec8bda58e12caa993a",
+      "bytes": 17386,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/backup-restore.md",
+      "blob": "377abd5cc904552e52ba33d56af75412c60349b8",
+      "bytes": 11881,
+      "reviewQueue": "restricted-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/better-data.md",
+      "blob": "39af5d5dc27686cdb457f07326f01bf1e1d1e47d",
+      "bytes": 7435,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/capture-review.md",
+      "blob": "e49a88eea7eb434a889456b74cf1463a844890fe",
+      "bytes": 16624,
+      "reviewQueue": "restricted-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/database-context.md",
+      "blob": "fc9efb9d55999ef53cb500c8319914b9dd8b5d9f",
+      "bytes": 13317,
+      "reviewQueue": "restricted-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/discovery-generations.md",
+      "blob": "e3f6dd381b98d9d7201e5a513103ee8547f5c6d5",
+      "bytes": 8663,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-a.md",
+      "blob": "dee88c9aef5fe96e9c56790cc45860e0fa809702",
+      "bytes": 7211,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-b1.md",
+      "blob": "6db3f5e1ff9ff88933fc527ecec172169a5d906b",
+      "bytes": 11548,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-b2.md",
+      "blob": "1f117812fa4b61691a3108a19e225c3367a0522a",
+      "bytes": 12328,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-b3.md",
+      "blob": "685c127194d76605d1a9719f260b90903d6581bd",
+      "bytes": 19749,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-c1.md",
+      "blob": "9778cc5d5521c71acc0de217bea405d0b519b2d7",
+      "bytes": 12660,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-c2.md",
+      "blob": "62188f85d73c18c8946ecd3464b151986cb4a34e",
+      "bytes": 12252,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-d1.md",
+      "blob": "ab03114cfd70ba9de7cbd6cb1fb35231e1923dd8",
+      "bytes": 9332,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-e1.md",
+      "blob": "f662220aa88a35f287917531e8f8751bd3fefb16",
+      "bytes": 9269,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-f1.md",
+      "blob": "1d465ce30010f597347fc9eb82372deac79bfc9f",
+      "bytes": 10646,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/final-audit-checkpoint-f2.md",
+      "blob": "652fd7836e6549c93e250c108eaac6d3898dd9d0",
+      "bytes": 8102,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/financial-core.md",
+      "blob": "8686bce17d3526c6b093d15bb13b3af4ab30959b",
+      "bytes": 8301,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/foundation.md",
+      "blob": "735583308468ad9ec798fb940c2733d76e6211d7",
+      "bytes": 5294,
+      "reviewQueue": "topic-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/history-recovery.md",
+      "blob": "938ccaec0d3709d1574424fa70b23a8fb3017a4f",
+      "bytes": 9451,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/import-boundary.md",
+      "blob": "15f416325cd17c966ce407bcfcba0c1d8adc0cd9",
+      "bytes": 7129,
+      "reviewQueue": "restricted-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/import-permission-lifecycle.md",
+      "blob": "02b3987fb6f8317a37b00ff0cfcdc587cdea0d39",
+      "bytes": 8817,
+      "reviewQueue": "restricted-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/live-internals.md",
+      "blob": "def568935f5c40b841438e9fe288603d8c514618",
+      "bytes": 6929,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/live-result.md",
+      "blob": "ae567daa58013fbfe91745444261afe1d231a891",
+      "bytes": 13352,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/management-navigation.md",
+      "blob": "fa0823ffd0d9f87449ba63715632067d8e7d74d8",
+      "bytes": 10796,
+      "reviewQueue": "topic-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/math-discovery.md",
+      "blob": "9ece53d32a0f9dc393eecd23200c7299416cdc9a",
+      "bytes": 7845,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/myanmar-2d-parser.md",
+      "blob": "c4446f5fca61e2111b4dc752969a8052465aa4bb",
+      "bytes": 6927,
+      "reviewQueue": "topic-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/myanmar-domain-glossary.md",
+      "blob": "12181548a0406befe6f00e9687e33cb0a7f59431",
+      "bytes": 7452,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/operational-helpers.md",
+      "blob": "c09cc32043b136af7349b69689f667e8a174f8be",
+      "bytes": 8463,
+      "reviewQueue": "topic-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/quick-entry.md",
+      "blob": "c3184111dfe1a92bd9586ae98d0d6d5d060e5fbe",
+      "bytes": 7658,
+      "reviewQueue": "topic-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/rendering-analysis-ui.md",
+      "blob": "d47472d0179abd7ccbd9d32f3a18a4011e1583b4",
+      "bytes": 7296,
+      "reviewQueue": "topic-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/report-risk.md",
+      "blob": "30f8025a82780659621c916f6eb56b6395acb241",
+      "bytes": 7506,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/rule-audit-register.md",
+      "blob": "65f645609e3153b15171777ad2f55c4a2b67e2cf",
+      "bytes": 23669,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/rule-audit-sections-2-4.md",
+      "blob": "4f0970e44a5dc9a7fb44f91f31a352316f97952d",
+      "bytes": 6680,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/rule-audit-sections-5-6.md",
+      "blob": "f6943d641d73dc09af970637c81fec696bb1fde4",
+      "bytes": 8697,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/rule-audit-sections-8-10.md",
+      "blob": "7f752f1176709e5411048c5732364f01b75a8026",
+      "bytes": 10228,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/rule-presentation.md",
+      "blob": "28295d187a8f8f6d2cbfdeed6b03ec7713dadfaf",
+      "bytes": 9216,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/rule-wording-audit.md",
+      "blob": "69604af90ce21e65fbd2e39666a4dcbc420de03b",
+      "bytes": 6983,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/rules-feedback.md",
+      "blob": "36461dc6d302dbfb3e96351a815e2e3c5b759686",
+      "bytes": 10010,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/settings-profile.md",
+      "blob": "b3032dc952f8e99ff5f6cd80b6f33b2f16bc8eb8",
+      "bytes": 8347,
+      "reviewQueue": "restricted-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/source-inventory.md",
+      "blob": "a69d46b129983f238b90a5337f742b6b0d010aa6",
+      "bytes": 36188,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/statement-dashboard.md",
+      "blob": "bf712cf35eb88ee1fafb7ab1c1f1fc7cfd7bf42f",
+      "bytes": 10268,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/theme-presentation.md",
+      "blob": "2843686ddc0fa8c12267f3e0e8b1d55db18b2ad0",
+      "bytes": 9169,
+      "reviewQueue": "topic-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/v2-support-inventory.md",
+      "blob": "f8a4e1ea2eacbfbf051837a681c063dc392c9c6c",
+      "bytes": 4854,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/variant-test-inventory.md",
+      "blob": "d48e8826fdbea64897ac5fbe4bbe74f22adb8c0a",
+      "bytes": 42853,
+      "reviewQueue": "provenance-only",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/voucher-settlement.md",
+      "blob": "f11918f5f74313b33a06d867705cd37cfc98e181",
+      "bytes": 9547,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/workflow-analysis-research-better-data.md",
+      "blob": "9ffc74db414b698fd9aebd3cae5583b6fe47d7a0",
+      "bytes": 8616,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/workflow-entry-import.md",
+      "blob": "541bed019427e31ce40b759ad4f5a94e15d85d60",
+      "bytes": 9201,
+      "reviewQueue": "restricted-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/workflow-home-navigation.md",
+      "blob": "ad63e43c544d8e5aade323319187e7c14fb02856",
+      "bytes": 6339,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/workflow-live-result-calendar.md",
+      "blob": "3a4974626a5cb29a07a36bc5c60b392281bc6282",
+      "bytes": 11490,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/workflow-profile-export.md",
+      "blob": "c5147a2b35119f8747d4493380aec56ad9101025",
+      "bytes": 8516,
+      "reviewQueue": "restricted-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    },
+    {
+      "path": "docs/cherry-knowledge-2205/workflow-settings-recovery.md",
+      "blob": "1ac2c87898f532c410e8519b3678d1ca2849e6d6",
+      "bytes": 9838,
+      "reviewQueue": "qualified-review",
+      "runtime": "not-approved",
+      "egress": "denied"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "home-navigation",
+      "kind": "knowledge",
+      "title": "Home navigation and route distinction",
+      "commit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+      "path": "docs/cherry-knowledge-2205/workflow-home-navigation.md",
+      "blob": "ad63e43c544d8e5aade323319187e7c14fb02856",
+      "startLine": 7,
+      "endLine": 10,
+      "review": "partial-candidate",
+      "caveat": "Preserve display/scope caveats; no navigation permission.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    },
+    {
+      "id": "home-summary-states",
+      "kind": "knowledge",
+      "title": "Weekly summary state labels",
+      "commit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+      "path": "docs/cherry-knowledge-2205/workflow-home-navigation.md",
+      "blob": "ad63e43c544d8e5aade323319187e7c14fb02856",
+      "startLine": 15,
+      "endLine": 24,
+      "review": "partial-candidate",
+      "caveat": "Native read required; no actual ledger value.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    },
+    {
+      "id": "settings-defaults",
+      "kind": "knowledge",
+      "title": "Settings and default workspace",
+      "commit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+      "path": "docs/cherry-knowledge-2205/workflow-settings-recovery.md",
+      "blob": "1ac2c87898f532c410e8519b3678d1ca2849e6d6",
+      "startLine": 5,
+      "endLine": 7,
+      "review": "partial-candidate",
+      "caveat": "Default is not current scope.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    },
+    {
+      "id": "history-update-states",
+      "kind": "knowledge",
+      "title": "History Update outcome distinctions",
+      "commit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+      "path": "docs/cherry-knowledge-2205/workflow-settings-recovery.md",
+      "blob": "1ac2c87898f532c410e8519b3678d1ca2849e6d6",
+      "startLine": 12,
+      "endLine": 27,
+      "review": "partial-candidate",
+      "caveat": "Source-only; no proof of device state or actual repair.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    },
+    {
+      "id": "history-initial-later",
+      "kind": "knowledge",
+      "title": "Initial vs subsequent History Update",
+      "commit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+      "path": "docs/cherry-knowledge-2205/history-recovery.md",
+      "blob": "938ccaec0d3709d1574424fa70b23a8fb3017a4f",
+      "startLine": 7,
+      "endLine": 8,
+      "review": "partial-candidate",
+      "caveat": "F2 LIVE distinction remains; source-only.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    },
+    {
+      "id": "theme-language",
+      "kind": "knowledge",
+      "title": "Theme and bilingual presentation",
+      "commit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+      "path": "docs/cherry-knowledge-2205/theme-presentation.md",
+      "blob": "2843686ddc0fa8c12267f3e0e8b1d55db18b2ad0",
+      "startLine": 7,
+      "endLine": 8,
+      "review": "partial-candidate",
+      "caveat": "Not a complete device visual audit.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    },
+    {
+      "id": "session-terms",
+      "kind": "knowledge",
+      "title": "Session, result and OFF terminology",
+      "commit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+      "path": "docs/cherry-knowledge-2205/myanmar-domain-glossary.md",
+      "blob": "12181548a0406befe6f00e9687e33cb0a7f59431",
+      "startLine": 9,
+      "endLine": 13,
+      "review": "partial-candidate",
+      "caveat": "Separate live and stored state; no inferred result.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    },
+    {
+      "id": "control-dimensions",
+      "kind": "source",
+      "title": "Shared form geometry",
+      "commit": "4d17d85097f3f14f0f2f368e1b1e9076797b3255",
+      "path": "app/src/main/java/com/myanmar/ledger2d/core/design/LedgerControlDimensions.kt",
+      "blob": "11bf633217d100a174e0e9748d971443f9730c89",
+      "startLine": 6,
+      "endLine": 16,
+      "review": "partial-candidate",
+      "caveat": "Exact source declaration, not measured device layout.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    },
+    {
+      "id": "label-catalog-boundary",
+      "kind": "source",
+      "title": "Presentation vocabulary boundary",
+      "commit": "4d17d85097f3f14f0f2f368e1b1e9076797b3255",
+      "path": "app/src/main/java/com/myanmar/ledger2d/core/design/UiLabelCatalog.kt",
+      "blob": "6993bd19038adc348bac378e490e0b25cd9a55b6",
+      "startLine": 3,
+      "endLine": 9,
+      "review": "partial-candidate",
+      "caveat": "Source comment and declaration; not parser behavior.",
+      "egress": "denied",
+      "runtime": "not-approved"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+name: Cherry D2a review index
+on:
+  push:
+    branches:
+      - feature/cherry-ai-from-2205-20261212
+    paths:
+      - 'experiments/cherry-knowledge-d2a/review-index*'
+      - '.github/workflows/cherry-knowledge-review-index.yml'
+permissions:
+  contents: read
+jobs:
+  pinned-review-index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node experiments/cherry-knowledge-d2a/review-index-check.mjs
+      - run: node --test experiments/cherry-knowledge-d2a/retrieval.test.mjs
