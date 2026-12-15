@@ -8,7 +8,7 @@ class ProbeReceiptTest {
     @Test fun preservesRequestProviderModelUsageAndTerminalReceipt() {
         val receipt = ProbeReceipt()
             .accept(ProbeReceiptEvent.RequestCreated("req-123", "task-456"))
-            .accept(ProbeReceiptEvent.Started("groq", "openai/gpt-oss-120b"))
+            .accept(ProbeReceiptEvent.Started("groq", "openai/gpt-oss-120b", "req-123", "task-456"))
             .accept(ProbeReceiptEvent.Usage("actual", 120, 35))
             .accept(ProbeReceiptEvent.Finished("complete", "stop"))
 
@@ -16,6 +16,7 @@ class ProbeReceiptTest {
         assertEquals("task-456", receipt.taskId)
         assertEquals("groq", receipt.provider)
         assertEquals("openai/gpt-oss-120b", receipt.model)
+        assertEquals(true, receipt.identityMatch)
         assertEquals(120, receipt.inputTokens)
         assertEquals(35, receipt.outputTokens)
         assertEquals("complete", receipt.terminal)
@@ -39,6 +40,19 @@ class ProbeReceiptTest {
         assertTrue(receipt.render().contains("Partial output: unknown"))
         assertTrue(receipt.render().contains("Provider-reported token usage: unavailable"))
         assertTrue(receipt.render().contains("remote completion unknown"))
+    }
+
+    @Test fun rejectsUsageWhenGatewayEchoesDifferentRequestIdentity() {
+        val receipt = ProbeReceipt()
+            .accept(ProbeReceiptEvent.RequestCreated("req-local", "task-local"))
+            .accept(ProbeReceiptEvent.Started("groq", "openai/gpt-oss-120b", "req-other", "task-other"))
+            .accept(ProbeReceiptEvent.Usage("actual", 10, 5))
+            .accept(ProbeReceiptEvent.Finished("complete", "stop"))
+
+        assertEquals(false, receipt.identityMatch)
+        assertEquals("protocol_mismatch", receipt.terminal)
+        assertEquals(null, receipt.inputTokens)
+        assertTrue(receipt.render().contains("MISMATCH"))
     }
 
     @Test fun preservesPartialErrorAndCancellationAsDifferentOutcomes() {
