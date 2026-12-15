@@ -16,22 +16,22 @@ Raw/component source map has 79 keys representing 78 canonical IDs, including tw
 | cherry-005 | Modern / Internet ဘရိတ်တူမူ | 1 | No | — | Present | Present | Present | Text found in original section; Mapped branch inspected; see audit |
 | cherry-006 | အလယ်သတ်ကွင်း အဓိပ္ပာယ် | 1 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; No mapped component; descriptive |
 | cherry-007 | အလယ်အထက်/အောက် ဘရိတ်တူလက္ခဏာ | 1 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; No mapped component; descriptive |
-| cherry-008 | ဂဏန်း 0–9 အလိုက် ဇယား | 2 | Yes | 10×6 | Present | Not mapped | Not mapped | Editorial/table introduction; see audit; Engine/time parity pending |
-| cherry-009 | ပါဝါထဲမှ (16 - 94 - 83) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-010 | ပါဝါထဲမှ (50 - 27) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-011 | ညီအစ်ကိုထဲမှ (12 - 65 - 32) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-012 | ညီအစ်ကိုထဲမှ (34 - 45 - 67 - 78 - 89) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-013 | နက္ခတ်ထဲမှ (35 - 81) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-014 | အပူးအလိုက် | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-015 | ညီအစ်ကိုအလိုက် | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-016 | နက္ခတ်အလိုက် | 3 | No | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-017 | ၉ ဘရိတ် နှင့် ၇ ဘရိတ် အလိုက် | 3 | Yes | — | Present | Not mapped | Present | Text found in original section; Engine/time parity pending |
-| cherry-018 | နောက်ဆက်တွဲ အလိုက်ဂဏန်းများ | 3 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-019 | ၆ ကွက် ဆတိုးအုပ်စုမူ | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-020 | အပတ်စဉ် အထွက်အများဆုံး ဂဏန်းများ | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-021 | အပူး 00–99 အပြီးခွေနှင့် မွေးဂဏန်းဇယား | 4 | No | 10×3 | Two projections | Not mapped | Present | Editorial/table introduction; see audit; Engine/time parity pending |
-| cherry-022 | ခဲထွက်ရက် အလယ်ရက်နေ့တွင် အပူးဆင်းခဲ့လျှင် | 4 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
-| cherry-023 | အလယ်အပူးမူ (44 အပူးမူ) | 4 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
+| cherry-008 | ဂဏန်း 0–9 အလိုက် ဇယား | 2 | Yes | 10×6 | Present | Not mapped | Not mapped | Editorial/table introduction; see audit; Mapped branch inspected; see sections 2–4 audit |
+| cherry-009 | ပါဝါထဲမှ (16 - 94 - 83) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-010 | ပါဝါထဲမှ (50 - 27) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-011 | ညီအစ်ကိုထဲမှ (12 - 65 - 32) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-012 | ညီအစ်ကိုထဲမှ (34 - 45 - 67 - 78 - 89) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-013 | နက္ခတ်ထဲမှ (35 - 81) ကျခဲ့ပါက | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-014 | အပူးအလိုက် | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-015 | ညီအစ်ကိုအလိုက် | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-016 | နက္ခတ်အလိုက် | 3 | No | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-017 | ၉ ဘရိတ် နှင့် ၇ ဘရိတ် အလိုက် | 3 | Yes | — | Present | Not mapped | Present | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-018 | နောက်ဆက်တွဲ အလိုက်ဂဏန်းများ | 3 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; No canonical component mapping; see sections 2–4 audit |
+| cherry-019 | ၆ ကွက် ဆတိုးအုပ်စုမူ | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-020 | အပတ်စဉ် အထွက်အများဆုံး ဂဏန်းများ | 3 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
+| cherry-021 | အပူး 00–99 အပြီးခွေနှင့် မွေးဂဏန်းဇယား | 4 | No | 10×3 | Two projections | Not mapped | Present | Editorial/table introduction; see audit; Mapped branch inspected; see sections 2–4 audit |
+| cherry-022 | ခဲထွက်ရက် အလယ်ရက်နေ့တွင် အပူးဆင်းခဲ့လျှင် | 4 | No | — | Not mapped | Not mapped | Not mapped | Text found in original section; No canonical component mapping; see sections 2–4 audit |
+| cherry-023 | အလယ်အပူးမူ (44 အပူးမူ) | 4 | No | — | Present | Not mapped | Not mapped | Text found in original section; Mapped branch inspected; see sections 2–4 audit |
 | cherry-024 | တနင်္လာနေ့ 1 နှစ်လုံး/သုံးလုံး မူ | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
 | cherry-025 | တနင်္လာနေ့တွင် (9) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |
 | cherry-026 | တနင်္လာနေ့တွင် (3) လာပါက | 5 | No | — | Present | Not mapped | Not mapped | Text found in original section; Engine/time parity pending |

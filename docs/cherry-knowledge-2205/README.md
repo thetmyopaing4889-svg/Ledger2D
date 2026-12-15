@@ -54,6 +54,8 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 
 - [Reader wording provenance and first-section audit](rule-wording-audit.md): section-local text check for all 75 original entries, 23 added-source boundary, first seven branch/disposition reviews; full semantics and tests pending.
 
+- [Rule audit sections 2–4](rule-audit-sections-2-4.md): 16 additional branch/disposition reviews, two tables/90 body cells, explicitly unresolved source/implementation differences.
+
 ## Source inventory checkpoint
 All 238 main Kotlin/Java paths now have at least a relevant excerpt reviewed, and 31 shared capture paths have excerpt coverage. This is FIRST-PASS FILE COVERAGE ONLY, not full implementation verification or D1 completion. Remaining work includes body-level and call-site coverage, rule-by-rule 98-entry source parity, Myanmar terminology, resource/manifest/variant/test inventory, cross-chapter conflict review, and owner acceptance. No test newly executed; no runtime library publication or original App changes.
 

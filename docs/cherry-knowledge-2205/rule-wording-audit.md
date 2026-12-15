@@ -44,3 +44,7 @@ Selected existing test evidence: inputs930OnlyActivateForMorning asserts morning
 
 ## Remaining audit
 Section 1: all seven reviewed for textual provenance and mapped branch or descriptive status; complete semantic and test parity still open. Other 91 entries: structural map and text provenance status recorded, but no claim that engine bodies/time scope have been individually verified. Next: other sections, table-cell parity, owner-approved clarifications and added image provenance. No runtime publication or changes to original app.
+
+
+## Follow-up review
+See [sections 2–4 audit](rule-audit-sections-2-4.md) for 16 additional branch/disposition reviews and 90 original table-body cells. Cumulative 23 of 98 entries reviewed at this limited level. The earlier remaining-work statement describes its original checkpoint; full semantic and fixture parity remain open.
