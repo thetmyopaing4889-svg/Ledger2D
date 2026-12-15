@@ -136,6 +136,26 @@ test("request cancel during generation never falls back",async()=>{
  setTimeout(()=>a.abort(),10);
  const e=await events(r);assert.equal(e.at(-1).type,"canceled");assert.equal(f.calls.length,1);
 });
+test("consumer cancellation after text keeps uncertain upstream lease and never falls back",async()=>{
+ let upstreamCanceled=false;
+ const f=await fixture(async()=>new ReadableStream({
+  start(c){c.enqueue(encoder.encode(frame("partial")));},
+  cancel(){upstreamCanceled=true;}
+ }),true,{firstMs:1000,idleMs:1000,deadlineMs:3000});
+ const response=await f.chat();
+ const reader=response.body.getReader();
+ const first=await reader.read();
+ assert.equal(first.done,false);
+ assert.equal(JSON.parse(new TextDecoder().decode(first.value).slice(6)).type,"text_delta");
+ await reader.cancel();
+ assert.deepEqual(f.calls,["cloudflare"]);
+ assert.ok(f.state().lease,"consumer disconnect must retain an uncertain upstream lease");
+ assert.equal(f.state().attempts.length,1);
+ assert.equal((await f.chat(consent,{...base,requestId:"request_test_0002"})).status,409);
+ // The stream cancellation is a local signal, not proof the real provider stopped.
+ assert.equal(upstreamCanceled,true);
+});
+
 test("owner revoke blocks next call",async()=>{
  const f=await fixture();assert.equal((await f.send("revoke",{deviceId:f.d.deviceId},f.admin)).status,200);
  assert.equal((await f.chat()).status,401);assert.deepEqual(f.calls,[]);
