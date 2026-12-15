@@ -8,7 +8,7 @@ class ProbeReceiptTest {
     @Test fun preservesRequestProviderModelUsageAndTerminalReceipt() {
         val receipt = ProbeReceipt()
             .accept(ProbeReceiptEvent.RequestCreated("req-123", "task-456"))
-            .accept(ProbeReceiptEvent.Started("groq", "openai/gpt-oss-120b", "req-123", "task-456"))
+            .accept(ProbeReceiptEvent.ProviderSelected("groq", "openai/gpt-oss-120b", "req-123", "task-456"))
             .accept(ProbeReceiptEvent.Usage("actual", 120, 35))
             .accept(ProbeReceiptEvent.Finished("complete", "stop"))
 
