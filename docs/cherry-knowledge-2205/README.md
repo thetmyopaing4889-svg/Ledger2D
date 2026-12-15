@@ -74,3 +74,9 @@ All 238 main Kotlin/Java paths now have at least a relevant excerpt reviewed, an
 ## Planned topics (not yet complete)
 
 App screens and workflows; data model/DAOs/repositories and data retention; entry/parser/import; ledger/settlement/commission/limits; voucher; live/result/history/closures; Analysis/Research/rules/Better Data; backup/restore/settings/security; Myanmar terminology and supported formats. Preserve original Research and all accepted flows. Check verified source and tests before asserting behavior. Ask owner to reconcile conflicts. Runtime tools and access scopes require separate validation; C2 residual acceptance remains open.
+
+## Detailed workflow coverage checkpoint — 2026-12-15
+
+- [Report and commission workflow states](app-workflows.md#detailed-report-and-commission-workflow-states--2026-12-15): active dashboard routes, native scope, selection and result states; retained screen distinction.
+- [Profile, voucher and settlement workflow states](workflow-profile-export.md): profile validation and draft/save boundaries, three distinct export paths, rebate confirmation and recovery boundaries.
+- Seven of nine workflow groups now have dedicated detailed source-derived notes (previous five plus agent/customer/report and voucher/settlement). LIVE/manual result and Analysis/Research/Better Data remain for detailed workflow review. This measures documentation coverage, not full D1 completion, tests, runtime readiness or physical verification.
