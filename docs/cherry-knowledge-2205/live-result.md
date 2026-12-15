@@ -32,3 +32,7 @@ Read assertions cover cutoff selection, conflict/quarantine, source date and tim
 
 ## Open
 Full collector/cache/reducer/reference/coordinator bodies, actual UI and resource paths, all test cases, application visibility races and device/network behavior. No build, provider request, permission, runtime or original app code changed.
+
+
+## Follow-up source study
+See [LIVE cache, coordination and reducers](live-internals.md) for additional selected internal source evidence. Remaining full-body and integration/device validation gaps are not closed.
