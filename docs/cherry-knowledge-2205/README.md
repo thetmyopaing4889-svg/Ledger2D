@@ -103,3 +103,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 ## Final audit checkpoint B3 — 2026-12-15
 
 - [Checkpoint B3](final-audit-checkpoint-b3.md): remaining 60 test-source excerpts; all 241 test paths, 238 main paths and 33 debug paths now have first-pass excerpt coverage. This is not full body-level verification, test execution, D1 completion or publication approval. Next: high-risk body/call-site and resource/manifest parity, owner discrepancies and acceptance.
+
+## Final audit checkpoint C1 — 2026-12-15
+
+- [Checkpoint C1](final-audit-checkpoint-c1.md): deeper financial read/write call-site audit; current versus recorded owner scope, legacy versus batch receipts, saved commission provenance in Agent Report and Agent Digit Totals, settlement invalidation comment and rebate recovery boundaries. Owner reconciliation and further source/test validation remain open. No app edits or new execution.
