@@ -30,3 +30,7 @@ Full first-use legacy inference, complete recovery source parser, UI and all pro
 
 ## Owner workflow cross-reference
 See [App usage workflow map](app-workflows.md) for the exact Settings button label and Idle/Working/Success/Error behavior verified against the baseline Settings and ViewModel. This is guidance only, not an invocation or a test of actual recovery.
+
+
+## Detailed Settings workflow
+See [Settings, historical repair and backup/restore states](workflow-settings-recovery.md) for exact reviewed labels, status messages, owner confirmation and failure boundaries. This is documentary guidance only; no live operation or test execution.

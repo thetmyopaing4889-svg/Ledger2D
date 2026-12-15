@@ -36,3 +36,7 @@ Owner-facing answers should identify the button and scope and explain pending/co
 
 ## Next validation before any agent action
 This workflow map covers feature-level navigation and boundaries, not a complete step-by-step phone manual. Audit exact screen labels, state transitions, cancel/back/empty/error branches and owner-approved Burmese usage. For each proposed later capability, identify a narrow native read/preview interface, required scope, validation, privacy, confirmation and receipt; separate D2–D4 authorization and C2 residual disposition remain required. Keep no arbitrary DB, route execution, privileged setup, or automatic writes. Owner exam should test ambiguous identity, selected vs default scope, pending vs closed vs confirmed zero, history update bootstrap vs later repair, and backup replacement. No runtime publication or test execution in this checkpoint.
+
+
+## Detailed Settings workflow
+See [Settings, historical repair and backup/restore states](workflow-settings-recovery.md) for exact reviewed labels, status messages, owner confirmation and failure boundaries. This is documentary guidance only; no live operation or test execution.
