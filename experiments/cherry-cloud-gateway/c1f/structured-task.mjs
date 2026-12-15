@@ -1,5 +1,5 @@
 import {buildPayload,MODELS,ProtocolError,validateRequest,classifyHttp} from '../protocol.mjs';
-import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from './dev-auto.mjs';
+import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from './task-fixtures.mjs';
 const check=(ok,code='invalid_request')=>{if(!ok)throw new ProtocolError(code);};
 const exact=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const FIXTURES=Object.freeze({
