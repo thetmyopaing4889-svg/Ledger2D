@@ -15,6 +15,12 @@ android {
         versionCode = 5
         versionName = "gate-c2-contextual-knowledge"
     }
+    if (providers.gradleProperty("knowledgeSidecar").orNull == "true") {
+        defaultConfig.applicationId = "com.myanmar.cherry.aicloudprobe.c2.knowledge"
+        defaultConfig.manifestPlaceholders["probeLabel"] = "Cherry AI Knowledge"
+    } else {
+        defaultConfig.manifestPlaceholders["probeLabel"] = "Cherry AI C2 Receipt Probe"
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
