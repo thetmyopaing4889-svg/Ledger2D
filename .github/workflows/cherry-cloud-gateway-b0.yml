@@ -97,7 +97,7 @@ jobs:
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
           apk=experiments/cherry-ai-cloud-probe/app/build/outputs/apk/debug/app-debug.apk
-          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.cherry.aicloudprobe'"
+          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.cherry.aicloudprobe.c2'"
           "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           grep -F "android.permission.INTERNET" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           if grep -E 'WRITE_SECURE_SETTINGS|BIND_ACCESSIBILITY_SERVICE|SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|RECORD_AUDIO|CAMERA' "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"; then exit 1; fi
