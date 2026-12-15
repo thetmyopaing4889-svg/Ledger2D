@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {COMMUNICATION_GUIDE_V12_CANDIDATE as guide} from './communication-guide-v12-candidate.mjs';
-import {COMMUNICATION_GUIDE_V11 as prior} from '../cherry-cloud-gateway/c1c/communication-guide.mjs';
+import {COMMUNICATION_GUIDE_V11 as prior,COMMUNICATION_GUIDE_V12 as integrated} from '../cherry-cloud-gateway/c1c/communication-guide.mjs';
 import {planQualityEnvelope as baseline,buildQualityEnvelopePayloads as baselineBuild} from '../cherry-cloud-gateway/c1c/quality-envelope.mjs';
 import {buildPayload} from '../cherry-cloud-gateway/protocol.mjs';
 import {SecurityGate,LIMITS,reserveEstimateForPayload} from '../cherry-cloud-gateway/security.mjs';
@@ -87,5 +87,13 @@ test('unchanged SecurityGate admits exact candidate payload for both selected pr
   assert.equal(lease.provider,provider);assert.equal(lease.estimatedUnits,p.meta.estimated[provider].units);
   assert.equal(lease.fallbackProvider,null);
   await gate.finish(lease.leaseId,provider,{inputTokens:50,outputTokens:30},'complete');
+ }
+});
+
+test('runtime v1.2 planner matches previously isolated candidate exactly',()=>{
+ assert.equal(integrated,guide);
+ for(const q of prompts)for(const provider of ['cloudflare','groq']){
+  const r=req(q),o={...opts,preferredProvider:provider,allowAlternate:false};
+  assert.deepEqual(outcome(baseline,r,snap(),{...o,communicationRevision:'v1.2'}),outcome(plan,r,snap(),o));
  }
 });

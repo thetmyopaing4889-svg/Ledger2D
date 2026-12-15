@@ -25,7 +25,8 @@ export function devAutoOptions(env){
  if(env.DEV_GATEWAY_ENABLED!=="true"||env.FREE_ACCOUNTS_CONFIRMED!=="true"||
   env.C1G_AUTO_CHAT_ENABLED!=="true")return {};
  const trial=env.CHERRY_COMMUNICATION_V11_ENABLED==="true";
+ const persona=trial&&env.CHERRY_COMMUNICATION_V12_ENABLED==="true";
  return {autoChat:createAutoChatPolicy({resolveEvidence:trial?resolveCommunicationEvidence:resolveSyntheticEvidence,
-  communicationRevision:trial?"v1.1":"legacy"}),
+  communicationRevision:persona?"v1.2":trial?"v1.1":"legacy"}),
   autoTiming:Object.freeze({deadlineMs:110000,firstMs:45000,idleMs:25000})};
 }

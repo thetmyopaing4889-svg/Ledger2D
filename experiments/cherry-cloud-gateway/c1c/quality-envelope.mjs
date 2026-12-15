@@ -4,7 +4,7 @@ import {LIMITS,LEASE_MS,reserveEstimateForPayload} from "../security.mjs";
 import {compileSkillLibrary,routeSkills,assembleSkillText} from "./skill-router.mjs";
 import {selectRecentHistory} from "./prepare-request.mjs";
 import {catalog,files} from "./skill-library.mjs";
-import {COMMUNICATION_GUIDE_V11,COMMUNICATION_REVISIONS} from "./communication-guide.mjs";
+import {COMMUNICATION_GUIDE_V11,COMMUNICATION_GUIDE_V12,COMMUNICATION_REVISIONS} from "./communication-guide.mjs";
 const library=compileSkillLibrary(catalog,files);
 export const QUALITY_ENVELOPE_ID="quality-envelope-v1";
 const contextLimit=Object.freeze({cloudflare:256000,groq:131072});
@@ -65,7 +65,7 @@ function candidate(request,cap,suffix){
 function qualitySuffix(skillIds,communicationRevision="legacy"){
  check(COMMUNICATION_REVISIONS.includes(communicationRevision),"invalid_request");
  const skills=assembleSkillText(library,skillIds);
- const suffix="\n\n"+(communicationRevision==="v1.1"?COMMUNICATION_GUIDE_V11:guide)+(skills.text?"\n\n"+skills.text:"");
+ const suffix="\n\n"+(communicationRevision==="v1.2"?COMMUNICATION_GUIDE_V12:communicationRevision==="v1.1"?COMMUNICATION_GUIDE_V11:guide)+(skills.text?"\n\n"+skills.text:"");
  check(utf8(suffix)<=5000,"invalid_request");
  return suffix;
 }

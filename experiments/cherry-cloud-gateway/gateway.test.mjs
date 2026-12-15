@@ -11,7 +11,7 @@ import {createQualityBridge} from "./c1c/quality-bridge.mjs";
 import {createRoleAwarePreparer} from "./c1f/role-preparer.mjs";
 import {createAutoChatPolicy} from "./c1f/auto-chat.mjs";
 import {devAutoOptions,SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from "./c1f/dev-auto.mjs";
-import {COMMUNICATION_GUIDE_V11} from "./c1c/communication-guide.mjs";
+import {COMMUNICATION_GUIDE_V11,COMMUNICATION_GUIDE_V12} from "./c1c/communication-guide.mjs";
 import {createValidatedTaskEvidence} from "./c1e/role-router.mjs";
 const base={version:1,requestId:"request_test_0001",taskId:"task_test_0000001",messages:[{role:"user",content:"ချယ်ရီ"}],maxTokens:512,effort:"simple"};
 const encoder=new TextEncoder();
@@ -1126,5 +1126,50 @@ test("Dev v1.1 flag off keeps baseline; v1 diagnostics remain unchanged even wit
 test("client cannot inject communication revision into v2 request",async()=>{
  const f=await fixture(undefined,true,{...devAutoOptions({...devEnabled,CHERRY_COMMUNICATION_V11_ENABLED:"true"}),readCloudflareUsage:async()=>({neurons:12})});
  const r=await f.chat(consent,{...autoInput(),communicationRevision:"v1.1"});
+ assert.equal(r.status,400);assert.deepEqual(f.calls,[]);
+});
+
+test("Dev v1.2 feminine guide uses one selected provider and preserves exact task routing, consent and reservation",async()=>{
+ const flag={...devEnabled,CHERRY_COMMUNICATION_V11_ENABLED:"true",CHERRY_COMMUNICATION_V12_ENABLED:"true"};
+ for(const [q,allowed,want] of [
+  ["မင်္ဂလာပါ ချယ်ရီ",false,"cloudflare"],
+  [SYNTHETIC_TASK_PROMPT,true,"groq"],
+  [SYNTHETIC_KNOWLEDGE_PROMPT,true,"groq"],
+  [SYNTHETIC_KNOWLEDGE_PROMPT,false,"cloudflare"],
+  [SYNTHETIC_KNOWLEDGE_PROMPT.replace("A=pending","A=missing"),true,"cloudflare"]
+ ]){
+  let dispatched;const f=await fixture(async(provider,payload)=>{dispatched={provider,payload};return ok();},true,
+   {...devAutoOptions(flag),readCloudflareUsage:async()=>({neurons:12})});
+  const response=await f.chat({...consent,groq:allowed},autoInput(q));
+  assert.equal(response.status,200);
+  assert.equal((await events(response)).at(-1).status,"complete");
+  assert.deepEqual(f.calls,[want],q);
+  assert.equal(dispatched.provider,want);
+  assert.equal(f.state().attempts[0].units,reserveEstimateForPayload(want,dispatched.payload,dispatched.payload.max_completion_tokens).units);
+  assert.equal(dispatched.payload.messages[0].content.split(COMMUNICATION_GUIDE_V12).length,2);
+  assert.ok(!dispatched.payload.messages[0].content.includes(COMMUNICATION_GUIDE_V11));
+  assert.equal(dispatched.payload.messages.at(-1).content,q);
+  assert.ok(dispatched.payload.max_completion_tokens>=2048&&dispatched.payload.max_completion_tokens<=4096);
+ }
+});
+test("v1.2 requires existing v1.1 flag and all Dev guards; v1.1 and diagnostics remain intact",async()=>{
+ const flags={...devEnabled,CHERRY_COMMUNICATION_V11_ENABLED:"true",CHERRY_COMMUNICATION_V12_ENABLED:"true"};
+ for(const flag of Object.keys(devEnabled))assert.deepEqual(devAutoOptions({...flags,[flag]:"false"}),{});
+ for(const [env,input,expected] of [
+  [{...flags,CHERRY_COMMUNICATION_V12_ENABLED:"false"},autoInput(),COMMUNICATION_GUIDE_V11],
+  [{...flags,CHERRY_COMMUNICATION_V11_ENABLED:"false"},autoInput(),null],
+  [flags,base,null]
+ ]){
+  let dispatched;const f=await fixture(async(p,x)=>{dispatched=x;return ok();},true,
+   {...devAutoOptions(env),readCloudflareUsage:async()=>({neurons:12})});
+  assert.equal((await events(await f.chat(consent,input))).at(-1).status,"complete");
+  assert.deepEqual(f.calls,["cloudflare"]);
+  assert.ok(!dispatched.messages[0].content.includes(COMMUNICATION_GUIDE_V12));
+  assert.equal(dispatched.messages[0].content.includes(COMMUNICATION_GUIDE_V11),expected!==null);
+ }
+});
+test("client cannot choose v1.2 or inject a communication revision",async()=>{
+ const f=await fixture(undefined,true,{...devAutoOptions({...devEnabled,CHERRY_COMMUNICATION_V11_ENABLED:"true",CHERRY_COMMUNICATION_V12_ENABLED:"true"}),readCloudflareUsage:async()=>({neurons:12})});
+ const r=await f.chat(consent,{...autoInput(),communicationRevision:"v1.2"});
  assert.equal(r.status,400);assert.deepEqual(f.calls,[]);
 });
