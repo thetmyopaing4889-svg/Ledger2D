@@ -221,7 +221,7 @@ class CloudProbeActivity : Activity() {
                                 ProbeReceiptEvent.RequestCreated(event.requestId, event.taskId)
                             )
                             is ChatEvent.Started -> requestReceipt.accept(
-                                ProbeReceiptEvent.Started(event.provider, event.model)
+                                ProbeReceiptEvent.Started(event.provider, event.model, event.requestId, event.taskId)
                             )
                             is ChatEvent.Usage -> requestReceipt.accept(
                                 ProbeReceiptEvent.Usage(event.status, event.inputTokens, event.outputTokens)
