@@ -1,0 +1,54 @@
+{
+  "schema": "d1-input-pins-v1",
+  "build": 2205,
+  "productCommit": "4d17d85097f3f14f0f2f368e1b1e9076797b3255",
+  "knowledge": {
+    "commit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+    "path": "docs/cherry-knowledge-2205/",
+    "indexedFiles": 53,
+    "indexPath": "experiments/cherry-knowledge-d2a/review-index.json",
+    "indexBlob": "266aab909d735b6a196409b4609f60f833320167",
+    "runtime": "not-approved",
+    "egress": "denied"
+  },
+  "coreInstructions": {
+    "path": "docs/cherry-ai-core-instructions-v1.md",
+    "blob": "de93ec31848cf2a4cab71be74e70ffc577ea28d4",
+    "version": "1.0-draft",
+    "status": "specification-only-not-active",
+    "toolAuthority": false
+  },
+  "skills": [
+    {
+      "name": "response-reasoning",
+      "path": "experiments/cherry-cloud-gateway/c1b/skills/response-reasoning/SKILL.md",
+      "blob": "5af025002a57b6248274b62c4e85b1f0cd9318d8",
+      "version": "0.1.2",
+      "stage": "c1b-synthetic-draft",
+      "toolAuthority": false
+    },
+    {
+      "name": "context-resolution",
+      "path": "experiments/cherry-cloud-gateway/c1b/skills/context-resolution/SKILL.md",
+      "blob": "e7a1f54e19f317e10ea0d5d3b15e57dbb3d2beb8",
+      "version": "0.1.2",
+      "stage": "c1b-synthetic-draft",
+      "toolAuthority": false
+    },
+    {
+      "name": "verified-results",
+      "path": "experiments/cherry-cloud-gateway/c1b/skills/verified-results/SKILL.md",
+      "blob": "9ac249abcedbfff3966861ab6cc9779df7f76449",
+      "version": "0.1.2",
+      "stage": "c1b-synthetic-draft",
+      "toolAuthority": false
+    }
+  ],
+  "integration": {
+    "promptAssembly": "not-implemented-here",
+    "runtimeActivation": false,
+    "sourceDistribution": false,
+    "providerEgress": false,
+    "personalProfileValuesIncluded": false
+  }
+}

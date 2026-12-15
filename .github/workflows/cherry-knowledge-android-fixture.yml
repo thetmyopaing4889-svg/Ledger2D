@@ -20,6 +20,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Verify existing D1 knowledge, core instruction and skills remain pinned
+        run: node experiments/cherry-knowledge-android/check-d1-input-pins.mjs
       - name: Isolated library compile, test, lint and package
         run: |
           chmod +x gradlew
