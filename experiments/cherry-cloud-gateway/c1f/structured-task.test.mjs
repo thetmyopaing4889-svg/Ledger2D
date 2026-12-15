@@ -92,7 +92,7 @@ test('quality planner preserves v1.2 guide and required task skills in exact str
  assert.ok(plan.payloads.groq.messages[0].content.includes(COMMUNICATION_GUIDE_V12));
  assert.ok(plan.payloads.cloudflare.messages[0].content.includes(COMMUNICATION_GUIDE_V12));
  assert.equal(plan.payloads.groq.stream,false);assert.equal(plan.payloads.cloudflare.stream,true);
- assert.deepEqual(plan.payloads.groq.response_format.json_schema.required,['actualTotal','reportedTotal','difference']);
+ assert.deepEqual(plan.payloads.groq.response_format.json_schema.schema.required,['actualTotal','reportedTotal','difference']);
  assert.ok(plan.meta.estimated.groq.units>0);
 });
 test('quality planner refuses the 2048 floor when exact v1.2 plus skills cannot fit the current Groq minute cap',async()=>{
