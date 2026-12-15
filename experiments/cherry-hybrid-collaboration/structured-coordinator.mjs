@@ -1,5 +1,5 @@
-// Offline synthetic-only structured coordinator. Injected fixture HTTP + mock SSE only.
-// No gateway route, live credentials, production timeout change or durable ledger.
+// Exact synthetic structured coordinator. Shared by isolated tests and the
+// separately guarded Dev route; runtime injects private transport and receipt hooks.
 import {MODELS,ProtocolError,normalizeStream,validateRequest} from '../cherry-cloud-gateway/protocol.mjs';
 import {planStructuredTaskEnvelope} from '../cherry-cloud-gateway/c1c/quality-envelope.mjs';
 import {LEASE_MS,reserveEstimateForPayload} from '../cherry-cloud-gateway/security.mjs';
@@ -13,7 +13,7 @@ const timing=remainingMs=>({remainingMs,firstMs:45000,idleMs:25000,leaseMs:LEASE
 function createCoordinator({gate,deviceId,credential,clock,readConsent,readAnalytics,openFixture,fetchFixture,
  diagnosticFloor=false,timingPolicy='single-window',runtime=null}){
  check(gate&&typeof clock==='function'&&typeof readConsent==='function'&&typeof readAnalytics==='function'&&typeof openFixture==='function'&&typeof fetchFixture==='function'&&typeof diagnosticFloor==='boolean','invalid_request');
- const ledger=createOfflineTaskLedger({clock,timingPolicy,maxTasks:1});
+ const ledger=createOfflineTaskLedger({clock,timingPolicy,maxTasks:1,snapshotMaxAgeMs:runtime?1000:0});
  let used=false,last=-1,claimId=null;
  const now=()=>{const n=clock();check(Number.isSafeInteger(n)&&n>=0&&n>=last,'invalid_clock');last=n;return n;};
  const allowed=(provider,signal,deadline)=>{
@@ -123,7 +123,7 @@ function createCoordinator({gate,deviceId,credential,clock,readConsent,readAnaly
     if(runtime)claimId=await runtime.claim(r,start.task.fixture,explanationRequestId);
     const s=await gate.admissionSnapshot(deviceId,credential);
     const p=planStructuredTaskEnvelope(r,s,{minimumCompletionTokens:diagnosticFloor?512:2048,timing:timing(start.task.taskDeadline-now()),
-     requestConsent:readConsent('groq')===true,communicationRevision:'v1.2',signal});
+     requestConsent:readConsent('groq')===true,communicationRevision:'v1.2',projectStructuredReasoning:runtime!==null,signal});
     check(p.meta.preferredProvider==='groq','provider_mismatch');
     const a=await stage({name:'task',provider:'groq',request:p.request,payloads:p.payloads,deadline:start.task.taskDeadline,signal,receipts,structuredPlan:p});
     if(!a.terminal)return response('task_unverified',a.reason);
@@ -148,10 +148,10 @@ function createCoordinator({gate,deviceId,credential,clock,readConsent,readAnaly
  });
 }
 
-// Preserve the isolated regression interface. Runtime callers cannot select the
-// diagnostic floor or staged timing candidate through the separate factory.
+// Preserve the isolated regression interface. Runtime uses the owner-approved
+// independent stage windows only for material, consented explanations.
 export function createStructuredSyntheticCoordinator(options){return createCoordinator({...options,runtime:null});}
 export function createStructuredRuntimeCoordinator(options,runtime){
  check(runtime&&typeof runtime.authorization==='string'&&['claim','markDispatch','save','openStream'].every(k=>typeof runtime[k]==='function'),'invalid_request');
- return createCoordinator({...options,openFixture:()=>{throw new ProtocolError('disabled');},diagnosticFloor:false,timingPolicy:'single-window',runtime});
+ return createCoordinator({...options,openFixture:()=>{throw new ProtocolError('disabled');},diagnosticFloor:false,timingPolicy:'staged-candidate',runtime});
 }
