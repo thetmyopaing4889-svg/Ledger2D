@@ -47,7 +47,8 @@ test('staged candidate two independent atomic reservations after a 40s task, sam
  assert.equal(f.state().attempts.length,2);
 });
 test('busy first lease denies second stage even if mock typed terminal supplied',async()=>{
- const f=await fixture();await f.begin();f.record();await f.fresh();
+ const f=await fixture();await f.fresh();await f.begin();f.record();
+ await assert.rejects(()=>f.fresh(),{code:'busy'});
  const p=await f.plan();assert.equal(p.reason,'busy');assert.deepEqual(p.task.result.facts,facts);
  assert.equal(f.state().attempts.length,1);
 });
