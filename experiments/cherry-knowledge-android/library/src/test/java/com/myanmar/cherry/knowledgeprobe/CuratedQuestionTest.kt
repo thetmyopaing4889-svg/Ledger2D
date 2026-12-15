@@ -10,7 +10,7 @@ class CuratedQuestionTest {
     private val all=setOf("home-summary-states","theme-language","session-terms","control-dimensions","label-catalog-boundary","device-calendar")
     private fun task(scope:Set<String> = all,destination:Destination=Destination.LOCAL)=
         CuratedReview.open(2205,CuratedReview.PRODUCT,CuratedReview.KNOWLEDGE) {
-            ByteArrayInputStream(root.resolve(it).readBytes())
+            ByteArrayInputStream(localReviewAsset(it).readBytes())
         }.task(destination,scope)
     private fun candidate(kind:FixtureKind,query:String,id:String){
         val r=task().question(kind,query)

@@ -55,5 +55,5 @@ const candidateLines=index.candidates.map(x=>'        LocalKnowledgeLibrary.Cand
 const lines=body(catalogPath).split('\n');
 assert.deepEqual(lines.filter(x=>x.startsWith('        LocalKnowledgeLibrary.Document(')).map(x=>x.replace(/,$/,'')),documentLines);
 assert.deepEqual(lines.filter(x=>x.startsWith('        LocalKnowledgeLibrary.Candidate(')).map(x=>x.replace(/,$/,'')),candidateLines);
-assert.equal(readable.size,6);
-console.log('SharedLocalCatalog documents=53 candidates=27 localBodies=6 egress=denied');
+assert.equal(readable.size,22);
+console.log('SharedLocalCatalog documents=53 candidates=27 localBodies=22 egress=denied');

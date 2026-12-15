@@ -38,16 +38,19 @@ jobs:
               pins=json.loads((root.parent/'curated-review-pins.json').read_text())
               prior=json.loads(pathlib.Path('experiments/cherry-knowledge-d2a/review-bundle-anchor.json').read_text())
               byid={p['id']:p for p in prior['entries']}
-              assert pins['build']==2205 and len(pins['entries'])==6
+              assert pins['build']==2205 and len(pins['entries'])==22
               assert {n for n in z.namelist() if n.startswith('assets/') and not n.endswith('/')}=={'assets/d2a-fixture/'+n for n in expected}|{'assets/d2a-curated/'+p['id']+'.txt' for p in pins['entries']}
               for p in pins['entries']:
                   n=p['id']+'.txt'
                   b=z.read('assets/d2a-curated/'+n)
                   assert len(b)==p['bytes']==byid[p['id']]['bytes']
                   assert hashlib.sha256(b).hexdigest()==p['sha256']==byid[p['id']]['sha256']
-                  assert b==(root/'src/main/assets/d2a-curated'/n).read_bytes()
+                  local=root/'src/main/assets/d2a-curated'/n
+                  generated=root/'build/generated/cherryKnowledgeAssets/d2a-curated'/n
+                  assert local.is_file()!=generated.is_file()
+                  assert b==(local if local.is_file() else generated).read_bytes()
                   assert p['runtime']=='not-approved' and p['egress']=='denied'
-              print('CuratedReview assets=6/6 excerptBytes='+str(sum(p['bytes'] for p in pins['entries']))+' egress=denied')
+              print('CuratedReview assets=22/22 excerptBytes='+str(sum(p['bytes'] for p in pins['entries']))+' egress=denied')
               for n,h in expected.items():
                   b=z.read('assets/d2a-fixture/'+n)
                   assert hashlib.sha256(b).hexdigest()==h
@@ -57,6 +60,6 @@ jobs:
               assert 'classes.jar' in z.namelist()
           suites=[ET.parse(p).getroot() for p in glob.glob(str(root/'build/test-results/testDebugUnitTest/TEST-*.xml'))]
           counts={k:sum(int(s.get(k,0)) for s in suites) for k in ['tests','failures','errors','skipped']}
-          assert counts=={'tests':71,'failures':0,'errors':0,'skipped':0},counts
+          assert counts=={'tests':74,'failures':0,'errors':0,'skipped':0},counts
           print('AndroidFixture',counts,'assets=3/3 noPermissions=true aarBytes='+str(aar[0].stat().st_size))
           PY

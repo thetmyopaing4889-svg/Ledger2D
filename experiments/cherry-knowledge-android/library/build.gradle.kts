@@ -14,3 +14,16 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 dependencies { testImplementation("junit:junit:4.13.2") }
+
+// No network or source mutation; generate the already pinned local review excerpts.
+val generatedKnowledgeAssets = layout.buildDirectory.dir("generated/cherryKnowledgeAssets")
+val generateLocalKnowledgeAssets = tasks.register<Exec>("generateLocalKnowledgeAssets") {
+    workingDir(rootProject.projectDir)
+    commandLine("node", "generate-local-review-assets.mjs")
+    outputs.dir(generatedKnowledgeAssets)
+    outputs.upToDateWhen { false }
+}
+android.sourceSets.getByName("main").assets.srcDir(generatedKnowledgeAssets)
+tasks.matching { it.name == "preBuild" || it.name == "testDebugUnitTest" }.configureEach {
+    dependsOn(generateLocalKnowledgeAssets)
+}

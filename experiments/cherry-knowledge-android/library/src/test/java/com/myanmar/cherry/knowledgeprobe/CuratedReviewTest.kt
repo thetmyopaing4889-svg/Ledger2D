@@ -9,7 +9,7 @@ class CuratedReviewTest {
     private val ids=setOf("home-summary-states","theme-language","session-terms","control-dimensions","label-catalog-boundary","device-calendar")
     private fun open(replace:Map<String,ByteArray> = emptyMap(),build:Int=2205)=
         CuratedReview.open(build,CuratedReview.PRODUCT,CuratedReview.KNOWLEDGE) {
-            ByteArrayInputStream(replace[it]?:root.resolve(it).readBytes())
+            ByteArrayInputStream(replace[it]?:localReviewAsset(it).readBytes())
         }
     private fun task()=open().task(Destination.LOCAL,ids)
     private fun reject(block:()->Unit){try{block();fail("expected rejection")}catch(_:IllegalArgumentException){}}
