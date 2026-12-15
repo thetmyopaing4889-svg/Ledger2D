@@ -130,6 +130,103 @@ class GatewayApi(
         }
     }
 
+    /** One explicitly consented v25 collaboration fixture; never arbitrary app data. */
+    fun testStructuredCollaboration(
+        endpoint: String,
+        paired: PairedDevice,
+        onConnection: (HttpURLConnection?) -> Unit
+    ): String {
+        val requestId = java.util.UUID.randomUUID().toString()
+        val taskId = java.util.UUID.randomUUID().toString()
+        val connection = open(paired.requireOrigin(endpoint), "/v1/structured-task")
+        try {
+            onConnection(connection)
+            connection.readTimeout = 235_000 // separate from ordinary chat
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Cache-Control", "no-store")
+            connection.setRequestProperty("Authorization", "Bearer ${paired.credentials.credential}")
+            connection.setRequestProperty("X-Cherry-Device", paired.credentials.deviceId)
+            // Existing v1 envelope ceiling; gateway still performs adaptive admission.
+            val body = chatBody("ဒီစာရင်းကို စစ်ပေးပါ။ Synthetic: A=pending, B=0. Explain.",
+                true, QualityProfile.ANALYSIS, requestId, taskId)
+            writeJson(connection, body)
+            val httpStatus = connection.responseCode
+            if (httpStatus !in 200..299) throw failure(httpStatus, readResponseBody(connection, httpStatus))
+            if (!connection.contentType.orEmpty().substringBefore(';').trim().equals("application/json", true))
+                throw IOException("unexpected_content_type")
+            val response = connection.inputStream.use { input ->
+                val bytes = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(4096)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    if (n == 0 || n > 65536 - bytes.size()) throw IOException("gateway_body_too_large")
+                    bytes.write(chunk, 0, n)
+                }
+                JSONObject(bytes.toString("UTF-8"))
+            }
+            return renderStructuredReceipt(response, requestId, taskId)
+        } finally {
+            connection.disconnect()
+            onConnection(null)
+        }
+    }
+
+    private fun renderStructuredReceipt(value: JSONObject, requestId: String, taskId: String): String {
+        val status = value.getString("status")
+        require(status in setOf("task_unverified", "direct_verified_result", "verified_result_with_explanation"))
+        require(value.has("explanationAuthoritative") && !value.getBoolean("explanationAuthoritative"))
+        val stages = value.getJSONArray("receipts")
+        require(stages.length() <= 2)
+        val verified = status != "task_unverified"
+        val explained = status == "verified_result_with_explanation"
+        require(!verified || stages.length() >= 1)
+        require(!explained || stages.length() == 2)
+        val lines = mutableListOf("Structured v25 route (synthetic only)", "Status: $status",
+            "Request: $requestId", "Task: $taskId")
+        if (!value.isNull("reason")) lines.add("Reason: ${value.getString("reason")}")
+        for (i in 0 until stages.length()) {
+            val stage = stages.getJSONObject(i)
+            val expectedProvider = if (i == 0) "groq" else "cloudflare"
+            val expectedModel = if (i == 0) "openai/gpt-oss-120b" else "@cf/google/gemma-4-26b-a4b-it"
+            val id = stage.getString("requestId")
+            require(stage.getString("taskId") == taskId && stage.getString("provider") == expectedProvider &&
+                stage.getString("model") == expectedModel)
+            require(if (i == 0) id == requestId else id != requestId && id.matches(Regex("[A-Za-z0-9_-]{16,80}")))
+            val terminal = stage.getString("status")
+            require(terminal in setOf("complete", "incomplete", "unknown_terminal", "not_opened"))
+            if ((i == 0 && verified) || (i == 1 && explained)) require(terminal == "complete")
+            lines.add("$expectedProvider / $expectedModel: $terminal")
+            stage.optJSONObject("providerTokens")?.let { usage ->
+                val inTokens = usage.getInt("inputTokens")
+                val outTokens = usage.getInt("outputTokens")
+                require(inTokens >= 0 && outTokens >= 0)
+                lines.add("Provider-reported tokens: $inTokens input / $outTokens output")
+            }
+            lines.add("Stage request: $id")
+        }
+        if (verified) {
+            val result = value.getJSONObject("result")
+            val facts = result.getJSONObject("facts")
+            require(facts.length() == 2 && facts.getString("aStatus") == "pending" && facts.get("bValue") is Number &&
+                (facts.get("bValue") as Number).toDouble() == 0.0)
+            val provenance = result.getJSONObject("provenance")
+            require(provenance.getString("fixture") == "pendingZero" && provenance.getString("provider") == "groq" &&
+                provenance.getString("requestId") == requestId)
+            lines.add("Verified facts: A=pending; B=0")
+        } else require(value.isNull("result"))
+        if (explained) {
+            val explanation = value.getString("explanationText")
+            require(explanation.isNotBlank())
+            lines.add("Gemma explanation (not authoritative):\n$explanation")
+        } else require(value.isNull("explanationText"))
+        lines.add("Provider-billed quota: not reported. No automatic retry.")
+        return lines.joinToString("\n")
+    }
+
     private fun chatBody(prompt: String, allowGroq: Boolean, quality: QualityProfile, requestId: String, taskId: String): JSONObject {
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
         val request = JSONObject()
