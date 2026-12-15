@@ -29,6 +29,7 @@ class CloudProbeActivity : Activity() {
     private lateinit var allowGroq: CheckBox
     private lateinit var quality: Spinner
     private lateinit var status: TextView
+    private lateinit var receipt: TextView
     private lateinit var output: TextView
     private lateinit var pairButton: Button
     private lateinit var sendButton: Button
@@ -102,6 +103,14 @@ class CloudProbeActivity : Activity() {
         cancelButton = button("Cancel request") { cancelRequest() }.apply { isEnabled = false }
         clearButton = button("Clear paired device") { clearDevice() }
         status = TextView(this).apply { text = "Not connected."; textSize = 14f; setPadding(0, 16, 0, 8); column.addView(this) }
+        label("Last request receipt (synthetic only)")
+        receipt = TextView(this).apply {
+            text = "No request receipt yet."
+            textSize = 13f
+            setTextIsSelectable(true)
+            setPadding(0, 8, 0, 16)
+            column.addView(this)
+        }
         output = TextView(this).apply { textSize = 16f; setTextIsSelectable(true); column.addView(this) }
         try {
             credentialStore.load()?.let {
@@ -191,9 +200,11 @@ class CloudProbeActivity : Activity() {
         val selectedQuality = QualityProfile.entries[quality.selectedItemPosition]
         canceled.set(false)
         output.text = ""
+        receipt.text = "Preparing request receipt..."
         setBusy(true)
         status.text = "Connecting to Cloudflare..."
         worker.execute {
+            var requestReceipt = ProbeReceipt()
             try {
                 api.streamSyntheticChat(
                     base, paired, text, groqConsent, selectedQuality,
@@ -205,14 +216,31 @@ class CloudProbeActivity : Activity() {
                     }
                     },
                     onEvent = { event ->
+                        requestReceipt = when (event) {
+                            is ChatEvent.RequestCreated -> requestReceipt.accept(
+                                ProbeReceiptEvent.RequestCreated(event.requestId, event.taskId)
+                            )
+                            is ChatEvent.Started -> requestReceipt.accept(
+                                ProbeReceiptEvent.Started(event.provider, event.model)
+                            )
+                            is ChatEvent.Usage -> requestReceipt.accept(
+                                ProbeReceiptEvent.Usage(event.status, event.inputTokens, event.outputTokens)
+                            )
+                            is ChatEvent.Finished -> requestReceipt.accept(
+                                ProbeReceiptEvent.Finished(event.status, event.reason)
+                            )
+                            is ChatEvent.Failed -> requestReceipt.accept(
+                                ProbeReceiptEvent.Failed(event.code, event.partial)
+                            )
+                            ChatEvent.Canceled -> requestReceipt.accept(ProbeReceiptEvent.Canceled)
+                            is ChatEvent.Text -> requestReceipt
+                        }
+                        val snapshot = requestReceipt.render()
                         when (event) {
-                            is ChatEvent.Started -> runOnUiThread { status.text = "Connected: ${event.provider}" }
+                            is ChatEvent.RequestCreated -> runOnUiThread { status.text = "Request created; connecting..." }
+                            is ChatEvent.Started -> runOnUiThread { status.text = "Connected: ${event.provider} / ${event.model}" }
                             is ChatEvent.Text -> runOnUiThread { output.append(event.value) }
-                            is ChatEvent.Usage -> runOnUiThread {
-                                status.text = if (event.status == "actual") {
-                                    "Usage: ${event.inputTokens} input / ${event.outputTokens} output tokens"
-                                } else "Response received; provider usage unavailable."
-                            }
+                            is ChatEvent.Usage -> Unit
                             is ChatEvent.Finished -> runOnUiThread {
                                 status.text = if (event.status == "complete") "Completed." else "Incomplete: ${event.reason}"
                             }
@@ -221,13 +249,20 @@ class CloudProbeActivity : Activity() {
                                     "Groq cannot fit the requested quality in its minute budget. Choose a smaller profile explicitly or retry with Cloudflare."
                                 else "AI request failed: ${event.code} (partial=${event.partial})"
                             }
-                            ChatEvent.Canceled -> runOnUiThread { status.text = "Request canceled by gateway." }
+                            ChatEvent.Canceled -> runOnUiThread { status.text = "Gateway reported cancellation." }
                         }
+                        runOnUiThread { receipt.text = snapshot }
                     }
                 )
             } catch (e: Exception) {
+                requestReceipt = requestReceipt.markUnknown(
+                    if (canceled.get()) "Local cancellation requested; remote completion was not verified."
+                    else "Transport or client failure; remote completion was not verified."
+                )
+                val snapshot = requestReceipt.render()
                 runOnUiThread {
-                    status.text = if (canceled.get()) "Request canceled locally; remote completion may be unknown." else safeError(e)
+                    status.text = if (canceled.get()) "Canceled locally; remote completion unknown." else safeError(e)
+                    receipt.text = snapshot
                 }
             } finally {
                 activeConnection.set(null)
