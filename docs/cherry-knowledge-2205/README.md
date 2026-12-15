@@ -119,3 +119,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 ## Final audit checkpoint E1 — 2026-12-15
 
 - [Four-layer capability and authorization boundary](final-audit-checkpoint-e1.md): reconciles Master Plan §10 with feature knowledge, separate source/DB read and native execution requirements, navigation side effects, consent/egress, receipt semantics and synthetic acceptance cases. Proposed classifications only, not an implemented allowlist or permission grant. Remaining source/resource/manifest and owner reconciliation plus overall D1/C2 acceptance are open. No new execution.
+
+## Final audit checkpoint F1 — 2026-12-15
+
+- [Source tree, resource provenance and acceptance gates](final-audit-checkpoint-f1.md): independent 512/512 path/blob match, 51-document link target audit (754 baseline, 132 relative, zero missing targets), resource/config inventory of 37 paths with explicit inspection levels, protected tree and remaining blocker register. Anchors, full semantic/fixture parity, binary rendering, owner acceptance and C2 residual remain open. No runtime integration or tests executed.
