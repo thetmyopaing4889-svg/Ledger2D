@@ -9,11 +9,11 @@ android {
     namespace = "com.myanmar.cherry.aicloudprobe"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.myanmar.cherry.aicloudprobe"
+        applicationId = "com.myanmar.cherry.aicloudprobe.c2"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "gate-c2-receipt"
+        versionCode = 4
+        versionName = "gate-c2-receipt-sidecar"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
