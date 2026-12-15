@@ -45,3 +45,15 @@ for(const s of pins.skills){
 }
 assert.deepEqual(pins.integration,{promptAssembly:'not-implemented-here',runtimeActivation:false,sourceDistribution:false,providerEgress:false,personalProfileValuesIncluded:false});
 console.log('D1InputPins core=1/1 skills=3/3 knowledgeFiles=53/53 index=1/1 runtimeActivation=false sourceDistribution=false providerEgress=false');
+
+const catalogPath='experiments/cherry-knowledge-android/library/src/main/java/com/myanmar/cherry/knowledgeprobe/KnowledgeCatalogPins.kt';
+const curated=JSON.parse(body('experiments/cherry-knowledge-android/curated-review-pins.json'));
+const readable=new Set(curated.entries.map(x=>x.id));
+const quote=x=>JSON.stringify(x).replace(/\$/g,'\\$');
+const documentLines=index.inventory.map(x=>'        LocalKnowledgeLibrary.Document('+[quote(x.path),quote(x.blob),x.bytes,quote(x.reviewQueue)].join(', ')+')');
+const candidateLines=index.candidates.map(x=>'        LocalKnowledgeLibrary.Candidate('+[quote(x.id),'LocalKnowledgeLibrary.Kind.'+x.kind.toUpperCase(),quote(x.title),quote(x.path),quote(x.commit),quote(x.blob),x.startLine,x.endLine,quote(x.caveat),readable.has(x.id)].join(', ')+')');
+const lines=body(catalogPath).split('\n');
+assert.deepEqual(lines.filter(x=>x.startsWith('        LocalKnowledgeLibrary.Document(')).map(x=>x.replace(/,$/,'')),documentLines);
+assert.deepEqual(lines.filter(x=>x.startsWith('        LocalKnowledgeLibrary.Candidate(')).map(x=>x.replace(/,$/,'')),candidateLines);
+assert.equal(readable.size,6);
+console.log('SharedLocalCatalog documents=53 candidates=27 localBodies=6 egress=denied');
