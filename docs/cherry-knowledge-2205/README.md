@@ -115,3 +115,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 ## Final audit checkpoint D1 — 2026-12-15
 
 - [Reader terminology and success evidence](final-audit-checkpoint-d1.md): rechecked source discrepancies, raw/offered/version/lifetime evidence and actual ranked shelf call site. First-pass 98/98 dispositions remain limited; owner provenance and semantic parity unresolved. This checkpoint is not overall D1 acceptance. No new tests or runtime action.
+
+## Final audit checkpoint E1 — 2026-12-15
+
+- [Four-layer capability and authorization boundary](final-audit-checkpoint-e1.md): reconciles Master Plan §10 with feature knowledge, separate source/DB read and native execution requirements, navigation side effects, consent/egress, receipt semantics and synthetic acceptance cases. Proposed classifications only, not an implemented allowlist or permission grant. Remaining source/resource/manifest and owner reconciliation plus overall D1/C2 acceptance are open. No new execution.
