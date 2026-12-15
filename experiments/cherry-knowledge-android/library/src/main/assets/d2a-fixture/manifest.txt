@@ -1,0 +1,8 @@
+schema=d2a-android-fixture-v1
+build=2205
+commit=4d17d85097f3f14f0f2f368e1b1e9076797b3255
+variant=synthetic
+knowledgeRevision=fixture-k1
+sourceRevision=fixture-s1
+knowledge=080197140dd2051a25d27fe7440aed4608495239c049a66e0585e42265580e9a
+source=4e72e21a707b31ee026f56d94fa87d124dfeb069c784ad8801cd78e9ac7d510a
