@@ -220,8 +220,8 @@ class CloudProbeActivity : Activity() {
                             is ChatEvent.RequestCreated -> requestReceipt.accept(
                                 ProbeReceiptEvent.RequestCreated(event.requestId, event.taskId)
                             )
-                            is ChatEvent.Started -> requestReceipt.accept(
-                                ProbeReceiptEvent.Started(event.provider, event.model, event.requestId, event.taskId)
+                            is ChatEvent.ProviderSelected -> requestReceipt.accept(
+                                ProbeReceiptEvent.ProviderSelected(event.provider, event.model, event.requestId, event.taskId)
                             )
                             is ChatEvent.Usage -> requestReceipt.accept(
                                 ProbeReceiptEvent.Usage(event.status, event.inputTokens, event.outputTokens)
@@ -238,7 +238,7 @@ class CloudProbeActivity : Activity() {
                         val snapshot = requestReceipt.render()
                         when (event) {
                             is ChatEvent.RequestCreated -> runOnUiThread { status.text = "Request created; connecting..." }
-                            is ChatEvent.Started -> runOnUiThread { status.text = "Connected: ${event.provider} / ${event.model}" }
+                            is ChatEvent.ProviderSelected -> runOnUiThread { status.text = "Gateway route: ${event.provider} / ${event.model}" }
                             is ChatEvent.Text -> runOnUiThread { output.append(event.value) }
                             is ChatEvent.Usage -> Unit
                             is ChatEvent.Finished -> runOnUiThread {
