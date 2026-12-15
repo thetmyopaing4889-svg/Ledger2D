@@ -1105,8 +1105,9 @@ test("Dev v1.1 communication opt-in sends exact common guide to selected provide
   const response=await f.chat({...consent,groq:allowed},autoInput(q));
   assert.equal(response.status,200);
   assert.equal((await events(response)).at(-1).status,"complete");
-  assert.deepEqual(f.calls,[want]);
+  assert.deepEqual(f.calls,[want],q);
   assert.equal(dispatched.provider,want);
+  assert.equal(f.state().attempts[0].units,reserveEstimateForPayload(want,dispatched.payload,dispatched.payload.max_completion_tokens).units);
   assert.ok(dispatched.payload.messages[0].content.includes(COMMUNICATION_GUIDE_V11));
   assert.equal(dispatched.payload.messages[0].content.split(COMMUNICATION_GUIDE_V11).length,2);
   assert.equal(dispatched.payload.messages.at(-1).content,q);

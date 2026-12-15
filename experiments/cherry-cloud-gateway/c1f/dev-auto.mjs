@@ -12,7 +12,7 @@ export function resolveSyntheticEvidence(request){
   byteLength:new TextEncoder().encode(SYNTHETIC_TASK_PROMPT).length});
 }
 // One additional invented knowledge check, enabled only with the Dev communication trial.
-export const SYNTHETIC_KNOWLEDGE_PROMPT="ဒီစာရင်းကို စစ်ပေးပါ။ Synthetic records: A=pending, B=verified zero. Explain why these states differ in Burmese. Do not claim real app data.";
+export const SYNTHETIC_KNOWLEDGE_PROMPT="ဒီစာရင်းကို စစ်ပေးပါ။ Synthetic: A=pending, B=0. Explain.";
 export function resolveCommunicationEvidence(request){
  const existing=resolveSyntheticEvidence(request);
  if(existing)return existing;
