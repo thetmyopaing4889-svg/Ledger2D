@@ -12,8 +12,8 @@ android {
         applicationId = "com.myanmar.cherry.aicloudprobe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "gate-c1-probe"
+        versionCode = 3
+        versionName = "gate-c2-receipt"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
