@@ -107,3 +107,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 ## Final audit checkpoint C1 — 2026-12-15
 
 - [Checkpoint C1](final-audit-checkpoint-c1.md): deeper financial read/write call-site audit; current versus recorded owner scope, legacy versus batch receipts, saved commission provenance in Agent Report and Agent Digit Totals, settlement invalidation comment and rebate recovery boundaries. Owner reconciliation and further source/test validation remain open. No app edits or new execution.
+
+## Final audit checkpoint C2 — 2026-12-15
+
+- [Checkpoint C2](final-audit-checkpoint-c2.md): deeper migration, archive compatibility and inclusion, committed/pending restore recovery, marks and preference persistence, missing-result recovery. Knowledge-audit C2 is distinct from cloud C2 acceptance. No new test run or real restore; source and device validation remain open.
