@@ -69,7 +69,7 @@ class CloudProbeActivity : Activity() {
                 column.addView(this)
             }
 
-        label("Cherry AI • Cloud Probe C1")
+        label("Cherry AI • Cloud Probe C2")
         label("Isolated technical test only. Use synthetic prompts. Do not enter ledger, customer or private data.")
         endpoint = edit("HTTPS Cloud Gateway origin, e.g. https://your-worker.example")
         pairing = edit("One-time device pairing code").apply {
@@ -255,10 +255,14 @@ class CloudProbeActivity : Activity() {
                     }
                 )
             } catch (e: Exception) {
-                requestReceipt = requestReceipt.markUnknown(
-                    if (canceled.get()) "Local cancellation requested; remote completion was not verified."
-                    else "Transport or client failure; remote completion was not verified."
-                )
+                requestReceipt = if (e is GatewayApiException) {
+                    requestReceipt.markRejected(e.code)
+                } else {
+                    requestReceipt.markUnknown(
+                        if (canceled.get()) "Local cancellation requested; remote completion was not verified."
+                        else "Transport or client failure; remote completion was not verified."
+                    )
+                }
                 val snapshot = requestReceipt.render()
                 runOnUiThread {
                     status.text = if (canceled.get()) "Canceled locally; remote completion unknown." else safeError(e)
