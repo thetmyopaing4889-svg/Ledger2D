@@ -1,18 +1,15 @@
 // C1g guarded Dev preparation: one exact synthetic task, no product data/tools.
 import {createAutoChatPolicy} from "./auto-chat.mjs";
 import {createValidatedTaskEvidence} from "../c1e/role-router.mjs";
+import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from "./task-fixtures.mjs";
+export {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from "./task-fixtures.mjs";
 
-export const SYNTHETIC_TASK_PROMPT="ဒီစာရင်းကို စစ်ပေးပါ။ Synthetic records: A=120, B=80, reported total=210. Calculate actual total and identify the difference. Give a brief result.";
 export function resolveSyntheticEvidence(request){
  const messages=request.messages;
  if(messages.length!==1||messages[0].role!=="user"||messages[0].content!==SYNTHETIC_TASK_PROMPT)return null;
- // The entire prompt, including both known synthetic records and expected task,
- // has been matched exactly. No client-supplied descriptor grants task authority.
  return createValidatedTaskEvidence({kind:"validated_records",itemCount:2,
   byteLength:new TextEncoder().encode(SYNTHETIC_TASK_PROMPT).length});
 }
-// One additional invented knowledge check, enabled only with the Dev communication trial.
-export const SYNTHETIC_KNOWLEDGE_PROMPT="ဒီစာရင်းကို စစ်ပေးပါ။ Synthetic: A=pending, B=0. Explain.";
 export function resolveCommunicationEvidence(request){
  const existing=resolveSyntheticEvidence(request);
  if(existing)return existing;

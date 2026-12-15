@@ -29,7 +29,7 @@ export function buildGroqStructuredTaskPayload(requestInput){
  const payload=buildPayload('groq',r);
  payload.stream=false;
  delete payload.stream_options;
- payload.messages[0].content+'\nFor this task result, output only the JSON object matching the required schema. Do not include Markdown, prose, explanations, reasoning traces, or extra fields. Use only the supplied synthetic records.';
+ payload.messages[0].content+='\nFor this task result, output only the JSON object matching the required schema. Do not include Markdown, prose, explanations, reasoning traces, or extra fields. Use only the supplied synthetic records.';
  payload.response_format={type:'json_schema',json_schema:{name:'cherry_task_result_v1',strict:true,schema:structuredClone(FIXTURES[fixture].schema)}};
  return payload;
 }
