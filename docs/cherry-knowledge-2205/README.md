@@ -85,3 +85,8 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 
 - [LIVE, manual result, closure and calendar workflow states](workflow-live-result-calendar.md): navigation and UI states, source/persistence boundaries, manual result form, closure operations, calendar versus Home/winning display discrepancies, current-day versus prior-day repair.
 - Eight of nine detailed workflow groups now have dedicated source-derived notes. Remaining: 2D Analysis / Research / Better Data detailed workflows. This is documentation coverage only; D1 audit, owner review and C2 residual acceptance remain open. No runtime integration or fresh test execution.
+
+## Nine-group detailed workflow checkpoint — 2026-12-15
+
+- [Analysis, Research, Rules and Better Data workflow states](workflow-analysis-research-better-data.md): active screen navigation, real Summary, historical Research, Rules reader, current Better Data Success tab, native Formula UI and evidence boundaries.
+- All nine workflow groups now have first-pass detailed source-derived notes (9/9). This is documentation coverage, not full D1 completion or behavioral validation. Next: cross-chapter consistency and remaining source/test/resource coverage audit, unresolved terminology and owner review. C2 residual disposition remains required before runtime integration. No fresh tests, production changes or AI publication.
