@@ -5,7 +5,6 @@ import {buildPayload,MODELS,ProtocolError} from '../protocol.mjs';
 import {SecurityGate} from '../security.mjs';
 import {groqRateHeaders} from '../gateway.mjs';
 import {openGroqStructuredTask} from '../../cherry-hybrid-collaboration/groq-structured-adapter.mjs';
-import {openGroqStructuredTask} from '../gateway.mjs';
 import {SYNTHETIC_TASK_PROMPT,SYNTHETIC_KNOWLEDGE_PROMPT} from './dev-auto.mjs';
 const T='strict-task-000001',R='strict-request-0001';
 const request=(content=SYNTHETIC_TASK_PROMPT)=>({version:1,taskId:T,requestId:R,effort:'complex',maxTokens:4096,messages:[{role:'user',content}]});
