@@ -1,0 +1,146 @@
+{
+  "schema": "d2a-offline-anchor-v1",
+  "build": 2205,
+  "productCommit": "4d17d85097f3f14f0f2f368e1b1e9076797b3255",
+  "knowledgeCommit": "601b85e74d56ca7a65b93be3b6c4ae8a70487866",
+  "indexCommit": "7c4a8d093ce3974c16678c1345f56d320d03783a",
+  "indexBlob": "266aab909d735b6a196409b4609f60f833320167",
+  "receiptJob": 152421920699,
+  "entries": [
+    {
+      "id": "home-navigation",
+      "bytes": 1645,
+      "sha256": "b1485ea4b52a24a59936014e40cb7803427f22209bde1f8f727328e927c0e34a"
+    },
+    {
+      "id": "home-summary-states",
+      "bytes": 873,
+      "sha256": "8e95cd1efcc09f013f940504e4c5e5ff70a82c3b9724075b02d58d8e7e56d1b4"
+    },
+    {
+      "id": "settings-defaults",
+      "bytes": 826,
+      "sha256": "b5bfb14646933cab4c50ab32fae02d307c0dc0c34c0269a10ba6d79d9b583d9d"
+    },
+    {
+      "id": "history-update-states",
+      "bytes": 3226,
+      "sha256": "132dfe6dd60b7fbef4038a51c05a3b85d587939478ab806cab90c93c2477c9eb"
+    },
+    {
+      "id": "history-initial-later",
+      "bytes": 1290,
+      "sha256": "41d4406b072123122c2c9d5a95852219e171db30ef2db00df3d364db23666c57"
+    },
+    {
+      "id": "theme-language",
+      "bytes": 1627,
+      "sha256": "ea33b0e61ba9abb186706aa545497ed16c1cefa81b5cde64222bcd1b5e71025d"
+    },
+    {
+      "id": "session-terms",
+      "bytes": 694,
+      "sha256": "d4d57a4fc67a3205cecd2ef606199588898a78a077229526fe5c012581f3489c"
+    },
+    {
+      "id": "control-dimensions",
+      "bytes": 358,
+      "sha256": "c14c2f456802141e6087a8c49569e99a803eef08a12f695502443de54fced282"
+    },
+    {
+      "id": "label-catalog-boundary",
+      "bytes": 353,
+      "sha256": "ee4b4bb1f7085878c85bf707314af3beea43f30ec4ea184c4caa5fbe59698167"
+    },
+    {
+      "id": "entry-draft-lifecycle",
+      "bytes": 1664,
+      "sha256": "5adeffa56c203cf5db492a01b5629629739a26cfafce8165061dcb067d6eb55a"
+    },
+    {
+      "id": "entry-import-states",
+      "bytes": 1462,
+      "sha256": "05d446a536c518c578705fe02edb14bc9a41e4858a5bab9c5eb14abfd2e53bd6"
+    },
+    {
+      "id": "commission-provenance",
+      "bytes": 1144,
+      "sha256": "80d34ef74a3a6706ce6c25c1baf8566af8be5fae7a6412038df8da0d66830a80"
+    },
+    {
+      "id": "statement-periods",
+      "bytes": 1245,
+      "sha256": "9debcf086ae803bf947b7a52878df1eebed3d090de2ea42dc9f869f55b266114"
+    },
+    {
+      "id": "statement-perspective",
+      "bytes": 1077,
+      "sha256": "e383f5de8f86ba589286638a1628e7c5038f824ba7661acb8564ec634d428527"
+    },
+    {
+      "id": "voucher-document-types",
+      "bytes": 1973,
+      "sha256": "d1be3717ce5de05b3a8bce6dc8cfeb4e64bf9d4eb1b3907188487dc848f69550"
+    },
+    {
+      "id": "live-display-states",
+      "bytes": 1766,
+      "sha256": "25893256f9978e3e72cd749ca98dbabc8b37f3079f24dce446a82d571885a12c"
+    },
+    {
+      "id": "analysis-summary",
+      "bytes": 1335,
+      "sha256": "6c93e1428ece753130a6fdb3f809e1b289090b58820f636443524df6ad854b49"
+    },
+    {
+      "id": "research-boundary",
+      "bytes": 1336,
+      "sha256": "4e0a63af01d1af36dc09b244c9770f51a493b250eda3920e84dfa2fd135dcf81"
+    },
+    {
+      "id": "feedback-evidence",
+      "bytes": 1578,
+      "sha256": "f34744011de57a08040d53897e0fcb632bc3cb39b43601a32fea3cfd996f2d2b"
+    },
+    {
+      "id": "better-data-tabs",
+      "bytes": 1329,
+      "sha256": "758a62d0a087ca02e6bbda193b6ba55fb6ab0a32ea214c261eec3289b2dfd6f7"
+    },
+    {
+      "id": "better-data-engine-boundary",
+      "bytes": 1133,
+      "sha256": "65bb87068e7532f39df0f42021e44322d90ae98e058b8d4abc110d7de345ccb4"
+    },
+    {
+      "id": "backup-confirmation",
+      "bytes": 545,
+      "sha256": "1e6eb00e328b818526280ea2547b98e3f453a11d92684b3a291d318f0601b500"
+    },
+    {
+      "id": "profile-draft-save",
+      "bytes": 992,
+      "sha256": "436fb0858d5365637e7233994c9052fa8c31dfe9fe73d1deca3098b9425b1230"
+    },
+    {
+      "id": "management-scope",
+      "bytes": 1032,
+      "sha256": "edeb1153e44e84d55e6f0fd68660b034d172c0a08ca23a91b7c9a460f9836d77"
+    },
+    {
+      "id": "device-calendar",
+      "bytes": 211,
+      "sha256": "3416a8cdb5cc777f8d3feb0a4872ce318e12f8715cc71b3914ce92d6d6cf2cfa"
+    },
+    {
+      "id": "external-closure-projection",
+      "bytes": 908,
+      "sha256": "90d3e0ae758b4bd4d7293758917e704a4e809104dddd9fa4355b6d39b4ec6e18"
+    },
+    {
+      "id": "calendar-session-display",
+      "bytes": 736,
+      "sha256": "b2efb9b40bb64116854d986edf507d8973d6c16c06c273c1bf3a239e9f613c6e"
+    }
+  ]
+}
