@@ -80,3 +80,8 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 - [Report and commission workflow states](app-workflows.md#detailed-report-and-commission-workflow-states--2026-12-15): active dashboard routes, native scope, selection and result states; retained screen distinction.
 - [Profile, voucher and settlement workflow states](workflow-profile-export.md): profile validation and draft/save boundaries, three distinct export paths, rebate confirmation and recovery boundaries.
 - Seven of nine workflow groups now have dedicated detailed source-derived notes (previous five plus agent/customer/report and voucher/settlement). LIVE/manual result and Analysis/Research/Better Data remain for detailed workflow review. This measures documentation coverage, not full D1 completion, tests, runtime readiness or physical verification.
+
+## LIVE and result workflow checkpoint — 2026-12-15
+
+- [LIVE, manual result, closure and calendar workflow states](workflow-live-result-calendar.md): navigation and UI states, source/persistence boundaries, manual result form, closure operations, calendar versus Home/winning display discrepancies, current-day versus prior-day repair.
+- Eight of nine detailed workflow groups now have dedicated source-derived notes. Remaining: 2D Analysis / Research / Better Data detailed workflows. This is documentation coverage only; D1 audit, owner review and C2 residual acceptance remain open. No runtime integration or fresh test execution.
