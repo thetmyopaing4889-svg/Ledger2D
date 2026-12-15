@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 238 main source files inspected in relevant excerpts; 127 distinct related test sources reviewed, not executed. 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 238 main source files inspected in relevant excerpts; 153 distinct related test sources reviewed in excerpts, not executed (88 of 241 pending). 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -90,3 +90,8 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 
 - [Analysis, Research, Rules and Better Data workflow states](workflow-analysis-research-better-data.md): active screen navigation, real Summary, historical Research, Rules reader, current Better Data Success tab, native Formula UI and evidence boundaries.
 - All nine workflow groups now have first-pass detailed source-derived notes (9/9). This is documentation coverage, not full D1 completion or behavioral validation. Next: cross-chapter consistency and remaining source/test/resource coverage audit, unresolved terminology and owner review. C2 residual disposition remains required before runtime integration. No fresh tests, production changes or AI publication.
+
+## Final audit checkpoint B1 — 2026-12-15
+
+- [Checkpoint A](final-audit-checkpoint-a.md): corpus integrity and high-risk semantic blockers at the prior 43-file head.
+- [Checkpoint B1](final-audit-checkpoint-b1.md): 26 additional test-source excerpts for finance, result/history and import; 153/241 reviewed, 88 pending; two debug-source entries pending. No test run or publication approval.
