@@ -5,7 +5,7 @@ Status: draft, source-study only; not published to AI runtime. Baseline: 4d17d85
 ## Initial verified coverage
 
 - [Foundation: data model, working context and navigation](foundation.md): limited to observed declarations/routes, not full behavior audit.
-- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 238 main source files inspected in relevant excerpts; 153 distinct related test sources reviewed in excerpts, not executed (88 of 241 pending). 31 shared capture source excerpts, build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
+- [Source inventory](source-inventory.md): 238 main Kotlin/Java files; names alone are not behavioral evidence. 238 main source files inspected in relevant excerpts; 181 distinct related test sources reviewed in excerpts, not executed (60 of 241 pending). 33 debug source excerpts (31 shared capture and 2 isolated SET probe), build configuration and three source manifests inspected. Remaining file bodies, tests, resources and owner-decision cross-checks pending.
 
 - [Database and working-context contracts](database-context.md): all 20 entity types, migration declarations, selected native reads, session distinctions and rate policies; behavior and test-source evidence are scoped, not full verification.
 
@@ -95,3 +95,7 @@ App screens and workflows; data model/DAOs/repositories and data retention; entr
 
 - [Checkpoint A](final-audit-checkpoint-a.md): corpus integrity and high-risk semantic blockers at the prior 43-file head.
 - [Checkpoint B1](final-audit-checkpoint-b1.md): 26 additional test-source excerpts for finance, result/history and import; 153/241 reviewed, 88 pending; two debug-source entries pending. No test run or publication approval.
+
+## Final audit checkpoint B2 — 2026-12-15
+
+- [Checkpoint B2](final-audit-checkpoint-b2.md): 28 additional LIVE, capture, evidence, Research, reader and UI test-source excerpts; 181/241 reviewed, 60 pending. Two additional isolated SET debug sources complete 33/33 debug-path excerpt coverage. No new execution or runtime authorization.
