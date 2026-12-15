@@ -1,6 +1,6 @@
 // B1a: private state/authorization contract. No model invocation or public endpoint.
 import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
-import {buildStructuredTaskPayloads} from "./c1f/structured-task.mjs";
+import {buildStructuredTaskPayloads,isStructuredTaskPlan} from "./c1f/structured-task.mjs";
 export const LEASE_MS=120000;
 const DAY=86400000, MIN=60000, LEASE=LEASE_MS, ANALYTICS_LAG=300000;
 export const FALLBACK_TEST_PROMPT="1250 + 3750 = ? Answer only the number.";
@@ -40,11 +40,10 @@ export function reserveEstimateForPayload(provider,payload,outputCap){
   const units=provider==="cloudflare"?Math.ceil((input*9091+outputCap*27273)/1000000):input+outputCap;
   return {units,inputEstimate:input,outputCap};
 }
-function preparedStructuredEstimates(request,payloads){
-  check(payloads!==null&&typeof payloads==="object"&&!Array.isArray(payloads)&&
-    Object.keys(payloads).length===2&&Object.hasOwn(payloads,"cloudflare")&&Object.hasOwn(payloads,"groq"),"invalid_request");
-  const expected=buildStructuredTaskPayloads(request);
-  check(JSON.stringify(payloads)===JSON.stringify(expected),"invalid_request");
+function preparedStructuredEstimates(request,plan){
+  check(isStructuredTaskPlan(plan)&&JSON.stringify(plan.request)===JSON.stringify(request),"invalid_request");
+  const expected=buildStructuredTaskPayloads(request,plan.basePayloads);
+  check(JSON.stringify(plan.payloads)===JSON.stringify(expected),"invalid_request");
   return {
     cloudflare:reserveEstimateForPayload("cloudflare",expected.cloudflare,request.maxTokens),
     groq:reserveEstimateForPayload("groq",expected.groq,request.maxTokens)
@@ -322,10 +321,10 @@ export class SecurityGate{
   }
   // Server-only structured task admission. Client requests cannot choose this
   // contract; exact fixture payloads are rebuilt and checked before atomic charge.
-  async beginStructuredTask(deviceId,credential,request,secondaryConsent,preparedPayloads){
-    check(typeof secondaryConsent==='boolean'&&preparedPayloads!==null,'invalid_request');
-    const r=validateRequest(request);
-    return this.begin(deviceId,credential,r,secondaryConsent,preparedPayloads,
+  async beginStructuredTask(deviceId,credential,plan,secondaryConsent){
+    check(isStructuredTaskPlan(plan)&&typeof secondaryConsent==='boolean','invalid_request');
+    const r=validateRequest(plan.request);
+    return this.begin(deviceId,credential,r,secondaryConsent,plan,
       {preferredProvider:'groq',allowAlternate:false},false,'groq-structured-task-v1','groq');
   }
   available(s,now,device,provider,units){

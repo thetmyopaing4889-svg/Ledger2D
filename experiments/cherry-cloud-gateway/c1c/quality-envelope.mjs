@@ -5,6 +5,7 @@ import {compileSkillLibrary,routeSkills,assembleSkillText} from "./skill-router.
 import {selectRecentHistory} from "./prepare-request.mjs";
 import {catalog,files} from "./skill-library.mjs";
 import {COMMUNICATION_GUIDE_V11,COMMUNICATION_GUIDE_V12,COMMUNICATION_REVISIONS} from "./communication-guide.mjs";
+import {buildStructuredTaskPayloads,sealStructuredTaskPlan} from "../c1f/structured-task.mjs";
 const library=compileSkillLibrary(catalog,files);
 export const QUALITY_ENVELOPE_ID="quality-envelope-v1";
 const contextLimit=Object.freeze({cloudflare:256000,groq:131072});
@@ -124,6 +125,46 @@ export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionToke
    estimated:chosen.estimates,actualUsage:null,advisory:true})});
 }
 
+// Server-only exact-fixture planner. It applies the same selected skills,
+// communication guide, timing and quota fit as the ordinary quality envelope,
+// then transforms only the Groq task payload to strict non-stream JSON Schema.
+export function planStructuredTaskEnvelope(requestInput,snapshot,{minimumCompletionTokens,timing,requestConsent=false,
+ signal,communicationRevision='v1.2'}={}){
+ const request=validateRequest(requestInput);
+ check(['complex','deep'].includes(request.effort),'budget_insufficient');
+ check(Number.isSafeInteger(minimumCompletionTokens)&&minimumCompletionTokens>=64&&
+  minimumCompletionTokens<=request.maxTokens,'invalid_request');
+ check(typeof requestConsent==='boolean','invalid_request');
+ check(requestConsent,'consent_required');
+ check(!signal?.aborted,'canceled');checkTiming(timing);
+ const s=validateSnapshot(snapshot);
+ check(!s.leaseActive,'busy');
+ check(s.accountAttempts<LIMITS.attemptsDay&&s.deviceAttempts<LIMITS.deviceDay,'quota_exhausted');
+ check(s.diagnosticProvider!=='cloudflare','provider_pinned');
+ if(s.diagnosticProvider==='groq')check(s.secondaryAllowed,'consent_required');
+ const history=selectRecentHistory(request.messages);
+ const route=routeSkills(request.messages.at(-1).content,{recentTurns:history});
+ const suffix=qualitySuffix(route.selectedIds,communicationRevision);
+ let low=minimumCompletionTokens,high=request.maxTokens,best=null;
+ while(low<=high){
+  check(!signal?.aborted,'canceled');
+  const cap=Math.floor((low+high)/2),trial=candidate(request,cap,suffix);
+  const payloads=buildStructuredTaskPayloads(trial.request,trial.payloads);
+  const estimates={
+   cloudflare:reserveEstimateForPayload('cloudflare',payloads.cloudflare,cap),
+   groq:reserveEstimateForPayload('groq',payloads.groq,cap)
+  };
+  if(fits(s,'groq',estimates.groq,true)){best={request:trial.request,basePayloads:trial.payloads,payloads,estimates};low=cap+1;}
+  else high=cap-1;
+ }
+ check(best,'budget_insufficient');check(!signal?.aborted,'canceled');
+ return sealStructuredTaskPlan({request:best.request,basePayloads:best.basePayloads,payloads:best.payloads,
+  meta:Object.freeze({policy:'structured-task-envelope-v1',preferredProvider:'groq',eligibleProviders:Object.freeze(['groq']),
+   providerOrder:Object.freeze(['groq']),requestedProviderPreference:'groq',requestedCeiling:request.maxTokens,
+   grantedCeiling:best.request.maxTokens,minimumCompletionTokens,ceilingReduced:best.request.maxTokens<request.maxTokens,
+   effort:request.effort,skillIds:Object.freeze([...route.selectedIds]),messageCount:request.messages.length,
+   communicationRevision,estimated:Object.freeze(best.estimates),actualUsage:null,advisory:true,allowAlternate:false})});
+}
 export async function prepareQualityEnvelope(request,context,policy){
  check(context&&context.gate&&typeof context.gate.admissionSnapshot==="function","state_unavailable");
  check(!context.signal?.aborted,"canceled");

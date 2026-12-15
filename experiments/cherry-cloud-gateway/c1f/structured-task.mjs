@@ -24,19 +24,50 @@ export function structuredTaskSchema(requestInput){
  const fixture=structuredTaskFixture(requestInput);check(fixture!==null,'unsupported_fixture');
  return structuredClone(FIXTURES[fixture].schema);
 }
-export function buildGroqStructuredTaskPayload(requestInput){
+const structuredTaskPlanBrand=new WeakSet();
+function validateBasePayload(provider,request,payload){
+ const base=buildPayload(provider,request);
+ check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&
+  Object.keys(payload).length===Object.keys(base).length&&Object.keys(payload).every(k=>Object.hasOwn(base,k)),'invalid_request');
+ check(Array.isArray(payload.messages)&&payload.messages.length===base.messages.length&&
+  payload.messages[0]?.role==='system'&&typeof payload.messages[0].content==='string'&&
+  payload.messages[0].content.startsWith(base.messages[0].content)&&
+  new TextEncoder().encode(payload.messages[0].content.slice(base.messages[0].content.length)).length<=5000,'invalid_request');
+ check(JSON.stringify(payload.messages.slice(1))===JSON.stringify(base.messages.slice(1)),'invalid_request');
+ for(const key of Object.keys(base)){if(key==='messages')continue;check(JSON.stringify(payload[key])===JSON.stringify(base[key]),'invalid_request');}
+ return structuredClone(payload);
+}
+function validateBasePayloads(request,input){
+ check(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).length===2&&
+  Object.hasOwn(input,'cloudflare')&&Object.hasOwn(input,'groq'),'invalid_request');
+ return {cloudflare:validateBasePayload('cloudflare',request,input.cloudflare),
+  groq:validateBasePayload('groq',request,input.groq)};
+}
+export function buildGroqStructuredTaskPayload(requestInput,basePayloadInput=null){
  const r=validateRequest(requestInput),fixture=structuredTaskFixture(r);check(fixture!==null,'unsupported_fixture');
- const payload=buildPayload('groq',r);
+ const payload=basePayloadInput===null?buildPayload('groq',r):validateBasePayload('groq',r,basePayloadInput);
  payload.stream=false;
  delete payload.stream_options;
  payload.messages[0].content+='\nFor this task result, output only the JSON object matching the required schema. Do not include Markdown, prose, explanations, reasoning traces, or extra fields. Use only the supplied synthetic records.';
  payload.response_format={type:'json_schema',json_schema:{name:'cherry_task_result_v1',strict:true,schema:structuredClone(FIXTURES[fixture].schema)}};
  return payload;
 }
-export function buildStructuredTaskPayloads(requestInput){
+export function buildStructuredTaskPayloads(requestInput,basePayloadsInput=null){
  const r=validateRequest(requestInput);
- return {cloudflare:buildPayload('cloudflare',r),groq:buildGroqStructuredTaskPayload(r)};
+ const base=basePayloadsInput===null?{cloudflare:buildPayload('cloudflare',r),groq:buildPayload('groq',r)}:
+  validateBasePayloads(r,basePayloadsInput);
+ return {cloudflare:structuredClone(base.cloudflare),groq:buildGroqStructuredTaskPayload(r,base.groq)};
 }
+function deepFreeze(value){
+ if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const child of Object.values(value))deepFreeze(child);Object.freeze(value);}
+ return value;
+}
+export function sealStructuredTaskPlan(input){
+ check(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).length===4&&
+  Object.hasOwn(input,'request')&&Object.hasOwn(input,'basePayloads')&&Object.hasOwn(input,'payloads')&&Object.hasOwn(input,'meta'),'invalid_request');
+ const plan=deepFreeze(structuredClone(input));structuredTaskPlanBrand.add(plan);return plan;
+}
+export function isStructuredTaskPlan(value){return value!==null&&typeof value==='object'&&structuredTaskPlanBrand.has(value);}
 function assertNoDuplicateKeys(source){
  let i=0,duplicate=false;
  const ws=()=>{while(i<source.length&&/\s/.test(source[i]))i++;};
