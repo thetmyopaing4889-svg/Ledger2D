@@ -4,7 +4,7 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:usesCleartextTraffic="false"
-        android:label="Cherry AI Cloud Probe"
+        android:label="Cherry AI C2 Receipt Probe"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".CloudProbeActivity"
