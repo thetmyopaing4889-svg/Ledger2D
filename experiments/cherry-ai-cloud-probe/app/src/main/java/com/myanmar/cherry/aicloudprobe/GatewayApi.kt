@@ -77,7 +77,7 @@ class GatewayApi(
             connection.setRequestProperty("Cache-Control", "no-store")
             connection.setRequestProperty("Authorization", "Bearer ${credentials.credential}")
             connection.setRequestProperty("X-Cherry-Device", credentials.deviceId)
-            writeJson(connection, chatBody(prompt, allowGroqFallback, quality))
+            writeJson(connection, chatBody(prompt, allowGroqFallback, quality, requestId, taskId))
             val status = connection.responseCode
             if (status !in 200..299) {
                 throw failure(status, readResponseBody(connection, status))
@@ -129,7 +129,7 @@ class GatewayApi(
         }
     }
 
-    private fun chatBody(prompt: String, allowGroq: Boolean, quality: QualityProfile): JSONObject {
+    private fun chatBody(prompt: String, allowGroq: Boolean, quality: QualityProfile, requestId: String, taskId: String): JSONObject {
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
         val request = JSONObject()
             .put("version", quality.requestVersion)
