@@ -11,7 +11,7 @@ import javax.net.ssl.HttpsURLConnection
 
 sealed interface ChatEvent {
     data class RequestCreated(val requestId: String, val taskId: String) : ChatEvent
-    data class Started(val provider: String, val model: String, val requestId: String, val taskId: String) : ChatEvent
+    data class ProviderSelected(val provider: String, val model: String, val requestId: String, val taskId: String) : ChatEvent
     data class Text(val value: String) : ChatEvent
     data class Usage(val status: String, val inputTokens: Int?, val outputTokens: Int?) : ChatEvent
     data class Finished(val status: String, val reason: String) : ChatEvent
@@ -91,13 +91,14 @@ class GatewayApi(
                     val json = try { JSONObject(raw) } catch (_: Exception) {
                         throw IOException("invalid_gateway_event")
                     }
+                    GatewayRouteEnvelope.from(
+                        json.has("provider"), json.optString("provider"),
+                        json.has("model"), json.optString("model"),
+                        json.has("requestId"), json.optString("requestId"),
+                        json.has("taskId"), json.optString("taskId")
+                    )?.let { onEvent(it.toEvent()) }
                     when (json.optString("type")) {
-                        "start" -> onEvent(ChatEvent.Started(
-                            json.optString("provider"),
-                            json.optString("model"),
-                            json.optString("requestId"),
-                            json.optString("taskId")
-                        ))
+                        "start" -> Unit // route receipt is extracted from any envelope-bearing event
                         "text_delta" -> onEvent(ChatEvent.Text(json.optString("text")))
                         "usage" -> onEvent(
                             ChatEvent.Usage(
