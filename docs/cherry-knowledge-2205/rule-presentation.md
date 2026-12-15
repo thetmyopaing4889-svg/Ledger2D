@@ -25,3 +25,7 @@ CherryRuleFrames groups existing trace-backed picks and renders expandable nativ
 
 ## Open
 Full rule-by-rule wording/source parity, current UI branch and preference lifecycle, canonical evidence dispositions and complete tests. No new engine, recommendation, score write or runtime integration.
+
+## Final audit clarification — active Build 2205 screen
+
+The helper's source-book order is an intermediate index, not final display order. The active TwoDRulesLibraryScreen (L150–243 at pinned baseline) combines canonical, linked archive and record-only engine entries, then calls CherryLibraryPresentation.ranked. Its comparison groups and descriptive sample-sensitive ordering remain distinct from the Better Data ranking. Weekly coverage without a binary denominator is not an accuracy rank. See [checkpoint D1](final-audit-checkpoint-d1.md). No behavior change.
