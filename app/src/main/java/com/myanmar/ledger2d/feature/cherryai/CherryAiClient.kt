@@ -9,6 +9,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
+import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -38,6 +40,27 @@ internal data class CherryEvent(
     val inferenceBytes: List<Int>? = null
 )
 internal class CherryFailure(val code: String): IOException(code)
+
+internal object CherryActivationFile {
+    const val MAX_FILE_BYTES=128
+    private val format=Regex("CHERRY_ACTIVATION_V1\\r?\\n([a-f0-9]{64})(?:\\r?\\n)?")
+    fun parse(bytes:ByteArray):String {
+        if(bytes.size>MAX_FILE_BYTES)throw CherryFailure("invalid_activation_file")
+        return format.matchEntire(bytes.toString(StandardCharsets.UTF_8))?.groupValues?.get(1)
+            ?:throw CherryFailure("invalid_activation_file")
+    }
+    fun read(input:InputStream,limit:Int,invalidCode:String):ByteArray {
+        val out=ByteArrayOutputStream()
+        val buffer=ByteArray(minOf(limit+1,256))
+        while(true){
+            val count=input.read(buffer)
+            if(count<0)break
+            if(count==0||out.size()+count>limit)throw CherryFailure(invalidCode)
+            out.write(buffer,0,count)
+        }
+        return out.toByteArray()
+    }
+}
 
 internal class CherryAccess(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("cherry_ai_access_v1", Context.MODE_PRIVATE)
@@ -99,6 +122,35 @@ internal object CherryConversation {
 
 internal class CherryAiClient {
     companion object {
+        suspend fun activate(grant:String,onHttp:suspend (Int)->Unit = {}):String = withContext(Dispatchers.IO) {
+            if(!tokenPattern.matches(grant))throw CherryFailure("invalid_activation_file")
+            val c=URL(CHERRY_ORIGIN+"/v1/lite/activate").openConnection() as HttpsURLConnection
+            try {
+                c.instanceFollowRedirects=false
+                c.connectTimeout=10000;c.readTimeout=10000
+                c.requestMethod="POST";c.doOutput=true
+                c.setRequestProperty("Content-Type","application/json")
+                val body=JSONObject().put("grant",grant).toString().toByteArray(StandardCharsets.UTF_8)
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use{it.write(body)}
+                val http=c.responseCode
+                onHttp(http)
+                when(http){
+                    200->{
+                        val bytes=c.inputStream.use{CherryActivationFile.read(it,512,"invalid_activation_reply")}
+                        val reply=JSONObject(bytes.toString(StandardCharsets.UTF_8))
+                        val credential=reply.optString("credential")
+                        if(reply.optString("status")!="ready"||!tokenPattern.matches(credential))throw CherryFailure("invalid_activation_reply")
+                        credential
+                    }
+                    400,401->throw CherryFailure("invalid_activation_file")
+                    409->throw CherryFailure("activation_used")
+                    410->throw CherryFailure("activation_expired")
+                    404,503->throw CherryFailure("activation_unavailable")
+                    else->throw CherryFailure("activation_http_error")
+                }
+            }finally{c.disconnect()}
+        }
         suspend fun verify(token: String, onHttp: suspend (Int)->Unit = {}): Int = withContext(Dispatchers.IO) {
             require(tokenPattern.matches(token))
             val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history").openConnection() as HttpsURLConnection

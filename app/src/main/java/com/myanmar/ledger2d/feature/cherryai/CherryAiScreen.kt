@@ -21,7 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -62,7 +63,6 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         catch(_:Exception){archiveError=true}
         loaded=true
     }
-    var setup by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     val history=archiveState?.active?.messages.orEmpty()
     var runningQuestion by remember { mutableStateOf("") }
@@ -80,6 +80,51 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     val list=rememberLazyListState()
     val diagnosticBuild="${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) / ${BuildConfig.SOURCE_REVISION}"
     fun diagnosticNow()=SystemClock.elapsedRealtime()
+    val activationPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri==null||token!=null){connecting=false}
+        else scope.launch {
+            val trace=CherryDiagnostic(diagnosticNow(),"connection",false,build=diagnosticBuild)
+            var connectionTerminal="failed"
+            var connectionError=""
+            trace.observe(CherryEvent("activation_file"),diagnosticNow())
+            try {
+                val grant=withContext(Dispatchers.IO){
+                    val input=context.contentResolver.openInputStream(uri)?:throw CherryFailure("invalid_activation_file")
+                    input.use{CherryActivationFile.parse(CherryActivationFile.read(it,CherryActivationFile.MAX_FILE_BYTES,"invalid_activation_file"))}
+                }
+                val entered=CherryAiClient.activate(grant){http->
+                    withContext(Dispatchers.Main.immediate){trace.observe(CherryEvent("activation_http",httpStatus=http),diagnosticNow())}
+                }
+                trace.observe(CherryEvent("activation_ready"),diagnosticNow())
+                // Persist immediately after a valid one-use exchange. A temporary
+                // status-check failure must not consume another invitation.
+                withContext(Dispatchers.IO){access.save(entered)}
+                trace.observe(CherryEvent("access_saved"),diagnosticNow())
+                trace.observe(CherryEvent("status_check"),diagnosticNow())
+                val protocol=CherryAiClient.verify(entered){http->
+                    withContext(Dispatchers.Main.immediate){trace.observe(CherryEvent("status_http",httpStatus=http),diagnosticNow())}
+                }
+                trace.observe(CherryEvent("status_ready",protocol=protocol),diagnosticNow())
+                connectionTerminal="connection_ready"
+                token=entered;status=""
+            }catch(e:CancellationException){connectionTerminal="canceled";connectionError="client_canceled";throw e}
+            catch(e:Exception){
+                connectionError=(e as? CherryFailure)?.code?:"transport_or_client_error"
+                // If exchange succeeded and storage completed, the app can retry
+                // normal authenticated status later without reusing the grant.
+                token=withContext(Dispatchers.IO){access.load()}
+                status=when(connectionError){
+                    "invalid_activation_file"->"ချိတ်ဆက်ဖိုင် မမှန်ပါ။ မှန်တဲ့ဖိုင်ကို ရွေးပေးပါ။"
+                    "activation_used","activation_expired"->"ချိတ်ဆက်ဖိုင်ကို အသုံးပြုပြီးပါပြီ၊ သို့မဟုတ် သက်တမ်းကုန်ပါပြီ။ ဖိုင်အသစ် ရယူပါ။"
+                    "activation_unavailable","disabled"->"Server မှာ ချိတ်ဆက်ခွင့် မဖွင့်ရသေးပါ။"
+                    else->"ချိတ်ဆက်မှု အဆင်မပြေသေးပါ။ စမ်းသပ်ချက်ကို ကြည့်ပေးပါ။"
+                }
+            }finally{
+                lastReceipt=trace.receipt(connectionTerminal,diagnosticNow(),connectionError)
+                connecting=false
+            }
+        }
+    }
     fun stop(){client?.cancel();job?.cancel()}
     DisposableEffect(Unit){onDispose {client?.cancel();job?.cancel()}}
     fun changeArchive(action:()->CherryChatState, done:()->Unit={}){
@@ -155,7 +200,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 diagnosticError=(e as? CherryFailure)?.code ?: "transport_or_client_error"
                 if(diagnosticError=="canceled")terminal="canceled"
                 status=when((e as? CherryFailure)?.code){
-                    "unauthorized"->"ချိတ်ဆက်စကားဝှက် မှားနေပါတယ်။ ဆက်တင်မှာ ပြန်ထည့်ပါ။"
+                    "unauthorized"->"ချိတ်ဆက်မှု မမှန်တော့ပါ။ ဆက်တင်ထဲ ချိတ်ဆက်မှုဖြုတ်ပြီး ပြန်ချိတ်ပါ။"
                     "disabled"->"Cherry AI ကို Server မှာ ဖွင့်ပေးဖို့ လိုသေးပါတယ်။"
                     "rate_limited","quota_exhausted"->"AI အသုံးပြုခွင့် ခဏပြည့်နေပါတယ်။ နောက်မှ ထပ်မေးပါနော်။"
                     "canceled"->"ရပ်ထားပါတယ်။"
@@ -188,38 +233,14 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 Spacer(Modifier.height(28.dp))
                 Text("Cherry AI ချိတ်ဆက်ရန်",style=MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.height(12.dp))
-                Text("ကိုယ်ပိုင်ချိတ်ဆက်စကားဝှက်ကို တစ်ကြိမ် ထည့်ပေးပါ။")
-                OutlinedTextField(setup,{setup=it.trim()},label={Text("ချိတ်ဆက်စကားဝှက်")},
-                    visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!connecting,modifier=Modifier.fillMaxWidth().padding(vertical=12.dp))
-                Button({scope.launch{
+                Text("ပေးထားတဲ့ ချိတ်ဆက်ဖိုင်ကို တစ်ကြိမ် ရွေးပေးပါ။ နောက်ပိုင်း အလိုအလျောက် ချိတ်ဆက်ပေးမယ်နော်။")
+                Button({
                     connecting=true
-                    val entered=setup
-                    val trace=CherryDiagnostic(diagnosticNow(),"connection",false,build=diagnosticBuild)
-                    var connectionTerminal="failed"
-                    var connectionError=""
-                    trace.observe(CherryEvent("status_check"),diagnosticNow())
-                    try{
-                        val protocol=CherryAiClient.verify(entered){http->
-                            withContext(Dispatchers.Main.immediate){trace.observe(CherryEvent("status_http",httpStatus=http),diagnosticNow())}
-                        }
-                        trace.observe(CherryEvent("status_ready",protocol=protocol),diagnosticNow())
-                        withContext(Dispatchers.IO){access.save(entered)}
-                        trace.observe(CherryEvent("access_saved"),diagnosticNow())
-                        connectionTerminal="connection_ready"
-                        token=entered;setup="";status=""
-                    }catch(e:CancellationException){connectionTerminal="canceled";connectionError="client_canceled";throw e}
-                    catch(e:Exception){
-                        connectionError=(e as? CherryFailure)?.code?:"transport_or_client_error"
-                        status=when((e as? CherryFailure)?.code){
-                            "unauthorized"->"ချိတ်ဆက်စကားဝှက် မှားနေပါတယ်။"
-                            "disabled"->"Cherry AI ကို Server မှာ ဖွင့်ပေးဖို့ လိုသေးပါတယ်။"
-                            else->"ချိတ်ဆက်၍ မရသေးပါ။ ပြန်စမ်းကြည့်ပါ။"
-                        }
-                    }finally{
-                        lastReceipt=trace.receipt(connectionTerminal,diagnosticNow(),connectionError)
-                        connecting=false
-                    }
-                }},enabled=!connecting&&tokenPattern.matches(setup),modifier=Modifier.fillMaxWidth()){Text(if(connecting)"ချိတ်ဆက်နေပါတယ်…" else "ချိတ်ဆက်မည်")}
+                    try{activationPicker.launch(arrayOf("text/plain","application/octet-stream"))}
+                    catch(_:Exception){connecting=false;status="ချိတ်ဆက်ဖိုင် ရွေး၍မရပါ။"}
+                },enabled=!connecting,modifier=Modifier.fillMaxWidth().padding(vertical=12.dp)){
+                    Text(if(connecting)"ချိတ်ဆက်နေပါတယ်…" else "ချိတ်ဆက်မည်")
+                }
                 if(status.isNotEmpty())Text(status,color=MaterialTheme.colorScheme.error)
                 if(lastReceipt.isNotBlank())TextButton({diagnostics=true},enabled=!connecting){Text("AI စမ်းသပ်ချက် (Diagnostics)")}
             }else{

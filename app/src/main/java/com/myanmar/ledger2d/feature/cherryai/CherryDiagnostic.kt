@@ -41,6 +41,9 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         if(event.provider.isNotEmpty()){provider=event.provider;model=event.model}
         when(event.type){
             "request"->stage("Request ID allocated",nowMs)
+            "activation_file"->stage("Activation file selected",nowMs)
+            "activation_http"->stage("Activation HTTP",nowMs,"${event.httpStatus?:"unknown"}")
+            "activation_ready"->stage("Activation exchange completed",nowMs)
             "status_check"->stage("Gateway status check started",nowMs)
             "status_http"->stage("Gateway status HTTP",nowMs,"${event.httpStatus?:"unknown"}")
             "status_ready"->{protocol=event.protocol;stage("Gateway ready",nowMs,"protocol ${protocol?:"unknown"}")}
