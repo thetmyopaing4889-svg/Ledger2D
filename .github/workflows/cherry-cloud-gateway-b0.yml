@@ -101,7 +101,7 @@ jobs:
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
           apk=experiments/cherry-ai-cloud-probe/app/build/outputs/apk/debug/app-debug.apk
-          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.cherry.aicloudprobe.c2.knowledge'"
+          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.cherry.aicloudprobe.c2.knowledge.v2'"
           "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           grep -F "android.permission.INTERNET" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           test "$(grep -c "^uses-permission" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt")" = 1
@@ -130,6 +130,8 @@ jobs:
           assert suites and counts['failures']==counts['errors']==counts['skipped']==0
           context=[s for s in suites if s.get('name','').endswith('.ContextualProbeTest')]
           assert len(context)==1 and int(context[0].get('tests',0))==4
+          rendering=[s for s in suites if s.get('name','').endswith('.KnowledgeTextTest')]
+          assert len(rendering)==1 and int(rendering[0].get('tests',0))==2
           print('Probe unit tests',counts)
           PY
 

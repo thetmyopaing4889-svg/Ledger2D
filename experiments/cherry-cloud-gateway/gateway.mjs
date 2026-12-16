@@ -383,6 +383,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       const prepared=typeof prepare==="function"?await bounded(
         Promise.resolve().then(()=>prepare(request,{
           gate,deviceId:device,credential,requestConsent:v.consent.groq,
+          ...(contextual?{knowledgeQuestion:v.request.question}:{}),
           deadlineMs:chatDeadline,remainingMs:Math.max(0,prepareRemaining()),firstMs:chatFirst,idleMs:chatIdle,leaseMs:LEASE_MS,now:clock(),signal:r.signal
         })),r.signal,Math.max(1,prepareRemaining()),"deadline_too_short"
       ):null;

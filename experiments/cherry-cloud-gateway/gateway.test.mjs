@@ -1314,3 +1314,57 @@ test("contextual Knowledge gate is off by default, respects cancellation and byt
  assert.ok(entries.reduce((n,e)=>n+encoder.encode(e.text).length,0)>3600);
  await assert.rejects(normalize(contextInput(entries)),e=>e.code==="context_too_large");
 });
+
+const personalityFlags={...contextualFlags,CHERRY_COMMUNICATION_V2_ENABLED:"true"};
+test("v2 paired gateway uses only the real question for skills and examples on both models",async()=>{
+ for(const provider of ["cloudflare","groq"]){
+  let dispatched;
+  const f=await fixture(async(p,payload)=>{dispatched=payload;return ok();},true,
+   {...devAutoOptions(personalityFlags),readCloudflareUsage:async()=>({neurons:12})});
+  const d=provider==="groq"?await f.gate.enroll(await f.gate.issuePairing(true,"groq")):f.d;
+  const request=contextInput([contextEntry("history-recovery",1)],"History Result Update ဆိုတာ ဘာလဲ");
+  const response=await f.send("chat",{request,consent:contextualConsent},d.credential,d.deviceId);
+  assert.equal(response.status,200,response.status===200?"":await response.text());
+  const last=(await events(response)).at(-1);
+  assert.equal(last.status,"complete");assert.equal(last.requestId,request.requestId);
+  assert.deepEqual(f.calls,[provider]);
+  const [system,user]=dispatched.messages;
+  assert.match(system.content,/Explain the decision/);
+  assert.doesNotMatch(system.content,/Separate missing, zero|HistorySync/);
+  assert.match(system.content,/Style only/);
+  const data=JSON.parse(user.content);
+  assert.equal(data.question,request.question);
+  assert.equal(data.evidence[0].text,request.entries[0].text);
+  assert.equal(data.evidence[0].blob,CONTEXT_CORPUS["history-recovery"][0]);
+  assert.deepEqual(data.evidence[0].lines,[7,7]);
+  assert.equal(f.state().attempts[0].units,reserveEstimateForPayload(provider,dispatched,dispatched.max_completion_tokens).units);
+ }
+});
+test("v2 full History pair and safeguards survive selection and dispatch without extras",async()=>{
+ let sent;
+ const f=await fixture(async(_,payload)=>{sent=payload;return ok();},true,
+  {...devAutoOptions(personalityFlags),readCloudflareUsage:async()=>({neurons:12})});
+ const request=contextInput([2,4,5].map(i=>contextEntry("history-recovery",i)),
+ "History Result Update ကို ပထမအကြိမ်နှိပ်တာနဲ့ နောက်တစ်ကြိမ်ထပ်နှိပ်တာ ဘာကွာလဲ။ ရှိပြီးသားစာရင်းတွေ ဘာဖြစ်မလဲ။");
+ const response=await f.chat(contextualConsent,request);
+ assert.equal(response.status,200);
+ assert.equal((await events(response)).at(-1).status,"complete");
+ assert.deepEqual(f.calls,["cloudflare"]);
+ const [system,user]=sent.messages;
+ const data=JSON.parse(user.content);
+ assert.deepEqual(data.evidence.map(x=>x.text),request.entries.map(x=>x.text));
+ assert.match(user.content,/through yesterday/);assert.match(user.content,/Never rewrites accepted entries/);
+ assert.match(user.content,/manual lock/);assert.match(system.content,/what stays/);
+ assert.match(system.content,/အဟောင်းတွေ/);assert.match(system.content,/ဘာကွာလဲ/);
+ assert.doesNotMatch(system.content,/Separate missing, zero/);
+});
+test("v2 does not accept caller skill overrides and preserves fail-closed pins and v1.2 rollback",async()=>{
+ const f=await fixture(undefined,true,{...devAutoOptions(personalityFlags),readCloudflareUsage:async()=>({neurons:12})});
+ const request=contextInput();
+ for(const bad of [{...request,knowledgeQuestion:"fake"},{...request,exampleIds:[]},{...request,entries:[{...request.entries[0],text:"tampered"}]}])
+  assert.equal((await f.chat(contextualConsent,bad)).status,400);
+ assert.deepEqual(f.calls,[]);
+ const legacy=await devAutoOptions({...personalityFlags,CHERRY_COMMUNICATION_V2_ENABLED:"false"}).contextualKnowledgeChat(request);
+ assert.equal(legacy.messages[0].content,(await devAutoOptions(contextualFlags).contextualKnowledgeChat(request)).messages[0].content);
+ assert.equal(devAutoOptions({...personalityFlags,CHERRY_COMMUNICATION_V12_ENABLED:"false"}).contextualKnowledgeChat,undefined);
+});

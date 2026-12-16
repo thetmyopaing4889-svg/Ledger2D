@@ -12,12 +12,12 @@ android {
         applicationId = "com.myanmar.cherry.aicloudprobe.c2"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "gate-c2-contextual-knowledge"
+        versionCode = 6
+        versionName = "gate-c2-personality-v2"
     }
     if (providers.gradleProperty("knowledgeSidecar").orNull == "true") {
-        defaultConfig.applicationId = "com.myanmar.cherry.aicloudprobe.c2.knowledge"
-        defaultConfig.manifestPlaceholders["probeLabel"] = "Cherry AI Knowledge"
+        defaultConfig.applicationId = "com.myanmar.cherry.aicloudprobe.c2.knowledge.v2"
+        defaultConfig.manifestPlaceholders["probeLabel"] = "Cherry AI Knowledge v2"
     } else {
         defaultConfig.manifestPlaceholders["probeLabel"] = "Cherry AI C2 Receipt Probe"
     }

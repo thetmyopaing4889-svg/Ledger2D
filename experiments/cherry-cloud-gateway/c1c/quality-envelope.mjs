@@ -1,4 +1,5 @@
 // Offline C1c quality-envelope experiment. No dispatch, client route or quota mutation.
+import {communicationPlans} from "./personality-v2.mjs";
 import {buildPayload,validateRequest,ProtocolError} from "../protocol.mjs";
 import {LIMITS,LEASE_MS,reserveEstimateForPayload} from "../security.mjs";
 import {compileSkillLibrary,routeSkills,assembleSkillText} from "./skill-router.mjs";
@@ -79,7 +80,7 @@ export function buildQualityEnvelopePayloads(requestInput,skillIds){
 // Internal experiment only: trusted caller supplies a quality floor and upper envelope.
 // Neither is inferred from keywords. A result is advisory, not admission or fallback permission.
 export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionTokens,timing,requestConsent=false,signal,
- preferredProvider=null,allowAlternate=true,communicationRevision="legacy"}={}){
+ preferredProvider=null,allowAlternate=true,communicationRevision="legacy",knowledgeQuestion,maxExamples=2}={}){
  const request=validateRequest(requestInput);
  check(["complex","deep"].includes(request.effort),"budget_insufficient");
  check(Number.isSafeInteger(minimumCompletionTokens)&&minimumCompletionTokens>=64&&
@@ -100,19 +101,45 @@ export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionToke
  const alternate=primary==="cloudflare"?"groq":"cloudflare";
  const providerOrder=pinned?[primary]:(allowAlternate?[primary,alternate]:[primary]);
  const history=selectRecentHistory(request.messages);
- const route=routeSkills(request.messages.at(-1).content,{recentTurns:history});
- const suffix=qualitySuffix(route.selectedIds,communicationRevision);
- // Keep the entire already bounded caller-supplied message sequence. Never silently trim to fit.
- let chosen=null,planningProvider=null;
+ const content=request.messages.at(-1).content;
+ const v2=communicationRevision==="v2";
+ check(Number.isInteger(maxExamples)&&maxExamples>=0&&maxExamples<=2,"invalid_request");
+ if(v2&&knowledgeQuestion!==undefined){
+  check(typeof knowledgeQuestion==="string"&&knowledgeQuestion.trim()&&knowledgeQuestion.length<=320,"invalid_request");
+  let data;
+  try{data=JSON.parse(content);}catch{throw new ProtocolError("invalid_request");}
+  check(data?.question===knowledgeQuestion&&data.build===2205&&Array.isArray(data.evidence),"invalid_request");
+ }
+ const plans=v2?communicationPlans(knowledgeQuestion??content,history,knowledgeQuestion!==undefined,maxExamples):null;
+ const ids=v2?plans[0].ids:routeSkills(content,{recentTurns:history}).selectedIds;
+ const variants=plans??[{suffix:qualitySuffix(ids,communicationRevision),examples:[]}];
+ // Check the full input with no optional examples first. An example may
+ // never force a provider change or disqualify an otherwise viable fallback.
+ let chosen=null,planningProvider=null,exampleIds=[];
  for(const provider of providerOrder){
+  let variant=variants.at(-1);
+  if(variants.length>1){
+   const floor=candidate(request,minimumCompletionTokens,variant.suffix);
+   if(!fits(s,provider,floor.estimates[provider],requestConsent))continue;
+   const required=providerOrder.filter(p=>fits(s,p,floor.estimates[p],requestConsent));
+   const ceiling=candidate(request,request.maxTokens,variant.suffix);
+   const keep=providerOrder.filter(p=>fits(s,p,ceiling.estimates[p],requestConsent));
+   for(const option of variants.slice(0,-1)){
+    const trial=candidate(request,minimumCompletionTokens,option.suffix);
+    if(!required.every(p=>fits(s,p,trial.estimates[p],requestConsent)))continue;
+    const upper=candidate(request,request.maxTokens,option.suffix);
+    if(!keep.every(p=>fits(s,p,upper.estimates[p],requestConsent)))continue;
+    variant=option;break;
+   }
+  }
   let low=minimumCompletionTokens,high=request.maxTokens,best=null;
   while(low<=high){
    check(!signal?.aborted,"canceled");
-   const mid=Math.floor((low+high)/2),trial=candidate(request,mid,suffix);
+   const mid=Math.floor((low+high)/2),trial=candidate(request,mid,variant.suffix);
    if(fits(s,provider,trial.estimates[provider],requestConsent)){best=trial;low=mid+1;}
    else high=mid-1;
   }
-  if(best){chosen=best;planningProvider=provider;break;}
+  if(best){chosen=best;planningProvider=provider;exampleIds=variant.examples;break;}
  }
  check(chosen,"budget_insufficient");
  check(!signal?.aborted,"canceled");
@@ -121,7 +148,7 @@ export function planQualityEnvelope(requestInput,snapshot,{minimumCompletionToke
   meta:Object.freeze({preferredProvider:planningProvider,eligibleProviders,providerOrder:[...providerOrder],requestedProviderPreference:preferredProvider??"cloudflare",requestedCeiling:request.maxTokens,
    grantedCeiling:chosen.request.maxTokens,minimumCompletionTokens,
    ceilingReduced:chosen.request.maxTokens<request.maxTokens,effort:request.effort,
-   skillIds:[...route.selectedIds],messageCount:request.messages.length,
+   skillIds:[...ids],...(v2?{exampleIds}:{}),messageCount:request.messages.length,
    estimated:chosen.estimates,actualUsage:null,advisory:true})});
 }
 

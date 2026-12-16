@@ -278,9 +278,17 @@ class CloudProbeActivity : Activity() {
                                 runOnUiThread { output.append(event.value) }
                             }
                             is ChatEvent.Usage -> Unit
-                            is ChatEvent.Finished -> runOnUiThread {
-                                status.text = if (contextual && requestReceipt.identityMatch != true) "Completion not verified; see receipt."
-                                    else if (event.status == "complete") "Completed." else "Incomplete: ${event.reason}"
+                            is ChatEvent.Finished -> {
+                                val trusted = requestReceipt.identityMatch == true
+                                runOnUiThread {
+                                    if (contextual && trusted && event.status == "complete") {
+                                        val raw = output.text.toString()
+                                        val plain = KnowledgeText.display(raw)
+                                        if (plain != raw) output.text = plain
+                                    }
+                                    status.text = if (contextual && !trusted) "Completion not verified; see receipt."
+                                        else if (event.status == "complete") "Completed." else "Incomplete: ${event.reason}"
+                                }
                             }
                             is ChatEvent.Failed -> runOnUiThread {
                                 status.text = if (event.code == "groq_budget_too_large")

@@ -58,11 +58,50 @@ internal class FullKnowledgeCorpus private constructor(private val chunks:List<C
         private fun grams(s:String)=s.windowed(3,1).toSet()
         private fun myanmar(s:String)=s.any{it in '\u1000'..'\u109f'}
     }
+    // The line numbers belong to the exact Git blobs verified above. Route
+    // complementary facts, never inferred device state or generated text.
+    private fun coverage(question:String):List<Pair<String,Int>> {
+        val q=norm(question).replace(Regex("\\s+"),"")
+        fun has(vararg phrases:String)=phrases.any{norm(it) in q}
+        val groups=mutableListOf<List<Pair<String,Int>>>()
+        fun include(id:String,vararg lines:Int){groups.add(lines.map{id to it})}
+        if(has("historyresultupdate","historyupdate","အတိတ်ရလဒ်များအပ်ဒိတ်","ထီပေါက်စဉ်အပ်ဒိတ်",
+                "ရလဒ်မှတ်တမ်းများဖြည့်စွက်","အတိတ်ရလဒ်ပြန်ဖြည့်")){
+            when {
+                has("sourceမရ","ဒေတာမစုံ","ကွဲလွဲ","error","မအောင်မြင်") ->
+                    include("workflow-settings-recovery",22,18)
+                has("ဘယ်နား","ဘယ်မှာ","ဘယ်ကနေ","where") -> include("workflow-settings-recovery",12)
+                has("ဘယ်ကယူ","ရင်းမြစ်","luke","source") -> include("history-recovery",7,8)
+                else -> include("history-recovery",8,12,13)
+            }
+        }
+        if(has("quickentry","အမြန်စာရင်း")&&has("သိမ်း","အတည်ပြု","save","preview","မူကြမ်း"))
+            include("quick-entry",10,7)
+        if(has("statement","စာရင်းရှင်းတမ်း","ရှင်းတမ်း")){
+            if(has("သုည","မဝင်","pending","zero","ပေါက်ဂဏန်း"))include("statement-dashboard",8,7)
+            else if(has("အပေါင်း","အနုတ်","ဒိုင်","ထိုးသား","commission"))include("statement-dashboard",12,14)
+        }
+        if(has("restore","အရန်ဖိုင်ပြန်","အရန်သိမ်းထားတာပြန်"))include("backup-restore",18,13)
+        if(has("calendar","ပြက္ခဒိန်")&&has("ပိတ်ရက်","off","ရလဒ်"))include("workflow-live-result-calendar",17,18,19)
+        if(has("2dlive","ယာယီရလဒ်")&&has("ပြနေ","ယာယီ","အတည်","loading"))include("workflow-live-result-calendar",10,9)
+        // Round-robin across topics before adding supporting details.
+        return (0..2).flatMap{i->groups.mapNotNull{it.getOrNull(i)}}.distinct()
+    }
+
     /** Lexical + alias boost + Myanmar character matching. Not vector/semantic inference. */
     fun select(question:String,scope:Set<String>,boosted:List<LocalKnowledgeLibrary.Candidate>,maxBytes:Int):List<Chunk> {
+        val wanted=coverage(question)
+        val chosen=mutableListOf<Chunk>();var used=0
+        for((id,line) in wanted){
+            if(id !in scope || chosen.size==8)continue
+            val c=chunks.firstOrNull{it.id==id && line in it.startLine..it.endLine}?:continue
+            if(c !in chosen && used+c.end-c.start<=maxBytes){
+                chosen.add(c);used+=c.end-c.start
+            }
+        }
         val tokens=terms(question)
-        if(tokens.isEmpty()&&boosted.isEmpty())return emptyList()
-        val scored=chunks.asSequence().filter{it.id in scope}.map { c ->
+        if(tokens.isEmpty()&&boosted.isEmpty())return chosen
+        val scored=chunks.asSequence().filter{it.id in scope && it !in chosen}.map { c ->
             val hay=norm(c.text);val title=norm(c.id.replace('-',' '))
             var score=0
             for(t in tokens){
@@ -77,10 +116,12 @@ internal class FullKnowledgeCorpus private constructor(private val chunks:List<C
             // Do not boost unrelated paragraphs just because the document matched.
             if(boosted.any{it.path==c.doc.path&&it.startLine<=c.endLine&&it.endLine>=c.startLine})score+=30
             if(c.doc.reviewQueue=="provenance-only")score=(score*2)/3
+            // Once a focused passage was found, skip incidental hits from
+            // unrelated headers or source links. Explicit aliases remain eligible.
+            if(chosen.isNotEmpty() && score<30)score=0
             c to score
         }.filter{it.second>=12}.sortedWith(compareByDescending<Pair<Chunk,Int>>{it.second}
             .thenBy{it.first.id}.thenBy{it.first.start}).toList()
-        val chosen=mutableListOf<Chunk>();var used=0
         val remaining=scored.toMutableList()
         while(chosen.size<8){
             val best=remaining.filter{used+it.first.end-it.first.start<=maxBytes}

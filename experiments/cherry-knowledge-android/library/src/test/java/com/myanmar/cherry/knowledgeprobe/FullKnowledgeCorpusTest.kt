@@ -86,4 +86,33 @@ class FullKnowledgeCorpusTest {
             (it["startLine"] as Int)<=13 && (it["endLine"] as Int)>=9
         })
     }
+
+    @Test fun firstAndLaterWithEntryProtectionFitTogether(){
+        val l=LocalKnowledgeLibrary.openContextOnly(full())
+        for(q in listOf("History Result Update ကို ပထမအကြိမ်နှိပ်တာနဲ့ နောက်တစ်ကြိမ်ထပ်နှိပ်တာ ဘာကွာလဲ။ ရှိပြီးသားစာရင်းတွေ ဘာဖြစ်မလဲ။",
+            "အတိတ်ရလဒ်များ အပ်ဒိတ်လုပ်ရန် ထပ်နှိပ်ရင် စာရင်းပျက်မလား")){
+            val r=requireNotNull(l.startContextTask(task){0}.prepare(req,q,true,true))
+            val refs=r.evidenceReferences()
+            assertEquals(listOf(8,12,13),refs.map{it["startLine"]})
+            assertTrue(refs.all{it["path"]=="docs/cherry-knowledge-2205/history-recovery.md"})
+            @Suppress("UNCHECKED_CAST") val entries=r.wireRequest()["entries"] as List<Map<String,Any>>
+            assertEquals(2309,entries.sumOf{(it["text"] as String).toByteArray().size})
+        }
+    }
+    @Test fun heldOutIntentCoverageAndIsolation(){
+        val f=full()
+        for((q,id,line) in listOf(
+            Triple("အမြန်စာရင်း အတည်ပြုရင် သိမ်းပြီးပြီလား","quick-entry",10),
+            Triple("ရှင်းတမ်းမှာ ပေါက်ဂဏန်းမဝင်ရင် သုညလား","statement-dashboard",8),
+            Triple("Calendar မှာ ပိတ်ရက်ပြလား","workflow-live-result-calendar",17),
+            Triple("Restore လုပ်မယ်ဆိုရင်","backup-restore",18),
+            Triple("History Update မှာ ဒေတာမစုံတာ ဘာလဲ","workflow-settings-recovery",22))){
+            val c=f.select(q,f.ids,emptyList(),1200).first()
+            assertEquals(id,c.id);assertTrue(line in c.startLine..c.endLine)
+        }
+        val constrained=f.select("History Result Update ထပ်နှိပ်မယ်",setOf("quick-entry"),emptyList(),1200)
+        assertTrue(constrained.all{it.id=="quick-entry"})
+        val multi=f.select("History update နဲ့ restore ဘာကွာလဲ",f.ids,emptyList(),2400)
+        assertEquals(listOf("history-recovery","backup-restore"),multi.take(2).map{it.id})
+    }
 }

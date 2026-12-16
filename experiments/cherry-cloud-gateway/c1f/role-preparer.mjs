@@ -18,7 +18,11 @@ export function createRoleAwarePreparer(options={}){
   check(!context?.signal?.aborted,"canceled");
   const evidence=await resolveEvidence(request,context);
   check(!context?.signal?.aborted,"canceled");
-  const route=routeRole({request,evidence,nativeAction:null});
+  // Only the authenticated v4 adapter supplies this field. Never parse
+  // a caller-controlled prefix or JSON text to discover an intent.
+  const question=communicationRevision==="v2"?context.knowledgeQuestion:undefined;
+  const intent=question===undefined?request:{...request,messages:[{role:"user",content:question}]};
+  const route=routeRole({request:intent,evidence:question===undefined?evidence:null,nativeAction:null});
   check(["cloudflare","groq"].includes(route.providerPreference),"invalid_request");
   return prepareQuality(request,{
    ...context,

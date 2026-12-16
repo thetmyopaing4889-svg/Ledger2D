@@ -25,9 +25,10 @@ export function devAutoOptions(env){
   env.C1G_AUTO_CHAT_ENABLED!=="true")return {};
  const trial=env.CHERRY_COMMUNICATION_V11_ENABLED==="true";
  const persona=trial&&env.CHERRY_COMMUNICATION_V12_ENABLED==="true";
+ const v2=persona&&env.CHERRY_COMMUNICATION_V2_ENABLED==="true";
  return {autoChat:createAutoChatPolicy({resolveEvidence:trial?resolveCommunicationEvidence:resolveSyntheticEvidence,
-  communicationRevision:persona?"v1.2":trial?"v1.1":"legacy"}),
+  communicationRevision:v2?"v2":persona?"v1.2":trial?"v1.1":"legacy"}),
   ...(persona&&env.CHERRY_REVIEWED_KNOWLEDGE_ENABLED==="true"?{knowledgeChat:reviewedKnowledgeRequest}:{}),
-  ...(persona&&env.CHERRY_CONTEXTUAL_KNOWLEDGE_ENABLED==="true"?{contextualKnowledgeChat:contextualKnowledgeRequest}:{}),
+  ...(persona&&env.CHERRY_CONTEXTUAL_KNOWLEDGE_ENABLED==="true"?{contextualKnowledgeChat:v2?(input,signal)=>contextualKnowledgeRequest(input,signal,true):contextualKnowledgeRequest}:{}),
   autoTiming:Object.freeze({deadlineMs:110000,firstMs:45000,idleMs:25000})};
 }
