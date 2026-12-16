@@ -105,4 +105,40 @@ class CherryDiagnosticTest {
         assertTrue(r.contains("Gateway accepted read: agents / unavailable"))
         assertFalse(r.contains("empty or zero"))
     }
+    @Test fun memoryCompositionReceiptAndSafeStatusRetryAreDistinctFromRecall() {
+        val d=CherryDiagnostic(100,"auto",false)
+        d.observe(CherryEvent("status_check"),101)
+        d.observe(CherryEvent("status_retry"),110)
+        d.observe(CherryEvent("status_ready",protocol=3),200)
+        d.observe(CherryEvent("route",provider="cloudflare",model="gemma",segment=1,
+            attempt=1,routePhase="attempt",memoryNotes=1),220)
+        val r=d.receipt("failed",240)
+        assertTrue(r.contains("Gateway status GET retry"))
+        assertTrue(r.contains("Gateway composed model input with 1 note(s); not proof of model recall"))
+        assertTrue(r.contains("Chat POST attempts (device): 0"))
+    }
+    @Test fun statusTransportRetryIsBoundedAndNeverRetriesAuthFailure() {
+        kotlinx.coroutines.runBlocking {
+            var calls=0
+            var retries=0
+            val result=retryStatusRead(onRetry={retries++}){
+                if(++calls==1)throw java.net.SocketTimeoutException()
+                3
+            }
+            assertEquals(3,result);assertEquals(2,calls);assertEquals(1,retries)
+            calls=0;retries=0
+            try{
+                retryStatusRead(onRetry={retries++}){calls++;throw CherryFailure("unauthorized")}
+                fail("Expected failure")
+            }catch(e:CherryFailure){assertEquals("unauthorized",e.code)}
+            assertEquals(1,calls);assertEquals(0,retries)
+            calls=0;retries=0
+            try{
+                retryStatusRead(onRetry={retries++}){calls++;throw java.net.SocketTimeoutException()}
+                fail("Expected failure")
+            }catch(_:java.net.SocketTimeoutException){}
+            assertEquals(2,calls);assertEquals(1,retries)
+        }
+    }
+
 }

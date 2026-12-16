@@ -5,6 +5,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,7 +40,7 @@ internal data class CherryEvent(
     val httpStatus: Int? = null, val payloadBytes: Int? = null,
     val evidenceSources: List<String> = emptyList(), val hitCount: Int? = null,
     val readEmpty: Boolean? = null, val routePhase: String = "",
-    val inferenceBytes: List<Int>? = null
+    val inferenceBytes: List<Int>? = null, val memoryNotes: Int? = null
 )
 internal class CherryFailure(val code: String): IOException(code)
 
@@ -120,6 +123,18 @@ internal object CherryConversation {
     }
 }
 
+/** Retry only the idempotent status GET, once, on known transient transport errors.
+ * Never reuse this for activation or Chat POST, which may already have executed. */
+internal suspend fun <T> retryStatusRead(onRetry:suspend ()->Unit={},operation:suspend ()->T):T{
+    return try{operation()}catch(e:IOException){
+        if(e !is java.net.SocketTimeoutException && e !is java.net.SocketException)throw e
+        currentCoroutineContext().ensureActive()
+        onRetry()
+        delay(250)
+        operation()
+    }
+}
+
 internal class CherryAiClient {
     companion object {
         suspend fun activate(grant:String,onHttp:suspend (Int)->Unit = {}):String = withContext(Dispatchers.IO) {
@@ -151,8 +166,9 @@ internal class CherryAiClient {
                 }
             }finally{c.disconnect()}
         }
-        suspend fun verify(token: String, onHttp: suspend (Int)->Unit = {}): Int = withContext(Dispatchers.IO) {
+        suspend fun verify(token: String, onRetry:suspend ()->Unit={}, onHttp: suspend (Int)->Unit = {}): Int = withContext(Dispatchers.IO) {
             require(tokenPattern.matches(token))
+            retryStatusRead(onRetry){
             val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history").openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects=false
@@ -172,6 +188,7 @@ internal class CherryAiClient {
                     else->throw CherryFailure("http_error")
                 }
             }finally{c.disconnect()}
+            }
         }
     }
     private val active = AtomicReference<HttpsURLConnection?>(null)
@@ -185,7 +202,10 @@ internal class CherryAiClient {
         val id = UUID.randomUUID().toString()
         onEvent(CherryEvent("request",requestId=id))
         onEvent(CherryEvent("status_check"))
-        val version = verify(token){http->onEvent(CherryEvent("status_http",httpStatus=http))}
+        val version = try{
+            verify(token,onRetry={onEvent(CherryEvent("status_retry"))}){http->onEvent(CherryEvent("status_http",httpStatus=http))}
+        }catch(e:java.net.SocketTimeoutException){throw CherryFailure("status_timeout")}
+        catch(e:java.net.SocketException){throw CherryFailure("status_transport_error")}
         onEvent(CherryEvent("status_ready",protocol=version))
         val payload = CherryConversation.request(messages, question, id, preference, deep, strict=true).put("version",version)
         val memory=if(chatState.memoryEnabled)chatState.memories else emptyList()
@@ -257,7 +277,8 @@ internal class CherryAiClient {
                                 val measured=listOf("payload","fixedInstruction","systemMessage","tools").map{sizes?.optInt(it,-1)?:-1}
                                     .takeIf{values->values.all{it in 0..1000000}&&values[0]>=values[2]&&values[2]>=values[1]}
                                 onEvent(event.copy(from=e.optString("from").takeIf { it in listOf("cloudflare","groq") }.orEmpty(),
-                                    routePhase=e.optString("phase").takeIf{it in setOf("attempt","fallback")}.orEmpty(),inferenceBytes=measured))
+                                    routePhase=e.optString("phase").takeIf{it in setOf("attempt","fallback")}.orEmpty(),inferenceBytes=measured,
+                                    memoryNotes=e.optInt("memoryNotes",-1).takeIf{it in 0..8}))
                             }
                             "search"->{
                                 val docs=e.optJSONArray("documents") ?: throw CherryFailure("invalid_stream")

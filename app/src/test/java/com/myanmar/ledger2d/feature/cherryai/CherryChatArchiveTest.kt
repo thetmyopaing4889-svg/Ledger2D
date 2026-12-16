@@ -67,4 +67,19 @@ class CherryChatArchiveTest {
         val result=CherryHistoryRead.read(a,id,JSONObject().put("query","q").put("chatId",id),1800)
         assertEquals(0,result.getJSONArray("hits").length())
     }
+    @Test fun savedOwnerNoteSurvivesNewChatReopenAndDoesNotRequireAnotherSave(){
+        val root=folder.newFolder();val a=CherryChatArchive(root)
+        val first=a.load().active.id
+        val note="နမူနာအကြိုက်ဆုံးအရောင်က အပြာရောင်"
+        a.saveMemory(null,note)
+        a.append(first,"q","a")
+        val fresh=a.newChat()
+        val reopened=CherryChatArchive(root).load()
+        assertEquals(fresh.active.id,reopened.active.id)
+        assertEquals(first,reopened.active.previous)
+        assertTrue(reopened.memoryEnabled)
+        assertEquals(note,reopened.memories.single().text)
+        assertTrue(reopened.active.messages.isEmpty())
+    }
+
 }

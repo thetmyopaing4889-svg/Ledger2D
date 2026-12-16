@@ -88,13 +88,15 @@ import kotlinx.coroutines.withContext
 }
 
 @Composable internal fun CherryMemoryDialog(state:CherryChatState,onClose:()->Unit,
-    onSave:(String?,String)->Unit,onRemove:(String)->Unit,onConfigure:(Int,Boolean)->Unit,busy:Boolean){
+    onSave:(String?,String,(Boolean)->Unit)->Unit,onRemove:(String)->Unit,onConfigure:(Int,Boolean)->Unit,busy:Boolean){
     var text by remember{mutableStateOf("")}
     var editing by remember{mutableStateOf<String?>(null)}
     var deleting by remember{mutableStateOf<String?>(null)}
-    AlertDialog(onDismissRequest=onClose,title={Text("AI မှတ်ဉာဏ်")},text={
+    var saveNotice by remember{mutableStateOf("")}
+    AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("AI မှတ်ဉာဏ်")},text={
         Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("မှတ်ထားစေချင်တဲ့ အချက်တွေကို ကိုယ်တိုင် ထည့်နိုင်၊ ပြင်နိုင်ပါတယ်။ Server အသစ် ချိတ်ဆက်ပြီးမှ AI က မှတ်ဉာဏ်ကို သုံးနိုင်ပါမယ်။")
+            Text("မှတ်ထားစေချင်တဲ့ အချက်တွေကို ဒီမှာ သိမ်းနိုင်ပါတယ်။ ဖွင့်ထားရင် ချိတ်ဆက်ထားတဲ့ AI ဆီ မှတ်ထားတဲ့ အချက်တွေ ပို့ပေးပါမယ်။")
+            Text("သိမ်းထားသော အချက် ${state.memories.size} ခု")
             Row{Checkbox(state.memoryEnabled,{onConfigure(state.budget,it)},enabled=!busy);Text("မှတ်ဉာဏ်ကို သုံးမယ်",Modifier.padding(top=12.dp))}
             state.memories.forEach{m->
                 Text(m.text)
@@ -103,10 +105,14 @@ import kotlinx.coroutines.withContext
                     TextButton({deleting=m.id},enabled=!busy){Text("ဖျက်မယ်")}
                 }
             }
-            OutlinedTextField(text,{text=it},label={Text(if(editing==null)"မှတ်ရန်" else "ပြင်ဆင်ရန်")},modifier=Modifier.fillMaxWidth(),maxLines=4)
+            OutlinedTextField(text,{text=it;saveNotice=""},label={Text(if(editing==null)"မှတ်ရန်" else "ပြင်ဆင်ရန်")},modifier=Modifier.fillMaxWidth(),enabled=!busy,maxLines=4)
+            if(saveNotice.isNotBlank())Text(saveNotice,style=MaterialTheme.typography.bodySmall)
             Row{
-                TextButton({onSave(editing,text);editing=null;text=""},enabled=!busy&&text.isNotBlank()&&text.toByteArray().size<=360&&(editing!=null||state.memories.size<8)){Text("သိမ်းမယ်")}
-                if(editing!=null)TextButton({editing=null;text=""}){Text("မပြင်တော့ပါ")}
+                TextButton({saveNotice="";onSave(editing,text){saved->
+                    if(saved){editing=null;text="";saveNotice="သိမ်းပြီးပါပြီ။"}
+                    else saveNotice="မသိမ်းနိုင်သေးပါ။ စာမပျောက်ပါဘူး။ ထပ်စမ်းနိုင်ပါတယ်။"
+                }},enabled=!busy&&text.isNotBlank()&&text.toByteArray().size<=360&&(editing!=null||state.memories.size<8)){Text("သိမ်းမယ်")}
+                if(editing!=null)TextButton({editing=null;text="";saveNotice=""},enabled=!busy){Text("မပြင်တော့ပါ")}
             }
             Text("စကားဝိုင်း Token Limit (ခန့်မှန်း)",style=MaterialTheme.typography.titleMedium)
             Text("စမ်းသပ်သတ်မှတ်ချက်: ${state.budget}။ AI က တကယ်အသုံးပြုတဲ့ token အရေအတွက် မဟုတ်ပါ။")
@@ -115,7 +121,7 @@ import kotlinx.coroutines.withContext
                 TextButton({onConfigure((state.budget+1000).coerceAtMost(CherryContextBudget.MAX),state.memoryEnabled)},enabled=!busy&&state.budget<CherryContextBudget.MAX){Text("တိုးမယ်")}
             }
         }
-    },confirmButton={TextButton(onClose){Text("ပိတ်မည်")}})
+    },confirmButton={TextButton(onClose,enabled=!busy){Text("ပိတ်မည်")}})
     deleting?.let{id->AlertDialog(onDismissRequest={deleting=null},title={Text("မှတ်ဉာဏ် ဖျက်မလား?")},
         confirmButton={TextButton({deleting=null;onRemove(id)}){Text("ဖျက်မည်")}},
         dismissButton={TextButton({deleting=null}){Text("မဖျက်ပါ")}})}

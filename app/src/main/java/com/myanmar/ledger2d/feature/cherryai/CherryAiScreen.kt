@@ -101,7 +101,9 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 withContext(Dispatchers.IO){access.save(entered)}
                 trace.observe(CherryEvent("access_saved"),diagnosticNow())
                 trace.observe(CherryEvent("status_check"),diagnosticNow())
-                val protocol=CherryAiClient.verify(entered){http->
+                val protocol=CherryAiClient.verify(entered,onRetry={
+                    withContext(Dispatchers.Main.immediate){trace.observe(CherryEvent("status_retry"),diagnosticNow())}
+                }){http->
                     withContext(Dispatchers.Main.immediate){trace.observe(CherryEvent("status_http",httpStatus=http),diagnosticNow())}
                 }
                 trace.observe(CherryEvent("status_ready",protocol=protocol),diagnosticNow())
@@ -127,13 +129,13 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     }
     fun stop(){client?.cancel();job?.cancel()}
     DisposableEffect(Unit){onDispose {client?.cancel();job?.cancel()}}
-    fun changeArchive(action:()->CherryChatState, done:()->Unit={}){
-        if(archiveWorking||busy||archiveError)return
+    fun changeArchive(action:()->CherryChatState, failed:()->Unit={}, done:()->Unit={}){
+        if(archiveWorking||busy||archiveError){failed();return}
         archiveWorking=true
         scope.launch {
             try{archiveState=withContext(Dispatchers.IO){action()};done()}
             catch(e:CancellationException){throw e}
-            catch(_:Exception){status="စကားဝိုင်း သိမ်းဆည်းမှု မအောင်မြင်ပါ။ ထပ်စမ်းကြည့်ပါ။"}
+            catch(_:Exception){status="စကားဝိုင်း သိမ်းဆည်းမှု မအောင်မြင်ပါ။ ထပ်စမ်းကြည့်ပါ။";failed()}
             finally{archiveWorking=false}
         }
     }
@@ -202,6 +204,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 status=when((e as? CherryFailure)?.code){
                     "unauthorized"->"ချိတ်ဆက်မှု မမှန်တော့ပါ။ ဆက်တင်ထဲ ချိတ်ဆက်မှုဖြုတ်ပြီး ပြန်ချိတ်ပါ။"
                     "disabled"->"Cherry AI ကို Server မှာ ဖွင့်ပေးဖို့ လိုသေးပါတယ်။"
+                    "status_timeout","status_transport_error"->"AI ဆီ မေးခွန်း မပို့ရသေးပါ။ ချိတ်ဆက်မှု စစ်ဆေးလို့ မရသေးပါဘူး။"
                     "rate_limited","quota_exhausted"->"AI အသုံးပြုခွင့် ခဏပြည့်နေပါတယ်။ နောက်မှ ထပ်မေးပါနော်။"
                     "canceled"->"ရပ်ထားပါတယ်။"
                     "archive_save_failed"->"အဖြေ သိမ်းဆည်း၍ မရပါ။ ဒီအဖြေကို မပိတ်ခင် ကူးယူထားပါ။"
@@ -300,7 +303,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         dismissButton={TextButton({newChatDialog=false}){Text("မစသေးပါ")}})
     if(historyDialog)CherryHistoryDialog(archive,archiveState?.active?.id.orEmpty(),{historyDialog=false})
     if(memoryDialog&&archiveState!=null)CherryMemoryDialog(archiveState!!,{memoryDialog=false},
-        {id,value->changeArchive({archive.saveMemory(id,value)})},
+        {id,value,complete->changeArchive({archive.saveMemory(id,value)},failed={complete(false)}){complete(true)}},
         {id->changeArchive({archive.removeMemory(id)})},
         {budget,enabled->changeArchive({archive.configure(budget,enabled)})},
         archiveWorking)

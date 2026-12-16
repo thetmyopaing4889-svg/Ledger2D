@@ -45,6 +45,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
             "activation_http"->stage("Activation HTTP",nowMs,"${event.httpStatus?:"unknown"}")
             "activation_ready"->stage("Activation exchange completed",nowMs)
             "status_check"->stage("Gateway status check started",nowMs)
+            "status_retry"->stage("Gateway status GET retry",nowMs,"transient transport failure; no Chat POST replay")
             "status_http"->stage("Gateway status HTTP",nowMs,"${event.httpStatus?:"unknown"}")
             "status_ready"->{protocol=event.protocol;stage("Gateway ready",nowMs,"protocol ${protocol?:"unknown"}")}
             "context"->{
@@ -64,6 +65,9 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
                     else "Fallback: ${event.from} → ${event.provider} (${event.reason.ifBlank{"unknown"}})"+inference(event)
                 if(event.routePhase=="attempt"&&event.attempt!=null) {
                     attempts[inference(event)]=event.provider
+                    event.memoryNotes?.let{n->
+                        memoryDelivery="Gateway composed model input with $n note(s); not proof of model recall"
+                    }
                     event.inferenceBytes?.takeIf{it.size==4}?.let{b->
                         inferenceSizes.add("${event.provider}"+inference(event)+": provider payload ${b[0]} / fixed instruction ${b[1]} / composed system ${b[2]} / tool schema ${b[3]} bytes")
                     }

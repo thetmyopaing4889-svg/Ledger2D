@@ -227,3 +227,49 @@ test("v3 native zero, unavailable and history no-match receipts distinguish outc
  const f=await events(await c.request({...v3,grant:read.grant,nativeResult:{scope:"history",status:"ok",hits:[]}}));
  assert.ok(f.some(x=>x.type==="native_result"&&x.readEmpty===true&&x.sources.length===0));
 });
+
+test("same complete natural Burmese instruction and relevant owner memory for both providers; receipt contains only counts",async()=>{
+ const note="နမူနာအကြိုက်ဆုံးအရောင်က အပြာရောင်";
+ for(const preference of ["gemma","groq"]){
+  const c=client([stop]),b={...v3,preference,messages:[{role:"user",content:"ငါ့အကြိုက်ဆုံးအရောင်က ဘာလဲ"}],continuity:{...v3.continuity,memory:[{...v3.continuity.memory[0],text:note}]}};
+  const e=await events(await c.request(b)),p=c.calls[0].p.messages[0].content;
+  assert.equal(c.calls.length,1);
+  assert.match(p,/သဘာဝကျပြီး ဆီလျော်သော မြန်မာစကားကို ဦးစားပေးပါ/);
+  assert.match(p,/စကားပြောပုံ နမူနာများ/);
+  assert.match(p,/Keep this instruction intact/);
+  assert.match(p,/check ownerMemory before searching/);
+  assert.match(p,/Do not claim you saved/);
+  assert.ok(p.includes(note));
+  assert.equal(e.find(x=>x.type==="route"&&x.phase==="attempt").memoryNotes,1);
+  assert.ok(!JSON.stringify(e).includes(note));
+  const disabled=client([stop]);
+  const f=await events(await disabled.request({...b,continuity:{...b.continuity,memory:[]}}));
+  assert.ok(!disabled.calls[0].p.messages[0].content.includes(note));
+  assert.equal(f.find(x=>x.type==="route"&&x.phase==="attempt").memoryNotes,0);
+ }
+});
+
+test("explicit previous chat recap uses bounded linked read first, never claims full archive, both providers",async()=>{
+ const question="အရင်စကားဝိုင်းမှာ ငါမေးခဲ့တဲ့ မေးခွန်းတွေကို ပြန်ရှာပြီး အကျဉ်းချုပ် ပြောပြပါ။";
+ for(const preference of ["gemma","groq"]){
+  const c=client([stop]),b={...v3,preference,messages:[{role:"user",content:question}]};
+  const first=await events(await c.request(b)),read=first.at(-1);
+  assert.equal(c.calls.length,0);assert.equal(read.type,"native_read");assert.equal(read.scope,"history");
+  assert.deepEqual(read.action,{query:"",chatId:older});
+  const result={scope:"history",status:"ok",hits:[{chatId:older,index:0,role:"user",text:"synthetic question"}]};
+  assert.equal((await c.request({...b,grant:read.grant,nativeResult:{...result,hits:[{...result.hits[0],chatId:active}]}})).status,400);
+  const f=await events(await c.request({...b,grant:read.grant,nativeResult:result}));
+  assert.equal(c.calls.length,1);assert.equal(f.at(-1).status,"complete");
+  const p=c.calls[0].p.messages[0].content;
+  assert.match(p,/Bounded excerpts from the explicitly requested preceding conversation/);
+  assert.match(p,/do not imply a complete archive read/);
+  assert.match(p,/synthetic question/);
+  assert.ok(!c.calls[0].p.tools.some(x=>x.function.name==="search_chat_history"));
+ }
+ for(const b of [{...v3,continuity:{...v3.continuity,previous:null},messages:[{role:"user",content:question}]},
+                {...v3,messages:[{role:"user",content:"အရင်က စကားဝိုင်းတွေ ဘယ်လို သိမ်းလဲ"}]},
+                {version:2,messages:[{role:"user",content:question}]}]){
+  const c=client([stop]),e=await events(await c.request(b));
+  assert.equal(c.calls.length,1);assert.ok(!e.some(x=>x.type==="native_read"));
+ }
+});
