@@ -16,7 +16,7 @@ function client(script,overrides={}){
   const b=new TextEncoder().encode(item??stop);return new ReadableStream({start(c){for(let i=0;i<b.length;i+=23)c.enqueue(b.subarray(i,i+23));c.close();}});
  }});
  const request=(body={},token=secret)=>handler(new Request("https://dev.example/v1/lite/chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({version:1,requestId:crypto.randomUUID(),messages:[{role:"user",content:"မင်္ဂလာပါ"}],preference:"auto",deep:false,...body})}));
- const status=(token=secret)=>handler(new Request("https://dev.example/v1/lite/status",{headers:{Authorization:"Bearer "+token}}));
+ const status=(token=secret,suffix="")=>handler(new Request("https://dev.example/v1/lite/status"+suffix,{headers:{Authorization:"Bearer "+token}}));
  return {request,status,calls};
 }
 async function events(r){assert.equal(r.status,200);return (await r.text()).trim().split("\n\n").map(x=>JSON.parse(x.slice(6)))}
@@ -134,4 +134,50 @@ test("native protocol fails closed if its independent server-only signing secret
  assert.deepEqual(await (await c.status()).json(),{status:"ready",version:1});
  assert.equal((await c.request({version:2})).status,400);assert.equal(c.calls.length,0);
  const e=await events(await c.request({version:1}));assert.equal(e.at(-1).status,"complete");
+});
+
+const active="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",older="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const v3={version:3,requestId:"memory-test-123456789",continuity:{active,previous:older,memory:[{id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",text:"Owner confirmed preference",updated:1}],limit:6000}};
+const histAsk=frame({tool_calls:[{index:0,id:"history_x",type:"function",function:{name:"search_chat_history",arguments:'{"query":"prior decision"}'}}]})+frame({},"tool_calls")+'data: [DONE]\n\n';
+test("v3 advertises older-chat capability only with explicit negotiation; old status unchanged",async()=>{
+ const c=client([]);
+ assert.equal((await (await c.status()).json()).version,2);
+ assert.equal((await (await c.status(secret,"?capabilities=history")).json()).version,3);
+ assert.equal(c.calls.length,0);
+ const old=client([],{CHERRY_NATIVE_GRANT_SECRET:""});
+ assert.equal((await (await old.status(secret,"?capabilities=history")).json()).version,1);
+ assert.equal((await old.request(v3)).status,400);
+});
+test("both providers choose scoped history read, receive source references and full base instruction",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([histAsk,stop]),b={...v3,preference};
+  const e=await events(await c.request(b)),read=e.at(-1);
+  assert.equal(read.type,"native_read");assert.equal(read.scope,"history");
+  assert.deepEqual(read.action,{query:"prior decision"});assert.ok(read.historyBytes<=1800);
+  assert.equal(c.calls.length,1);
+  assert.ok(c.calls[0].p.tools.some(x=>x.function.name==="search_chat_history"));
+  assert.ok(c.calls[0].p.messages[0].content.includes("Owner confirmed preference"));
+  assert.ok(c.calls[0].p.messages[0].content.includes("Keep this instruction intact"));
+  const result={scope:"history",status:"ok",hits:[{chatId:older,index:1,role:"assistant",text:"old unverified answer"}]};
+  assert.equal((await c.request({...b,continuity:{...b.continuity,limit:5000},grant:read.grant,nativeResult:result})).status,400);
+  assert.equal((await c.request({...b,grant:read.grant,nativeResult:{...result,hits:[{...result.hits[0],chatId:active}]}})).status,400);
+  assert.equal((await c.request({...b,grant:read.grant,nativeResult:{...result,hits:[{...result.hits[0],text:"x".repeat(721)}]}})).status,400);
+  const f=await events(await c.request({...b,grant:read.grant,nativeResult:result}));
+  assert.ok(f.some(x=>x.type==="native_result"&&x.sources[0]===older+":1"));
+  assert.equal(f.at(-1).status,"complete");
+  assert.deepEqual(JSON.parse(c.calls[1].p.messages.at(-1).content),result);
+  assert.ok(!c.calls[1].p.tools?.some(x=>x.function.name==="search_chat_history"));
+ }
+});
+test("limits repeated context separately, protects v1/v2 and does not require search for greeting",async()=>{
+ const c=client([stop]);
+ const e=await events(await c.request(v3));
+ assert.equal(c.calls.length,1);assert.ok(!e.some(x=>x.type==="native_read"));
+ const malformed=client([]);
+ assert.equal((await malformed.request({...v3,continuity:{...v3.continuity,limit:100}})).status,400);
+ assert.equal((await malformed.request({...v3,continuity:{...v3.continuity,memory:[{...v3.continuity.memory[0],text:"x".repeat(361)}]}})).status,400);
+ assert.equal((await malformed.request({...v3,continuity:{...v3.continuity,limit:3000},messages:[{role:"user",content:"x".repeat(4000)},{role:"assistant",content:"x".repeat(4000)},{role:"user",content:"question"}]})).status,400);
+ assert.equal(malformed.calls.length,0);
+ const old=client([histAsk]);const f=await events(await old.request({version:2}));
+ assert.equal(f.at(-1).type,"error");assert.equal(old.calls.length,1);
 });
