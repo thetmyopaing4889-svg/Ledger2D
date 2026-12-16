@@ -1317,12 +1317,12 @@ test("contextual Knowledge gate is off by default, respects cancellation and byt
 
 const personalityFlags={...contextualFlags,CHERRY_COMMUNICATION_V2_ENABLED:"true"};
 test("v2 paired gateway uses only the real question for skills and examples on both models",async()=>{
- for(const provider of ["cloudflare","groq"]){
+ for(const provider of ["cloudflare","groq"])for(const simple of [false,true]){
   let dispatched;
   const f=await fixture(async(p,payload)=>{dispatched=payload;return ok();},true,
    {...devAutoOptions(personalityFlags),readCloudflareUsage:async()=>({neurons:12})});
   const d=provider==="groq"?await f.gate.enroll(await f.gate.issuePairing(true,"groq")):f.d;
-  const request=contextInput([contextEntry("history-recovery",1)],"History Result Update ဆိုတာ ဘာလဲ");
+  const request=contextInput([contextEntry("history-recovery",1)],simple?"History Result Update ဆိုတာ ဘာလဲ လွယ်လွယ်ပြောပါ":"History Result Update ဆိုတာ ဘာလဲ");
   const response=await f.send("chat",{request,consent:contextualConsent},d.credential,d.deviceId);
   assert.equal(response.status,200,response.status===200?"":await response.text());
   const last=(await events(response)).at(-1);
@@ -1331,7 +1331,9 @@ test("v2 paired gateway uses only the real question for skills and examples on b
   const [system,user]=dispatched.messages;
   assert.match(system.content,/Explain the decision/);
   assert.doesNotMatch(system.content,/Separate missing, zero|HistorySync/);
-  assert.match(system.content,/Style only/);
+  if(simple)assert.match(system.content,/Style only/);
+  else assert.doesNotMatch(system.content,/Style only/);
+  assert.doesNotMatch(system.content,/မနေ့အထိဆိုတာ ဘယ်နေ့လဲ/);
   const data=JSON.parse(user.content);
   assert.equal(data.question,request.question);
   assert.equal(data.evidence[0].text,request.entries[0].text);
