@@ -16,7 +16,8 @@ function client(script,overrides={}){
   const b=new TextEncoder().encode(item??stop);return new ReadableStream({start(c){for(let i=0;i<b.length;i+=23)c.enqueue(b.subarray(i,i+23));c.close();}});
  }});
  const request=(body={},token=secret)=>handler(new Request("https://dev.example/v1/lite/chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({version:1,requestId:crypto.randomUUID(),messages:[{role:"user",content:"မင်္ဂလာပါ"}],preference:"auto",deep:false,...body})}));
- return {request,calls};
+ const status=(token=secret)=>handler(new Request("https://dev.example/v1/lite/status",{headers:{Authorization:"Bearer "+token}}));
+ return {request,status,calls};
 }
 async function events(r){assert.equal(r.status,200);return (await r.text()).trim().split("\n\n").map(x=>JSON.parse(x.slice(6)))}
 test("auth, disabled and malformed requests make zero model calls",async()=>{
@@ -66,4 +67,9 @@ test("all pinned docs loaded; unknown doc and exact range lookup",()=>{
  const found=search({query:"more",document:"history-recovery",line:12});assert.equal(found.length,1);assert.ok(found[0].lines[0]<=12&&found[0].lines[1]>=12);
  assert.ok(search({query:"History Result Update"}).some(x=>x.doc==="history-recovery"));
  assert.ok(search({query:"myanmar glossary",document:"myanmar-domain-glossary"}).every(x=>x.doc==="myanmar-domain-glossary"));
+});
+
+test("authenticated connection check does not invoke either provider",async()=>{
+ const c=client([]);assert.equal((await c.status("b".repeat(64))).status,401);
+ assert.deepEqual(await (await c.status()).json(),{status:"ready",version:1});assert.equal(c.calls.length,0);
 });

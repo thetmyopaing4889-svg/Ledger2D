@@ -77,7 +77,8 @@ android {
             // Full Cherry LIVE with SET integration in an isolated debug install.
             // Do not overwrite production, rulespreview, 15s or 3s probe APKs.
             // Isolated phone-only evidence APK; keep production and the earlier preview installed.
-            applicationIdSuffix = if (cherryAiPreview) ".cherryailite" else ".messengerevidence"
+            applicationIdSuffix = ".messengerevidence"
+            if (cherryAiPreview) applicationIdSuffix = ".cherryailite"
             buildConfigField("boolean", "CHERRY_AI_PREVIEW", cherryAiPreview.toString())
             versionNameSuffix = if (cherryAiPreview) "-cherry-ai-preview" else "-messenger-evidence-test"
             buildConfigField("String", "SOURCE_REVISION", "\"${System.getenv("GITHUB_SHA") ?: "unknown"}\"")

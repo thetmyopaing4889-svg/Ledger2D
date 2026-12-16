@@ -7,6 +7,6 @@ import {chunks,index} from "./lite/knowledge.generated.mjs";
 export {CherryGatewayState};
 const search=createSearch(chunks,index);
 export default {fetch(request,env,ctx){
- if(new URL(request.url).pathname==="/v1/lite/chat")return createLite({env,open:providers(env),search})(request);
+ if(["/v1/lite/chat","/v1/lite/status"].includes(new URL(request.url).pathname))return createLite({env,open:providers(env),search})(request);
  return previous.fetch(request,env,ctx);
 }};

@@ -83,6 +83,27 @@ internal object CherryConversation {
 }
 
 internal class CherryAiClient {
+    companion object {
+        suspend fun verify(token: String) = withContext(Dispatchers.IO) {
+            require(tokenPattern.matches(token))
+            val c=URL(CHERRY_ORIGIN+"/v1/lite/status").openConnection() as HttpsURLConnection
+            try {
+                c.instanceFollowRedirects=false
+                c.connectTimeout=10000
+                c.readTimeout=10000
+                c.setRequestProperty("Authorization","Bearer $token")
+                when(c.responseCode){
+                    200->{
+                        val reply=c.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readLine() }
+                        if(reply==null||reply.length>1000||JSONObject(reply).optString("status")!="ready")throw CherryFailure("invalid_status")
+                    }
+                    401->throw CherryFailure("unauthorized")
+                    404,503->throw CherryFailure("disabled")
+                    else->throw CherryFailure("http_error")
+                }
+            }finally{c.disconnect()}
+        }
+    }
     private val active = AtomicReference<HttpsURLConnection?>(null)
     private val canceled = AtomicBoolean(false)
     fun cancel() { canceled.set(true); runCatching { active.getAndSet(null)?.disconnect() } }

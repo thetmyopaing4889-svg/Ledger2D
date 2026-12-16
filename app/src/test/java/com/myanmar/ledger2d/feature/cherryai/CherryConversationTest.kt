@@ -25,6 +25,11 @@ class CherryConversationTest {
         assertTrue(messages.length()%2==1)
         assertEquals("hello",messages.getJSONObject(messages.length()-1).getString("content"))
     }
+    @Test fun previewPackageIsSeparateAndOldDebugRemainsAvailable() {
+        val appId = com.myanmar.ledger2d.BuildConfig.APPLICATION_ID
+        if(com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) assertEquals("com.myanmar.ledger2d.cherryailite", appId)
+        else assertEquals("com.myanmar.ledger2d.messengerevidence", appId)
+    }
     @Test fun neverAcceptsPartialHistory() {
         assertThrows(IllegalArgumentException::class.java) {
             CherryConversation.request(listOf(CherryMessage("assistant","partial")),"hi","request_123456789","auto",false)

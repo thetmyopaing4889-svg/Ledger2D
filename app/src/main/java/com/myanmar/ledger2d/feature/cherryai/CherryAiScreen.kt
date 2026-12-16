@@ -1,6 +1,7 @@
 package com.myanmar.ledger2d.feature.cherryai
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,7 +29,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 @Composable internal fun CherryAiHomeEntry(modifier: Modifier = Modifier) {
     val open=LocalCherryAiAction.current ?: return
     IconButton(open,modifier.size(48.dp).semantics { contentDescription="Cherry AI" }) {
-        Text("🍒",fontSize=25.sp)
+        Image(painterResource(com.myanmar.ledger2d.R.drawable.btn_cherry_orb),contentDescription=null,modifier=Modifier.size(38.dp))
     }
 }
 
@@ -39,6 +40,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     val scope=rememberCoroutineScope()
     var token by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
     LaunchedEffect(access){token=withContext(Dispatchers.IO){access.load()};loaded=true}
     var setup by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
@@ -94,7 +96,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         if(last>=0)list.scrollToItem(last)
     }
     Scaffold(
-        topBar={TopAppBar(title={Text("🍒  Cherry AI")},navigationIcon={
+        topBar={TopAppBar(title={Row(verticalAlignment=Alignment.CenterVertically){
+            Image(painterResource(com.myanmar.ledger2d.R.drawable.btn_cherry_orb),contentDescription=null,modifier=Modifier.size(32.dp))
+            Spacer(Modifier.width(8.dp));Text("Cherry AI")
+        }},navigationIcon={
             TextButton({stop();onBack()}){Text("နောက်သို့")}
         },actions={TextButton({settings=true},enabled=!busy&&token!=null){Text("ဆက်တင်")}})},
         containerColor=MaterialTheme.colorScheme.background
@@ -107,11 +112,23 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 Spacer(Modifier.height(12.dp))
                 Text("ကိုယ်ပိုင်ချိတ်ဆက်စကားဝှက်ကို တစ်ကြိမ် ထည့်ပေးပါ။")
                 OutlinedTextField(setup,{setup=it.trim()},label={Text("ချိတ်ဆက်စကားဝှက်")},
-                    visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth().padding(vertical=12.dp))
+                    visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!connecting,modifier=Modifier.fillMaxWidth().padding(vertical=12.dp))
                 Button({scope.launch{
-                    try{withContext(Dispatchers.IO){access.save(setup)};token=setup;setup="";status=""}
-                    catch(_:Exception){status="စကားဝှက် သိမ်း၍မရပါ။"}
-                }},enabled=tokenPattern.matches(setup),modifier=Modifier.fillMaxWidth()){Text("ချိတ်ဆက်မည်")}
+                    connecting=true
+                    val entered=setup
+                    try{
+                        CherryAiClient.verify(entered)
+                        withContext(Dispatchers.IO){access.save(entered)}
+                        token=entered;setup="";status=""
+                    }catch(e:CancellationException){throw e}
+                    catch(e:Exception){
+                        status=when((e as? CherryFailure)?.code){
+                            "unauthorized"->"ချိတ်ဆက်စကားဝှက် မှားနေပါတယ်။"
+                            "disabled"->"Cherry AI ကို Server မှာ ဖွင့်ပေးဖို့ လိုသေးပါတယ်။"
+                            else->"ချိတ်ဆက်၍ မရသေးပါ။ ပြန်စမ်းကြည့်ပါ။"
+                        }
+                    }finally{connecting=false}
+                }},enabled=!connecting&&tokenPattern.matches(setup),modifier=Modifier.fillMaxWidth()){Text(if(connecting)"ချိတ်ဆက်နေပါတယ်…" else "ချိတ်ဆက်မည်")}
                 if(status.isNotEmpty())Text(status,color=MaterialTheme.colorScheme.error)
             }else{
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(10.dp),

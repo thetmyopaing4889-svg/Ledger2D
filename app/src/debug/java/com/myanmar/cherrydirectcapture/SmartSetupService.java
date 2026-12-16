@@ -124,7 +124,9 @@ public final class SmartSetupService extends Service {
                     progress("GRANT_"+attempt);
                     String packageName=getPackageName();
                     if(!"com.myanmar.ledger2d".equals(packageName)&&
-                        !"com.myanmar.ledger2d.messengerevidence".equals(packageName))
+                        !"com.myanmar.ledger2d.messengerevidence".equals(packageName)&&
+                        !(com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW&&
+                            "com.myanmar.ledger2d.cherryailite".equals(packageName)))
                         throw new SecurityException("Unexpected package");
                     result=grant(adb);
                     if("GRANTED".equals(result)||"GRANT_DENIED".equals(result)||"MANIFEST_ERROR".equals(result)

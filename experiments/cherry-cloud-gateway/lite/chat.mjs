@@ -60,8 +60,10 @@ const eligible=new Set(["rate_limited","quota_exhausted","upstream_capacity","up
 export function createLite({env,open,search}){
  return async request=>{
   if(env.CHERRY_LITE_ENABLED!=="true"||env.FREE_ACCOUNTS_CONFIRMED!=="true"||env.DEV_GATEWAY_ENABLED!=="true")return json({error:"disabled"},503);
-  if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+  const statusPath=new URL(request.url).pathname==="/v1/lite/status";
+  if(request.method!==(statusPath?"GET":"POST"))return json({error:"method_not_allowed"},405);
   if(!await authenticated(request,env.CHERRY_APP_SECRET))return json({error:"unauthorized"},401);
+  if(statusPath)return json({status:"ready",version:1},200);
   let r,preference,deep,provider;
   try{
    const b=await readBody(request);

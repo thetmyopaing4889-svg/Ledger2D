@@ -47,10 +47,10 @@ import com.myanmar.ledger2d.core.model.DrawSession
             }
         }
     CompositionLocalProvider(
-        LocalQuickEntryAction provides quickEntryAction,
         com.myanmar.ledger2d.feature.cherryai.LocalCherryAiAction provides
             if (com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) ({ nav.navigate("cherryAi") }) else null
     ) {
+    CompositionLocalProvider(LocalQuickEntryAction provides quickEntryAction) {
     NavHost(
         nav,
         if (startAtWelcome || !language.onboardingComplete) "welcome" else "home",
@@ -148,6 +148,7 @@ import com.myanmar.ledger2d.core.model.DrawSession
         composable("settings"){SettingsScreen(vm) { nav.popBackStack() }}
         composable("winning/{scope}/{id}"){WinningNumberScreen(vm,"view"){nav.popBackStack()}}
         composable("report/{scope}/{id}"){e->val scope=e.arguments?.getString("scope")?:"agent";val id=e.arguments?.getString("id")?.toLongOrNull()?:0;ReportScreen(vm,scope,id){nav.popBackStack()}}
+    }
     }
     }
 }
