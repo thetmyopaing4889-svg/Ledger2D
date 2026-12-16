@@ -187,3 +187,6 @@ Baseline c105bd265a6a6bba985165e37783a64525f97d71. Preserve active v25 e52348e1-
 
 ## Owner approved five paired devices (2026-12-16)
 Owner confirmed two occupied slots and HTTP 409 during code issuance. Increase Dev registration cap from two to five on both issuance and enrollment. Preserve all existing records, admin authentication, expiry, device and provider quotas, v27 bindings and SQLite namespace. Test slots 3–5, sixth refusal and retained pairings before rollout. No Android or production edits.
+
+## Five-device rollout receipt (2026-12-16)
+Code 7e5612102b869ac779c3284c8c6be06b335cab81. Gateway 285/285 and both SQLite smokes (49682398612, job 153034887593), hybrid 404/404 (49682398630). Existing pair credentials retained in fixture, slots 3–5 succeed, sixth refused. Dev v28 230049ca-0781-49c2-9981-a06d8fafd227 deployed 100% (7ab07947-e360-4b03-9b0c-9bee20abec27). Active content verified maxDevices 5, all 16 bindings, SQLite namespace and runtime match v27. Previous APK remains valid. No live credential creation or revocation. Owner can now issue a code and enroll the separate Knowledge probe.
