@@ -1,6 +1,7 @@
 package com.myanmar.ledger2d.feature.cherryai
 
 import android.os.SystemClock
+import com.myanmar.ledger2d.BuildConfig
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -77,6 +78,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var lastReceipt by remember { mutableStateOf("") }
     val clipboard=LocalClipboardManager.current
     val list=rememberLazyListState()
+    val diagnosticBuild="${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) / ${BuildConfig.SOURCE_REVISION}"
+    fun diagnosticNow()=SystemClock.elapsedRealtime()
     fun stop(){client?.cancel();job?.cancel()}
     DisposableEffect(Unit){onDispose {client?.cancel();job?.cancel()}}
     fun changeArchive(action:()->CherryChatState, done:()->Unit={}){
@@ -94,16 +97,25 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         val q=prompt.trim()
         val state=archiveState?:return
         if(busy||archiveWorking||archiveError||q.isBlank())return
-        if(q.toByteArray().size>8000){status="မေးခွန်းကို အပိုင်းခွဲပြီး မေးပေးပါနော်။";return}
         val memories=if(state.memoryEnabled)state.memories else emptyList()
         val assessment=CherryContextBudget.assess(history,q,memories,state.budget)
-        if(assessment.blocked){
-            if(history.isEmpty())status="မေးခွန်းကို အပိုင်းခွဲပြီး မေးပေးပါနော်။"
+        val trace=CherryDiagnostic(diagnosticNow(),preference,deep,assessment.estimated,assessment.limit,
+            CherryDiagnostic.ContextInfo(history.size,CherryContextBudget.estimateHistory(history),
+                state.memoryEnabled,memories.size,CherryContextBudget.estimateMemory(memories),
+                q.toByteArray().size,assessment.transportLimit),diagnosticBuild)
+        if(q.toByteArray().size>8000||assessment.blocked){
+            val reason=when{
+                q.toByteArray().size>8000->"question_size_limit"
+                assessment.estimated>=assessment.limit->"history_context_limit"
+                else->"transport_limit"
+            }
+            trace.observe(CherryEvent("preflight_blocked"),diagnosticNow())
+            lastReceipt=trace.receipt("blocked",diagnosticNow(),reason)
+            if(q.toByteArray().size>8000||history.isEmpty())status="မေးခွန်းကို အပိုင်းခွဲပြီး မေးပေးပါနော်။"
             else newChatDialog=true
             return
         }
         val session=CherryAiClient();client=session;busy=true;prompt="";runningQuestion=q;answer="";status="Cherry စဉ်းစားနေပါတယ်…"
-        val trace=CherryDiagnostic(SystemClock.elapsedRealtime(),preference,deep,assessment.estimated,assessment.limit)
         var terminal="failed"
         var diagnosticError=""
         job=scope.launch {
@@ -121,13 +133,17 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     }
                 }
                 if(answer.isBlank())throw CherryFailure("incomplete")
+                trace.observe(CherryEvent("answer_received"),diagnosticNow())
+                trace.observe(CherryEvent("archive_start"),diagnosticNow())
                 // A completed response is persisted even if navigation cancels the screen.
                 try {
                     val completedAnswer=answer
                     withContext(NonCancellable){
                         archiveState=withContext(Dispatchers.IO){archive.append(state.active.id,q,completedAnswer)}
                     }
+                    trace.observe(CherryEvent("archive_saved"),diagnosticNow())
                 }catch(e:Exception){
+                    trace.observe(CherryEvent("archive_failed"),diagnosticNow())
                     archiveError=true
                     throw CherryFailure("archive_save_failed")
                 }
@@ -178,20 +194,34 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 Button({scope.launch{
                     connecting=true
                     val entered=setup
+                    val trace=CherryDiagnostic(diagnosticNow(),"connection",false,build=diagnosticBuild)
+                    var connectionTerminal="failed"
+                    var connectionError=""
+                    trace.observe(CherryEvent("status_check"),diagnosticNow())
                     try{
-                        CherryAiClient.verify(entered)
+                        val protocol=CherryAiClient.verify(entered){http->
+                            withContext(Dispatchers.Main.immediate){trace.observe(CherryEvent("status_http",httpStatus=http),diagnosticNow())}
+                        }
+                        trace.observe(CherryEvent("status_ready",protocol=protocol),diagnosticNow())
                         withContext(Dispatchers.IO){access.save(entered)}
+                        trace.observe(CherryEvent("access_saved"),diagnosticNow())
+                        connectionTerminal="connection_ready"
                         token=entered;setup="";status=""
-                    }catch(e:CancellationException){throw e}
+                    }catch(e:CancellationException){connectionTerminal="canceled";connectionError="client_canceled";throw e}
                     catch(e:Exception){
+                        connectionError=(e as? CherryFailure)?.code?:"transport_or_client_error"
                         status=when((e as? CherryFailure)?.code){
                             "unauthorized"->"ချိတ်ဆက်စကားဝှက် မှားနေပါတယ်။"
                             "disabled"->"Cherry AI ကို Server မှာ ဖွင့်ပေးဖို့ လိုသေးပါတယ်။"
                             else->"ချိတ်ဆက်၍ မရသေးပါ။ ပြန်စမ်းကြည့်ပါ။"
                         }
-                    }finally{connecting=false}
+                    }finally{
+                        lastReceipt=trace.receipt(connectionTerminal,diagnosticNow(),connectionError)
+                        connecting=false
+                    }
                 }},enabled=!connecting&&tokenPattern.matches(setup),modifier=Modifier.fillMaxWidth()){Text(if(connecting)"ချိတ်ဆက်နေပါတယ်…" else "ချိတ်ဆက်မည်")}
                 if(status.isNotEmpty())Text(status,color=MaterialTheme.colorScheme.error)
+                if(lastReceipt.isNotBlank())TextButton({diagnostics=true},enabled=!connecting){Text("AI စမ်းသပ်ချက် (Diagnostics)")}
             }else{
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(10.dp),
                     contentPadding=PaddingValues(vertical=14.dp)) {
@@ -244,7 +274,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         title={Text("စကားဝိုင်းအသစ် စမလား?")},
         text={Text("အဟောင်းကို မှတ်တမ်းထဲ သိမ်းထားမယ်။ မေးခွန်း အသစ်က အဟောင်းကို အကုန်ပြန်မပို့တော့ပါ။ မပို့ရသေးတဲ့ မေးခွန်းကို ဆက်ရေးနိုင်ပါတယ်။")},
         confirmButton={TextButton({newChatDialog=false;changeArchive({archive.newChat()}){
-            runningQuestion="";answer="";status="";lastReceipt=""
+            runningQuestion="";answer="";status=""
         }},enabled=!busy&&!archiveWorking){Text("အသစ်စမယ်")}},
         dismissButton={TextButton({newChatDialog=false}){Text("မစသေးပါ")}})
     if(historyDialog)CherryHistoryDialog(archive,archiveState?.active?.id.orEmpty(),{historyDialog=false})
@@ -255,7 +285,16 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         archiveWorking)
     if(diagnostics)AlertDialog(onDismissRequest={diagnostics=false},title={Text("AI စမ်းသပ်ချက်")},text={
         Column(Modifier.heightIn(max=500.dp).verticalScroll(rememberScrollState())){
-            Text(lastReceipt,style=MaterialTheme.typography.bodySmall)
+            lastReceipt.split("\n\n").forEachIndexed{index,section->
+                if(index==0)Text(section,style=MaterialTheme.typography.bodySmall)
+                else{
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(6.dp))
+                    Text(section.substringBefore('\n'),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
+                    Text(section.substringAfter('\n',""),style=MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     },confirmButton={TextButton({clipboard.setText(AnnotatedString(lastReceipt))}){Text("ကူးယူမည်")}},
         dismissButton={TextButton({diagnostics=false}){Text("ပိတ်မည်")}})

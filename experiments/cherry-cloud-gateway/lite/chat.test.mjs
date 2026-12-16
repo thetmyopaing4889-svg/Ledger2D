@@ -181,3 +181,49 @@ test("limits repeated context separately, protects v1/v2 and does not require se
  const old=client([histAsk]);const f=await events(await old.request({version:2}));
  assert.equal(f.at(-1).type,"error");assert.equal(old.calls.length,1);
 });
+
+test("v3 diagnostic search receipts identify exact evidence and inference without contents or extra calls",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([ask,stop]),e=await events(await c.request({...v3,preference,messages:[{role:"user",content:"History Result Update ဘယ်လိုလဲ"}]}));
+  assert.equal(c.calls.length,2);
+  const matches=e.filter(x=>x.type==="search");
+  assert.equal(matches.length,2);
+  for(const x of matches){
+   assert.ok(x.hitCount>0);assert.equal(x.sources.length,x.hitCount);
+   for(const s of x.sources){assert.deepEqual(Object.keys(s).sort(),["doc","end","start"]);assert.ok(chunks.some(h=>h.doc===s.doc&&h.lines[0]===s.start&&h.lines[1]===s.end));}
+  }
+  const routes=e.filter(x=>x.type==="route"&&x.phase==="attempt");
+  assert.deepEqual(routes.map(x=>x.attempt),[1,2]);
+  for(const [i,x] of routes.entries()){
+   assert.equal(x.inputBytes.payload,new TextEncoder().encode(JSON.stringify(c.calls[i].p)).length);
+   assert.ok(x.inputBytes.systemMessage>=x.inputBytes.fixedInstruction);assert.ok(x.inputBytes.tools>0);
+  }
+  assert.ok(e.filter(x=>x.type==="usage").every(x=>[1,2].includes(x.attempt)));
+  assert.ok(!JSON.stringify(matches).includes("Owner confirmed preference"));
+ }
+ const c=client([ask,stop]),legacy=await events(await c.request({version:2,messages:[{role:"user",content:"History Result Update"}]}));
+ assert.ok(legacy.filter(x=>x.type==="search").every(x=>!Object.hasOwn(x,"sources")&&!Object.hasOwn(x,"hitCount")));
+ assert.ok(legacy.filter(x=>x.type==="route"||x.type==="usage").every(x=>!Object.hasOwn(x,"attempt")));
+});
+test("v3 diagnostic fallback identifies failed open and next attempt; empty search is explicit",async()=>{
+ let c=client([new ProtocolError("rate_limited"),stop]),e=await events(await c.request(v3));
+ assert.equal(c.calls.length,2);
+ assert.deepEqual(e.filter(x=>x.type==="route").map(x=>[x.phase,x.attempt,x.provider]),[["attempt",1,"cloudflare"],["fallback",1,"groq"],["attempt",2,"groq"]]);
+ assert.ok(e.filter(x=>x.type==="usage").every(x=>x.attempt===2));
+ const emptyAsk=frame({tool_calls:[{index:0,id:"call_empty",type:"function",function:{name:"search_cherry",arguments:JSON.stringify({query:"not found",document:"nonexistent-doc"})}}]})+frame({},"tool_calls")+'data: [DONE]\n\n';
+ c=client([emptyAsk,stop]);e=await events(await c.request(v3));
+ assert.ok(e.some(x=>x.type==="search"&&x.hitCount===0&&x.sources.length===0));
+ assert.equal(c.calls.length,2);
+});
+test("v3 native zero, unavailable and history no-match receipts distinguish outcomes without values",async()=>{
+ for(const [nativeResult,empty] of [[{scope:"agents",status:"ok",agents:0},true],[{scope:"agents",status:"ok",agents:3},false],[{scope:"agents",status:"unavailable"},null]]){
+  const c=client([stop]),b={...v3,messages:[{role:"user",content:"ငါ့ App ထဲမှာ လက်ရှိ ဒိုင်ဘယ်နှယောက်ရှိလဲ စစ်ပေးပါ။"}]};
+  const read=(await events(await c.request(b))).at(-1);assert.equal(read.type,"native_read");assert.equal(c.calls.length,0);
+  const f=await events(await c.request({...b,grant:read.grant,nativeResult}));
+  const x=f.find(x=>x.type==="native_result");assert.equal(x.readEmpty,empty);assert.ok(!Object.hasOwn(x,"agents"));
+  assert.equal(c.calls.length,1);
+ }
+ const c=client([histAsk,stop]),read=(await events(await c.request(v3))).at(-1);
+ const f=await events(await c.request({...v3,grant:read.grant,nativeResult:{scope:"history",status:"ok",hits:[]}}));
+ assert.ok(f.some(x=>x.type==="native_result"&&x.readEmpty===true&&x.sources.length===0));
+});

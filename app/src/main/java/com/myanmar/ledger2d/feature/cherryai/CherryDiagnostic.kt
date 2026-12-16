@@ -2,52 +2,168 @@ package com.myanmar.ledger2d.feature.cherryai
 
 /** Ephemeral device-observed receipt. Never retains prompt, answer or credentials. */
 internal class CherryDiagnostic(private val startedMs: Long, private val preference: String, private val deep: Boolean,
-    private val estimatedHistory:Int?=null, private val historyLimit:Int?=null) {
+    private val estimatedHistory:Int?=null, private val historyLimit:Int?=null,
+    private val context: ContextInfo?=null, private val build:String="unknown") {
+    data class ContextInfo(val historyMessages:Int,val historyUnits:Int,val memoryEnabled:Boolean,
+        val memoryNotes:Int,val memoryUnits:Int,val questionBytes:Int,val transportLimit:Boolean)
     private var id = ""
     private var firstTextMs: Long? = null
     private var provider = ""
     private var model = ""
     private var finalReason = ""
+    private var protocol:Int?=null
+    private var postAttempts=0
+    private var localReadStarted:Long?=null
+    private var archiveState="not attempted"
+    private var modelFinish=false
+    private var answerReceived=false
+    private val attempts=linkedMapOf<String,String>()
+    private val reportedUsage=mutableSetOf<String>()
+    private var memoryDelivery="not reported"
+    private var historyAllowance:Int?=null
+    private var lastStage="preflight"
     private val routeEvents = mutableListOf<String>()
     private val searchEvents = mutableListOf<String>()
     private val nativeEvents = mutableListOf<String>()
     private val usageEvents = mutableListOf<String>()
+    private val inferenceSizes = mutableListOf<String>()
+    private val timeline = mutableListOf<String>()
+    private fun elapsed(now:Long)=(now-startedMs).coerceAtLeast(0)
+    private fun stage(name:String, now:Long, detail:String="") {
+        lastStage=name
+        if(timeline.size<64)timeline.add("+${elapsed(now)} ms | $name"+if(detail.isBlank())"" else " | $detail")
+    }
+    private fun inference(event:CherryEvent)=if(event.attempt!=null)" [HTTP ${event.segment} / attempt ${event.attempt}]" else ""
+    private fun outcome(event:CherryEvent)=event.nativeStatus.ifBlank{"unknown"}+
+        when(event.readEmpty){true->" / empty or zero";false->" / nonempty";null->""}
     fun observe(event: CherryEvent, nowMs: Long){
         if(event.requestId.isNotEmpty())id=event.requestId
         if(event.provider.isNotEmpty()){provider=event.provider;model=event.model}
         when(event.type){
-            "route"->if(routeEvents.size<8)routeEvents.add(
-                if(event.from.isBlank()) "${event.provider} / ${event.model}"
-                else "Fallback: ${event.from} → ${event.provider} (${event.reason.ifBlank{"unknown"}})")
-            "search"->if(searchEvents.size<4)searchEvents.add("Read ${if(event.round==0)"preselected" else event.round}: ${event.documents.joinToString(", ").ifBlank{"no matching documents"}}")
-            "native_read"->nativeEvents.add("Requested: ${event.nativeScope}")
-            "native_result"->nativeEvents.add("Read: ${event.nativeScope} / ${event.nativeStatus}"+
-                (event.historyBytes?.let{" / $it bytes / sources: ${event.historySources.joinToString(", ")}"}?:""))
-            "context"->nativeEvents.add("Older chat capability: ${event.nativeStatus}")
-            "usage"->if(usageEvents.size<8)usageEvents.add(if(event.usageStatus=="actual")
-                "${event.provider}: input ${event.inputTokens} / output ${event.outputTokens}"
-                else "${event.provider}: unknown")
-            "text"->if(firstTextMs==null&&event.text.isNotBlank())firstTextMs=(nowMs-startedMs).coerceAtLeast(0)
-            "finish"->finalReason=event.reason
+            "request"->stage("Request ID allocated",nowMs)
+            "status_check"->stage("Gateway status check started",nowMs)
+            "status_http"->stage("Gateway status HTTP",nowMs,"${event.httpStatus?:"unknown"}")
+            "status_ready"->{protocol=event.protocol;stage("Gateway ready",nowMs,"protocol ${protocol?:"unknown"}")}
+            "context"->{
+                protocol=event.protocol?:protocol
+                memoryDelivery=if(protocol==3)"eligible in payload" else "not supported by negotiated protocol"
+                historyAllowance=event.historyBytes
+                stage("Context prepared",nowMs,event.nativeStatus)
+            }
+            "post_started"-> {
+                postAttempts++
+                stage(if(event.segment==2)"Continuation POST attempted" else "Chat POST attempted",nowMs,
+                    "HTTP ${event.segment} / ${event.payloadBytes?:"unknown"} request bytes")
+            }
+            "chat_http"->stage("Chat HTTP response",nowMs,"HTTP ${event.segment} / status ${event.httpStatus?:"unknown"}")
+            "route"->{
+                val entry=if(event.from.isBlank()) "${event.provider} / ${event.model}"+inference(event)
+                    else "Fallback: ${event.from} → ${event.provider} (${event.reason.ifBlank{"unknown"}})"+inference(event)
+                if(event.routePhase=="attempt"&&event.attempt!=null) {
+                    attempts[inference(event)]=event.provider
+                    event.inferenceBytes?.takeIf{it.size==4}?.let{b->
+                        inferenceSizes.add("${event.provider}"+inference(event)+": provider payload ${b[0]} / fixed instruction ${b[1]} / composed system ${b[2]} / tool schema ${b[3]} bytes")
+                    }
+                }
+                if(routeEvents.size<16)routeEvents.add(entry)
+                stage(if(event.from.isBlank())"Provider route" else "Provider fallback",nowMs,entry)
+            }
+            "search"->{
+                val label=if(event.round==0)"Server preselection" else "AI-requested search ${event.round}"
+                val docs=event.documents.joinToString(", ").ifBlank{"no matching documents"}
+                val refs=event.evidenceSources.joinToString(", ").ifBlank{"line references not reported"}
+                if(searchEvents.size<8)searchEvents.add("$label: $docs / passages: ${event.hitCount?:"unknown"} / $refs")
+                stage(label,nowMs,"documents: ${event.documents.size}")
+            }
+            "native_read"->{
+                nativeEvents.add("Requested: ${event.nativeScope}"+(event.historyBytes?.let{" / allowance $it bytes"}?:""))
+                stage("Read requested",nowMs,event.nativeScope)
+            }
+            "local_read_started"->{localReadStarted=nowMs;stage("Phone read started",nowMs,event.nativeScope)}
+            "local_read_finished"->{
+                val duration=localReadStarted?.let{(nowMs-it).coerceAtLeast(0)}
+                nativeEvents.add("Phone read: ${event.nativeScope} / ${outcome(event)} / ${duration?.let{"$it ms"}?:"duration unknown"}")
+                stage("Phone read finished",nowMs,event.nativeScope+" / "+outcome(event))
+            }
+            "native_result"->{
+                nativeEvents.add("Gateway accepted read: ${event.nativeScope} / ${outcome(event)}"+
+                    (event.historyBytes?.let{" / $it bytes / sources: ${event.historySources.joinToString(", ").ifBlank{"none"}}"}?:""))
+                stage("Gateway accepted read",nowMs,event.nativeScope+" / "+outcome(event))
+            }
+            "usage"->{
+                val entry=if(event.usageStatus=="actual"&&event.inputTokens!=null&&event.outputTokens!=null)
+                    "${event.provider}: input ${event.inputTokens} / output ${event.outputTokens}"
+                    else "${event.provider}: unknown"
+                if(event.attempt!=null)reportedUsage.add(inference(event))
+                if(usageEvents.size<16)usageEvents.add(entry+inference(event))
+                stage("Provider usage reported",nowMs,entry+inference(event))
+            }
+            "text"->if(firstTextMs==null&&event.text.isNotBlank()){
+                firstTextMs=elapsed(nowMs);stage("First answer text received",nowMs)
+            }
+            "finish"->{finalReason=event.reason;modelFinish=event.reason=="stop";stage("Gateway finish",nowMs,event.reason)}
+            "error"->stage("Gateway error event",nowMs)
+            "answer_received"->{answerReceived=true;stage("Complete answer received",nowMs)}
+            "archive_start"->{archiveState="saving";stage("Archive save started",nowMs)}
+            "archive_saved"->{archiveState="saved";stage("Archive saved",nowMs)}
+            "archive_failed"->{archiveState="failed";stage("Archive save failed",nowMs)}
+            "access_saved"->stage("Connection settings saved",nowMs)
+            "preflight_blocked"->stage("Preflight blocked",nowMs)
         }
     }
     fun receipt(status: String, nowMs: Long, error: String = ""): String = buildString {
-        appendLine("Cherry AI • Last request diagnostics")
-        appendLine("Request ID: ${id.ifBlank{"not sent"}}")
+        appendLine("Cherry AI • Last attempt diagnostics (Preview)")
+        appendLine("App build: $build")
+        appendLine("Request ID: ${id.ifBlank{"not allocated"}}")
+        appendLine("Chat POST attempts (device): $postAttempts")
         appendLine("Mode: $preference / ${if(deep)"deep" else "normal"}")
-        appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
-        appendLine("Model: ${model.ifBlank{"unknown"}}")
-        appendLine("First answer text received (device): ${firstTextMs?.let{"$it ms"}?:"not received"}")
-        appendLine("Total elapsed (device): ${(nowMs-startedMs).coerceAtLeast(0)} ms")
         appendLine("Terminal: $status")
+        appendLine("Last observed stage: $lastStage")
         if(finalReason.isNotBlank())appendLine("Finish reason: $finalReason")
         if(error.isNotBlank())appendLine("Detail: $error")
-        appendLine("Partial output: ${if(status!="complete"&&firstTextMs!=null)"yes" else "no"}")
-        appendLine("Routing:");routeEvents.ifEmpty{listOf("No route reported")}.forEach{appendLine(it)}
-        appendLine("Knowledge (Build 2205):");searchEvents.ifEmpty{listOf("No search reported")}.forEach{appendLine(it)}
-        appendLine("Native app read:");nativeEvents.ifEmpty{listOf("No native read reported")}.forEach{appendLine(it)}
+        appendLine("Gateway answer stop observed: ${if(modelFinish)"yes" else "no"}")
+        appendLine("Complete answer validated by device: ${if(answerReceived)"yes" else "no"}")
+        appendLine("Archive persistence: $archiveState")
+        appendLine("Partial output: ${if(status!="complete"&&!answerReceived&&firstTextMs!=null)"yes" else "no"}")
+        appendLine("First answer text received (device): ${firstTextMs?.let{"$it ms"}?:"not received"}")
+        appendLine("Total elapsed (device): ${elapsed(nowMs)} ms")
+        appendLine()
+        appendLine("CONNECTION & ROUTING")
+        appendLine("Negotiated protocol: ${protocol?:"unknown"}")
+        appendLine("Directory read capability: ${protocol?.let{if(it>=2)"available" else "not supported"}?:"unknown"}")
+        appendLine("Older chat capability: ${protocol?.let{if(it>=3)"available" else "not supported"}?:"unknown"}")
+        appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
+        appendLine("Model: ${model.ifBlank{"unknown"}}")
+        routeEvents.ifEmpty{listOf("No route reported")}.forEach{appendLine(it)}
+        appendLine()
+        appendLine("KNOWLEDGE (BUILD 2205)")
+        searchEvents.ifEmpty{listOf("No search reported (not proof that evidence was used)")}.forEach{appendLine(it)}
+        appendLine()
+        appendLine("NATIVE APP / HISTORY READ")
+        nativeEvents.ifEmpty{listOf("No native read reported")}.forEach{appendLine(it)}
+        appendLine()
+        appendLine("CONTEXT & MEMORY")
         if(estimatedHistory!=null)appendLine("Repeated context estimate (UTF-8 byte proxy, not exact tokens): $estimatedHistory / $historyLimit")
-        appendLine("Provider-reported tokens (per inference):");usageEvents.ifEmpty{listOf("Unknown / not reported")}.forEach{appendLine(it)}
-        append("Quota charge: not exposed; do not infer from token counts.")
+        context?.let{
+            appendLine("Prior messages: ${it.historyMessages} / estimated units: ${it.historyUnits}")
+            appendLine("Memory enabled: ${it.memoryEnabled} / eligible notes: ${it.memoryNotes} / estimated units: ${it.memoryUnits}")
+            appendLine("Current question bytes: ${it.questionBytes}")
+            appendLine("Transport limit reached: ${it.transportLimit}")
+        }
+        appendLine("Memory context: $memoryDelivery")
+        appendLine("Older-chat retrieval allowance bytes: ${historyAllowance?:"not reported"}")
+        appendLine("Measured provider input sizes (UTF-8 bytes, overlapping components, not tokens):")
+        inferenceSizes.ifEmpty{listOf("Not reported by this gateway")}.forEach{appendLine(it)}
+        appendLine("Instruction / evidence / cached token breakdown: not exposed")
+        appendLine()
+        appendLine("PROVIDER-REPORTED TOKENS (PER INFERENCE)")
+        usageEvents.ifEmpty{listOf("Unknown / not reported")}.forEach{appendLine(it)}
+        attempts.filterKeys{it !in reportedUsage}.forEach{(attempt,source)->appendLine("$source: unknown (no usage event)$attempt")}
+        appendLine("Quota charge: not exposed; do not infer from token counts.")
+        appendLine()
+        appendLine("DEVICE TIMELINE")
+        timeline.ifEmpty{listOf("No stage observed")}.forEach{appendLine(it)}
+        appendLine("+${elapsed(nowMs)} ms | Receipt finalized")
+        append("Observed events only; answer correctness must be checked separately.")
     }
 }

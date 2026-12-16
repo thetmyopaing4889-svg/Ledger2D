@@ -100,6 +100,10 @@ export function createLite({env,open,search}){
   const stop=()=>abort.abort();request.signal.addEventListener("abort",stop,{once:true});if(request.signal.aborted)stop();
   const {readable,writable}=new TransformStream(),writer=writable.getWriter();
   const cancelWriter=()=>{void writer.abort().catch(()=>{})};abort.signal.addEventListener("abort",cancelWriter,{once:true});
+  // Optional, non-content receipt metadata; existing v1/v2 events remain unchanged.
+  const diagnostic=!!continuity;
+  const evidenceMeta=hits=>diagnostic?{hitCount:hits.length,sources:hits.slice(0,16).map(h=>({doc:h.doc,start:h.lines[0],end:h.lines[1]}))}:{};
+  let attempt=0;
   const send=e=>bounded(writer.write(enc.encode("data: "+JSON.stringify({requestId:r.requestId,provider,model:MODELS[provider],...e})+"\n\n")),abort.signal);
   let visible=false,switched=resume?.switched??false,round=0,terminal=false,history=[],seen=new Set(),searches=[];
   const signature=a=>JSON.stringify([a.query.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," "),a.document??null,a.line??null]);
@@ -126,10 +130,10 @@ export function createLite({env,open,search}){
     if(resume){
      for(const x of resume.searches)addSearch({id:x.id,type:"function",function:{name:"search_cherry",arguments:JSON.stringify(x.action)}},x.action);
      if(!resume.direct)history.push({role:"assistant",content:null,tool_calls:[resume.call]},{role:"tool",tool_call_id:resume.call.id,content:JSON.stringify(nativeResult)});
-     await send({type:"native_result",scope:resume.scope,status:nativeResult.status,...(resume.scope==="history"?{sources:(nativeResult.hits??[]).map(h=>h.chatId+":"+h.index),historyBytes:enc.encode(JSON.stringify(nativeResult)).length}:{})});
+     await send({type:"native_result",scope:resume.scope,status:nativeResult.status,...(diagnostic?{readEmpty:nativeResult.status==="ok"?(resume.scope==="history"?nativeResult.hits.length===0:[nativeResult.agents,nativeResult.customers].filter(x=>x!=null).every(x=>x===0)):null}:{}),...(resume.scope==="history"?{sources:(nativeResult.hits??[]).map(h=>h.chatId+":"+h.index),historyBytes:enc.encode(JSON.stringify(nativeResult)).length}:{})});
     }
     // Prefetch is reported once per answer (or after a direct native handoff).
-    if(plan.query&&(!resume||resume.direct))await send({type:"search",round:0,documents:[...new Set(initialEvidence.map(h=>h.doc))]});
+    if(plan.query&&(!resume||resume.direct))await send({type:"search",round:0,documents:[...new Set(initialEvidence.map(h=>h.doc))],...evidenceMeta(initialEvidence)});
     while(!abort.signal.aborted){
      const offer=round<3;const nativeAllowed=nativeEnabled&&!resume;const historyAllowed=nativeAllowed&&!!continuity&&continuity.historyBytes>=160;
      const p=buildPayload(provider,r);
@@ -145,6 +149,14 @@ export function createLite({env,open,search}){
      if(tools.length){p.tools=tools;p.tool_choice="auto";p.parallel_tool_calls=false;}
      if(provider==="groq")p.reasoning_effort=deep?"medium":"low";
      else p.chat_template_kwargs={enable_thinking:deep};
+     // Number actual attempted opens within this HTTP segment (continuation restarts numbering).
+     attempt++;
+     if(diagnostic)await send({type:"route",attempt,phase:"attempt",
+       // These are measured UTF-8 bytes, not provider token or billing estimates.
+       inputBytes:{payload:enc.encode(JSON.stringify(p)).length,
+        fixedInstruction:enc.encode(cherryInstruction).length,
+        systemMessage:enc.encode(p.messages[0].content).length,
+        tools:p.tools?enc.encode(JSON.stringify(p.tools)).length:0}});
      let stream,retryMs;try{
       let opening=Promise.resolve(open(provider,p,abort.signal,rate=>{if(Number.isFinite(rate?.retryMs))retryMs=rate.retryMs;}));
       opening.then(s=>{if(abort.signal.aborted)void s?.cancel?.().catch(()=>{})},()=>{});
@@ -154,15 +166,15 @@ export function createLite({env,open,search}){
       if(!visible&&!switched&&!abort.signal.aborted&&eligible.has(code)){
        const previous=provider;provider=provider==="cloudflare"?"groq":"cloudflare";switched=true;
        // Read-only tool messages are already validated and compatible with both adapters.
-       await send({type:"route",from:previous,reason:code,retryMs});continue;
+       await send({type:"route",from:previous,reason:code,retryMs,...(diagnostic?{attempt,phase:"fallback"}:{})});continue;
       }
       await finish({type:"error",code,partial:visible,retryMs});return;
      }
      let next=null;
      for await(const e of normalizeStream(provider,r,readStream(stream,abort.signal),tools.length?collect(nativeAllowed,historyAllowed):null)){
-      if(e.type==="start"){await send({type:"route"});continue;}
+      if(e.type==="start"){if(!diagnostic)await send({type:"route"});continue;}
       if(e.type==="text_delta"){visible=true;await send({type:e.type,text:e.text});continue;}
-      if(e.type==="usage"){await send({type:"usage",status:e.status,inputTokens:e.inputTokens,outputTokens:e.outputTokens});continue;}
+      if(e.type==="usage"){await send({type:"usage",status:e.status,inputTokens:e.inputTokens,outputTokens:e.outputTokens,...(diagnostic?{attempt}:{})});continue;}
       if(e.type==="finish"&&e.status==="search"){next=e;continue;}
       if(e.type==="finish"){await finish({type:"finish",status:e.status,reason:e.reason});return;}
       if(e.type==="error"){await finish({type:"error",code:e.code,partial:visible});return;}
@@ -174,7 +186,7 @@ export function createLite({env,open,search}){
      if(next.call.function.name==="search_chat_history"){await handoff(next.call,"history",false,next.action);return;}
      if(round>=3||seen.has(signature(next.action))){await finish({type:"error",code:"repeat_search",partial:false});return;}
      const hits=addSearch(next.call,next.action);
-     await send({type:"search",round,documents:[...new Set(hits.map(h=>h.doc))]});
+     await send({type:"search",round,documents:[...new Set(hits.map(h=>h.doc))],...evidenceMeta(hits)});
     }
    }catch(e){
     if(!abort.signal.aborted)try{await finish({type:"error",code:e instanceof ProtocolError?e.code:"internal_error",partial:visible});}catch{}
