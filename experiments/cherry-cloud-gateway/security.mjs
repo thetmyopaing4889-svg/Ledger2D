@@ -1,4 +1,5 @@
 // B1a: private state/authorization contract. No model invocation or public endpoint.
+import {matchesAgent} from "./c1f/agent-payload.mjs";
 import {buildPayload,validateRequest,ProtocolError,canFallback} from "./protocol.mjs";
 import {buildStructuredTaskPayloads,isStructuredTaskPlan,structuredTaskFixture} from "./c1f/structured-task.mjs";
 export const LEASE_MS=120000;
@@ -50,6 +51,10 @@ function preparedStructuredEstimates(request,plan){
   };
 }
 function preparedEstimates(request,payloads){
+  // The sealed pair is built only by the opt-in experiment. Raw client objects
+  // cannot opt into this contract. Reserve every byte including tool schemas.
+  if(matchesAgent(request,payloads))return Object.fromEntries(["cloudflare","groq"].map(provider=>
+    [provider,reserveEstimateForPayload(provider,payloads[provider],request.maxTokens)]));
   check(payloads!==null&&typeof payloads==="object"&&!Array.isArray(payloads)&&
     Object.keys(payloads).length===2&&Object.hasOwn(payloads,"cloudflare")&&Object.hasOwn(payloads,"groq"),"invalid_request");
   const result={};

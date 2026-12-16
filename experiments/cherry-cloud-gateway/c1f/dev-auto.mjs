@@ -1,4 +1,5 @@
 // C1g guarded Dev preparation: one exact synthetic task, no product data/tools.
+import {createAgent} from "./agent.mjs";
 import {contextualKnowledgeRequest} from "./contextual-knowledge.mjs";
 import {reviewedKnowledgeRequest} from "./reviewed-knowledge.mjs";
 import {createAutoChatPolicy} from "./auto-chat.mjs";
@@ -26,7 +27,8 @@ export function devAutoOptions(env){
  const trial=env.CHERRY_COMMUNICATION_V11_ENABLED==="true";
  const persona=trial&&env.CHERRY_COMMUNICATION_V12_ENABLED==="true";
  const v2=persona&&env.CHERRY_COMMUNICATION_V2_ENABLED==="true";
- return {autoChat:createAutoChatPolicy({resolveEvidence:trial?resolveCommunicationEvidence:resolveSyntheticEvidence,
+ const pilot=v2&&env.CHERRY_CONTEXTUAL_KNOWLEDGE_ENABLED==="true"&&env.CHERRY_AGENT_PILOT_ENABLED==="true";
+ return {...(pilot?{agentPilot:createAgent()}:{}),autoChat:createAutoChatPolicy({resolveEvidence:trial?resolveCommunicationEvidence:resolveSyntheticEvidence,
   communicationRevision:v2?"v2":persona?"v1.2":trial?"v1.1":"legacy"}),
   ...(persona&&env.CHERRY_REVIEWED_KNOWLEDGE_ENABLED==="true"?{knowledgeChat:reviewedKnowledgeRequest}:{}),
   ...(persona&&env.CHERRY_CONTEXTUAL_KNOWLEDGE_ENABLED==="true"?{contextualKnowledgeChat:v2?(input,signal)=>contextualKnowledgeRequest(input,signal,true):contextualKnowledgeRequest}:{}),

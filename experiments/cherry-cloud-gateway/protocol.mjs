@@ -130,7 +130,8 @@ export async function* ssePayloads(chunks) {
   }
 }
 
-export async function* normalizeStream(provider, request, chunks) {
+export async function* normalizeStream(provider, request, chunks, tools=null) {
+  let searching=false;
   const r=validateRequest(request);
   requireCondition(Object.hasOwn(MODELS,provider));
   const envelope={version:1,requestId:r.requestId,taskId:r.taskId,provider,model:MODELS[provider]};
@@ -147,6 +148,7 @@ export async function* normalizeStream(provider, request, chunks) {
       requireCondition(!cfSummary,"invalid_stream");
       // The legacy binding format has no explicit finish reason; report unknown,
       // not success, until the actual model's terminal semantics are verified.
+      if(tools)requireCondition(obj.tool_calls==null&&obj.function_call==null,"invalid_tool");
       let delta="";
       // Observed Gemma REST SSE: structured chunks and explicit finish reason,
       // then a single empty response + final usage summary, followed by [DONE].
@@ -168,11 +170,16 @@ export async function* normalizeStream(provider, request, chunks) {
           requireCondition(choice.index===undefined || choice.index===0,"invalid_stream");
           const part=choice.delta??{};
           requireCondition(part && typeof part==="object" && !Array.isArray(part),"invalid_stream");
-          requireCondition(!part.tool_calls && !part.function_call,"tools_not_enabled");
+          requireCondition(!part.function_call,"tools_not_enabled");
+          if(part.tool_calls!=null&&!(tools&&Array.isArray(part.tool_calls)&&!part.tool_calls.length)){
+            requireCondition(tools&&!visible&&!finish,"tools_not_enabled");
+            tools.add(part.tool_calls);
+            searching=true;
+          }
           // Only explicit assistant content, never reasoning/reasoning_content.
           requireCondition(part.content==null || typeof part.content==="string","unsupported_stream");
           delta=part.content??"";
-          requireCondition(!finish || !delta,"invalid_stream");
+          requireCondition((!finish&&!searching)||!delta,"invalid_stream");
           if(choice.finish_reason!=null) {
             requireCondition(!finish && typeof choice.finish_reason==="string","invalid_stream");
             finish=choice.finish_reason;
@@ -192,7 +199,10 @@ export async function* normalizeStream(provider, request, chunks) {
     }
     requireCondition(done,"interrupted_stream");
     yield {...envelope,type:"usage",...(usage??{status:"unknown"})};
-    if(format==="openai" && finish==="stop" && visible) {
+    if(searching){
+      requireCondition(finish==="tool_calls"&&!visible,"invalid_tool");
+      yield {...envelope,type:"finish",status:"search",reason:"tool_calls",...tools.finish()};
+    } else if(format==="openai" && finish==="stop" && visible) {
       yield {...envelope,type:"finish",status:"complete",reason:"stop"};
     } else {
       yield {...envelope,type:"finish",status:"incomplete",

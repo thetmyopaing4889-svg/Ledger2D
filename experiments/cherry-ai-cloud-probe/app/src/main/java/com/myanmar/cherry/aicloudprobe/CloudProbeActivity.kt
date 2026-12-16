@@ -481,7 +481,7 @@ class CloudProbeActivity : Activity() {
                             else->Unit
                         }
                     }
-                    log.append("Tokens $usage\n")
+                    log.append("Estimated input ${pilot.estimate} • Output cap 2048 • Reported tokens $usage\n")
                     if(next==null){
                         result=if(visible&&complete)"Completed" else "အဖြေ မပြည့်စုံပါ။"
                         break
@@ -495,16 +495,24 @@ class CloudProbeActivity : Activity() {
                     // A diagnostic continuation is a new charged request. Avoid the
                     // occupied Groq minute window. There is no retry on denial.
                     if(mode.provider=="groq"){
-                        for(seconds in 61 downTo 1){
+                        val until=elapsed()+pilot.waitMs
+                        while(true){
+                            val remaining=until-elapsed()
+                            if(remaining<=0L)break
+                            val seconds=(remaining+999L)/1000L
                             pilot.guard()
                             runOnUiThread { status.text="Groq • နောက်တစ်ဆင့်အတွက် $seconds စက္ကန့် စောင့်နေပါတယ်။" }
-                            Thread.sleep(1000)
-                            waited+=1000L
+                            val before=elapsed()
+                            Thread.sleep(minOf(remaining,1000L))
+                            waited+=elapsed()-before
                         }
                     }
                 }
             }catch(e:Exception){
                 result=when {
+                    e is GatewayApiException && e.code=="groq_budget_too_large"->"Groq က တစ်မိနစ်အတွင်း ဒီစာအရှည်ကို လက်မခံနိုင်ပါ။ Gemma နဲ့ စမ်းကြည့်ပါ။"
+                    e is GatewayApiException && e.code=="provider_pinned"->"ဒီစက်အတွက် သတ်မှတ်ထားတဲ့ AI ကို ရွေးပေးပါ။"
+                    e is GatewayApiException && e.code=="invalid_continuation"->"ဆက်ရှာဖို့ အချိန်ကုန်သွားပြီ သို့မဟုတ် ဆက်သွယ်မှု ပြတ်သွားပါတယ်။"
                     e.message=="no_evidence"->"ကိုက်ညီတဲ့ အချက်အလက်မတွေ့ပါ။ Agent ကို ရွေးစမ်းပါ။"
                     e is GatewayApiException && (e.code=="not_found"||e.code=="disabled")->"Agent စမ်းသပ်ခွင့်ကို Server မှာ မဖွင့်ရသေးပါ။"
                     e is IllegalArgumentException->"အချက်အလက် စစ်ဆေးမှု မအောင်မြင်ပါ။"

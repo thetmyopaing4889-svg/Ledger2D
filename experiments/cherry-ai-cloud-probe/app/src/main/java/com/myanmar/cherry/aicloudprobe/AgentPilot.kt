@@ -24,6 +24,15 @@ internal class AgentPilot(val question:String,val mode:PilotMode,val arm:String,
             "A" to "မေးခွန်းသက်သက်","B" to "အချက်အလက်ပါ",
             "C" to "မြန်မာဝေါဟာရပါ","D" to "နမူနာပါ","E" to "မူလ v2 ညွှန်ကြားချက်")
     }
+    var estimate:Int?=null
+        private set
+    var waitMs=0L
+        private set
+    fun recordBudget(input:Int,output:Int,wait:Long){
+        require(input>0 && output==2048 && wait in 0L..61000L && (mode.provider=="groq"||wait==0L))
+        estimate=input
+        waitMs=wait
+    }
     val task=UUID.randomUUID().toString()
     var id=UUID.randomUUID().toString()
         private set

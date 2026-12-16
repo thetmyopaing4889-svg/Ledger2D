@@ -155,6 +155,7 @@ class GatewayApi(
                         )
                         "finish" -> {
                             terminal = true
+                            pilot?.recordBudget(json.getInt("inputEstimate"),json.getInt("outputCap"),json.getLong("waitMs"))
                             if(pilot!=null && json.getString("status")=="search"){
                                 val a=json.getJSONObject("action")
                                 require(json.getString("reason")=="tool_calls")

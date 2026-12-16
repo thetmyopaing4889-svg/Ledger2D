@@ -1,7 +1,7 @@
 // B1b development gateway. Real provider traffic disabled unless explicitly enabled
 // after account review; this file has no credentials and is not automatically deployed.
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream,classifyHttp,classifyCloudflareError,canFallback,EFFORT_ORDER} from "./protocol.mjs";
-import {SecurityGate,durableAtomic,LEASE_MS} from "./security.mjs";
+import {SecurityGate,durableAtomic,LEASE_MS,reserveEstimateForPayload} from "./security.mjs";
 import {ownerPage} from "./owner.mjs";
 import {createC1dEvaluationResponse,createC1dQualityEvaluationResponse,validateC1dCursor,C1D_QUALITY_SUITE_ID,C1D_QUALITY_CONFIRMATION} from "./c1d/run-evaluation.mjs";
 const enc=new TextEncoder(), HEX=/^[0-9a-f]{64}$/;
@@ -257,7 +257,7 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
     return result.body;
   };
 }
-export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,knowledgeChat=null,contextualKnowledgeChat=null,structuredTask=null,resolveStructuredFixture=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
+export function createHandler({gate,open,ownerSecret,enabled=false,throttle,checkGroq,diagnosticThrottle,readCloudflareUsage,prepareRequest=null,autoChat=null,autoTiming=null,agentPilot=null,knowledgeChat=null,contextualKnowledgeChat=null,structuredTask=null,resolveStructuredFixture=null,runLegacyC1dEvaluation=null,runC1dQualityEvaluation=null,deadlineMs=90000,idleMs=20000,firstMs=20000,clock=()=>Date.now()}){
   // Active controls are local to the single account DO; persistent lease prevents
   // overlap across recreation. Cancellation is best effort upstream.
   const active=new Map();
@@ -266,7 +266,8 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
     try{
       const path=new URL(r.url).pathname;
       if(evaluationActive&&path!=="/v1/c1d-eval"&&path!=="/v1/c1d-quality-eval")throw err("busy");
-      requireOk(["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/structured-task","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test","/v1/c1d-eval","/v1/c1d-quality-eval"].includes(path),"not_found");
+      const pilot=path==="/v1/agent"&&typeof agentPilot==="function";
+      requireOk(pilot||["/v1/pairing","/v1/enroll","/v1/revoke","/v1/chat","/v1/structured-task","/v1/devices","/v1/diagnose-groq","/v1/cloudflare-usage","/v1/groq-usage","/v1/fallback-test","/v1/c1d-eval","/v1/c1d-quality-eval"].includes(path),"not_found");
       requireOk(r.method==="POST","method_not_allowed");
       requireOk(enabled===true,"disabled");
       if(path==="/v1/pairing"||path==="/v1/revoke"||path==="/v1/devices"||path==="/v1/diagnose-groq"||path==="/v1/cloudflare-usage"||path==="/v1/groq-usage"||path==="/v1/fallback-test"||path==="/v1/c1d-eval"||path==="/v1/c1d-quality-eval"){
@@ -328,7 +329,14 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       requireOk(v.consent&&typeof v.consent==="object"&&!Array.isArray(v.consent),"consent_required");
       fields(v.consent,["version","cloudflare","groq","scope"]);
       const reviewed=v.consent.scope==="reviewed-knowledge-v1",contextual=v.consent.scope==="app-knowledge-v2";
-      requireOk(v.consent.version===1&&v.consent.cloudflare===true&&typeof v.consent.groq==="boolean"&&
+      let experiment=null;
+      if(pilot){
+        requireOk(v.consent.scope==="knowledge-agent-v1"&&v.consent.version===1&&
+          v.consent.cloudflare===true&&v.consent.groq===true,"consent_required");
+        const snapshot=await gate.admissionSnapshot(device,credential);
+        requireOk(!snapshot.leaseActive,"busy");
+        experiment=await agentPilot(v.request,device,snapshot,clock,r.signal);
+      }else requireOk(v.consent.version===1&&v.consent.cloudflare===true&&typeof v.consent.groq==="boolean"&&
         (v.consent.scope==="synthetic-development-only"||((reviewed||contextual)&&path==="/v1/chat")),"consent_required");
       if(path==="/v1/structured-task"){
         requireOk(typeof structuredTask==="function"&&typeof resolveStructuredFixture==="function","disabled");
@@ -351,7 +359,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       }
       // Reviewed Knowledge is a separate opt-in scope, with the same Auto path.
       // Authenticate the paired device before verifying any candidate content.
-      let chatInput=v.request;
+      let chatInput=experiment?.request??v.request;
       if(reviewed||contextual){
         const normalizeKnowledge=contextual?contextualKnowledgeChat:knowledgeChat;
         requireOk(typeof normalizeKnowledge==="function"&&autoChat!==null,"disabled");
@@ -364,14 +372,14 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       const automatic=chatInput?.version===2;
       if(automatic)requireOk(typeof autoChat?.normalizeRequest==="function"&&typeof autoChat?.prepareRequest==="function","disabled");
       const request=validateRequest(automatic?autoChat.normalizeRequest(chatInput):chatInput);
-      const prepare=automatic?autoChat.prepareRequest:prepareRequest;
-      const timing=automatic&&autoTiming?autoTiming:{deadlineMs,firstMs,idleMs};
-      const chatDeadline=timing.deadlineMs,chatFirst=timing.firstMs,chatIdle=timing.idleMs;
-      const autoStart=automatic?clock():null;
+      const prepare=pilot?null:automatic?autoChat.prepareRequest:prepareRequest;
+      const timing=(pilot||automatic)&&autoTiming?autoTiming:{deadlineMs,firstMs,idleMs};
+      const chatDeadline=pilot?Math.min(timing.deadlineMs,experiment.until-clock()):timing.deadlineMs,chatFirst=timing.firstMs,chatIdle=timing.idleMs;
+      const autoStart=automatic||pilot?clock():null;
       requireOk(!r.signal.aborted,"canceled");
       if(typeof readCloudflareUsage==="function"){
         const refresh=gate.refreshCloudflareUsage(device,credential,request,readCloudflareUsage);
-        if(automatic)await bounded(refresh,r.signal,Math.max(1,chatDeadline-(clock()-autoStart)),"deadline_too_short");
+        if(automatic||pilot)await bounded(refresh,r.signal,Math.max(1,chatDeadline-(clock()-autoStart)),"deadline_too_short");
         else await refresh;
         requireOk(!r.signal.aborted,"canceled");
       }
@@ -390,7 +398,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
       requireOk(!r.signal.aborted,"canceled");
       requireOk(prepareRemaining()>0,"deadline_too_short");
       if(automatic)requireOk(prepared!==null&&prepared!==undefined,"state_unavailable");
-      let effectiveRequest=request,payloads=null,routePolicy=null;
+      let effectiveRequest=request,payloads=experiment?.payloads??null,routePolicy=experiment?.routePolicy??null;
       if(prepared!==null){
         requireOk(prepared&&typeof prepared==="object"&&!Array.isArray(prepared),"invalid_request");
         const hasRoutePolicy=Object.hasOwn(prepared,"routePolicy");
@@ -418,7 +426,8 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
         if(automatic)requireOk(prepared.mode==="adaptive"&&routePolicy!==null&&payloads!==null&&payloads!==undefined&&
           offset===0&&effectiveRequest.effort===request.effort,"invalid_request");
       }
-      const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads,routePolicy,automatic);
+      experiment?.consume();
+      const lease=await gate.begin(device,credential,effectiveRequest,v.consent.groq,payloads,routePolicy,automatic||pilot);
       const abort=new AbortController(),start=taskStart,key=lease.leaseId;
       active.set(key,{device,abort});
       const cancel=()=>abort.abort();
@@ -475,7 +484,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
               const firstDeadline=clock()+chatFirst;
               let meaningful=false;
               const phaseBudget=()=>meaningful?chatIdle:firstDeadline-clock();
-              const it=normalizeStream(provider,effectiveRequest,chunks(stream,phaseBudget))[Symbol.asyncIterator]();
+              const it=normalizeStream(provider,effectiveRequest,chunks(stream,phaseBudget),experiment?.tools)[Symbol.asyncIterator]();
               try{
                 while(true){
                   const budget=phaseBudget();
@@ -489,7 +498,12 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
                   if(e.type==="text_delta"){visible=true;meaningful=true;}
                   if(e.type==="usage"&&e.status==="actual")usage=e;
                   if(e.type==="finish"){await gate.finish(key,provider,usage,e.status);finished=true;}
-                  yield e;
+                  if(pilot&&e.type==="finish"){
+                    const {inputEstimate,outputCap}=reserveEstimateForPayload(provider,payloads[provider],effectiveRequest.maxTokens);
+                    const waitMs=e.status==="search"&&provider==="groq"?
+                      Math.min(61000,Math.max(0,lease.expires-LEASE_MS+61000-clock())):0;
+                    yield {...e,inputEstimate,outputCap,waitMs};
+                  }else yield e;
                 }
               }finally{void it.return?.().catch(()=>{});}
             }catch(e){attemptError=safeCode(e);if(opened&&(e.code==="upstream_timeout"||e.code==="canceled"))releaseSafe=false;}
@@ -532,7 +546,7 @@ export function createHandler({gate,open,ownerSecret,enabled=false,throttle,chec
 }
 // Private, account-scoped DO. No public access to state or internal lease methods.
 // No deployment is performed by this source/CI. Default configuration is disabled.
-export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null,knowledgeChat=null,contextualKnowledgeChat=null,structuredCoordinatorFactory=null,resolveStructuredFixture=null}={}){
+export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null,agentPilot=null,knowledgeChat=null,contextualKnowledgeChat=null,structuredCoordinatorFactory=null,resolveStructuredFixture=null}={}){
     const atomic=durableAtomic(ctx.storage);
     const throttle=()=>ctx.storage.transactionSync(()=>{
       const now=Date.now(), prior=ctx.storage.kv.get("enrollment-attempts")??[];
@@ -583,7 +597,7 @@ export function createGatewayStateHandler(ctx,env,{autoChat=null,autoTiming=null
         return coordinator.run({request,conversationId:request.taskId,explanationRequestId:crypto.randomUUID(),
           materialExplanation:fixture==="pendingZero",signal});
       }:null;
-    return createHandler({gate,open,structuredTask,resolveStructuredFixture,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,knowledgeChat,contextualKnowledgeChat,
+    return createHandler({gate,open,agentPilot,structuredTask,resolveStructuredFixture,checkGroq:()=>checkGroqModel(env),diagnosticThrottle,readCloudflareUsage,autoChat,autoTiming,knowledgeChat,contextualKnowledgeChat,
       runLegacyC1dEvaluation:env.C1D_LEGACY_EVAL_ENABLED==="true"?({request,gate,open,resumeFrom,onClose})=>createC1dEvaluationResponse({request,gate,open,readCloudflareUsage,resumeFrom,onClose}):null,
       runC1dQualityEvaluation:env.C1D_QUALITY_EVAL_ENABLED==="true"?({request,gate,open,readCloudflareUsage,onClose})=>createC1dQualityEvaluationResponse({request,gate,open,readCloudflareUsage,onClose}):null,
       ownerSecret:env.OWNER_ADMIN_SECRET,enabled:env.DEV_GATEWAY_ENABLED==="true"&&env.FREE_ACCOUNTS_CONFIRMED==="true",throttle});
