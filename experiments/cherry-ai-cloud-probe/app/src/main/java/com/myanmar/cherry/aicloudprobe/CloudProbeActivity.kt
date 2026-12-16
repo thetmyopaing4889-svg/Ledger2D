@@ -33,6 +33,9 @@ class CloudProbeActivity : Activity() {
     private lateinit var quality: Spinner
     private lateinit var knowledgeConsent: CheckBox
     private lateinit var knowledgeButton: Button
+    private lateinit var pilotButton: Button
+    private lateinit var pilotMode: Spinner
+    private lateinit var pilotArm: Spinner
     private lateinit var evidence: TextView
     private val knowledgePrefs by lazy { getSharedPreferences("knowledge-consent-v2", MODE_PRIVATE) }
     private lateinit var status: TextView
@@ -117,6 +120,19 @@ class CloudProbeActivity : Activity() {
             }
             column.addView(this)
         }
+        val pilotIndex=column.childCount
+        label("Cherry Agent • စမ်းသပ်ရန်")
+        fun pick(names:List<String>)=Spinner(this).apply {
+            adapter=ArrayAdapter(this@CloudProbeActivity,android.R.layout.simple_spinner_dropdown_item,names)
+            column.addView(this)
+        }
+        pilotArm=pick(AgentPilot.arms.map{"${it.key} • ${it.value}"})
+        pilotMode=pick(PilotMode.choices.map{it.label})
+        label("ရှာဖွေမှု ၂ ကြိမ်အထိ၊ AI ကို ၃ ကြိမ်အထိ ခေါ်နိုင်ပါတယ်။ Groq သုံးရင် ထပ်ပို့ဖို့ တစ်မိနစ်ခန့် စောင့်ရနိုင်ပါတယ်။")
+        pilotButton=button("Ask Cherry • Agent"){runPilot()}
+        if(!packageName.endsWith(".agent")){
+            for(i in pilotIndex until column.childCount)column.getChildAt(i).visibility=android.view.View.GONE
+        }
         knowledgeButton = button("Ask Cherry • app Knowledge (Auto)") { sendPrompt(contextual = true) }
         evidence = TextView(this).apply {
             textSize = 13f
@@ -156,6 +172,9 @@ class CloudProbeActivity : Activity() {
         sendButton.isEnabled = !busy && hasPairedDevice()
         collaborationButton.isEnabled = !busy && hasPairedDevice()
         knowledgeButton.isEnabled = !busy && hasPairedDevice() && knowledgeConsent.isChecked
+        pilotButton.isEnabled = knowledgeButton.isEnabled
+        pilotArm.isEnabled = !busy
+        pilotMode.isEnabled = !busy
         knowledgeConsent.isEnabled = !busy && hasPairedDevice()
         clearButton.isEnabled = !busy
         endpoint.isEnabled = !busy && !stored
@@ -388,6 +407,118 @@ class CloudProbeActivity : Activity() {
             } finally {
                 activeConnection.set(null)
                 runOnUiThread { setBusy(false) }
+            }
+        }
+    }
+
+    private fun runPilot(){
+        val started=android.os.SystemClock.elapsedRealtime()
+        fun elapsed()=android.os.SystemClock.elapsedRealtime()-started
+        val base=endpoint.text.toString()
+        val paired=try{credentialStore.load()?.also{it.requireOrigin(base)}}catch(_:Exception){null}
+        if(paired==null){status.text="Check pairing and Gateway address.";return}
+        val mode=PilotMode.choices[pilotMode.selectedItemPosition]
+        val arm=AgentPilot.arms.keys.elementAt(pilotArm.selectedItemPosition)
+        val question=prompt.text.toString().trim()
+        if(question.isBlank()||question.length>320||question.toByteArray().size>1200){
+            status.text="မေးခွန်းကို စာလုံး ၃၂၀ အတွင်း ရေးပေးပါ။"
+            return
+        }
+        canceled.set(false)
+        setBusy(true)
+        status.text="Cherry ကို မေးနေပါတယ်…"
+        receipt.text=""
+        output.text=""
+        evidence.text=""
+        var waited=0L
+        var first:Long?=null // updated only on the UI thread
+        val timer=Runnable { if(!canceled.get())cancelRequest() }
+        pilotButton.postDelayed(timer,270000L)
+        worker.execute {
+            val log=StringBuilder("$arm • ${mode.label}\n${mode.model}\n")
+            val pilot=AgentPilot(question,mode,arm,{knowledgePrefs.getBoolean("allowed",false)},
+                {canceled.get()||elapsed()>=270000L}){
+                contextLibrary?:LocalKnowledgeLibrary.openContextOnly(assets,LocalKnowledgeLibrary.BASE_BUILD,
+                    LocalKnowledgeLibrary.PRODUCT,LocalKnowledgeLibrary.KNOWLEDGE).also{contextLibrary=it}
+            }
+            var result="Incomplete"
+            try{
+                pilot.start()
+                log.append("Task ${pilot.task}\n")
+                while(true){
+                    pilot.guard()
+                    val refs=pilot.references()
+                    val attempt=pilot.round+1
+                    log.append("#$attempt ${pilot.id}\n")
+                    val current=log.toString()
+                    runOnUiThread {
+                        status.text="Cherry ကို မေးနေပါတယ်… ($attempt/3)"
+                        receipt.text=current
+                        evidence.text=refs
+                    }
+                    var visible=false
+                    var usage="unknown"
+                    var complete=false
+                    val next=api.pilotRound(base,paired,pilot,{connection->
+                        activeConnection.set(connection)
+                        if(canceled.get()&&connection!=null){connection.disconnect();throw java.io.IOException("canceled")}
+                    }){event->
+                        when(event){
+                            is ChatEvent.Text->{
+                                visible=visible||event.value.isNotBlank()
+                                runOnUiThread {
+                                    if(!canceled.get()){
+                                        output.append(event.value)
+                                        if(first==null&&event.value.isNotBlank())first=elapsed()
+                                    }
+                                }
+                            }
+                            is ChatEvent.Usage->if(event.status=="actual"&&event.inputTokens!=null&&event.outputTokens!=null)
+                                usage="${event.inputTokens} in / ${event.outputTokens} out"
+                            is ChatEvent.Failed->throw GatewayApiException(200,event.code)
+                            is ChatEvent.Finished->complete=event.status=="complete"&&event.reason=="stop"
+                            ChatEvent.Canceled->throw java.io.IOException("canceled")
+                            else->Unit
+                        }
+                    }
+                    log.append("Tokens $usage\n")
+                    if(next==null){
+                        result=if(visible&&complete)"Completed" else "အဖြေ မပြည့်စုံပါ။"
+                        break
+                    }
+                    require(!visible)
+                    pilot.accept(next)
+                    log.append("Read ${next.round} • ${next.read.collection} • ${next.read.query}\n")
+                    val text=log.toString()
+                    val updated=pilot.references()
+                    runOnUiThread { receipt.text=text;evidence.text=updated }
+                    // A diagnostic continuation is a new charged request. Avoid the
+                    // occupied Groq minute window. There is no retry on denial.
+                    if(mode.provider=="groq"){
+                        for(seconds in 61 downTo 1){
+                            pilot.guard()
+                            runOnUiThread { status.text="Groq • နောက်တစ်ဆင့်အတွက် $seconds စက္ကန့် စောင့်နေပါတယ်။" }
+                            Thread.sleep(1000)
+                            waited+=1000L
+                        }
+                    }
+                }
+            }catch(e:Exception){
+                result=when {
+                    e.message=="no_evidence"->"ကိုက်ညီတဲ့ အချက်အလက်မတွေ့ပါ။ Agent ကို ရွေးစမ်းပါ။"
+                    e is GatewayApiException && (e.code=="not_found"||e.code=="disabled")->"Agent စမ်းသပ်ခွင့်ကို Server မှာ မဖွင့်ရသေးပါ။"
+                    e is IllegalArgumentException->"အချက်အလက် စစ်ဆေးမှု မအောင်မြင်ပါ။"
+                    else->safeError(e)
+                }
+            }finally{
+                activeConnection.set(null)
+                pilotButton.removeCallbacks(timer)
+                runOnUiThread {
+                    status.text=if(canceled.get())"Canceled or expired. No retry." else result
+                    if(!canceled.get()&&result=="Completed")output.text=KnowledgeText.display(output.text.toString())
+                    receipt.text=log.toString()+"Searches ${pilot.round} • First text ${first?.let{"$it ms"}?:"—"} • Wait ${waited} ms • Total ${elapsed()} ms"
+                    setBusy(false)
+                }
             }
         }
     }

@@ -83,6 +83,16 @@ class GatewayApi(
         streamChatEnvelope(endpoint, paired, body, request.requestId, request.taskId, onConnection, onEvent)
     }
 
+    internal fun pilotRound(endpoint:String,paired:PairedDevice,pilot:AgentPilot,
+        connect:(HttpURLConnection?)->Unit,receive:(ChatEvent)->Unit):PilotNext? {
+        val consent=JSONObject().put("version",1).put("scope","knowledge-agent-v1")
+            .put("cloudflare",true).put("groq",true)
+        val body=JSONObject().put("request",JSONObject(pilot.request())).put("consent",consent)
+        var next:PilotNext?=null
+        streamChatEnvelope(endpoint,paired,body,pilot.id,pilot.task,connect,receive,pilot){next=it}
+        return next
+    }
+
     private fun streamChatEnvelope(
         endpoint: String,
         paired: PairedDevice,
@@ -90,10 +100,12 @@ class GatewayApi(
         requestId: String,
         taskId: String,
         onConnection: (HttpURLConnection?) -> Unit,
-        onEvent: (ChatEvent) -> Unit
+        onEvent: (ChatEvent) -> Unit,
+        pilot:AgentPilot?=null,
+        onSearch:((PilotNext)->Unit)?=null
     ) {
         onEvent(ChatEvent.RequestCreated(requestId, taskId))
-        val connection = open(paired.requireOrigin(endpoint), "/v1/chat")
+        val connection = open(paired.requireOrigin(endpoint), if(pilot==null) "/v1/chat" else "/v1/agent")
         val credentials = paired.credentials
         try {
             onConnection(connection)
@@ -104,6 +116,7 @@ class GatewayApi(
             connection.setRequestProperty("Cache-Control", "no-store")
             connection.setRequestProperty("Authorization", "Bearer ${credentials.credential}")
             connection.setRequestProperty("X-Cherry-Device", credentials.deviceId)
+            pilot?.guard()
             writeJson(connection, body)
             val status = connection.responseCode
             if (status !in 200..299) {
@@ -117,6 +130,12 @@ class GatewayApi(
                     if (raw == "[DONE]") return@read
                     val json = try { JSONObject(raw) } catch (_: Exception) {
                         throw IOException("invalid_gateway_event")
+                    }
+                    if(pilot!=null){
+                        pilot.guard()
+                        require(!terminal)
+                        pilot.verify(json.getString("requestId"),json.getString("taskId"),
+                            json.getString("provider"),json.getString("model"))
                     }
                     GatewayRouteEnvelope.from(
                         json.has("provider"), json.optString("provider"),
@@ -136,7 +155,14 @@ class GatewayApi(
                         )
                         "finish" -> {
                             terminal = true
-                            onEvent(ChatEvent.Finished(json.optString("status"), json.optString("reason")))
+                            if(pilot!=null && json.getString("status")=="search"){
+                                val a=json.getJSONObject("action")
+                                require(json.getString("reason")=="tool_calls")
+                                requireNotNull(onSearch).invoke(PilotNext(json.getString("next"),json.getInt("round"),
+                                    PilotRead(a.getString("query"),a.getString("collection"),
+                                        if(a.has("document"))a.getString("document") else null,
+                                        if(a.has("line"))a.getInt("line") else null)))
+                            }else onEvent(ChatEvent.Finished(json.optString("status"), json.optString("reason")))
                         }
                         "error" -> {
                             terminal = true

@@ -88,6 +88,10 @@ internal class FullKnowledgeCorpus private constructor(private val chunks:List<C
         return (0..2).flatMap{i->groups.mapNotNull{it.getOrNull(i)}}.distinct()
     }
 
+    // Agent reads only known documents and previously verified manifest chunks.
+    internal fun atLine(id:String,line:Int):Chunk =
+        requireNotNull(chunks.firstOrNull{it.id==id && line in it.startLine..it.endLine}){"invalid_line"}
+
     /** Lexical + alias boost + Myanmar character matching. Not vector/semantic inference. */
     fun select(question:String,scope:Set<String>,boosted:List<LocalKnowledgeLibrary.Candidate>,maxBytes:Int):List<Chunk> {
         val wanted=coverage(question)

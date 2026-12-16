@@ -97,6 +97,28 @@ class LocalKnowledgeLibrary private constructor(private val review: CuratedRevie
         val curatedIds=KnowledgeCatalogPins.candidates.filter{it.kind==Kind.KNOWLEDGE&&it.localBodyAvailable}.map{it.id}.toSet()
         return ContextTask(taskId,full,scope,curatedIds,clock)
     }
+    internal fun agentRead(query:String,collection:String,document:String?,line:Int?,
+        limit:Int,allowed:Boolean,canceled:()->Boolean):List<FullKnowledgeCorpus.Chunk>{
+        require(allowed && !canceled()){"consent_or_canceled"}
+        val source=requireNotNull(corpus)
+        require(query.isNotBlank() && query.length<=160 && query.none{it.code<32})
+        require(limit in 0..3600)
+        val scope=when(collection){
+            "knowledge" -> if(document==null) source.ids else setOf(document).also{require(document in source.ids)}
+            "glossary" -> setOf("myanmar-domain-glossary").also{require(document==null)}
+            else -> throw IllegalArgumentException("collection")
+        }
+        val hits=if(line!=null){
+            listOf(source.atLine(requireNotNull(document),line)).filter{it.end-it.start<=limit}
+        }else{
+            val matches=CuratedReview.aliasMatches(FixtureKind.KNOWLEDGE,query,
+                KnowledgeCatalogPins.candidates.filter{it.kind==Kind.KNOWLEDGE && it.localBodyAvailable}.map{it.id}.toSet())
+            source.select(query,scope,KnowledgeCatalogPins.candidates.filter{it.id in matches},limit)
+        }
+        require(!canceled()){"canceled"}
+        return hits
+    }
+
     class ContextualKnowledgeRequest internal constructor(
         val requestId:String,val taskId:String,val question:String,
         private val evidence:List<FullKnowledgeCorpus.Chunk>,val groqConsent:Boolean

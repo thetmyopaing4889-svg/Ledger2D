@@ -94,14 +94,14 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew -p experiments/cherry-ai-cloud-probe --no-daemon -PknowledgeSidecar=true :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+          ./gradlew -p experiments/cherry-ai-cloud-probe --no-daemon -PagentSidecar=true :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Verify probe package and least-privilege permissions
         run: |
           set -euo pipefail
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
           apk=experiments/cherry-ai-cloud-probe/app/build/outputs/apk/debug/app-debug.apk
-          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.cherry.aicloudprobe.c2.knowledge.v2'"
+          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.cherry.aicloudprobe.c2.agent'"
           "$aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           grep -F "android.permission.INTERNET" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt"
           test "$(grep -c "^uses-permission" "$RUNNER_TEMP/cherry-cloud-probe-permissions.txt")" = 1
@@ -132,7 +132,9 @@ jobs:
           assert len(context)==1 and int(context[0].get('tests',0))==4
           rendering=[s for s in suites if s.get('name','').endswith('.KnowledgeTextTest')]
           assert len(rendering)==1 and int(rendering[0].get('tests',0))==2
-          print('Probe unit tests',counts)
+          pilot=[s for s in suites if s.get('name','').endswith('.AgentPilotTest')]
+          assert len(pilot)==1 and int(pilot[0].get('tests',0))>=6
+          print('Probe unit tests' ,counts)
           PY
 
       - name: Upload isolated cloud probe APK and unit test evidence

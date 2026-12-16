@@ -15,7 +15,12 @@ android {
         versionCode = 6
         versionName = "gate-c2-personality-v2"
     }
-    if (providers.gradleProperty("knowledgeSidecar").orNull == "true") {
+    if (providers.gradleProperty("agentSidecar").orNull == "true") {
+        defaultConfig.applicationId = "com.myanmar.cherry.aicloudprobe.c2.agent"
+        defaultConfig.manifestPlaceholders["probeLabel"] = "Cherry AI Agent"
+        defaultConfig.versionCode = 7
+        defaultConfig.versionName = "agent-knowledge-1"
+    } else if (providers.gradleProperty("knowledgeSidecar").orNull == "true") {
         defaultConfig.applicationId = "com.myanmar.cherry.aicloudprobe.c2.knowledge.v2"
         defaultConfig.manifestPlaceholders["probeLabel"] = "Cherry AI Knowledge v2"
     } else {
