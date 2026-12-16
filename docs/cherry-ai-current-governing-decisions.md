@@ -199,3 +199,35 @@ The owner supplied two overlapping screenshots of one History Result Update repl
 
 ## Batch 1 implementation scope (2026-12-16)
 Owner requested all of batch 1 together, based on §14 at cd7d1beb2fa5939bdadaf1644aeb59b9c3ee5142. Implement a reversible Dev communication v2 candidate. Preserve the pinned original skill library, v1.2 rollback and structured routes. Address intent routing, three skill procedures and cautions, Burmese voice, inline answer check, trusted style examples, Knowledge selection/provenance and exact admission in the existing gateway and isolated Knowledge client. Compare both provider payloads, no-example controls, cancellation, budget and old paths, test APK, and report actual coverage. No new provider calls, deployment, main, production app, personal memory, DB, Research or write authority in this code batch. Device quality and deployment are separate from offline results.
+
+## Batch 1 offline verification (2026-12-16)
+
+[Scope](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/d6e74a1bcb3a94da7efe9ce93c2c368964fd695d) → [implementation](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/62568cade5bfdd43d205d9f322171052963f08d7) → [final checks and fixes](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/f60d8a6b7f2db02f2f77ef26e5cfed2c71441837). Applies to §14 items 1–6, 9 and the offline part of 10. This is a Dev candidate. No live inference or rollout occurred in this batch.
+
+- The authenticated Knowledge route uses the original question for skill and role selection. The model receives separate build, question and pinned evidence fields. The three skill procedures, Cherry voice and pre-send check are instructions in the same turn. Existing verification of identifiers, actual values, reservations and receipts remains authoritative.
+- Curated 32 synthetic style pairs. Choose zero to two by wording and budget, with a zero-example control. The examples are candidates for owner review. During review, a generic definition selected an unrelated date example. The date example now requires a matching time expression. Provenance-only excerpts are limited to attribution.
+- Keep the pinned 53-document collection. The Android test client prioritizes complementary passages in scope for selected workflows, with lexical matching elsewhere. For the §14 question the replay includes History lines 8, 12 and 13, covering prior history, missed results through yesterday, entries and locks. The device's original passages are unknown. Completed Knowledge text gets conservative plain-text formatting, with code left intact.
+- [Gateway and Android](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49718967625) passed 296 gateway tests and two local SQLite smoke runs. [Hybrid](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49718967745) passed 415 tests including overlapping gateway coverage. [Knowledge library](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49718344969) passed 87 tests on the unchanged Android sources from the first implementation. No failures or skips. Checks include preservation of two prior credentials through five enrollments, refusal of a sixth, cancellation, consent, structured tasks, fallback and rollback.
+- [Knowledge v2 test APK and test reports](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/49718967625/artifacts/16961804453) built successfully. Android passed 26/26 with no skips. Both Android checks verified 53 documents, 637 chunks and 588207 bytes. Package `com.myanmar.cherry.aicloudprobe.c2.knowledge.v2`, version code 6. Artifact ZIP SHA-256 `81d88f1419a04954f9863abf3f9baf7533df309cb2617c90ed12a3fc52591dc0`.
+
+### Offline request comparison
+
+Reproduce with the seven matched Knowledge cases in `experiments/cherry-cloud-gateway/c1c/personality-v2.test.mjs`. The same verified byte slices were used across both providers and all three versions. These are controlled samples, independent of Android search ranking. Each cell shows the conservative input estimate / allowed output ceiling for an empty synthetic usage window (floor 2048, requested ceiling 4096). A dash means the request did not fit. No inference usage, latency or billed tokens were measured.
+
+| Case | Gemma v1.2 | Gemma v2 bare | Gemma v2 adaptive | Groq v1.2 | Groq v2 bare | Groq v2 adaptive |
+|---|---:|---:|---:|---:|---:|---:|
+| §14 History, three passages | 5810/4096 | 5112/4096 | 5833/4096 | — | — | — |
+| History definition | 4925/4096 | 3076/4096 | 3076/4096 | — | 3138/2862 | 3138/2862 |
+| Missing history data | 5269/4096 | 3260/4096 | 3589/4096 | — | 3322/2678 | 3651/2349 |
+| Quick Entry save | 6098/4096 | 4451/4096 | 5093/4096 | — | — | — |
+| Statement missing vs zero | 4847/4096 | 4150/4096 | 4809/4096 | — | — | — |
+| Calendar off day | 4888/4096 | 4014/4096 | 4245/4096 | — | — | — |
+| Restore consequences | 4177/4096 | 4645/4096 | 4948/4096 | — | — | — |
+
+On the full History case the original router selected no optional skill before attaching evidence. v2 chose response-reasoning with retain and compare. Gemma fit all seven. Groq fit two under v2 and none under v1.2 in this specific matrix. Extra context can increase estimates, especially for Restore. No essential excerpt was removed to force admission. An additional local sweep compared optional examples on and off across 12 chat questions, three routing modes and 14 simulated usage levels. All 504 pairs agreed on admission (452 accepted and 52 denied), preserving eligible providers and previously available full ceilings.
+
+### Rollback and remaining evidence
+
+The server-side switch `CHERRY_COMMUNICATION_V2_ENABLED` must equal `true` under the existing Dev, Auto and communication prerequisites to select v2. With that switch absent or off and the v1.2 prerequisites intact, the previous preparation path remains active. No live setting changed. Keep Dev v28 and the existing paired client for comparison. The candidate APK uses a separate package, so it cannot inherit the previous pairing. No application data, production build, Research, quota or database schema changed.
+
+After a separately authorized Dev activation, compare fresh paraphrases, lock/conflict cases, missing records, wrong assumptions and mixed-language questions where both providers fit. Record actual model, exact references, completion, latency, reported usage and the owner's judgment separately. No live answer, on-phone appearance or full production regression is claimed here. Durable memory, feedback and Source/DB/Execution remain later milestones.
