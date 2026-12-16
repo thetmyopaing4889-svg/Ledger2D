@@ -17,6 +17,7 @@ plugins {
 // Android updates need a monotonically increasing versionCode.
 // CI uses this workflow's run number; a local release builder can supply
 // a higher version explicitly. Local development without either stays at 1.
+val cherryAiPreview = providers.gradleProperty("cherryAiPreview").orNull == "true"
 val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.let { raw ->
     requireNotNull(raw.toIntOrNull()) { "Invalid CI build number." }
 }
@@ -76,8 +77,9 @@ android {
             // Full Cherry LIVE with SET integration in an isolated debug install.
             // Do not overwrite production, rulespreview, 15s or 3s probe APKs.
             // Isolated phone-only evidence APK; keep production and the earlier preview installed.
-            applicationIdSuffix = ".messengerevidence"
-            versionNameSuffix = "-messenger-evidence-test"
+            applicationIdSuffix = if (cherryAiPreview) ".cherryailite" else ".messengerevidence"
+            buildConfigField("boolean", "CHERRY_AI_PREVIEW", cherryAiPreview.toString())
+            versionNameSuffix = if (cherryAiPreview) "-cherry-ai-preview" else "-messenger-evidence-test"
             buildConfigField("String", "SOURCE_REVISION", "\"${System.getenv("GITHUB_SHA") ?: "unknown"}\"")
         }
         release {
@@ -87,6 +89,7 @@ android {
             isShrinkResources = false
             // Stable personal release: share only the direct-import source, no debug probes.
             isDebuggable = false
+            buildConfigField("boolean", "CHERRY_AI_PREVIEW", "false")
             buildConfigField("String", "SOURCE_REVISION", "\"${System.getenv("GITHUB_SHA") ?: "unknown"}\"")
             if (signingConfigs.findByName("personalRelease") != null) {
                 signingConfig = signingConfigs.getByName("personalRelease")

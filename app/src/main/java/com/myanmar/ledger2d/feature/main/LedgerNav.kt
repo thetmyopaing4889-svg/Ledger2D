@@ -46,7 +46,11 @@ import com.myanmar.ledger2d.core.model.DrawSession
                 nav.navigate("voucherPreview/$customerId/$date/${session.name}")
             }
         }
-    CompositionLocalProvider(LocalQuickEntryAction provides quickEntryAction) {
+    CompositionLocalProvider(
+        LocalQuickEntryAction provides quickEntryAction,
+        com.myanmar.ledger2d.feature.cherryai.LocalCherryAiAction provides
+            if (com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) ({ nav.navigate("cherryAi") }) else null
+    ) {
     NavHost(
         nav,
         if (startAtWelcome || !language.onboardingComplete) "welcome" else "home",
@@ -59,6 +63,13 @@ import com.myanmar.ledger2d.core.model.DrawSession
         composable("welcome"){CompositionLocalProvider(LocalQuickEntryAction provides null) { WelcomeScreen{language.completeOnboarding(); nav.navigate("home"){popUpTo("welcome"){inclusive=true}}} }}
         composable("live"){LiveScreen(container.history.observeAll(),container.liveResults.observeAll(),container.winners.observeAll(),container.database.manualWinnerLockDao().observeAll()){nav.popBackStack()}}
         composable("home"){CompositionLocalProvider(LocalQuickEntryAction provides null) { HomeScreen(vm,onQuickEntry={nav.navigate("quickEntry")},onAgents={nav.navigate("agentDashboard")},onWinning={nav.navigate("winning")},onLive={nav.navigate("live")},onClosedDays={nav.navigate("closedDays")},onSettings={nav.navigate("settings")},onLedger={goTab("todayLedger")},onAddAgent={nav.navigate("agentForm/0")},onAddCustomer={nav.navigate("addCustomerHome")},onAgentDashboard={nav.navigate("agentDashboard")},onCustomerDashboard={nav.navigate("customerDashboard")},onCommissionDetails={nav.navigate("commissionReview")},onAnalysis={nav.navigate("historical2d")},onBetterData={nav.navigate("betterData")},onNavigate={route->when(route){"home"->goTab("home");"agentDashboard"->nav.navigate("agentDashboard");"customerDashboard"->nav.navigate("customerDashboard");"closedDays"->nav.navigate("closedDays");"winning"->nav.navigate("winning");"settings"->nav.navigate("settings")}}) }}
+        if (com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) {
+            composable("cherryAi") {
+                CompositionLocalProvider(LocalQuickEntryAction provides null) {
+                    com.myanmar.ledger2d.feature.cherryai.CherryAiScreen { nav.popBackStack() }
+                }
+            }
+        }
         composable("commissionReview"){CommissionReviewScreen(vm){nav.popBackStack()}}
         composable("betterData"){BetterDataScreen(container) { nav.popBackStack() }}
         composable("historical2d"){Historical2DTimelineScreen(container, {nav.popBackStack()}, {nav.navigate("settings")}, {nav.navigate("historical2dLegacy")})}

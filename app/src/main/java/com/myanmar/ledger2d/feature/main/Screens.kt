@@ -296,6 +296,9 @@ fun transactionDisplayText(format: String, raw: String): String {
                 maxLines = 1, softWrap = false,
             )
         }
+        com.myanmar.ledger2d.feature.cherryai.CherryAiHomeEntry(
+            Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 2.dp, start = 9.dp)
+        )
         // A working More/Settings control. No fake notification badge,
         // no large white gear covering the cherry blossom artwork.
         IconButton(

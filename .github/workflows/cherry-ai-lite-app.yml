@@ -1,0 +1,79 @@
+name: Cherry AI full-app preview
+on:
+  push:
+    branches: [feature/cherry-ai-from-2205-20261212]
+    paths:
+      - 'app/**'
+      - 'experiments/cherry-cloud-gateway/lite/**'
+      - 'experiments/cherry-cloud-gateway/gateway.lite-dev.mjs'
+      - 'experiments/cherry-cloud-gateway/wrangler.lite-dev.toml'
+      - '.github/workflows/cherry-ai-lite-app.yml'
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pinned Knowledge and lightweight plus existing regression contracts
+        working-directory: experiments/cherry-cloud-gateway
+        run: |
+          node lite/build-knowledge.mjs
+          node --test *.test.mjs c1b/*.test.mjs c1c/*.test.mjs c1d/*.test.mjs c1e/*.test.mjs c1f/*.test.mjs lite/*.test.mjs
+      - name: Validate versioned Worker without deployment
+        run: |
+          npm install --global wrangler@4
+          wrangler deploy --dry-run --outdir "$RUNNER_TEMP/lite-dry-run" --config experiments/cherry-cloud-gateway/wrangler.lite-dev.toml
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Full-app regression, lint and isolated APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -PcherryAiPreview=true testDebugUnitTest lintDebug assembleDebug
+      - name: Inspect package and test results
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
+          signer="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$aapt" dump badging "$apk" | grep -E "^package:|^application-label:"
+          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.ledger2d.cherryailite'"
+          "$signer" verify "$apk"
+          sha256sum "$apk"
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as E
+          counts=dict(tests=0,failures=0,errors=0,skipped=0)
+          for x in Path("app/build/test-results/testDebugUnitTest").glob("*.xml"):
+              for k in counts: counts[k]+=int(E.parse(x).getroot().get(k,0))
+          print("Full app regression",counts)
+          assert counts["tests"]>0 and counts["failures"]==counts["errors"]==0
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: Cherry-AI-Full-App-${{ github.sha }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Cherry-AI-Full-App-Checks-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/lint-results-debug.xml
+          if-no-files-found: warn

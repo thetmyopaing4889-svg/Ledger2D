@@ -1,0 +1,43 @@
+# Deployment-only config for the already-authorized Dev Worker.
+# C1g rollout candidate. DO NOT deploy or invoke live inference without separate owner approval.
+# CI only validates this file with wrangler deploy --dry-run.
+#
+# Preserve the existing public dev endpoint, keep preview/version URLs disabled,
+# retain dashboard-managed non-secret vars, and explicitly keep both C1d study routes OFF.
+name = "cherry-ai-gateway-dev"
+main = "gateway.lite-dev.mjs"
+compatibility_date = "2026-12-13"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+usage_model = "standard"
+
+[vars]
+DEV_GATEWAY_ENABLED = "true"
+FREE_ACCOUNTS_CONFIRMED = "true"
+C1D_LEGACY_EVAL_ENABLED = "false"
+C1D_QUALITY_EVAL_ENABLED = "false"
+C1G_AUTO_CHAT_ENABLED = "true"
+# Dev-only communication candidate; deployment requires owner-approved rollout.
+CHERRY_COMMUNICATION_V11_ENABLED = "true"
+# v1.2 candidate: preserve v1.1 as a separate rollback revision.
+CHERRY_COMMUNICATION_V12_ENABLED = "true"
+# Runtime candidate stays disabled until separate owner review and rollout.
+CHERRY_STRUCTURED_TASK_ENABLED = "false"
+CHERRY_LITE_ENABLED = "false"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "GATEWAY_STATE"
+class_name = "CherryGatewayState"
+
+# Preserve the already-applied SQLite class migration. Do not add a new tag
+# or rename/delete this class without a separate migration and rollback review.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CherryGatewayState"]
+
+[observability]
+enabled = false
