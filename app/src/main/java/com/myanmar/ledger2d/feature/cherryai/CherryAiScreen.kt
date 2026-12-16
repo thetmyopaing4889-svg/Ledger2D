@@ -1,6 +1,11 @@
 package com.myanmar.ledger2d.feature.cherryai
 
+import android.os.SystemClock
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,6 +59,9 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var preference by remember { mutableStateOf("auto") }
     var deep by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
+    var diagnostics by remember { mutableStateOf(false) }
+    var lastReceipt by remember { mutableStateOf("") }
+    val clipboard=LocalClipboardManager.current
     val list=rememberLazyListState()
     fun stop(){client?.cancel();job?.cancel()}
     DisposableEffect(Unit){onDispose {client?.cancel();job?.cancel()}}
@@ -63,10 +71,14 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         if(busy||q.isBlank())return
         if(q.toByteArray().size>8000){status="မေးခွန်းကို အပိုင်းခွဲပြီး မေးပေးပါနော်။";return}
         val session=CherryAiClient();client=session;busy=true;prompt="";runningQuestion=q;answer="";status="Cherry စဉ်းစားနေပါတယ်…"
+        val trace=CherryDiagnostic(SystemClock.elapsedRealtime(),preference,deep)
+        var terminal="failed"
+        var diagnosticError=""
         job=scope.launch {
             try {
                 session.ask(key,history.toList(),q,preference,deep){ event ->
                     withContext(Dispatchers.Main.immediate){
+                        trace.observe(event,SystemClock.elapsedRealtime())
                         when(event.type){
                             "search"->status="လိုအပ်တဲ့ အချက်အလက်တွေ ရှာနေပါတယ်…"
                             "route"->status="Cherry စဉ်းစားနေပါတယ်…"
@@ -76,10 +88,13 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }
                 if(answer.isBlank())throw CherryFailure("incomplete")
                 history.add(CherryMessage("user",q));history.add(CherryMessage("assistant",answer))
-                runningQuestion="";answer="";status=""
+                runningQuestion="";answer="";status="";terminal="complete"
             }catch(e:CancellationException){
+                terminal="canceled";diagnosticError="client_canceled"
                 status="ရပ်ထားပါတယ်။ ထပ်မေးနိုင်ပါတယ်။";prompt=q
             }catch(e:Exception){
+                diagnosticError=(e as? CherryFailure)?.code ?: "transport_or_client_error"
+                if(diagnosticError=="canceled")terminal="canceled"
                 status=when((e as? CherryFailure)?.code){
                     "unauthorized"->"ချိတ်ဆက်စကားဝှက် မှားနေပါတယ်။ ဆက်တင်မှာ ပြန်ထည့်ပါ။"
                     "disabled"->"Cherry AI ကို Server မှာ ဖွင့်ပေးဖို့ လိုသေးပါတယ်။"
@@ -88,7 +103,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     else->"ဆက်သွယ်မှု အဆင်မပြေသေးပါ။ ထပ်မေးကြည့်ပါနော်။"
                 }
                 prompt=q
-            }finally{busy=false;client=null;job=null}
+            }finally{
+                lastReceipt=trace.receipt(terminal,SystemClock.elapsedRealtime(),diagnosticError)
+                busy=false;client=null;job=null
+            }
         }
     }
     LaunchedEffect(history.size,answer.length,runningQuestion){
@@ -155,14 +173,21 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 Row(verticalAlignment=Alignment.CenterVertically){RadioButton(preference==v,{preference=v});Text(label)}
             }
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(deep,{deep=it});Text("အသေးစိတ် စဉ်းစားမယ်")}
-            TextButton({history.clear();runningQuestion="";answer="";status="";settings=false}){Text("စကားဝိုင်းအသစ်")}
+            TextButton({settings=false;diagnostics=true},enabled=lastReceipt.isNotBlank()){Text("နောက်ဆုံး AI စမ်းသပ်ချက် (Diagnostics)")}
+            TextButton({history.clear();runningQuestion="";answer="";status="";lastReceipt="";settings=false}){Text("စကားဝိုင်းအသစ်")}
             TextButton({scope.launch{
-                try{withContext(Dispatchers.IO){access.clear()};token=null;history.clear();runningQuestion="";answer="";prompt="";status=""}
+                try{withContext(Dispatchers.IO){access.clear()};token=null;history.clear();runningQuestion="";answer="";prompt="";status="";lastReceipt=""}
                 catch(_:Exception){status="ချိတ်ဆက်မှု ရှင်း၍မရပါ။"}
                 settings=false
             }}){Text("ချိတ်ဆက်မှု ဖြုတ်မည်")}
         }
     },confirmButton={TextButton({settings=false}){Text("ပြီးပြီ")}})
+    if(diagnostics)AlertDialog(onDismissRequest={diagnostics=false},title={Text("AI စမ်းသပ်ချက်")},text={
+        Column(Modifier.heightIn(max=500.dp).verticalScroll(rememberScrollState())){
+            Text(lastReceipt,style=MaterialTheme.typography.bodySmall)
+        }
+    },confirmButton={TextButton({clipboard.setText(AnnotatedString(lastReceipt))}){Text("ကူးယူမည်")}},
+        dismissButton={TextButton({diagnostics=false}){Text("ပိတ်မည်")}})
 }
 
 @Composable private fun Bubble(message: CherryMessage) {

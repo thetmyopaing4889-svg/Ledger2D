@@ -24,7 +24,12 @@ import javax.net.ssl.HttpsURLConnection
 internal const val CHERRY_ORIGIN = "https://cherry-ai-gateway-dev.thetmyopaing4889.workers.dev"
 internal val tokenPattern = Regex("[a-f0-9]{64}")
 internal data class CherryMessage(val role: String, val content: String)
-internal data class CherryEvent(val type: String, val text: String = "", val provider: String = "")
+internal data class CherryEvent(
+    val type: String, val text: String = "", val provider: String = "",
+    val requestId: String = "", val model: String = "", val from: String = "",
+    val reason: String = "", val round: Int = 0, val documents: List<String> = emptyList(),
+    val usageStatus: String = "", val inputTokens: Long? = null, val outputTokens: Long? = null
+)
 internal class CherryFailure(val code: String): IOException(code)
 
 internal class CherryAccess(context: Context) {
@@ -111,6 +116,7 @@ internal class CherryAiClient {
                     deep: Boolean, onEvent: suspend (CherryEvent) -> Unit) = withContext(Dispatchers.IO) {
         require(tokenPattern.matches(token))
         val id = UUID.randomUUID().toString()
+        onEvent(CherryEvent("request",requestId=id))
         val body = CherryConversation.request(messages, question, id, preference, deep).toString().toByteArray(StandardCharsets.UTF_8)
         val c = URL(CHERRY_ORIGIN + "/v1/lite/chat").openConnection() as HttpsURLConnection
         active.set(c)
@@ -149,13 +155,34 @@ internal class CherryAiClient {
                         val provider=e.optString("provider")
                         val expected=if(provider=="cloudflare") "@cf/google/gemma-4-26b-a4b-it" else if(provider=="groq") "openai/gpt-oss-120b" else ""
                         if(expected.isEmpty() || expected!=e.optString("model")) throw CherryFailure("invalid_stream")
-                        when(e.optString("type")){
-                            "route"->onEvent(CherryEvent("route",provider=provider))
-                            "search"->onEvent(CherryEvent("search",provider=provider))
-                            "usage"->Unit
-                            "text_delta"->onEvent(CherryEvent("text",e.getString("text"),provider))
-                            "finish"->{terminal=true;complete=e.optString("status")=="complete"&&e.optString("reason")=="stop"}
-                            "error"->throw CherryFailure(e.optString("code","upstream_error"))
+                        val event = CherryEvent(
+                            type=e.optString("type"), provider=provider, requestId=id, model=expected,
+                            reason=e.optString("reason").takeIf { it.matches(Regex("[a-z0-9_]{1,80}")) }.orEmpty()
+                        )
+                        when(event.type){
+                            "route"->onEvent(event.copy(from=e.optString("from").takeIf { it in listOf("cloudflare","groq") }.orEmpty()))
+                            "search"->{
+                                val docs=e.optJSONArray("documents") ?: throw CherryFailure("invalid_stream")
+                                val ids=(0 until minOf(docs.length(), 53)).map { docs.getString(it) }
+                                if(ids.any{!it.matches(Regex("[A-Za-z0-9-]{1,80}"))})throw CherryFailure("invalid_stream")
+                                onEvent(event.copy(round=e.optInt("round"),documents=ids))
+                            }
+                            "usage"->{
+                                val input=e.optLong("inputTokens",-1L).takeIf { it>=0 }
+                                val output=e.optLong("outputTokens",-1L).takeIf { it>=0 }
+                                val actual=e.optString("status")=="actual" && input!=null && output!=null
+                                onEvent(event.copy(usageStatus=if(actual)"actual" else "unknown",
+                                    inputTokens=if(actual)input else null,outputTokens=if(actual)output else null))
+                            }
+                            "text_delta"->onEvent(event.copy(type="text",text=e.getString("text")))
+                            "finish"->{
+                                terminal=true;complete=e.optString("status")=="complete"&&event.reason=="stop"
+                                onEvent(event.copy(type="finish"))
+                            }
+                            "error"->{
+                                onEvent(event)
+                                throw CherryFailure(e.optString("code","upstream_error").takeIf { it.matches(Regex("[a-z0-9_]{1,80}")) }?:"upstream_error")
+                            }
                             else->throw CherryFailure("invalid_stream")
                         }
                     }
