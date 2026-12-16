@@ -14,7 +14,7 @@ const check=(ok,code)=>{if(!ok)throw new ProtocolError(code);};
 // Conservative local ceilings, not a substitute for the provider's live org limits.
 // Keep RPM and total attempts below plausible Free-tier changes; provider headers still win.
 export const LIMITS=Object.freeze({cloudflareDay:8000,groqDay:150000,groqMinute:6000,
-  groqRpm:8,attemptsDay:80,deviceDay:60,maxDevices:2,pairingMs:300000});
+  groqRpm:8,attemptsDay:80,deviceDay:60,maxDevices:5,pairingMs:300000});
 export function randomSecret(){
   return Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
 }

@@ -25,8 +25,17 @@ test("simultaneous redemption only once and device cap",async()=>{
  const f=fixture(),p=await f.gate.issuePairing(true);
  const res=await Promise.allSettled([f.gate.enroll(p),f.gate.enroll(p)]);
  assert.equal(res.filter(x=>x.status==="fulfilled").length,1);
- await device(f);
+ const first=res.find(x=>x.status==="fulfilled").value,second=await device(f);
+ const prior=f.gate.listDevices();
+ assert.equal(prior.length,2);
+ for(let count=3;count<=5;count++){
+  await device(f);
+  assert.equal(f.gate.listDevices().length,count);
+ }
  await rejects(()=>f.gate.issuePairing(true),"device_limit");
+ assert.deepEqual(f.gate.listDevices().slice(0,2),prior);
+ for(const d of [first,second])await f.gate.admissionSnapshot(d.deviceId,d.credential);
+ assert.equal(f.state().attempts.length,0);
 });
 test("unauthorized request cannot reserve and owner revocation denies",async()=>{
  const f=fixture(),d=await device(f);
