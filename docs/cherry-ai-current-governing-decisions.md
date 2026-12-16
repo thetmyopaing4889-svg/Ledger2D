@@ -190,3 +190,9 @@ Owner confirmed two occupied slots and HTTP 409 during code issuance. Increase D
 
 ## Five-device rollout receipt (2026-12-16)
 Code 7e5612102b869ac779c3284c8c6be06b335cab81. Gateway 285/285 and both SQLite smokes (49682398612, job 153034887593), hybrid 404/404 (49682398630). Existing pair credentials retained in fixture, slots 3–5 succeed, sixth refused. Dev v28 230049ca-0781-49c2-9981-a06d8fafd227 deployed 100% (7ab07947-e360-4b03-9b0c-9bee20abec27). Active content verified maxDevices 5, all 16 bindings, SQLite namespace and runtime match v27. Previous APK remains valid. No live credential creation or revocation. Owner can now issue a code and enroll the separate Knowledge probe.
+
+## Personality v2 decision and evidence
+
+2026-12-16. The owner approved all ten items in [Master Plan §14](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#14-cherry-ai-intelligence-and-personality-v2). Use that section for implementation order, the Burmese example and acceptance checks. This refines §9 and §§12–13 and extends E02. Keep the four layers, free-only Smart Router and existing permissions. v1.2 is the comparison and rollback baseline. Proposed example counts are tuning targets, not measured requirements.
+
+The owner supplied two overlapping screenshots of one History Result Update reply. Count it once. The receipt shows Cloudflare Gemma 4 26B, matched identity, 997 input and 1448 output tokens, complete/stop, no partial output. The owner found it too technical and insufficiently familiar with the app. Record live response delivery as observed. Exact passages, Groq parity, independent factual quality and v2 acceptance are still unverified. No need to repeat this baseline just to prove transport. The local replay in §14.3 used a known pinned passage and does not reconstruct the phone request. No new runtime, memory writes or inference authorized by this documentation change alone.
