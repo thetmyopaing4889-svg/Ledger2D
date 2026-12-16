@@ -44,14 +44,18 @@ export async function openGrant(secret,grant,digest){
   return s;
  }catch{return null;}
 }
-export function validateHistoryResult(result,action,continuity){
+export function validateHistoryResult(result,action,continuity,maxHits=2){
  if(!continuity||!validHistoryAction(action)||!result||result.scope!=="history"||bytes(JSON.stringify(result))>continuity.historyBytes)return null;
  if(result.status==="unavailable"&&exact(result,["scope","status"]))return result;
- if(!exact(result,["scope","status","hits"])||result.status!=="ok"||!Array.isArray(result.hits)||result.hits.length>2)return null;
+ if(!exact(result,["scope","status","hits"])||result.status!=="ok"||!Array.isArray(result.hits)||result.hits.length>maxHits)return null;
+ const seen=new Set();
  for(const h of result.hits){
   if(!exact(h,["chatId","index","role","text"])||!chatId(h.chatId)||h.chatId===continuity.active||
    !Number.isSafeInteger(h.index)||h.index<0||!["user","assistant"].includes(h.role)||typeof h.text!=="string"||!h.text.trim()||bytes(h.text)>720||
    (action.chatId&&h.chatId!==action.chatId)||(action.index!==undefined&&h.index!==action.index))return null;
+  const source=h.chatId+":"+h.index;
+  if(seen.has(source))return null;
+  seen.add(source);
  }
  return result;
 }

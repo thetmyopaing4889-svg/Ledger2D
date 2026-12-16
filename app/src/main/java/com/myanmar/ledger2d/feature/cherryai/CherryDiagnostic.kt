@@ -50,7 +50,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
             "status_ready"->{protocol=event.protocol;stage("Gateway ready",nowMs,"protocol ${protocol?:"unknown"}")}
             "context"->{
                 protocol=event.protocol?:protocol
-                memoryDelivery=if(protocol==3)"eligible in payload" else "not supported by negotiated protocol"
+                memoryDelivery=if((protocol?:0)>=3)"eligible in payload" else "not supported by negotiated protocol"
                 historyAllowance=event.historyBytes
                 stage("Context prepared",nowMs,event.nativeStatus)
             }
@@ -138,6 +138,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("CONNECTION & ROUTING")
         appendLine("Negotiated protocol: ${protocol?:"unknown"}")
         appendLine("Directory read capability: ${protocol?.let{if(it>=2)"available" else "not supported"}?:"unknown"}")
+        appendLine("Older chat batch limit: ${protocol?.let{when(it){4->"6";3->"2";else->"not supported"}}?:"unknown"}")
         appendLine("Older chat capability: ${protocol?.let{if(it>=3)"available" else "not supported"}?:"unknown"}")
         appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
         appendLine("Model: ${model.ifBlank{"unknown"}}")

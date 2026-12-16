@@ -169,7 +169,7 @@ internal class CherryAiClient {
         suspend fun verify(token: String, onRetry:suspend ()->Unit={}, onHttp: suspend (Int)->Unit = {}): Int = withContext(Dispatchers.IO) {
             require(tokenPattern.matches(token))
             retryStatusRead(onRetry){
-            val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history").openConnection() as HttpsURLConnection
+            val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history&historyBatch=1").openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects=false
                 c.connectTimeout=10000
@@ -181,7 +181,7 @@ internal class CherryAiClient {
                     200->{
                         val reply=c.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readLine() }
                         if(reply==null||reply.length>1000||JSONObject(reply).optString("status")!="ready")throw CherryFailure("invalid_status")
-                        JSONObject(reply).optInt("version",1).takeIf { it in 1..3 } ?: throw CherryFailure("invalid_status")
+                        JSONObject(reply).optInt("version",1).takeIf { it in 1..4 } ?: throw CherryFailure("invalid_status")
                     }
                     401->throw CherryFailure("unauthorized")
                     404,503->throw CherryFailure("disabled")
@@ -196,7 +196,7 @@ internal class CherryAiClient {
     fun cancel() { canceled.set(true); runCatching { active.getAndSet(null)?.disconnect() } }
     suspend fun ask(token: String, messages: List<CherryMessage>, question: String, preference: String,
                     deep: Boolean, nativeRead: suspend (String) -> JSONObject,
-                    chatState:CherryChatState, historyRead:suspend (JSONObject,Int)->JSONObject,
+                    chatState:CherryChatState, historyRead:suspend (JSONObject,Int,Int)->JSONObject,
                     onEvent: suspend (CherryEvent) -> Unit) = withContext(Dispatchers.IO) {
         require(tokenPattern.matches(token))
         val id = UUID.randomUUID().toString()
@@ -211,13 +211,13 @@ internal class CherryAiClient {
         val memory=if(chatState.memoryEnabled)chatState.memories else emptyList()
         val used=CherryContextBudget.estimateHistory(messages)+CherryContextBudget.estimateMemory(memory)
         val available=((chatState.budget-used-8)*2).coerceIn(0,1800)
-        if(version==3){
+        if(version>=3){
             val notes=JSONArray()
             memory.forEach{notes.put(JSONObject().put("id",it.id).put("text",it.text).put("updated",it.updated))}
             payload.put("continuity",JSONObject().put("active",chatState.active.id)
                 .put("previous",chatState.active.previous?:JSONObject.NULL).put("memory",notes).put("limit",chatState.budget))
         }
-        onEvent(CherryEvent("context",protocol=version,nativeStatus=if(version==3)"history_enabled" else "history_not_supported",historyBytes=if(version==3)available else null))
+        onEvent(CherryEvent("context",protocol=version,nativeStatus=if(version>=3)"history_enabled" else "history_not_supported",historyBytes=if(version>=3)available else null))
         var continued = false
         var visible = false
         while (true) {
@@ -248,6 +248,7 @@ internal class CherryAiClient {
             var readScope: String? = null
             var historyAction:JSONObject?=null
             var historyBytes=0
+            val historyMaxHits=if(version==4)6 else 2
             c.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
                 val frame = StringBuilder()
                 var total = 0
@@ -305,13 +306,14 @@ internal class CherryAiClient {
                             "native_read"->{
                                 val scope=e.optString("scope")
                                 val value=e.optString("grant")
-                                if(version<2||continued||visible||scope !in (if(version==3)setOf("agents","customers","both","history") else setOf("agents","customers","both"))||
+                                if(version<2||continued||visible||scope !in (if(version>=3)setOf("agents","customers","both","history") else setOf("agents","customers","both"))||
                                     value.length>6500||!value.matches(Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")))
                                     throw CherryFailure("invalid_stream")
                                 if(scope=="history"){
                                     val action=e.optJSONObject("action")?:throw CherryFailure("invalid_stream")
                                     val budget=e.optInt("historyBytes",-1)
-                                    if(budget !in 160..available||!CherryHistoryRead.validAction(action))
+                                    if(budget !in 160..available||!CherryHistoryRead.validAction(action)||
+                                        (version==4&&e.optInt("historyMaxHits",-1)!=historyMaxHits))
                                         throw CherryFailure("invalid_stream")
                                     historyAction=action;historyBytes=budget
                                 }
@@ -321,11 +323,11 @@ internal class CherryAiClient {
                             "native_result"->{
                                 val scope=e.optString("scope")
                                 val outcome=e.optString("status")
-                                if(!continued||scope !in (if(version==3)setOf("agents","customers","both","history") else setOf("agents","customers","both"))||outcome !in setOf("ok","unavailable"))
+                                if(!continued||scope !in (if(version>=3)setOf("agents","customers","both","history") else setOf("agents","customers","both"))||outcome !in setOf("ok","unavailable"))
                                     throw CherryFailure("invalid_stream")
                                 val sources=if(scope=="history"){
                                     val a=e.optJSONArray("sources")?:throw CherryFailure("invalid_stream")
-                                    if(a.length()>2)throw CherryFailure("invalid_stream")
+                                    if(a.length()>historyMaxHits)throw CherryFailure("invalid_stream")
                                     (0 until a.length()).map{a.getString(it)}.also{ ids->
                                         if(ids.any{!it.matches(Regex("[a-f0-9-]{36}:[0-9]{1,10}"))})throw CherryFailure("invalid_stream")
                                     }
@@ -357,7 +359,7 @@ internal class CherryAiClient {
             c.disconnect()
             if(canceled.get())throw CherryFailure("canceled")
             onEvent(CherryEvent("local_read_started",segment=segment,nativeScope=scope))
-            val result=if(scope=="history")historyRead(historyAction?:throw CherryFailure("invalid_stream"),historyBytes)else nativeRead(scope)
+            val result=if(scope=="history")historyRead(historyAction?:throw CherryFailure("invalid_stream"),historyBytes,historyMaxHits)else nativeRead(scope)
             val outcome=result.optString("status").takeIf{it in setOf("ok","unavailable")}.orEmpty()
             val empty=if(outcome!="ok")null else if(scope=="history")result.optJSONArray("hits")?.let{it.length()==0}
                 else listOf("agents","customers").filter{result.has(it)}.takeIf{it.isNotEmpty()}?.all{result.optLong(it,-1)==0L}

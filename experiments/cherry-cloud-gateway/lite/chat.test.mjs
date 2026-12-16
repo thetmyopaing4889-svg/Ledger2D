@@ -273,3 +273,37 @@ test("explicit previous chat recap uses bounded linked read first, never claims 
   assert.equal(c.calls.length,1);assert.ok(!e.some(x=>x.type==="native_read"));
  }
 });
+
+test("v4 opt-in bounded batch recall retains v1-v3 negotiation and both provider routes",async()=>{
+ const c=client([]);
+ assert.equal((await (await c.status(secret,"?capabilities=history&historyBatch=1")).json()).version,4);
+ assert.equal((await (await c.status(secret,"?capabilities=history")).json()).version,3);
+ assert.equal((await (await c.status(secret,"?historyBatch=1")).json()).version,2);
+ const old=client([],{CHERRY_NATIVE_GRANT_SECRET:""});
+ assert.equal((await (await old.status(secret,"?capabilities=history&historyBatch=1")).json()).version,1);
+ const hits=Array.from({length:6},(_,i)=>({chatId:older,index:i*2,role:"user",text:"Question "+i}));
+ const result={scope:"history",status:"ok",hits};
+ for(const preference of ["gemma","groq"]){
+  const c=client([stop]),b={...v3,version:4,preference,messages:[{role:"user",content:"အရင်စကားဝိုင်းမှာ ဘာတွေမေးခဲ့လဲ အကျဉ်းချုပ် ပြောပြပါ"}]};
+  const read=(await events(await c.request(b))).at(-1);
+  assert.equal(c.calls.length,0);assert.equal(read.scope,"history");assert.equal(read.historyMaxHits,6);assert.equal(read.historyBytes,1800);
+  for(const bad of [
+    {...result,hits:[...hits,{...hits[0],index:99}]},
+    {...result,hits:[hits[0],hits[0]]},
+    {...result,hits:[{...hits[0],chatId:active}]},
+    {...result,hits:[{...hits[0],chatId:"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}]},
+    {...result,hits:hits.map(h=>({...h,text:"x".repeat(720)}))}
+  ])assert.equal((await c.request({...b,grant:read.grant,nativeResult:bad})).status,400);
+  assert.equal((await c.request({...b,version:3,grant:read.grant,nativeResult:{...result,hits:hits.slice(0,2)}})).status,400);
+  assert.equal(c.calls.length,0);
+  const f=await events(await c.request({...b,grant:read.grant,nativeResult:result}));
+  assert.equal(f.at(-1).status,"complete");assert.equal(c.calls.length,1);
+  assert.equal(f.find(x=>x.type==="native_result").sources.length,6);
+  assert.match(c.calls[0].p.messages[0].content,/Question 5/);
+  assert.match(c.calls[0].p.messages[0].content,/do not imply a complete archive read/);
+  assert.ok(!JSON.stringify(f).includes("Question 5"));
+ }
+ const legacy=client([histAsk]),read=(await events(await legacy.request(v3))).at(-1);
+ assert.equal((await legacy.request({...v3,grant:read.grant,nativeResult:result})).status,400);
+ assert.equal(legacy.calls.length,1);
+});

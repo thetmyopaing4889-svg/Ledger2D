@@ -122,13 +122,16 @@ internal class CherryChatArchive(private val root:File) {
         val s=load();require(id!=s.active.id)
         val f=file(id);check(exists(f));f.delete();check(!exists(f))
     }
-    @Synchronized fun search(query:String,limit:Int=2,exclude:String?=null, onlyChat:String?=null):List<CherryHistoryHit> {
+    @Synchronized fun search(query:String,limit:Int=2,exclude:String?=null, onlyChat:String?=null,preferQuestions:Boolean=false):List<CherryHistoryHit> {
         require((query.isNotBlank()||onlyChat!=null)&&query.toByteArray().size<=720&&limit in 1..20)
         val q=normalize(query)
         val terms=q.split(Regex("\\s+")).filter{it.length>=2}.distinct()
         if(q.isBlank()){
             if(onlyChat==exclude||onlyChat==null||!exists(file(onlyChat)))return emptyList()
-            return readChat(onlyChat).messages.withIndex().toList().takeLast(limit).reversed().map{(i,m)->
+            val recent=readChat(onlyChat).messages.withIndex().toList().asReversed()
+            // A recap needs the preceding user's questions, not just the last assistant reply.
+            val ranked=if(preferQuestions)recent.sortedBy{if(it.value.role=="user")0 else 1} else recent
+            return ranked.take(limit).map{(i,m)->
                 CherryHistoryHit(onlyChat,i,m.role,excerpt(m.content,""))
             }
         }
@@ -150,8 +153,11 @@ internal class CherryChatArchive(private val root:File) {
     private fun normalize(s:String)=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFKC)
         .lowercase(Locale.ROOT).replace(Regex("\\s+")," ").trim()
     private fun excerpt(s:String,q:String):String {
-        val i=s.indexOf(q,ignoreCase=true).coerceAtLeast(0)
-        val start=(i-80).coerceAtLeast(0)
+        val exact=s.indexOf(q,ignoreCase=true)
+        val i=if(exact>=0)exact else q.split(Regex("\\s+")).filter{it.length>=2}
+            .map{s.indexOf(it,ignoreCase=true)}.filter{it>=0}.minOrNull()?:0
+        var start=(i-24).coerceAtLeast(0)
+        if(start>0&&Character.isLowSurrogate(s[start]))start--
         return s.substring(start).let { text->
             // Bound by UTF-8 bytes without splitting surrogate pairs.
             val b=StringBuilder();var bytes=0;var k=0

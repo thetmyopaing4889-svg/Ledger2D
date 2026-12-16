@@ -82,4 +82,42 @@ class CherryChatArchiveTest {
         assertTrue(reopened.active.messages.isEmpty())
     }
 
+
+    @Test fun expandedRecapSharesBudgetAcrossPriorUserQuestionsAndKeepsLegacyLimit(){
+        val root=folder.newFolder();val a=CherryChatArchive(root);val old=a.load().active.id
+        repeat(7){i->a.append(old,"မေးခွန်း $i "+ "အကြောင်း ".repeat(90),"answer $i")}
+        val fresh=a.newChat();a.append(fresh.active.id,"active only","active answer")
+        val action=JSONObject().put("query","").put("chatId",old)
+        val legacy=CherryHistoryRead.read(a,fresh.active.id,action,1800)
+        assertTrue(legacy.getJSONArray("hits").length()<=2)
+        val batch=CherryHistoryRead.read(a,fresh.active.id,action,1800,6)
+        assertEquals("ok",batch.getString("status"))
+        val hits=batch.getJSONArray("hits")
+        assertEquals(6,hits.length())
+        assertTrue(batch.toString().toByteArray().size<=1800)
+        for(i in 0 until hits.length()){
+            val hit=hits.getJSONObject(i)
+            assertEquals(old,hit.getString("chatId"))
+            assertEquals("user",hit.getString("role"))
+            assertEquals(12-i*2,hit.getInt("index"))
+            assertTrue(hit.getString("text").startsWith("မေးခွန်း"))
+        }
+        val small=CherryHistoryRead.read(a,fresh.active.id,action,160,6)
+        assertTrue(small.toString().toByteArray().size<=160)
+        assertTrue(small.getString("status")=="unavailable"||small.getJSONArray("hits").length()>=1)
+        assertEquals(14,CherryChatArchive(root).chats().single{it.id==old}.messages.size)
+    }
+    @Test fun expandedSearchPreservesSourceScopeAndMatchesLateTerm(){
+        val a=CherryChatArchive(folder.newFolder());val old=a.load().active.id
+        a.append(old,"x".repeat(900)+" actual unique term "+ "y".repeat(900),"old answer")
+        val fresh=a.newChat();a.append(fresh.active.id,"unique term","active answer")
+        val result=CherryHistoryRead.read(a,fresh.active.id,JSONObject().put("query","unknown unique"),1800,6)
+        val hits=result.getJSONArray("hits")
+        assertEquals(1,hits.length())
+        assertEquals(old,hits.getJSONObject(0).getString("chatId"))
+        assertTrue(hits.getJSONObject(0).getString("text").contains("unique"))
+        val scoped=CherryHistoryRead.read(a,fresh.active.id,JSONObject().put("query","").put("chatId",old).put("index",1),1800,6)
+        assertEquals(1,scoped.getJSONArray("hits").length())
+        assertEquals(1,scoped.getJSONArray("hits").getJSONObject(0).getInt("index"))
+    }
 }

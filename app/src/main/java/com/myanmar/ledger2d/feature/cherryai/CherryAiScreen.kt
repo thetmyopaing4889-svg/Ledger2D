@@ -168,7 +168,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         job=scope.launch {
             try {
                 session.ask(key,history.toList(),q,preference,deep,nativeRead::directoryCount,state,
-                    {action,bytes->CherryHistoryRead.read(archive,state.active.id,action,bytes)}){ event ->
+                    {action,bytes,maxHits->CherryHistoryRead.read(archive,state.active.id,action,bytes,maxHits)}){ event ->
                     withContext(Dispatchers.Main.immediate){
                         trace.observe(event,SystemClock.elapsedRealtime())
                         when(event.type){

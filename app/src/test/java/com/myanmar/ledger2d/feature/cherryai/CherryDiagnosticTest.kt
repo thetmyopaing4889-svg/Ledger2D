@@ -141,4 +141,14 @@ class CherryDiagnosticTest {
         }
     }
 
+
+    @Test fun batchLimitIsNegotiatedAndDoesNotClaimRecall(){
+        val d=CherryDiagnostic(1,"auto",false)
+        d.observe(CherryEvent("status_ready",protocol=4),2)
+        d.observe(CherryEvent("context",protocol=4,historyBytes=1800,nativeStatus="history_enabled"),3)
+        val r=d.receipt("complete",4)
+        assertTrue(r.contains("Older chat batch limit: 6"))
+        assertTrue(r.contains("eligible in payload"))
+        assertFalse(r.contains("Gateway accepted read: history"))
+    }
 }

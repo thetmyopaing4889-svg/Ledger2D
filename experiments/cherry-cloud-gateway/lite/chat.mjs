@@ -70,28 +70,32 @@ export function createLite({env,open,search}){
   if(request.method!==(statusPath?"GET":"POST"))return json({error:"method_not_allowed"},405);
   if(!await authenticated(request,env.CHERRY_APP_SECRET))return json({error:"unauthorized"},401);
   const nativeReady=typeof env.CHERRY_NATIVE_GRANT_SECRET==="string"&&/^[a-f0-9]{64}$/.test(env.CHERRY_NATIVE_GRANT_SECRET)&&env.CHERRY_NATIVE_GRANT_SECRET!==env.CHERRY_APP_SECRET;
-  if(statusPath)return json({status:"ready",version:nativeReady?(new URL(request.url).searchParams.get("capabilities")==="history"?3:2):1},200);
-  let r,preference,deep,provider,plan,digest,resume=null,nativeResult=null,nativeEnabled=false,continuity=null;
+  if(statusPath){
+   const params=new URL(request.url).searchParams;
+   return json({status:"ready",version:nativeReady?(params.get("capabilities")==="history"?(params.get("historyBatch")==="1"?4:3):2):1},200);
+  }
+  let r,preference,deep,provider,plan,digest,resume=null,nativeResult=null,nativeEnabled=false,continuity=null,historyMaxHits=2;
   try{
    const {body:b,size}=await readBody(request);
-   valid(b.version===3||size<=24000);
+   valid(b.version===3||b.version===4||size<=24000);
    const base=["version","requestId","messages","preference","deep"];
-   nativeEnabled=b.version===2||b.version===3;
-   if(b.version===3)base.push("continuity");
+   nativeEnabled=b.version===2||b.version===3||b.version===4;
+   historyMaxHits=b.version===4?6:2;
+   if(b.version===3||b.version===4)base.push("continuity");
    valid(!nativeEnabled||nativeReady);
    const continued=nativeEnabled&&Object.hasOwn(b,"grant");
    valid((b.version===1||nativeEnabled)&&exact(b,continued?[...base,"grant","nativeResult"]:base)&&["auto","gemma","groq"].includes(b.preference)&&typeof b.deep==="boolean");
    preference=b.preference;deep=b.deep;
    r=validateRequest({version:1,taskId:b.requestId,requestId:b.requestId,messages:b.messages,maxTokens:deep?8192:4096,effort:deep?"deep":"complex"});
-   if(b.version===3){continuity=validateContinuity(b.continuity,r.messages);valid(continuity,"invalid_request");}
+   if(b.version===3||b.version===4){continuity=validateContinuity(b.continuity,r.messages);valid(continuity,"invalid_request");}
    provider=route(r.messages.at(-1).content,preference);
    plan=contextPlan(r.messages);
    if(nativeEnabled){
-    digest=await digestRequest(continuity?{r,preference,continuity}:{r,preference});
+    digest=await digestRequest(continuity?{r,preference,continuity,...(b.version===4?{historyMaxHits}: {})}:{r,preference});
     if(continued){
      resume=await openGrant(env.CHERRY_NATIVE_GRANT_SECRET,b.grant,digest);
      valid(resume,"invalid_request");
-     nativeResult=resume.scope==="history"?validateHistoryResult(b.nativeResult,resume.action,continuity):validateNativeResult(b.nativeResult,resume.scope);
+     nativeResult=resume.scope==="history"?validateHistoryResult(b.nativeResult,resume.action,continuity,historyMaxHits):validateNativeResult(b.nativeResult,resume.scope);
      valid(nativeResult,"invalid_request");provider=resume.provider;
     }
    }
@@ -116,7 +120,7 @@ export function createLite({env,open,search}){
   async function handoff(call,scope,direct=false,action=null){
    const grant=await makeGrant(env.CHERRY_NATIVE_GRANT_SECRET,{digest,provider,switched,searches,call,scope,direct,...(action?{action}:{})});
    valid(grant.length<=6500,"invalid_tool");
-   await finish({type:"native_read",scope,grant,...(action?{action,historyBytes:continuity.historyBytes}:{})});
+   await finish({type:"native_read",scope,grant,...(action?{action,historyBytes:continuity.historyBytes,...(historyMaxHits===6?{historyMaxHits}:{})}:{})});
   }
   async function run(){
    try{
