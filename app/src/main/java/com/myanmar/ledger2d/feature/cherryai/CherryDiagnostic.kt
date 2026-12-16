@@ -9,6 +9,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
     private var finalReason = ""
     private val routeEvents = mutableListOf<String>()
     private val searchEvents = mutableListOf<String>()
+    private val nativeEvents = mutableListOf<String>()
     private val usageEvents = mutableListOf<String>()
     fun observe(event: CherryEvent, nowMs: Long){
         if(event.requestId.isNotEmpty())id=event.requestId
@@ -17,7 +18,9 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
             "route"->if(routeEvents.size<8)routeEvents.add(
                 if(event.from.isBlank()) "${event.provider} / ${event.model}"
                 else "Fallback: ${event.from} → ${event.provider} (${event.reason.ifBlank{"unknown"}})")
-            "search"->if(searchEvents.size<3)searchEvents.add("Read ${event.round}: ${event.documents.joinToString(", ").ifBlank{"no matching documents"}}")
+            "search"->if(searchEvents.size<4)searchEvents.add("Read ${if(event.round==0)"preselected" else event.round}: ${event.documents.joinToString(", ").ifBlank{"no matching documents"}}")
+            "native_read"->nativeEvents.add("Requested: ${event.nativeScope}")
+            "native_result"->nativeEvents.add("Read: ${event.nativeScope} / ${event.nativeStatus}")
             "usage"->if(usageEvents.size<8)usageEvents.add(if(event.usageStatus=="actual")
                 "${event.provider}: input ${event.inputTokens} / output ${event.outputTokens}"
                 else "${event.provider}: unknown")
@@ -39,6 +42,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Partial output: ${if(status!="complete"&&firstTextMs!=null)"yes" else "no"}")
         appendLine("Routing:");routeEvents.ifEmpty{listOf("No route reported")}.forEach{appendLine(it)}
         appendLine("Knowledge (Build 2205):");searchEvents.ifEmpty{listOf("No search reported")}.forEach{appendLine(it)}
+        appendLine("Native app read:");nativeEvents.ifEmpty{listOf("No native read reported")}.forEach{appendLine(it)}
         appendLine("Provider-reported tokens (per inference):");usageEvents.ifEmpty{listOf("Unknown / not reported")}.forEach{appendLine(it)}
         append("Quota charge: not exposed; do not infer from token counts.")
     }

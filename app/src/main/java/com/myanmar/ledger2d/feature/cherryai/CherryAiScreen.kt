@@ -39,7 +39,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun CherryAiScreen(onBack:()->Unit) {
+@Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, onBack:()->Unit) {
     val context=LocalContext.current
     val access=remember(context){CherryAccess(context)}
     val scope=rememberCoroutineScope()
@@ -76,11 +76,12 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         var diagnosticError=""
         job=scope.launch {
             try {
-                session.ask(key,history.toList(),q,preference,deep){ event ->
+                session.ask(key,history.toList(),q,preference,deep,nativeRead::directoryCount){ event ->
                     withContext(Dispatchers.Main.immediate){
                         trace.observe(event,SystemClock.elapsedRealtime())
                         when(event.type){
                             "search"->status="လိုအပ်တဲ့ အချက်အလက်တွေ ရှာနေပါတယ်…"
+                            "native_read"->status="App ထဲက စာရင်းတွေ စစ်နေပါတယ်…"
                             "route"->status="Cherry စဉ်းစားနေပါတယ်…"
                             "text"->{answer+=event.text;status=""}
                         }

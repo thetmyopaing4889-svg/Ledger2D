@@ -66,7 +66,9 @@ import com.myanmar.ledger2d.core.model.DrawSession
         if (com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) {
             composable("cherryAi") {
                 CompositionLocalProvider(LocalQuickEntryAction provides null) {
-                    com.myanmar.ledger2d.feature.cherryai.CherryAiScreen { nav.popBackStack() }
+                    com.myanmar.ledger2d.feature.cherryai.CherryAiScreen(
+                        nativeRead = remember(container) { com.myanmar.ledger2d.feature.cherryai.CherryNativeRead(container) }
+                    ) { nav.popBackStack() }
                 }
             }
         }

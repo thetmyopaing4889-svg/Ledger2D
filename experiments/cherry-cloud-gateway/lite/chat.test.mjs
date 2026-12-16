@@ -4,7 +4,7 @@ import {ProtocolError} from "../protocol.mjs";
 import {createLite,route} from "./chat.mjs";
 import {createSearch} from "./search.mjs";
 import {chunks,index} from "./knowledge.generated.mjs";
-const secret="a".repeat(64),env={CHERRY_LITE_ENABLED:"true",FREE_ACCOUNTS_CONFIRMED:"true",DEV_GATEWAY_ENABLED:"true",CHERRY_APP_SECRET:secret};
+const secret="a".repeat(64),env={CHERRY_LITE_ENABLED:"true",FREE_ACCOUNTS_CONFIRMED:"true",DEV_GATEWAY_ENABLED:"true",CHERRY_APP_SECRET:secret,CHERRY_NATIVE_GRANT_SECRET:"b".repeat(64)};
 const search=createSearch(chunks,index);
 const frame=(delta,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta,finish_reason}]})+"\n\n";
 const stop=frame({content:"မင်္ဂလာပါရှင့်"})+frame({},"stop")+'data: {"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":12}}\n\ndata: [DONE]\n\n';
@@ -41,7 +41,8 @@ test("server retrieves pinned history, reports search, then returns final answer
   assert.equal(c.calls.length,2);assert.equal(c.calls[0].provider,c.calls[1].provider);
   const evidence=JSON.parse(c.calls[1].p.messages.at(-1).content).evidence;
   assert.ok(evidence.some(h=>h.doc==="history-recovery"&&h.lines[0]<=8&&8<=h.lines[1]));
-  assert.equal(e.filter(e=>e.type==="search").length,1);assert.equal(e.at(-1).status,"complete");
+  assert.equal(e.filter(e=>e.type==="search"&&e.round===0).length,1);
+  assert.equal(e.filter(e=>e.type==="search"&&e.round===1).length,1);assert.equal(e.at(-1).status,"complete");
  }
 });
 test("fallback once on actual pre-stream provider quota/capacity errors",async()=>{
@@ -71,5 +72,66 @@ test("all pinned docs loaded; unknown doc and exact range lookup",()=>{
 
 test("authenticated connection check does not invoke either provider",async()=>{
  const c=client([]);assert.equal((await c.status("b".repeat(64))).status,401);
- assert.deepEqual(await (await c.status()).json(),{status:"ready",version:1});assert.equal(c.calls.length,0);
+ assert.deepEqual(await (await c.status()).json(),{status:"ready",version:2});assert.equal(c.calls.length,0);
+});
+
+
+test("real reported History questions receive pinned evidence before either model answers, without extra inference",async()=>{
+ const original="History Result Update ကို ပထမအကြိမ်နှိပ်တာနဲ့ နောက်ထပ်နှိပ်တာ ဘာကွာလဲ။ ရှိပြီးသားစာရင်းတွေ ပျက်သွားနိုင်လား။";
+ const follow="ဒါဆို ငါ App ကို သုံးရက်လောက် မဖွင့်ဘဲ ပြန်ဖွင့်ရင်ကော ဘယ်လိုလုပ်ရမလဲ။";
+ const prior=[{role:"user",content:"မင်းက ဘာတွေ လုပ်ပေးနိုင်လဲ"},{role:"assistant",content:"App help"}];
+ for(const preference of ["gemma","groq"]){
+  for(const messages of [[...prior,{role:"user",content:original}],[...prior,{role:"user",content:original},{role:"assistant",content:"Incorrect generic overwrite advice."},{role:"user",content:follow}]]){
+   const c=client([stop]),e=await events(await c.request({messages,preference}));
+   assert.equal(c.calls.length,1);
+   const prompt=c.calls[0].p.messages[0].content;
+   assert.match(prompt,/first successful update fills archive weekdays/);
+   assert.match(prompt,/through yesterday/);
+   assert.match(prompt,/Existing winner or manual lock/);
+   assert.ok(e.some(x=>x.type==="search"&&x.documents.includes("history-recovery")));
+   assert.match(prompt,/Never answer these questions from generic app assumptions/);
+   assert.equal(e.at(-1).status,"complete");
+  }
+ }
+});
+test("plain conversation does not preselect knowledge; old version never advertises native functions",async()=>{
+ const c=client([stop]),e=await events(await c.request());
+ assert.equal(c.calls.length,1);assert.ok(!e.some(x=>x.type==="search"));
+ assert.deepEqual(c.calls[0].p.tools.map(t=>t.function.name),["search_cherry"]);
+});
+test("direct native count hands off before inference; signed continuation binds exact question and returns actual zero",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([stop]);const b={version:2,requestId:crypto.randomUUID(),preference,messages:[{role:"user",content:"ငါ့ App ထဲမှာ လက်ရှိ ဒိုင်ဘယ်နှယောက်ရှိလဲ စစ်ပေးပါ။"}]};
+  const e=await events(await c.request(b)),read=e.at(-1);
+  assert.equal(read.type,"native_read");assert.equal(read.scope,"agents");assert.equal(c.calls.length,0);
+  const nativeResult={scope:"agents",status:"ok",agents:0};
+  assert.equal((await c.request({...b,grant:read.grant+"x",nativeResult})).status,400);
+  assert.equal((await c.request({...b,messages:[{role:"user",content:"changed"}],grant:read.grant,nativeResult})).status,400);
+  assert.equal((await c.request({...b,grant:read.grant,nativeResult:{...nativeResult,agents:-1}})).status,400);
+  assert.equal(c.calls.length,0);
+  const f=await events(await c.request({...b,grant:read.grant,nativeResult}));
+  assert.equal(c.calls.length,1);assert.ok(f.some(x=>x.type==="native_result"&&x.status==="ok"));
+  assert.match(c.calls[0].p.messages[0].content,/"agents":0/);
+  assert.ok(!c.calls[0].p.tools?.some(t=>t.function.name==="read_directory_count"));
+  assert.equal(f.at(-1).status,"complete");
+ }
+});
+test("model chooses native read for a broader request; unavailable does not become zero",async()=>{
+ const choose=frame({tool_calls:[{index:0,id:"read_x",type:"function",function:{name:"read_directory_count",arguments:'{"scope":"customers"}'}}]})+frame({},"tool_calls")+'data: [DONE]\n\n';
+ for(const preference of ["gemma","groq"]){
+  const c=client([choose,stop]),b={version:2,requestId:crypto.randomUUID(),preference,messages:[{role:"user",content:"Please review the app directory"}]};
+  const e=await events(await c.request(b));
+  assert.equal(e.at(-1).type,"native_read");assert.ok(c.calls[0].p.tools.some(t=>t.function.name==="read_directory_count"));
+  const f=await events(await c.request({...b,grant:e.at(-1).grant,nativeResult:{scope:"customers",status:"unavailable"}}));
+  assert.ok(f.some(x=>x.type==="native_result"&&x.status==="unavailable"));
+  assert.deepEqual(JSON.parse(c.calls[1].p.messages.at(-1).content),{scope:"customers",status:"unavailable"});
+  assert.equal(f.at(-1).status,"complete");
+ }
+});
+
+test("native protocol fails closed if its independent server-only signing secret is missing",async()=>{
+ const c=client([],{CHERRY_NATIVE_GRANT_SECRET:""});
+ assert.deepEqual(await (await c.status()).json(),{status:"ready",version:1});
+ assert.equal((await c.request({version:2})).status,400);assert.equal(c.calls.length,0);
+ const e=await events(await c.request({version:1}));assert.equal(e.at(-1).status,"complete");
 });

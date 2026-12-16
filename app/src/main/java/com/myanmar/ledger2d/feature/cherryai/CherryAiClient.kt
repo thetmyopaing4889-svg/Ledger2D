@@ -28,7 +28,8 @@ internal data class CherryEvent(
     val type: String, val text: String = "", val provider: String = "",
     val requestId: String = "", val model: String = "", val from: String = "",
     val reason: String = "", val round: Int = 0, val documents: List<String> = emptyList(),
-    val usageStatus: String = "", val inputTokens: Long? = null, val outputTokens: Long? = null
+    val usageStatus: String = "", val inputTokens: Long? = null, val outputTokens: Long? = null,
+    val nativeScope: String = "", val nativeStatus: String = ""
 )
 internal class CherryFailure(val code: String): IOException(code)
 
@@ -89,7 +90,7 @@ internal object CherryConversation {
 
 internal class CherryAiClient {
     companion object {
-        suspend fun verify(token: String) = withContext(Dispatchers.IO) {
+        suspend fun verify(token: String): Int = withContext(Dispatchers.IO) {
             require(tokenPattern.matches(token))
             val c=URL(CHERRY_ORIGIN+"/v1/lite/status").openConnection() as HttpsURLConnection
             try {
@@ -101,6 +102,7 @@ internal class CherryAiClient {
                     200->{
                         val reply=c.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readLine() }
                         if(reply==null||reply.length>1000||JSONObject(reply).optString("status")!="ready")throw CherryFailure("invalid_status")
+                        JSONObject(reply).optInt("version",1).takeIf { it in 1..2 } ?: throw CherryFailure("invalid_status")
                     }
                     401->throw CherryFailure("unauthorized")
                     404,503->throw CherryFailure("disabled")
@@ -113,11 +115,17 @@ internal class CherryAiClient {
     private val canceled = AtomicBoolean(false)
     fun cancel() { canceled.set(true); runCatching { active.getAndSet(null)?.disconnect() } }
     suspend fun ask(token: String, messages: List<CherryMessage>, question: String, preference: String,
-                    deep: Boolean, onEvent: suspend (CherryEvent) -> Unit) = withContext(Dispatchers.IO) {
+                    deep: Boolean, nativeRead: suspend (String) -> JSONObject,
+                    onEvent: suspend (CherryEvent) -> Unit) = withContext(Dispatchers.IO) {
         require(tokenPattern.matches(token))
         val id = UUID.randomUUID().toString()
         onEvent(CherryEvent("request",requestId=id))
-        val body = CherryConversation.request(messages, question, id, preference, deep).toString().toByteArray(StandardCharsets.UTF_8)
+        val version = verify(token)
+        val payload = CherryConversation.request(messages, question, id, preference, deep).put("version",version)
+        var continued = false
+        var visible = false
+        while (true) {
+        val body = payload.toString().toByteArray(StandardCharsets.UTF_8)
         val c = URL(CHERRY_ORIGIN + "/v1/lite/chat").openConnection() as HttpsURLConnection
         active.set(c)
         try {
@@ -137,6 +145,8 @@ internal class CherryAiClient {
             if(!c.contentType.orEmpty().startsWith("text/event-stream")) throw CherryFailure("invalid_stream")
             var terminal = false
             var complete = false
+            var grant: String? = null
+            var readScope: String? = null
             c.inputStream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
                 val frame = StringBuilder()
                 var total = 0
@@ -174,7 +184,23 @@ internal class CherryAiClient {
                                 onEvent(event.copy(usageStatus=if(actual)"actual" else "unknown",
                                     inputTokens=if(actual)input else null,outputTokens=if(actual)output else null))
                             }
-                            "text_delta"->onEvent(event.copy(type="text",text=e.getString("text")))
+                            "native_read"->{
+                                val scope=e.optString("scope")
+                                val value=e.optString("grant")
+                                if(version!=2||continued||visible||scope !in setOf("agents","customers","both")||
+                                    value.length>6500||!value.matches(Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")))
+                                    throw CherryFailure("invalid_stream")
+                                terminal=true;grant=value;readScope=scope
+                                onEvent(event.copy(nativeScope=scope))
+                            }
+                            "native_result"->{
+                                val scope=e.optString("scope")
+                                val outcome=e.optString("status")
+                                if(!continued||scope !in setOf("agents","customers","both")||outcome !in setOf("ok","unavailable"))
+                                    throw CherryFailure("invalid_stream")
+                                onEvent(event.copy(nativeScope=scope,nativeStatus=outcome))
+                            }
+                            "text_delta"->{visible=true;onEvent(event.copy(type="text",text=e.getString("text")))}
                             "finish"->{
                                 terminal=true;complete=e.optString("status")=="complete"&&event.reason=="stop"
                                 onEvent(event.copy(type="finish"))
@@ -187,8 +213,20 @@ internal class CherryAiClient {
                         }
                     }
                 }
-                if(frame.isNotEmpty() || !terminal || !complete) throw CherryFailure("incomplete")
+                if(frame.isNotEmpty() || !terminal || (!complete && grant==null)) throw CherryFailure("incomplete")
             }
+            if(complete) return@withContext
+            val scope=readScope ?: throw CherryFailure("invalid_stream")
+            val continuation=grant ?: throw CherryFailure("invalid_stream")
+            // Close the original stream before the phone read. A single continuation only, no retry.
+            active.compareAndSet(c,null)
+            c.disconnect()
+            if(canceled.get())throw CherryFailure("canceled")
+            val result=nativeRead(scope)
+            if(canceled.get())throw CherryFailure("canceled")
+            payload.put("grant",continuation).put("nativeResult",result)
+            continued=true
         } finally { active.compareAndSet(c,null); c.disconnect() }
+        }
     }
 }
