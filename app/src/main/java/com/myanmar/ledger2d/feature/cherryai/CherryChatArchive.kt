@@ -111,6 +111,64 @@ internal class CherryChatArchive(private val root:File) {
         val s=load();require(s.memories.any{it.id==id})
         val next=s.copy(memories=s.memories.filterNot{it.id==id});writeState(next);return next
     }
+    // Separate file so earlier clients can update state.json without losing these records.
+    private val checkpointFile get() = AtomicFile(File(root, "checkpoints-v1.json"))
+
+    @Synchronized fun checkpoints(): List<CherryCheckpoint> {
+        val file = checkpointFile
+        if (!exists(file)) return emptyList()
+        val data = read(file)
+        check(data.getInt("version") == 1)
+        val items = data.getJSONArray("items")
+        check(items.length() <= CherryCheckpoint.MAX_COUNT)
+        val records = List(items.length()) { i ->
+            val item = items.getJSONObject(i)
+            CherryCheckpoint(
+                item.getString("id"), CherryCheckpointKind.valueOf(item.getString("kind")),
+                item.getString("goal"), item.getString("progress"), item.getString("nextStep"),
+                item.getBoolean("done"), item.getLong("revision")
+            ).also { it.validate() }
+        }
+        check(records.distinctBy { it.id }.size == records.size)
+        return records
+    }
+
+    /** Reject stale editors, deleted notes and an unreadable store. */
+    @Synchronized fun updateCheckpoint(
+        original: CherryCheckpoint?, replacement: CherryCheckpoint?
+    ): List<CherryCheckpoint> {
+        val records = checkpoints().toMutableList()
+        if (original != null) {
+            check(records.remove(original))
+        } else {
+            require(replacement != null && replacement.revision == 1L)
+        }
+        if (replacement != null) {
+            replacement.validate()
+            require(records.size < CherryCheckpoint.MAX_COUNT && records.none { it.id == replacement.id })
+            if (original != null) {
+                require(original.id == replacement.id && original.kind == replacement.kind &&
+                    replacement.revision == original.revision)
+            }
+            val saved = if (original == null) replacement else
+                replacement.copy(revision = Math.addExact(original.revision, 1L))
+            records.add(0, saved)
+        }
+        val items = JSONArray()
+        for (record in records) {
+            items.put(JSONObject().put("id", record.id).put("kind", record.kind.name)
+                .put("goal", record.goal).put("progress", record.progress).put("nextStep", record.nextStep)
+                .put("done", record.done).put("revision", record.revision))
+        }
+        write(checkpointFile, JSONObject().put("version", 1).put("items", items))
+        return records
+    }
+
+    @Synchronized fun checkpointDraft(selected: CherryCheckpoint, composer: String): String {
+        check(selected in checkpoints())
+        return selected.draft(composer)
+    }
+
     @Synchronized fun chats():List<CherryArchivedChat> {
         load()
         return root.listFiles().orEmpty().mapNotNull { f->

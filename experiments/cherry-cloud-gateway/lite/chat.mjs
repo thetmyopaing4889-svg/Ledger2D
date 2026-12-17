@@ -12,9 +12,14 @@ const exact=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).
 export function route(question,preference){
  if(preference==="gemma")return "cloudflare";
  if(preference==="groq")return "groq";
- // Explicit action/structured requests only. Explanations and general conversation stay on Gemma.
+ // Provider preference only. Neither a routing hint nor a remembered task authorizes a tool.
  const q=question.normalize("NFKC").toLowerCase();
- if(/(?:ဘာလဲ|ဘယ်လို|ရှင်းပြ|အကြံ|သုံးသပ်|နားလည်|မလား|မေးချင်|how |why |explain)/u.test(q))return "cloudflare";
+ const compact=q.replace(/\s+/gu,"");
+ if(/(?:ဘာလဲ|ဘယ်လို|ရှင်းပြ|အကြံ|သုံးသပ်|နားလည်|မေးချင်|မလုပ်|မလို|မဟုတ်|မ(?:စာရင်းသွင်း|သွင်း|ထည့်|ထည့်|သိမ်း|ပြင်ဆင်|ပြင်|ဖျက်)(?:ပေး)?(?:နဲ့|နဲ႔|ပါနဲ့|သေး|တော့)|လုပ်လက်စမှတ်စု|နောက်ခံအချက်အလက်အဖြစ်ပဲ)/u.test(compact)
+    || /\b(?:how|why|explain)\b/u.test(q))return "cloudflare";
+ const task=/(?:စာရင်းသွင်း|သွင်း|ထည့်|ထည့်|သိမ်း|ပြင်ဆင်|ပြင်|ဖျက်)ပေး(?:ပါ)?(?:နိုင်)?(?:မလား|ပါလား|လား|နော်)?[။?!၊]*$/u.test(compact);
+ if(task)return "groq";
+ if(/မလား/u.test(q))return "cloudflare";
  return /(?:စာရင်းသွင်းပေး|ထည့်ပေး|ထည့်ပေး|သိမ်းပေး|ပြင်ဆင်ပေး|json\b|csv\b|format as|convert\b|extract\b)/u.test(q)?"groq":"cloudflare";
 }
 async function authenticated(request,secret){

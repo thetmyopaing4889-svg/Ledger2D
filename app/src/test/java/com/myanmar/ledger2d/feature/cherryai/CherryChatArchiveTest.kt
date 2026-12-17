@@ -120,4 +120,63 @@ class CherryChatArchiveTest {
         assertEquals(1,scoped.getJSONArray("hits").length())
         assertEquals(1,scoped.getJSONArray("hits").getJSONObject(0).getInt("index"))
     }
+
+    private fun task() = CherryCheckpoint(java.util.UUID.randomUUID().toString(),
+        CherryCheckpointKind.TASK, "ရှင်းတမ်းစစ်ရန်", "ပထမနေ့ စစ်ပြီး", "ဒုတိယနေ့ စစ်မယ်")
+
+    @Test fun taskSurvivesNewChatAndRestartWithoutBecomingHistoryOrOwnerMemory() {
+        val root = folder.newFolder()
+        val archive = CherryChatArchive(root)
+        val active = archive.load().active
+        archive.append(active.id, "hello", "answer")
+        archive.saveMemory(null, "preference")
+        val note = task()
+        archive.updateCheckpoint(null, note)
+        val decision = CherryCheckpoint(java.util.UUID.randomUUID().toString(),
+            CherryCheckpointKind.DECISION, "separate private decision")
+        archive.updateCheckpoint(null, decision)
+        archive.configure(5000, false)
+        val fresh = archive.newChat()
+        val reopened = CherryChatArchive(root)
+        assertEquals(listOf(decision, note), reopened.checkpoints())
+        val draft = reopened.checkpointDraft(note, "")
+        assertTrue(draft.contains(note.goal) && draft.contains(note.progress) && draft.contains(note.nextStep))
+        assertFalse(draft.contains(decision.goal))
+        assertTrue(draft.toByteArray().size <= 8000)
+        assertThrows(IllegalArgumentException::class.java) { reopened.checkpointDraft(note, "unsent") }
+        assertEquals(fresh, reopened.load())
+        assertEquals("preference", fresh.memories.single().text)
+        assertTrue(reopened.search("separate private decision").isEmpty())
+        assertTrue(reopened.load().active.messages.isEmpty())
+    }
+
+    @Test fun staleCompletedAndDeletedTasksCannotBeResumedOrResurrected() {
+        val archive = CherryChatArchive(folder.newFolder())
+        archive.load()
+        val note = archive.updateCheckpoint(null, task()).single()
+        val edited = archive.updateCheckpoint(note, note.copy(nextStep = "verify again")).single()
+        assertThrows(IllegalStateException::class.java) { archive.updateCheckpoint(note, null) }
+        assertThrows(IllegalStateException::class.java) { archive.checkpointDraft(note, "") }
+        val done = archive.updateCheckpoint(edited, edited.copy(done = true)).single()
+        assertThrows(IllegalArgumentException::class.java) { archive.checkpointDraft(done, "") }
+        val open = archive.updateCheckpoint(done, done.copy(done = false)).single()
+        assertTrue(archive.checkpointDraft(open, "").contains("verify again"))
+        archive.updateCheckpoint(open, null)
+        assertThrows(IllegalStateException::class.java) { archive.updateCheckpoint(open, open) }
+        assertTrue(archive.checkpoints().isEmpty())
+    }
+
+    @Test fun invalidCheckpointOrCorruptStoreDoesNotOverwriteDataOrDisableChat() {
+        val root = folder.newFolder()
+        val archive = CherryChatArchive(root)
+        val state = archive.load()
+        val note = task()
+        assertThrows(IllegalArgumentException::class.java) { archive.updateCheckpoint(null, note.copy(nextStep = "")) }
+        assertThrows(IllegalArgumentException::class.java) { archive.updateCheckpoint(null, note.copy(goal = "က".repeat(401))) }
+        val file = root.resolve("checkpoints-v1.json")
+        file.writeText("broken")
+        assertThrows(Exception::class.java) { archive.updateCheckpoint(null, note) }
+        assertEquals("broken", file.readText())
+        assertEquals(state, archive.load())
+    }
 }

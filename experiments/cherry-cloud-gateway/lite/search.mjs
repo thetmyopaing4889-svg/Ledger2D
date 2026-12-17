@@ -20,7 +20,9 @@ const hints=[
  [["glossary","ဝေါဟာရ","winner","repair","ဒိုင်","ထိုးသား"],"myanmar-domain-glossary",[]],
  [["better data","formula","ဖော်မြူလာ"],"better-data",[]]
 ];
-export function createSearch(chunks,index){
+// Optional, trusted local ranker. It can suggest corpus positions only, never new text.
+// Production uses the original lexical order unless a measured source is configured.
+export function createSearch(chunks,index,candidateIds=null){
  const docs=new Map();for(let i=0;i<chunks.length;i++){const d=chunks[i].doc;if(!docs.has(d))docs.set(d,[]);docs.get(d).push(i);}
  return function search({query,document,line}){
   if(document&&!docs.has(document))return [];
@@ -39,6 +41,21 @@ export function createSearch(chunks,index){
    for(const i of matches)add(i,weight);
   }
   if(document&&!score.size)for(const i of docs.get(document).slice(0,3))add(i,3);
+  // Explicit document and line lookups must remain deterministic.
+  if(!document && q && candidateIds){
+   let ids;
+   try{ids=candidateIds(query);}catch{ids=null;}
+   if(Array.isArray(ids)){
+    const seen=new Set();
+    for(const id of ids.slice(0,32)){
+     if(!Number.isSafeInteger(id)||id<0||id>=chunks.length||seen.has(id))continue;
+     seen.add(id);
+     // Small bounded contribution. Preserve strong exact matches and the review penalty.
+     add(id,Math.max(4,12-seen.size));
+     if(seen.size===8)break;
+    }
+   }
+  }
   const chosen=[];let size=0;
   for(const [i,n] of [...score].sort((a,b)=>(b[1]*(chunks[b[0]].review==="provenance-only"?.5:1))-(a[1]*(chunks[a[0]].review==="provenance-only"?.5:1))||a[0]-b[0])){
    const c=chunks[i];if(n<4&&!document)continue;

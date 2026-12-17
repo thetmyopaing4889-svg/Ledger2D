@@ -53,6 +53,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var archiveError by remember { mutableStateOf(false) }
     var archiveWorking by remember { mutableStateOf(false) }
     var historyDialog by remember { mutableStateOf(false) }
+    var checkpointsOpen by remember { mutableStateOf(false) }
     var memoryDialog by remember { mutableStateOf(false) }
     var newChatDialog by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf<String?>(null) }
@@ -497,6 +498,9 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             TextButton({settings=false;diagnostics=true},enabled=lastReceipt.isNotBlank()){Text("နောက်ဆုံး AI စမ်းသပ်ချက် (Diagnostics)")}
             TextButton({settings=false;newChatDialog=true},enabled=!archiveError){Text("စကားဝိုင်းအသစ်")}
             TextButton({settings=false;historyDialog=true},enabled=!archiveError){Text("စကားဝိုင်းမှတ်တမ်း")}
+            TextButton({settings=false;checkpointsOpen=true},enabled=!archiveError&&archiveState!=null){
+                Text("လုပ်လက်စနဲ့ ဆုံးဖြတ်ချက်များ")
+            }
             TextButton({settings=false;memoryDialog=true},enabled=!archiveError){Text("AI မှတ်ဉာဏ် / စကားဝိုင်း Limit")}
             TextButton({scope.launch{
                 try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false}
@@ -512,6 +516,12 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             runningQuestion="";answer="";status=""
         }},enabled=!busy&&!archiveWorking){Text("အသစ်စမယ်")}},
         dismissButton={TextButton({newChatDialog=false}){Text("မစသေးပါ")}})
+    if(checkpointsOpen) CherryCheckpointDialog(archive,prompt,{checkpointsOpen=false}) { draft ->
+        if(prompt.isBlank()&&!busy&&!archiveWorking&&!confirming&&actionAttempt==null&&profileAttempt==null){
+            prompt=draft
+            checkpointsOpen=false
+        }
+    }
     if(historyDialog)CherryHistoryDialog(archive,archiveState?.active?.id.orEmpty(),{historyDialog=false})
     if(memoryDialog&&archiveState!=null)CherryMemoryDialog(archiveState!!,{memoryDialog=false},
         {id,value,complete->changeArchive({archive.saveMemory(id,value)},failed={complete(false)}){complete(true)}},

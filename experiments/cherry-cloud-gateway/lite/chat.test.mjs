@@ -590,7 +590,7 @@ test("both v8 providers receive Burmese-first domain guidance and can retrieve t
   const e=await events(await c.request(b));
   assert.equal(e.at(-1).status,"complete");
   const instruction=c.calls[0].p.messages[0].content;
-  for(const phrase of ["အတတ်နိုင်ဆုံး မြန်မာလိုပဲ ပြောပါ","အပူး၊ အခွေ၊ အခွေပူးတို့ မတူပါ","00 ကို 0 အဖြစ် မပြောင်းပါနှင့်","myanmar-domain-glossary","myanmar-2d-parser","ဒိုင်","ထိုးသား","ပေါက်ကြေး","Keep this instruction intact"]){
+  for(const phrase of ["အတတ်နိုင်ဆုံး မြန်မာလိုပဲ ပြောပါ","အပူး၊ အခွေ၊ အခွေပူးတို့ မတူပါ","00 ကို 0 အဖြစ် မပြောင်းပါနှင့်","myanmar-domain-glossary","myanmar-2d-parser","မထည့်ပေးနဲ့","လုပ်လက်စမှတ်စု","နောက်ဆုံးပြင်ပြောထားတာ","ဒိုင်","ထိုးသား","ပေါက်ကြေး","Keep this instruction intact"]){
    assert.ok(instruction.includes(phrase),phrase);
   }
   assert.equal(c.calls.length,2);
@@ -750,4 +750,31 @@ test("v14 allows local directory confirmation only; binds negotiation and preser
   assert.equal(done.find(e=>e.type==="native_result").draftState,"ready");
   assert.equal(done.at(-1).status,"complete");
  }
+});
+
+test("Burmese request forms preserve provider preferences and distinguish refusals and explanation",()=>{
+ for(const q of ["ဒီစာရင်းကို ထည့်ပေး","ဒီစာရင်းကို ထည့်ပေးမလား။","စာရင်းကို သွင်းပေးပါ","ဒီစာရင်းကို ထည့်ပေးနိုင်မလား","ပြင်ပေးပါလား"]){
+  assert.equal(route(q,"auto"),"groq",q);
+  assert.equal(route(q,"gemma"),"cloudflare");
+ }
+ for(const q of ["ဒီစာရင်းကို မထည့်ပေးနဲ့","မထည့်ပေးပါနဲ့","မသိမ်းပေးနဲ့နော်","ဘယ်လိုထည့်ပေးရမလဲ","သိမ်းပေးဆိုတာ ဘာလဲ","နောက်ခံအချက်အလက်အဖြစ်ပဲ သုံးပါ။ ပြင်ပေး"]){
+  assert.equal(route(q,"auto"),"cloudflare",q);
+  assert.equal(route(q,"groq"),"groq");
+ }
+});
+
+test("retrieval extension preserves lexical defaults and only admits existing bounded evidence",()=>{
+ const query={query:"Quick Entry"};
+ const original=search(query);
+ assert.ok(original.length);
+ for(const candidates of [()=>[],()=>[null,{},-1,1.1,chunks.length,"0"],()=>{throw Error("unavailable");}]){
+  assert.deepEqual(createSearch(chunks,index,candidates)(query),original);
+ }
+ const sample=Array.from({length:8},(_,i)=>({doc:"d"+i,lines:[1,2],text:String(i).repeat(1000),review:"qualified"}));
+ const extended=createSearch(sample,{},()=>[7,7,4,3,2,1,0]);
+ assert.deepEqual(extended({query:"unmatched"}),[sample[7],sample[4],sample[3]]);
+ assert.deepEqual(extended({query:"unmatched",document:"d2"}),[sample[2]]);
+ assert.deepEqual(extended({query:"x",document:"d2",line:1}),[sample[2]]);
+ assert.deepEqual(extended({query:"x",document:"d2",line:3}),[]);
+ assert.deepEqual(extended({query:"x",document:"unknown"}),[]);
 });

@@ -1,6 +1,9 @@
 package com.myanmar.ledger2d.feature.cherryai
 
 import android.app.Application
+import com.myanmar.ledger2d.core.database.AgentRateChangeEntity
+import com.myanmar.ledger2d.core.database.CustomerCommissionRuleEntity
+import com.myanmar.ledger2d.core.domain.DrawRatePolicy
 import androidx.room.Room
 import com.myanmar.ledger2d.AppContainer
 import com.myanmar.ledger2d.core.database.AgentEntity
@@ -127,5 +130,51 @@ class CherryEntryConfirmationTest {
             assertEquals(saved.ids,CherryEntryJournal(context).load()?.savedIds)
             journal.clear(review);assertNull(journal.load())
         }finally{file.delete();File(file.path+".bak").delete();File(file.path+".new").delete();db.close()}
+    }
+
+    @Test fun singleAndBatchVerifyEffectiveDrawTermsAndRejectStaleReviews() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val container = AppContainer(db)
+            val reader = CherryNativeRead(container)
+            val a = db.agentDao().upsert(AgentEntity(name="A", rate=80, createdAt=1, updatedAt=1))
+            val c = db.customerDao().upsert(CustomerEntity(agentId=a, name="C",
+                commissionRateBasisPoints=1000, createdAt=1, updatedAt=1))
+            val date = LocalDate.of(2099,1,5)
+            val session = DrawSession.MORNING
+            val key = DrawRatePolicy.key(date,session)
+            fun target() = JSONObject().put("agentId",a.toString()).put("customerId",c.toString())
+                .put("date",date.toString()).put("session",session.name)
+            val single = target().put("format","MANUAL").put("raw","00 1000")
+            val batch = target().put("drafts",JSONArray().put(JSONObject().put("format","MANUAL").put("raw","00 1000"))
+                .put(JSONObject().put("format","MANUAL").put("raw","11 2000")))
+            val previous = checkNotNull(reader.prepareEntryReview(single).review)
+            db.agentRateChangeDao().upsert(AgentRateChangeEntity(agentId=a,effectiveDrawKey=key,rate=85,createdAt=1))
+            assertTrue(runCatching { reader.confirmEntryReview(previous) }.exceptionOrNull() is DirectEntryReviewChangedException)
+            db.customerCommissionRuleDao().upsert(CustomerCommissionRuleEntity(customerId=c,
+                ruleType="FORWARD",drawKey=key,rateBasisPoints=1100,createdAt=1))
+            val pending = checkNotNull(reader.prepareEntryReview(batch,CherryEntryBatch.scope).review)
+            assertEquals(85L, pending.terms.payoutRate)
+            assertEquals(1100, pending.terms.commissionRateBasisPoints)
+            db.customerCommissionRuleDao().upsert(CustomerCommissionRuleEntity(customerId=c,
+                ruleType="DRAW",drawKey=key,rateBasisPoints=1200,createdAt=1))
+            assertTrue(runCatching { reader.confirmEntryReview(pending) }.exceptionOrNull() is DirectEntryReviewChangedException)
+            assertTrue(container.bets.observeAgentEntries(a,date,session).first().isEmpty())
+            val one = checkNotNull(reader.prepareEntryReview(single).review)
+            val many = checkNotNull(reader.prepareEntryReview(batch,CherryEntryBatch.scope).review)
+            for (review in listOf(one, many)) {
+                assertEquals(85L, review.terms.payoutRate)
+                assertEquals(1200, review.terms.commissionRateBasisPoints)
+                val receipt = reader.confirmEntryReview(review)
+                assertEquals(receipt, reader.confirmEntryReview(review))
+                for (id in receipt.ids) {
+                    val row = checkNotNull(container.bets.getEntry(id)).entry
+                    assertEquals(review.terms.payoutRate, row.payoutRate)
+                    assertEquals(review.terms.commissionRateBasisPoints, row.commissionRateBasisPoints)
+                }
+            }
+            assertEquals(3, container.bets.observeAgentEntries(a,date,session).first().size)
+        } finally { db.close() }
     }
 }
