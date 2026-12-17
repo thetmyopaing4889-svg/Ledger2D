@@ -6,11 +6,15 @@ Purpose: hand the current project to another AI/developer without losing owner d
 > **Source snapshot used for this handover:** `c390fbd0c8553c285406b9c6132682550412a9e4` on `feature/cherry-ai-from-2205-20261212`.
 > This handover file is a documentation-only commit added after that snapshot. On pickup, re-check the branch HEAD and work from the current HEAD containing this file. Do not assume the snapshot SHA is still the branch HEAD.
 
+## Current priority amendment — 2026-12-17
+
+Read [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) and the latest decision register first. The owner approved structured memory, intent improvements, result verification and retrieval extensibility before continuing §9 Phase A below. Check the latest implementation receipts before resuming. All Smart Import protections remain binding. This document otherwise records the Preview 20 snapshot.
+
 ## 0. READ THIS FIRST — next AI instructions
 
 1. Read this handover, then the current governing decisions register and the Cloud Migration Master Plan linked below. Read the three original plans before changing any implementation.
 2. Verify the current GitHub branch and HEAD again. The last verified working branch is `feature/cherry-ai-from-2205-20261212`; never switch to `main`.
-3. The current next task is **Cherry AI Smart Import**. It is approved as a design/work scope in Master Plan §19.6, but it has **not been implemented**. First finish studying the existing Viber/Messenger capture → source-specific review/deduplication → DirectEntryJournal → native parser/preview → owner confirmation → native save/receipt flow.
+3. After §19.7, the next domain task is **Cherry AI Smart Import**. It is approved as a design/work scope in Master Plan §19.6, but it has **not been implemented**. First finish studying the existing Viber/Messenger capture → source-specific review/deduplication → DirectEntryJournal → native parser/preview → owner confirmation → native save/receipt flow.
 4. Do not start by writing a second capture engine, parser, deduplicator, ledger writer, or permission setup. Reuse the current app implementations.
 5. Do not add the AI Preview package to an import allowlist merely to make a demo work. The current package/allowlist mismatch is a real integration gate; inspect the build variants, manifests, permissions, and actual capture support first.
 6. Before code changes, write a narrow implementation plan/checkpoint commit on the approved feature branch. Then make the smallest additive change, run targeted and full regression CI, inspect artifacts, and report exact evidence.
@@ -142,7 +146,7 @@ These are offline/CI results. They do **not** prove real model quality, real Vib
 
 The v14 commit changes Cherry AI client/screen/diagnostics, directory profile review/journal/native read, Room audit lookup, and Gateway Lite protocol negotiation. It does not implement Smart Import or replace the existing Import pipeline.
 
-## 5. Current next task — Smart Import (approved scope, not implemented)
+## 5. Next domain task — Smart Import (approved scope, not implemented)
 
 Master Plan §19.6 adds owner-directed Viber/Messenger Quick Entry Smart Import to the capability-first AI goal. The owner wants Cherry AI to be able to capture the specifically requested conversation and prepare ledger entries, with special emphasis on avoiding incorrect imports.
 
@@ -357,4 +361,4 @@ For every next checkpoint, report:
 Never report a design as implementation, a test fixture as a real user workflow, a complete stream as correct answer, a preview as saved data, a tap as a receipt, or a successful CI as physical acceptance.
 
 ---
-End of handover. The immediate next action is Phase A of §9: complete the read-only audit of the existing Viber/Messenger Import pipeline and resolve the AI Preview package/permission boundary before proposing any code change.
+End of handover. After the §19.7 foundation increment, resume Phase A of §9: complete the read-only audit of the existing Viber/Messenger Import pipeline and resolve the AI Preview package/permission boundary before proposing any code change.
