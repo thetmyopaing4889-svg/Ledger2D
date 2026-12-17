@@ -825,3 +825,76 @@ test("v14 retains mixed evidence across later reads without treating an old comm
   assert.equal(c.calls.length,3);
  }
 });
+
+const statementAction={agentId:"7",customerId:person.id,start:"2026-12-01",end:"2026-12-31"};
+const statementReply={scope:"customer_statement",status:"ok",action:statementAction,observedAt:148,
+ draws:3,completed:2,pending:1,stake:"750",completedStake:"350",winningStake:"150",payout:"12250",customerWinLoss:"11900"};
+const v15={...v8,version:15,requestId:"customer-period-test-1234"};
+const periodCall=agentCall("period","read_customer_statement",statementAction);
+const recordedAgent={scope:"directory_identity",status:"ok",kind:"agent",observedAt:102,matchCount:1,matches:[{id:"7",name:"Previous agent"}]};
+
+test("v15 requires all negotiated capabilities, older clients keep the previous catalogue",async()=>{
+ const base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1";
+ const c=client([stop]);
+ assert.equal((await(await c.status(secret,base)).json()).version,14);
+ assert.equal((await(await c.status(secret,base+"&customerStatement=1")).json()).version,15);
+ assert.equal((await(await c.status(secret,"?capabilities=history&customerStatement=1")).json()).version,3);
+ await events(await c.request({...v15,version:14}));
+ assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="read_customer_statement"));
+ assert.equal((await c.request({...v15,version:16})).status,400);
+});
+
+test("v15 both routes bind the recorded agent, not the current parent, and return only verified period totals",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const b={...v15,preference};
+  const c=client([agentCall("owner","read_directory_identity",{kind:"agent",name:"Previous agent"}),
+   agentCall("player","read_directory_identity",selector),periodCall,stop]);
+  const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"directory_identity");
+  const second=(await events(await c.request(nextSegment(b,first,recordedAgent)))).at(-1);
+  assert.equal(second.scope,"directory_identity");
+  const period=(await events(await c.request(nextSegment(b,second,identityFixture)))).at(-1);
+  assert.equal(period.scope,"customer_statement");
+  assert.notEqual(person.agentId,period.action.agentId);
+  assert.deepEqual(period.action,statementAction);
+  assert.equal((await c.request(nextSegment({...b,version:14},period,statementReply))).status,400);
+  for(const patch of [{action:{...statementAction,agentId:person.agentId}},{action:{...statementAction,session:"EVENING"}},
+    {commission:"10"},{customerWinLoss:"11500"},{pending:0},{winningStake:"351"},{payout:12250}]){
+   assert.equal((await c.request(nextSegment(b,period,{...statementReply,...patch}))).status,400);
+  }
+  const done=await events(await c.request(nextSegment(b,period,statementReply)));
+  assert.equal(done.at(-1).status,"complete");
+  assert.equal(done.find(x=>x.type==="native_result").readEmpty,false);
+  assert.ok(!JSON.stringify(done).includes("11900"));
+  assert.equal(c.calls.length,4);
+  assert.ok(c.calls.every(x=>x.provider===(preference==="gemma"?"cloudflare":"groq")));
+  const p=c.calls.at(-1).p;
+  assert.deepEqual(JSON.parse(p.messages.at(-1).content),statementReply);
+  assert.match(p.messages[0].content,/ထိုးသားရဲ့ စာရင်းရှင်းတမ်း/);
+  assert.ok(p.tools.some(t=>t.function.name==="read_customer_statement"));
+ }
+});
+
+test("v15 refuses unverified and ambiguous identities before a statement handoff",async()=>{
+ const c=client([periodCall]);
+ const first=await events(await c.request(v15));
+ assert.ok(!first.some(x=>x.scope==="customer_statement"));
+ assert.equal(first.at(-1).code,"statement_identity_required");
+ assert.equal(first.at(-1).type,"error");
+ const d=client([agentCall("agent","read_directory_identity",{kind:"agent",name:"Previous agent"}),
+  agentCall("cust","read_directory_identity",selector),periodCall]);
+ const one=(await events(await d.request(v15))).at(-1);
+ const two=(await events(await d.request(nextSegment(v15,one,recordedAgent)))).at(-1);
+ const many={...identityFixture,matchCount:2,matches:[person,{...person,id:"13",agentId:"7"}]};
+ const last=await events(await d.request(nextSegment(v15,two,many)));
+ assert.ok(!last.some(x=>x.scope==="customer_statement"));
+ assert.equal(last.at(-1).code,"statement_identity_required");
+ assert.equal(last.at(-1).type,"error");
+});
+
+test("v15 invalid scope gives an actionable error before reading the phone",async()=>{
+ const c=client([agentCall("tooLong","read_customer_statement",{...statementAction,start:"2026-11-01"})]);
+ const e=await events(await c.request(v15));
+ assert.ok(!e.some(x=>x.type==="native_read"));
+ assert.equal(e.at(-1).code,"statement_scope_invalid");
+});

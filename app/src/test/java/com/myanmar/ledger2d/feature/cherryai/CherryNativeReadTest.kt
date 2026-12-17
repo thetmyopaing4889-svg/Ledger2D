@@ -303,4 +303,101 @@ class CherryNativeReadTest {
             assertEquals("changed",c.customers.get(x)?.phone)
         }finally{db.close()}
     }
+
+    private fun period(agent: Long, customer: Long, start: String = "2026-12-01", end: String = "2026-12-31") =
+        JSONObject().put("agentId", agent.toString()).put("customerId", customer.toString())
+            .put("start", start).put("end", end)
+
+    @Test fun customerPeriodIsStrictAndSeparateFromLegacyScopes() {
+        val scope = CherryCustomerStatement.scope
+        assertFalse(scope in CherryNativeRead.typedScopes)
+        assertTrue(CherryNativeRead.validTypedAction(scope, period(1, 2)))
+        assertTrue(CherryNativeRead.validTypedAction(scope, period(1, 2, "2024-02-29", "2024-02-29")))
+        for (action in listOf(
+            period(1, 2, "2026-11-30"), period(1, 2, "2026-12-02", "2026-12-01"),
+            period(1, 2, "2026-02-29", "2026-03-01"), period(-1, 2), period(1, -1),
+            period(1, 2).put("session", "ALL"), period(1, 2).put("session", JSONObject.NULL),
+            period(1, 2).put("customerId", 2), period(1, 2).put("agentId", "9223372036854775808"),
+            period(1, 2).put("extra", true)
+        )) assertFalse(CherryNativeRead.validTypedAction(scope, action))
+    }
+
+    @Test fun customerPeriodNeedsTwoResolvedIdentitiesFromThisRequest() {
+        fun evidence(kind: String, id: String, count: Int) = JSONObject().put("scope","directory_identity")
+            .put("kind",kind).put("status","ok").put("matchCount",count)
+            .put("matches",org.json.JSONArray().put(JSONObject().put("id",id).put("agentId","1")))
+        val action = period(1, 2)
+        val ids = CherryCustomerStatement.Identities()
+        ids.observe(evidence("customer","2",1))
+        assertFalse(ids.permits(action))
+        ids.observe(evidence("agent","1",2))
+        assertFalse(ids.permits(action))
+        val step = JSONObject().put("status","ok").put("result",evidence("agent","1",1))
+        ids.observe(JSONObject().put("scope","compound_read").put("status","ok")
+            .put("steps",org.json.JSONArray().put(step)))
+        assertTrue(ids.permits(action))
+        assertFalse(ids.permits(period(1, 3)))
+        assertFalse(CherryCustomerStatement.Identities().permits(action))
+    }
+
+    @Test fun recordedAgentPeriodUsesSavedRatesAndKeepsPendingOutOfCustomerWinLoss() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val container = AppContainer(db)
+            val reader = CherryNativeRead(container)
+            val scope = CherryCustomerStatement.scope
+            val old = db.agentDao().upsert(AgentEntity(name="Old",rate=90,createdAt=1,updatedAt=1))
+            val now = db.agentDao().upsert(AgentEntity(name="Current",rate=95,createdAt=1,updatedAt=1))
+            val customer = db.customerDao().upsert(CustomerEntity(agentId=old,name="Moved",createdAt=1,updatedAt=1))
+            val day = LocalDate.parse("2026-12-01")
+            val am = DrawSession.MORNING
+            val pm = DrawSession.EVENING
+            suspend fun add(agent: Long, d: LocalDate, session: DrawSession, amount: Long, rate: Long) {
+                val entry = db.betDao().insertEntry(BetEntryEntity(customerId=customer,agentId=agent,drawDate=d,
+                    drawSession=session,sourceText="private fixture",commissionAmount=7,payoutRate=rate,createdAt=1,updatedAt=1))
+                db.betDao().insertLines(listOf(BetLineEntity(betEntryId=entry,digit="00",amount=amount)))
+            }
+            add(old, day.minusDays(1), am, 999, 90)
+            add(old, day, am, 100, 80)
+            add(old, day, am, 50, 85)
+            add(old, day, pm, 400, 90)
+            add(old, day.plusDays(30), am, 200, 90)
+            val moved = checkNotNull(db.customerDao().get(customer)).copy(agentId=now)
+            db.customerDao().upsert(moved)
+            add(now, day, am, 5000, 95)
+            db.winningNumberDao().upsert(WinningNumberEntity(date=day,session=am,digit="00",createdAt=1,updatedAt=2))
+            db.winningNumberDao().upsert(WinningNumberEntity(date=day.plusDays(30),session=am,digit="01",createdAt=1,updatedAt=2))
+            val before = container.bets.observeAgentEntries(old,day,am).first()
+            val result = reader.typedRead(scope,period(old, customer))
+            assertEquals("ok", result.getString("status"))
+            assertEquals(3, result.getInt("draws"))
+            assertEquals(2, result.getInt("completed"))
+            assertEquals(1, result.getInt("pending"))
+            assertEquals("750", result.getString("stake"))
+            assertEquals("350", result.getString("completedStake"))
+            assertEquals("150", result.getString("winningStake"))
+            assertEquals("12250", result.getString("payout"))
+            assertEquals("11900", result.getString("customerWinLoss"))
+            assertFalse(result.has("commission"))
+            assertFalse(result.toString().contains("private fixture"))
+            assertFalse(result.toString().contains("Moved"))
+            val evening = reader.typedRead(scope,period(old,customer).put("session","EVENING"))
+            assertEquals("400", evening.getString("stake"))
+            assertTrue(evening.isNull("payout") && evening.isNull("customerWinLoss"))
+            assertEquals(false, CherryNativeRead.typedReadEmpty(scope, evening))
+            val last = reader.typedRead(scope,period(old,customer,"2026-12-31").put("session","MORNING"))
+            assertEquals("0",last.getString("payout"))
+            assertEquals("-200",last.getString("customerWinLoss"))
+            val empty = reader.typedRead(scope,period(old,customer,"2026-12-02","2026-12-02"))
+            assertEquals(true, CherryNativeRead.typedReadEmpty(scope,empty))
+            assertTrue(empty.isNull("payout"))
+            val missing = reader.typedRead(scope,period(old,customer+100))
+            assertEquals("unavailable",missing.getString("status"))
+            assertNull(CherryNativeRead.typedReadEmpty(scope,missing))
+            assertEquals("5000",reader.typedRead(scope,period(now,customer)).getString("stake"))
+            assertEquals(before,container.bets.observeAgentEntries(old,day,am).first())
+            assertEquals(moved,db.customerDao().get(customer))
+        } finally { db.close() }
+    }
 }

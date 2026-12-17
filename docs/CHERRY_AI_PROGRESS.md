@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Continue §19.8 outside Import. The proposed next code task is the read-only customer statement in step 04. Begin by testing the recorded agent/customer scope and pending versus zero against the native calculator. Keep the unresolved conversation checks in step 07 on the integrated acceptance list.
+**Next step** — Verify the v15 customer statement implementation in step 08. Check the full Android, Gateway, B0 and Hybrid runs, then append a receipt. Smart Import remains deferred.
 
 **Latest verified candidate** — [Preview 25](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399) at `5f52fb83653527b5190e369c44da1065e42e479d`. Offline only. Preserve existing installations.
 
@@ -73,3 +73,11 @@ Reviewed feature candidate `5f52fb83653527b5190e369c44da1065e42e479d`. Reproduce
 - Certificate SHA-256 `6e24bb4296b14f3c83372b5086ab9c7895a167bb8c03c571c3e1cfc2bb1a8f59` differs from 23 and 24. Do not assume an in-place upgrade. Preserve installed apps and data. No signing changes, deployment or phone test in this step.
 - **Open acceptance checks** — After the separately authorized matching Dev rollout, use disposable data on both providers. Check corrected and disabled notes across restart, missing sources versus empty searches, previous-chat recap under limited space, assistant suggestion versus owner approval, and natural Burmese follow-ups when context conflicts. Review diagnostic timing and actual usage. Verify evidence against original sources. The full foundation, UI and real-model acceptance remain open.
 - **Handover** — Follow the current next step at the top. Record changes and evidence after every step. Smart Import remains deferred under §19.8.
+
+## 2026-12-17 · 08 · Read-only customer period statement, candidate protocol v15
+
+- Started at `4251a2ddea59b28d09627b400aa6c52fe8067f01` under §19.8. Rechecked the recorded scope in BetDao.statementRatedRows, LedgerViewModel.customerStatement and CustomerStatementCalculator. The session summary alone cannot produce a historical customer statement.
+- [CherryCustomerStatement.kt](../app/src/main/java/com/myanmar/ledger2d/feature/cherryai/CherryCustomerStatement.kt) reads one recorded agent and customer in a Room transaction. Uses their persisted line rates, only saved winners for relevant draws, and the existing calculator. No changes to data, schema, permissions, Import or financial formulas. Totals only, no raw lines, agent commission, profit, settlement or export.
+- Implemented an inclusive **1–31 day** limit per read as an engineering choice. Optional MORNING or EVENING, omitted for both. The phone and Gateway require separate unique identity matches in this request. Current parent is insufficient. Missing or unreadable identities return unavailable. No entries, pending outcomes and confirmed zero remain distinct. Customer win/loss covers completed draws only.
+- [Gateway contract](../experiments/cherry-cloud-gateway/lite/customer-statement.mjs), agent-loop.mjs, chat.mjs, CherryAiClient, CherryNativeRead, CherryAiScreen and CherryDiagnostic handle explicit negotiation, typed arguments, result verification, exact integer strings, diagnostic counts and Burmese clarification. The tool catalogue now has 15 entries when fully enabled. Earlier protocols retain their prior tools. No deployment.
+- Offline checks added in CherryNativeReadTest.kt, customer-statement.test.mjs and chat.test.mjs for transfers, duplicate names, dates, session filters, pending/empty/zero, historical rates, identity and result mismatches, both simulated providers and prior versions. Local Gateway tests passed 385/385. Android and remote CI pending. Real-model and phone checks belong to consolidated acceptance.
