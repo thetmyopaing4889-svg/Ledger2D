@@ -167,4 +167,18 @@ class CherryDiagnosticTest {
         assertTrue(report.contains("native result JSON 300 bytes; total actual input tokens unknown"))
         assertFalse(report.contains("Gateway accepted read: draw_result"))
     }
+
+    @Test fun scopedReceiptsDistinguishAmbiguousMissingAndZero(){
+        val d=CherryDiagnostic(1,"auto",false)
+        d.observe(CherryEvent("status_ready",protocol=6),2)
+        d.observe(CherryEvent("native_result",nativeScope="session_summary",nativeStatus="ok",resolution="ambiguous"),3)
+        d.observe(CherryEvent("local_read_finished",nativeScope="session_summary",nativeStatus="ok",resolution="not_found"),4)
+        d.observe(CherryEvent("native_result",nativeScope="session_summary",nativeStatus="ok",resolution="matched",readEmpty=true),5)
+        val r=d.receipt("complete",6)
+        assertTrue(r.contains("Exact directory identity / session summary: available"))
+        assertTrue(r.contains("Older chat batch limit: 6"))
+        assertTrue(r.contains("session_summary / ok / ambiguous"))
+        assertTrue(r.contains("session_summary / ok / not_found"))
+        assertTrue(r.contains("session_summary / ok / matched / empty or zero"))
+    }
 }

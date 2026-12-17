@@ -3,6 +3,8 @@ package com.myanmar.ledger2d.feature.cherryai
 import android.app.Application
 import androidx.room.Room
 import com.myanmar.ledger2d.AppContainer
+import com.myanmar.ledger2d.core.database.BetEntryEntity
+import com.myanmar.ledger2d.core.database.BetLineEntity
 import com.myanmar.ledger2d.core.database.AgentEntity
 import com.myanmar.ledger2d.core.database.CustomerEntity
 import com.myanmar.ledger2d.core.database.LedgerDatabase
@@ -104,6 +106,78 @@ class CherryNativeReadTest {
             assertEquals("EVENING",result.getString("session"))
             assertEquals(DrawIdentity(date,DrawSession.EVENING),c.workingContext.current)
             assertNull(CherryNativeRead.typedReadEmpty("working_context",result))
+        }finally{if(db.isOpen)db.close()}
+    }
+
+    @Test fun exactIdentityAndScopedSessionSummaryPreserveOriginalRecords()=runBlocking{
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try{
+            val container=AppContainer(db);val reader=CherryNativeRead(container)
+            val a=db.agentDao().upsert(AgentEntity(name="Fixture A",rate=80,phone="private phone",createdAt=1,updatedAt=1))
+            val b=db.agentDao().upsert(AgentEntity(name="Fixture B",rate=90,address="private address",createdAt=1,updatedAt=1))
+            val c=db.customerDao().upsert(CustomerEntity(agentId=a,name="Fixture C",phone="private contact",createdAt=1,updatedAt=1))
+            val d=db.customerDao().upsert(CustomerEntity(agentId=b,name="Fixture C",createdAt=1,updatedAt=1))
+            val date=LocalDate.of(2026,12,15);val morning=DrawSession.MORNING;val evening=DrawSession.EVENING
+            suspend fun add(agent:Long,customer:Long,session:DrawSession,day:LocalDate,amount:Long,rate:Long,commission:Long,digit:String){
+                val id=db.betDao().insertEntry(BetEntryEntity(customerId=customer,agentId=agent,drawDate=day,drawSession=session,
+                    sourceText="private raw source",commissionAmount=commission,payoutRate=rate,createdAt=1,updatedAt=1))
+                db.betDao().insertLines(listOf(BetLineEntity(betEntryId=id,digit=digit,amount=amount)))
+            }
+            add(a,c,morning,date,1000,80,100,"00")
+            add(a,c,morning,date,500,90,50,"42")
+            add(b,d,morning,date,9000,90,900,"00")
+            add(a,c,evening,date,2000,80,200,"00")
+            add(a,c,morning,date.minusDays(1),3000,80,300,"00")
+            db.winningNumberDao().upsert(WinningNumberEntity(date=date,session=morning,digit="00",createdAt=1,updatedAt=2))
+            val before=container.bets.observeAgentEntries(a,date,morning).first()
+            fun selector()=JSONObject().put("kind","customer").put("name","Fixture C")
+            fun summary(a:JSONObject,session:DrawSession=morning)=a.put("date",date.toString()).put("session",session.name)
+            val ambiguous=reader.typedRead("directory_identity",selector())
+            assertEquals("ok",ambiguous.getString("status"));assertEquals(2,ambiguous.getInt("matchCount"))
+            assertEquals("ambiguous",CherryScopedLedgerRead.resolution(ambiguous))
+            assertNull(CherryNativeRead.typedReadEmpty("directory_identity",ambiguous))
+            assertEquals(a.toString(),ambiguous.getJSONArray("matches").getJSONObject(0).getString("agentId"))
+            assertEquals(b.toString(),ambiguous.getJSONArray("matches").getJSONObject(1).getString("agentId"))
+            val noAmounts=reader.typedRead("session_summary",summary(selector()))
+            assertTrue(noAmounts.isNull("summary"))
+            val action=summary(selector().put("agentId",a.toString()))
+            val result=reader.typedRead("session_summary",action)
+            assertEquals("matched",CherryScopedLedgerRead.resolution(result));assertFalse(result.toString().contains("private"))
+            val amounts=result.getJSONObject("summary")
+            assertEquals(2,amounts.getInt("entryCount"));assertEquals("1500",amounts.getString("stake"))
+            assertEquals("150",amounts.getString("commission"));assertEquals("00",amounts.getString("savedDigit"))
+            assertEquals("80000",amounts.getString("payout"))
+            assertEquals(false,CherryNativeRead.typedReadEmpty("session_summary",result))
+            val agent=reader.typedRead("session_summary",summary(JSONObject().put("kind","agent").put("id",b.toString())))
+            assertEquals("9000",agent.getJSONObject("summary").getString("stake"))
+            assertEquals("810000",agent.getJSONObject("summary").getString("payout"))
+            val eveningResult=reader.typedRead("session_summary",summary(JSONObject().put("kind","customer").put("id",c.toString()),evening))
+            val eve=eveningResult.getJSONObject("summary")
+            assertEquals("2000",eve.getString("stake"));assertTrue(eve.isNull("savedDigit"));assertTrue(eve.isNull("payout"))
+            val zero=reader.typedRead("session_summary",summary(JSONObject().put("kind","customer").put("id",d.toString()),evening))
+            assertEquals(true,CherryNativeRead.typedReadEmpty("session_summary",zero))
+            assertEquals("0",zero.getJSONObject("summary").getString("stake"));assertTrue(zero.getJSONObject("summary").isNull("payout"))
+            val missing=reader.typedRead("session_summary",summary(JSONObject().put("kind","customer").put("id",c.toString()).put("agentId",b.toString())))
+            assertEquals("not_found",CherryScopedLedgerRead.resolution(missing));assertTrue(missing.isNull("summary"))
+            assertNull(CherryNativeRead.typedReadEmpty("session_summary",missing))
+            assertEquals(before,container.bets.observeAgentEntries(a,date,morning).first())
+            assertTrue(runCatching{reader.typedRead("directory_identity",selector().put("id",c.toString()))}.isFailure)
+            assertTrue(runCatching{reader.typedRead("session_summary",action.put("session","ALL"))}.isFailure)
+        }finally{if(db.isOpen)db.close()}
+    }
+    @Test fun directoryCandidatesBoundedAndExactNameNotFuzzy()=runBlocking{
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try{
+            val reader=CherryNativeRead(AppContainer(db))
+            repeat(5){db.agentDao().upsert(AgentEntity(name="Duplicate",rate=80,createdAt=1,updatedAt=1))}
+            fun name(n:String)=JSONObject().put("kind","agent").put("name",n)
+            val result=reader.typedRead("directory_identity",name("Duplicate"))
+            assertEquals(5,result.getInt("matchCount"));assertEquals(3,result.getJSONArray("matches").length())
+            assertEquals("ambiguous",CherryScopedLedgerRead.resolution(result))
+            val noMatch=reader.typedRead("directory_identity",name("Duplic"))
+            assertEquals("not_found",CherryScopedLedgerRead.resolution(noMatch));assertEquals(true,CherryNativeRead.typedReadEmpty("directory_identity",noMatch))
         }finally{if(db.isOpen)db.close()}
     }
 }

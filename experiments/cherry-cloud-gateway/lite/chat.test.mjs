@@ -392,3 +392,85 @@ test("v5 reports measured context components without raw text or extra inference
  const legacy=client([stop]),old=await events(await legacy.request(v3));
  assert.ok(!old.find(x=>x.type==="route"&&x.phase==="attempt").componentBytes);
 });
+
+const v6={...v5,version:6,requestId:"directory-read-test-123456"};
+const person={id:"12",name:"Fixture customer",agentId:"2",agentName:"Fixture agent"};
+const selector={kind:"customer",name:person.name};
+const sessionAction={...selector,...drawAction};
+const identityFixture={scope:"directory_identity",status:"ok",kind:"customer",observedAt:123,matchCount:1,matches:[person]};
+const sessionFixture={...identityFixture,scope:"session_summary",...drawAction,summary:{entryCount:2,stake:"2500",commission:"250",savedDigit:"00",payout:"80000"}};
+test("v6 directory scope negotiates explicitly and is never offered to v5",async()=>{
+ const c=client([]);
+ const status="?capabilities=history&historyBatch=1&typedReads=1";
+ assert.equal((await(await c.status(secret,status+"&directoryReads=1")).json()).version,6);
+ assert.equal((await(await c.status(secret,status)).json()).version,5);
+ assert.equal((await(await c.status(secret,"?capabilities=history&historyBatch=1&directoryReads=1")).json()).version,4);
+ const old=client([typedCall("read_directory_identity",selector)]);
+ const e=await events(await old.request(v5));
+ assert.equal(e.at(-1).type,"error");assert.ok(!old.calls[0].p.tools.some(t=>t.function.name==="read_directory_identity"));
+});
+test("both providers receive exact identity and session snapshot only after signed handoff; reject malformed or mismatched result",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([typedCall("read_session_summary",sessionAction),stop]),b={...v6,preference};
+  const read=(await events(await c.request(b))).at(-1);
+  assert.equal(read.scope,"session_summary");assert.deepEqual(read.action,sessionAction);
+  const badResults=[
+   {...sessionFixture,date:"2026-12-14"},{...sessionFixture,session:"MORNING"},
+   {...sessionFixture,matches:[{...person,name:"Other"}]},
+   {...sessionFixture,matches:[{...person,phone:"private"}]},
+   {...sessionFixture,summary:{...sessionFixture.summary,stake:2500}},
+   {...sessionFixture,summary:{...sessionFixture.summary,payout:"9223372036854775808"}},
+   {...sessionFixture,summary:{...sessionFixture.summary,savedDigit:null}},
+   {...sessionFixture,summary:{...sessionFixture.summary,entryCount:0}},
+   {...sessionFixture,matchCount:0,matches:[]},
+   {...sessionFixture,matchCount:2,matches:[person,{...person,id:"13"}]}
+  ];
+  for(const nativeResult of badResults)assert.equal((await c.request({...b,grant:read.grant,nativeResult})).status,400);
+  assert.equal((await c.request({...b,version:5,grant:read.grant,nativeResult:sessionFixture})).status,400);
+  assert.equal(c.calls.length,1);
+  const done=await events(await c.request({...b,grant:read.grant,nativeResult:sessionFixture}));
+  assert.equal(done.at(-1).status,"complete");assert.equal(c.calls.length,2);
+  assert.deepEqual(JSON.parse(c.calls[1].p.messages.at(-1).content),sessionFixture);
+  const receipt=done.find(e=>e.type==="native_result");
+  assert.equal(receipt.resolution,"matched");assert.equal(receipt.readEmpty,false);
+  assert.ok(!JSON.stringify(done).includes(person.name));assert.ok(!JSON.stringify(done).includes("80000"));
+  assert.ok(!c.calls[1].p.tools.some(t=>t.function.name==="read_session_summary"));
+ }
+});
+test("v6 distinguishes ambiguous identities, missing identities, unavailable and genuine zero",async()=>{
+ for(const [result,resolution,empty] of [
+  [{...identityFixture,matchCount:4,matches:[person,{...person,id:"13",agentId:"3"},{...person,id:"14",agentId:"4"}]},"ambiguous",null],
+  [{...identityFixture,matchCount:0,matches:[]},"not_found",true],
+  [{scope:"directory_identity",status:"unavailable"},null,null],
+  [identityFixture,"matched",false],
+  [{...sessionFixture,summary:{entryCount:0,stake:"0",commission:"0",savedDigit:null,payout:null}},"matched",true],
+  [{...sessionFixture,matchCount:0,matches:[],summary:null},"not_found",null],
+  [{...sessionFixture,matchCount:2,matches:[person,{...person,id:"13"}],summary:null},"ambiguous",null]
+ ]){
+  const identity=result.scope==="directory_identity";
+  const c=client([typedCall(identity?"read_directory_identity":"read_session_summary",identity?selector:sessionAction),stop]);
+  const read=(await events(await c.request(v6))).at(-1);
+  const done=await events(await c.request({...v6,grant:read.grant,nativeResult:result}));
+  const receipt=done.find(e=>e.type==="native_result");
+  assert.equal(receipt.resolution,resolution);assert.equal(receipt.readEmpty,empty);
+ }
+});
+test("v6 enforces selector exclusivity, parent binding and scopes; no entry count intercepted as directory count",async()=>{
+ for(const [name,args] of [
+  ["read_directory_identity",{kind:"customer",name:"a",id:"2"}],["read_directory_identity",{kind:"agent",id:"2",agentId:"1"}],
+  ["read_directory_identity",{kind:"customer",id:2}],["read_directory_identity",{kind:"customer",id:"0"}],
+  ["read_directory_identity",{kind:"customer",id:"9223372036854775808"}],["read_directory_identity",{kind:"customer",name:" "}],
+  ["read_directory_identity",{kind:"customer",name:"x".repeat(181)}],["read_session_summary",selector],
+  ["read_session_summary",{...sessionAction,sql:"SELECT"}],["read_session_summary",{...sessionAction,date:"2026-02-30"}]
+ ]){
+  const c=client([typedCall(name,args)]),e=await events(await c.request(v6));
+  assert.equal(e.at(-1).type,"error");assert.ok(!e.some(x=>x.type==="native_read"));
+ }
+ const c=client([typedCall("read_directory_identity",{...selector,agentId:"3"})]);
+ const read=(await events(await c.request(v6))).at(-1);
+ assert.equal((await c.request({...v6,grant:read.grant,nativeResult:identityFixture})).status,400);
+ const other=client([typedCall("read_session_summary",sessionAction)]);
+ const b={...v6,messages:[{role:"user",content:"my app current customer entry count for this session"}]};
+ const events2=await events(await other.request(b));
+ assert.equal(events2.at(-1).scope,"session_summary");assert.equal(other.calls.length,1);
+});

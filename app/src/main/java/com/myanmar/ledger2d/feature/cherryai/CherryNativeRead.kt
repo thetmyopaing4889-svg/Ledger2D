@@ -15,7 +15,8 @@ import org.json.JSONObject
 /** Exposes only typed aggregates through the existing repositories. No write path. */
 internal class CherryNativeRead(private val container: AppContainer) {
     companion object {
-        val typedScopes=setOf("draw_result","working_context")
+        val v5Scopes=setOf("draw_result","working_context")
+        val typedScopes=v5Scopes+CherryScopedLedgerRead.scopes
         private val datePattern=Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
         private val digitPattern=Regex("[0-9]{2}")
         private fun strictDate(value:Any?):LocalDate? {
@@ -29,10 +30,11 @@ internal class CherryNativeRead(private val container: AppContainer) {
                 "working_context"->keys.isEmpty()
                 "draw_result"->keys==setOf("date","session")&&strictDate(action.opt("date"))!=null&&
                     action.opt("session") in setOf("MORNING","EVENING")
-                else->false
+                else->CherryScopedLedgerRead.validAction(scope,action)
             }
         }
         fun typedReadEmpty(scope:String,result:JSONObject):Boolean? {
+            if(scope in CherryScopedLedgerRead.scopes)return CherryScopedLedgerRead.empty(scope,result)
             if(result.optString("status")!="ok"||scope!="draw_result")return null
             return result.isNull("savedDigit")&&!result.getBoolean("archiveRowPresent")&&
                 !result.getBoolean("liveRowPresent")&&!result.getBoolean("manualLock")&&!result.getBoolean("closedDay")
@@ -51,6 +53,8 @@ internal class CherryNativeRead(private val container: AppContainer) {
                     JSONObject().put("scope",scope).put("status","ok")
                         .put("date",current.date.toString()).put("session",current.session.name)
                         .put("observedAt",System.currentTimeMillis())
+                }else if(scope in CherryScopedLedgerRead.scopes)withContext(Dispatchers.IO){
+                    CherryScopedLedgerRead(container).read(scope,action)
                 }else withContext(Dispatchers.IO){
                     val date=checkNotNull(strictDate(action.opt("date")))
                     val session=DrawSession.valueOf(action.getString("session"))
