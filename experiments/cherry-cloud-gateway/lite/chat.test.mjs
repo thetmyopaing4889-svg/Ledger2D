@@ -628,3 +628,22 @@ test("v9 both providers may preview natively, with scope-bound state and no writ
   assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.find(m=>m.role==="tool").content),draftReady);
  }
 });
+
+test("v10 advertises only local owner confirmation, not a provider write tool, and binds continuation",async()=>{
+ const base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1";
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("draft","prepare_entry_draft",draftAction),stop]);
+  assert.equal((await(await c.status(secret,base)).json()).version,9);
+  assert.equal((await(await c.status(secret,base+"&entryConfirm=1")).json()).version,10);
+  const b={...v8,version:10,preference};
+  const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"entry_draft");
+  const instruction=c.calls[0].p.messages[0].content;
+  assert.ok(instruction.includes("owner confirmation"));assert.ok(instruction.includes("no model tool can commit"));
+  assert.ok(!c.calls[0].p.tools.some(t=>/save|commit|confirm|delete|write/.test(t.function.name)&&t.function.name!=="read_saved_draw"));
+  assert.equal((await c.request(nextSegment({...b,version:9},first,draftReady))).status,400);
+  assert.equal((await events(await c.request(nextSegment(b,first,draftReady)))).at(-1).status,"complete");
+ }
+ const old=client([stop]);await events(await old.request({...v8,version:9}));
+ assert.ok(!old.calls[0].p.messages[0].content.includes("no model tool can commit"));
+});

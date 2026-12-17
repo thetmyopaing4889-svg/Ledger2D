@@ -1,0 +1,88 @@
+package com.myanmar.ledger2d.feature.cherryai
+
+import android.app.Application
+import androidx.room.Room
+import com.myanmar.ledger2d.AppContainer
+import com.myanmar.ledger2d.core.database.AgentEntity
+import com.myanmar.ledger2d.core.database.CustomerEntity
+import com.myanmar.ledger2d.core.database.ClosedDayEntity
+import com.myanmar.ledger2d.core.database.LedgerDatabase
+import com.myanmar.ledger2d.core.model.DrawSession
+import com.myanmar.ledger2d.core.repository.DirectEntryReviewChangedException
+import java.time.LocalDate
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[33],manifest=Config.NONE,application=Application::class)
+class CherryEntryConfirmationTest {
+    @Test fun reviewedSaveUsesNativeWriterAndSameTokenAfterJournalRecovery()=runBlocking{
+        val context=RuntimeEnvironment.getApplication()
+        val db=Room.inMemoryDatabaseBuilder(context,LedgerDatabase::class.java).allowMainThreadQueries().build()
+        val journal=CherryEntryJournal(context)
+        val file=File(context.noBackupFilesDir,"cherry-ai-entry-attempt.json")
+        try{
+            val container=AppContainer(db);val reader=CherryNativeRead(container)
+            val a=db.agentDao().upsert(AgentEntity(name="A",rate=80,createdAt=1,updatedAt=1))
+            val c=db.customerDao().upsert(CustomerEntity(agentId=a,name="C",createdAt=1,updatedAt=1))
+            val day=LocalDate.of(2099,1,5);val session=DrawSession.MORNING
+            val action=JSONObject().put("agentId",a.toString()).put("customerId",c.toString()).put("date",day.toString())
+                .put("session",session.name).put("format","MANUAL").put("raw","00 1000")
+            val preview=reader.prepareEntryReview(action)
+            val review=checkNotNull(preview.review)
+            assertEquals("ready",preview.response.getString("state"))
+            assertFalse(preview.response.has("requestId"))
+            assertFalse(preview.response.has("agentName"))
+            assertEquals("A",review.terms.agentName);assertEquals("C",review.terms.customerName)
+            assertEquals(1000L,review.terms.total)
+            assertNull(journal.load())
+            assertTrue(container.bets.observeAgentEntries(a,day,session).first().isEmpty())
+            journal.begin(review)
+            assertEquals(review,CherryEntryJournal(context).load()?.review)
+            val saved=reader.confirmEntryReview(review)
+            assertEquals(1,saved.ids.size)
+            // Simulate death after Room commit but before marking the receipt.
+            val resumed=checkNotNull(CherryEntryJournal(context).load())
+            assertNull(resumed.savedId)
+            db.closedDayDao().upsert(ClosedDayEntity(date=day,createdAt=1,updatedAt=1))
+            val retry=reader.confirmEntryReview(resumed.review)
+            assertEquals(saved,retry)
+            val entries=container.bets.observeAgentEntries(a,day,session).first()
+            assertEquals(1,entries.size)
+            assertTrue(runCatching{reader.confirmEntryReview(review.copy(terms=review.terms.copy(total=2000)))}.isFailure)
+            assertEquals(entries,container.bets.observeAgentEntries(a,day,session).first())
+            assertTrue(runCatching{journal.begin(review.copy(requestId=java.util.UUID.randomUUID().toString()))}.isFailure)
+            journal.saved(review,saved.ids.single())
+            assertEquals(saved.ids.single(),CherryEntryJournal(context).load()?.savedId)
+            journal.clear(review);assertNull(journal.load())
+        }finally{file.delete();File(file.path+".bak").delete();File(file.path+".new").delete();db.close()}
+    }
+
+    @Test fun changedTermsOrClosureRejectsEntireReviewWithoutWrite()=runBlocking{
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java).allowMainThreadQueries().build()
+        try{
+            val container=AppContainer(db);val reader=CherryNativeRead(container)
+            val a=db.agentDao().upsert(AgentEntity(name="A",rate=80,createdAt=1,updatedAt=1))
+            val c=db.customerDao().upsert(CustomerEntity(agentId=a,name="C",createdAt=1,updatedAt=1))
+            val day=LocalDate.of(2099,1,5);val session=DrawSession.MORNING
+            fun action()=JSONObject().put("agentId",a.toString()).put("customerId",c.toString()).put("date",day.toString())
+                .put("session",session.name).put("format","MANUAL").put("raw","00 1000")
+            val review=checkNotNull(reader.prepareEntryReview(action()).review)
+            assertTrue(runCatching{reader.confirmEntryReview(review.copy(terms=review.terms.copy(agentName="Wrong")))}.exceptionOrNull() is DirectEntryReviewChangedException)
+            assertTrue(runCatching{reader.confirmEntryReview(review.copy(terms=review.terms.copy(payoutRate=81)))}.exceptionOrNull() is DirectEntryReviewChangedException)
+            assertTrue(runCatching{reader.confirmEntryReview(review.copy(terms=review.terms.copy(total=2000)))}.exceptionOrNull() is DirectEntryReviewChangedException)
+            db.closedDayDao().upsert(ClosedDayEntity(date=day,createdAt=1,updatedAt=1))
+            assertTrue(runCatching{reader.confirmEntryReview(review)}.exceptionOrNull() is DirectEntryReviewChangedException)
+            assertNull(reader.prepareEntryReview(action()).review)
+            assertTrue(container.bets.observeAgentEntries(a,day,session).first().isEmpty())
+        }finally{db.close()}
+    }
+}

@@ -1,5 +1,6 @@
 package com.myanmar.ledger2d.feature.cherryai
 
+import androidx.room.withTransaction
 import com.myanmar.ledger2d.AppContainer
 import com.myanmar.ledger2d.core.domain.ParseResult
 import com.myanmar.ledger2d.core.model.DrawSession
@@ -7,11 +8,19 @@ import com.myanmar.ledger2d.core.domain.QuickFormat
 import com.myanmar.ledger2d.core.repository.DirectEntryBatchWriter
 import com.myanmar.ledger2d.core.repository.DirectEntryDraft
 import com.myanmar.ledger2d.core.repository.DirectEntryScope
+import com.myanmar.ledger2d.core.repository.DirectEntryReview
+import java.util.UUID
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Only the native preview is exposed. This class cannot persist entries. */
+/** Local-only immutable review. The request ID is random and never crosses the gateway. */
+internal data class CherryEntryReview(
+    val requestId:String,val target:DirectEntryScope,val draft:DirectEntryDraft,val terms:DirectEntryReview,
+)
+internal data class CherryPreparedEntry(val response:JSONObject,val review:CherryEntryReview?=null)
+
+/** The gateway receives only the v9 preview; the phone alone retains the review. */
 internal object CherryEntryDraft {
     const val scope="entry_draft"
     private val identity=listOf("agentId","customerId","date","session","format")
@@ -29,9 +38,11 @@ internal object CherryEntryDraft {
             raw.split(Regex("\\r\\n|\\r|\\n")).size<=20&&
             raw.none{it.code in 0..8||it.code in 11..12||it.code in 14..31||it.code==127}
     }
-    suspend fun read(container:AppContainer,a:JSONObject):JSONObject {
+    suspend fun read(container:AppContainer,a:JSONObject):JSONObject = prepare(container,a).response
+
+    suspend fun prepare(container:AppContainer,a:JSONObject):CherryPreparedEntry = container.database.withTransaction {
         require(validAction(a))
-        val draft=DirectEntryDraft("cherry_ai_preview",a.getString("raw"),QuickFormat.valueOf(a.getString("format")))
+        val draft=DirectEntryDraft("cherry_ai_preview",a.getString("raw"),QuickFormat.valueOf(a.getString("format")),origin="cherry_ai")
         val target=DirectEntryScope(checkNotNull(id(a.opt("agentId"))),checkNotNull(id(a.opt("customerId"))),
             checkNotNull(date(a.opt("date"))),DrawSession.valueOf(a.getString("session")),backdated=false)
         val preview=DirectEntryBatchWriter(container).preview(target,listOf(draft))
@@ -41,7 +52,7 @@ internal object CherryEntryDraft {
         if(parsed is ParseResult.Error){
             val issue=(preview.issues.firstOrNull()?:parsed.message).takeIf{it.isNotBlank()&&it.toByteArray(Charsets.UTF_8).size<=400}
                 ?: "စာရင်းကို ပြန်စစ်ပါ။"
-            return out.put("state","rejected").put("rows",JSONArray()).put("total",JSONObject.NULL).put("issue",issue)
+            return@withTransaction CherryPreparedEntry(out.put("state","rejected").put("rows",JSONArray()).put("total",JSONObject.NULL).put("issue",issue))
         }
         check(parsed is ParseResult.Success)
         val checked=checkNotNull(preview.validation).rows.associateBy{it.digit}
@@ -59,7 +70,15 @@ internal object CherryEntryDraft {
                 .put("isClosed",row.isClosed).put("exceedsLimit",row.exceedsLimit))
         }
         check(total==parsed.total&&preview.canConfirm==!blocked)
-        return out.put("state",if(blocked)"blocked" else "ready").put("rows",rows).put("total",total.toString()).put("issue",JSONObject.NULL)
+        val response=out.put("state",if(blocked)"blocked" else "ready").put("rows",rows).put("total",total.toString()).put("issue",JSONObject.NULL)
+        val review=if(preview.canConfirm){
+            val agent=checkNotNull(container.agents.get(target.agentId))
+            val customer=checkNotNull(container.customers.get(target.customerId))
+            check(customer.agentId==agent.id)
+            CherryEntryReview(UUID.randomUUID().toString(),target,draft,
+                DirectEntryReview(agent.name,customer.name,agent.rate,customer.commissionRateBasisPoints,bets.toList(),total))
+        }else null
+        CherryPreparedEntry(response,review)
     }
     fun state(result:JSONObject):String?=if(result.optString("scope")==scope&&result.optString("status")=="ok")
         result.optString("state").takeIf{it in setOf("ready","blocked","rejected")} else null

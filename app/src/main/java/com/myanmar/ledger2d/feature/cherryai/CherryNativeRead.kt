@@ -3,6 +3,8 @@ package com.myanmar.ledger2d.feature.cherryai
 import androidx.room.withTransaction
 import com.myanmar.ledger2d.AppContainer
 import com.myanmar.ledger2d.core.model.DrawSession
+import com.myanmar.ledger2d.core.repository.DirectEntryBatchWriter
+import com.myanmar.ledger2d.core.repository.DirectBatchReceipt
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
-/** Exposes only typed aggregates through the existing repositories. No write path. */
+/** Gateway-facing reads are scoped and read-only. Local UI approval is a separate entry point. */
 internal class CherryNativeRead(private val container: AppContainer) {
     companion object {
         val v5Scopes=setOf("draw_result","working_context")
@@ -87,6 +89,21 @@ internal class CherryNativeRead(private val container: AppContainer) {
         }catch(_:TimeoutCancellationException){unavailable()}
         catch(e:CancellationException){throw e}
         catch(_:Exception){unavailable()}
+    }
+
+    /** Both the review and gateway preview derive from the same native transaction. */
+    suspend fun prepareEntryReview(action:JSONObject):CherryPreparedEntry {
+        require(CherryEntryDraft.validAction(action))
+        fun unavailable()=CherryPreparedEntry(JSONObject().put("scope",CherryEntryDraft.scope).put("status","unavailable"))
+        return try{withTimeout(5000){withContext(Dispatchers.IO){CherryEntryDraft.prepare(container,action)}}}
+        catch(_:TimeoutCancellationException){unavailable()}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){unavailable()}
+    }
+
+    /** Called only by the phone's explicit confirmation control, never by the tool dispatcher. */
+    suspend fun confirmEntryReview(review:CherryEntryReview):DirectBatchReceipt=withContext(Dispatchers.IO){
+        DirectEntryBatchWriter(container).confirmReviewed(review.requestId,review.target,review.draft,review.terms)
     }
 
     suspend fun directoryCount(scope: String): JSONObject = withContext(Dispatchers.IO) {

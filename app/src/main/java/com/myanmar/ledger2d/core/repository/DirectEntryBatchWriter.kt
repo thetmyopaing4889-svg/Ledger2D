@@ -34,6 +34,13 @@ data class DirectBatchPreview(
 }
 data class DirectBatchReceipt(val ids:List<Long>)
 
+/** The exact scope details and amounts shown to the owner before a reviewed save. */
+data class DirectEntryReview(
+    val agentName:String,val customerName:String,val payoutRate:Long,val commissionRateBasisPoints:Int,
+    val bets:List<ExpandedBet>,val total:Long,
+)
+class DirectEntryReviewChangedException:IllegalStateException("စာရင်းအကြိုစစ်ဆေးချက် ပြောင်းလဲသွားပါပြီ။")
+
 /**
  * Actual Room path. A request token is immutable for one save attempt and the
  * receipt is committed in the same transaction as all entries. No schema change.
@@ -103,7 +110,7 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
     suspend fun preview(scope:DirectEntryScope,drafts:List<DirectEntryDraft>):DirectBatchPreview =
         db.withTransaction{prepare(scope,drafts).preview}
 
-    private fun fingerprint(scope:DirectEntryScope,drafts:List<DirectEntryDraft>):String {
+    private fun fingerprint(scope:DirectEntryScope,drafts:List<DirectEntryDraft>,review:DirectEntryReview?):String {
         val hash=MessageDigest.getInstance("SHA-256")
         fun add(value:String){
             val bytes=value.toByteArray(Charsets.UTF_8)
@@ -112,14 +119,30 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
         add(scope.agentId.toString());add(scope.customerId.toString());add(scope.date.toString())
         add(scope.session.name);add(scope.backdated.toString())
         drafts.forEach{add(it.id);add(it.body);add(it.format.name);add(it.origin)}
+        // Preserve the legacy fingerprint byte-for-byte. Reviewed saves bind the
+        // exact displayed identity, financial terms and expanded rows as well.
+        if(review!=null){
+            add("review-v1");add(review.agentName);add(review.customerName)
+            add(review.payoutRate.toString());add(review.commissionRateBasisPoints.toString())
+            add(review.total.toString());review.bets.forEach{add(it.digit);add(it.amount.toString())}
+        }
         return hash.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
     }
 
-    suspend fun confirm(requestId:String,scope:DirectEntryScope,drafts:List<DirectEntryDraft>):DirectBatchReceipt {
+    suspend fun confirm(requestId:String,scope:DirectEntryScope,drafts:List<DirectEntryDraft>):DirectBatchReceipt =
+        confirmInternal(requestId,scope,drafts,null)
+
+    /** Locally approved, immutable single draft. Revalidation and receipt are atomic. */
+    suspend fun confirmReviewed(requestId:String,scope:DirectEntryScope,draft:DirectEntryDraft,review:DirectEntryReview):DirectBatchReceipt {
+        require(!scope.backdated&&draft.origin=="cherry_ai")
+        return confirmInternal(requestId,scope,listOf(draft),review.copy(bets=review.bets.toList()))
+    }
+
+    private suspend fun confirmInternal(requestId:String,scope:DirectEntryScope,drafts:List<DirectEntryDraft>,review:DirectEntryReview?):DirectBatchReceipt {
         require(requestId.matches(Regex("[A-Za-z0-9_-]{1,100}")))
         require(validDrafts(drafts))
         val frozen=drafts.toList()
-        val digest=fingerprint(scope,frozen)
+        val digest=fingerprint(scope,frozen,review)
         val action="CREATE:$requestId"
         return db.withTransaction {
             db.auditDao().directBatchReceipt(action)?.let{prior->
@@ -130,6 +153,16 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
                 return@withTransaction DirectBatchReceipt(ids)
             }
             val prepared=prepare(scope,frozen)
+            if(review!=null){
+                val agent=container.agents.get(scope.agentId)
+                val customer=container.customers.get(scope.customerId)
+                val parsed=prepared.preview.parse as? ParseResult.Success
+                if(!prepared.preview.canConfirm||parsed==null||agent==null||customer==null||
+                    customer.agentId!=scope.agentId||agent.name!=review.agentName||customer.name!=review.customerName||
+                    agent.rate!=review.payoutRate||customer.commissionRateBasisPoints!=review.commissionRateBasisPoints||
+                    parsed.total!=review.total||parsed.bets.sortedBy{it.digit}!=review.bets)
+                    throw DirectEntryReviewChangedException()
+            }
             require(prepared.preview.canConfirm){"စာရင်းအားလုံးကို ပြန်စစ်ပါ။"}
             val ids=frozen.mapIndexed{index,draft->
                 val id=container.bets.confirm(scope.customerId,scope.agentId,scope.date,scope.session,
