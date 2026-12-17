@@ -8,6 +8,8 @@ Purpose: hand the current project to another AI/developer without losing owner d
 
 ## Current priority amendment — 2026-12-17
 
+**Preview 22 checkpoint.** The first §19.7 increment passed full-app CI at [d0282bf](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50050550182). Read the [implementation receipt](cherry-ai-current-governing-decisions.md#197--first-implementation-and-verification-receipt-2026-12-17) before continuing §9 Phase A. The inspected Preview 20 and 22 signing certificates differ. Preserve installed data and do not uninstall. No live deployment or phone acceptance yet.
+
 Read [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) and the latest decision register first. The owner approved structured memory, intent improvements, result verification and retrieval extensibility before continuing §9 Phase A below. Check the latest implementation receipts before resuming. All Smart Import protections remain binding. This document otherwise records the Preview 20 snapshot.
 
 ## 0. READ THIS FIRST — next AI instructions
