@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validCandidateAction,validMutationAction,validateCandidateResult,validateMutationResult} from "./entry-mutation.mjs";
+const s={agentId:"1",customerId:"2",date:"2099-01-05",session:"MORNING"};
+const edit={...s,entryId:"4",operation:"edit",raw:"00 2000",format:"MANUAL"};
+const del={...s,entryId:"4",operation:"delete"};
+const rows=[{digit:"00",amount:"1000"}];
+const item={entryId:"4",total:"1000",rowCount:1,rows};
+const candidates={scope:"entry_candidates",status:"ok",...s,count:1,entries:[item],nextAfterId:null};
+const preview={scope:"entry_mutation",status:"ok",...s,entryId:"4",operation:"edit",state:"ready",beforeTotal:"1000",afterTotal:"2000",issue:null};
+test("candidate queries validate exact scope, one cursor or exact ID, sorted and bounded evidence",()=>{
+ assert.ok(validCandidateAction(s));assert.ok(validCandidateAction({...s,entryId:"4"}));assert.ok(validCandidateAction({...s,afterId:"3"}));
+ for(const x of [{...s,entryId:"0"},{...s,entryId:"4",afterId:"3"},{...s,agentId:1},{...s,date:"2099-02-31"}])assert.ok(!validCandidateAction(x));
+ assert.deepEqual(validateCandidateResult(candidates,{...s,entryId:"4"}),candidates);
+ assert.equal(validateCandidateResult(candidates,{...s,entryId:"5"}),null);
+ assert.equal(validateCandidateResult(candidates,{...s,afterId:"4"}),null);
+ assert.equal(validateCandidateResult({...candidates,entries:[{...item,total:"999"}]},s),null);
+ assert.equal(validateCandidateResult({...candidates,entries:[{...item,raw:"private"}]},s),null);
+ assert.equal(validateCandidateResult({...candidates,agentId:"9"},s),null);
+ assert.equal(validateCandidateResult({...candidates,nextAfterId:"4"},s),null);
+ const page={...candidates,count:6,entries:[1,2,3,4,5].map(i=>({...item,entryId:String(i)})),nextAfterId:"5"};
+ assert.deepEqual(validateCandidateResult(page,s),page);
+});
+test("mutation preview is exact action-bound and never a receipt",()=>{
+ assert.ok(validMutationAction(edit));assert.ok(validMutationAction(del));
+ for(const x of [{...edit,operation:"move"},{...del,raw:"x"},{...edit,entryId:"0"},{...edit,raw:""}])assert.ok(!validMutationAction(x));
+ assert.deepEqual(validateMutationResult(preview,edit),preview);
+ assert.equal(validateMutationResult(preview,del),null);
+ const deletion={...preview,operation:"delete",afterTotal:"0"};
+ assert.deepEqual(validateMutationResult(deletion,del),deletion);
+ assert.equal(validateMutationResult({...deletion,afterTotal:"1"},del),null);
+ assert.equal(validateMutationResult({...preview,entryId:"5"},edit),null);
+ assert.equal(validateMutationResult({...preview,savedId:"4"},edit),null);
+ assert.deepEqual(validateMutationResult({...preview,state:"blocked",issue:"limit"},edit),{...preview,state:"blocked",issue:"limit"});
+ assert.deepEqual(validateMutationResult({...preview,state:"rejected",beforeTotal:null,afterTotal:null,issue:"missing"},edit),{...preview,state:"rejected",beforeTotal:null,afterTotal:null,issue:"missing"});
+});

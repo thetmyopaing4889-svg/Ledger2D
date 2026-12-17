@@ -46,7 +46,7 @@ internal class CherryEntryJournal(context:Context) {
     }
     fun saved(review:CherryEntryReview,id:Long)=saved(review,listOf(id))
     fun saved(review:CherryEntryReview,ids:List<Long>)=synchronized(lock){
-        require(ids.size==review.drafts.size&&ids.all{it>0}&&ids.distinct().size==ids.size)
+        require(ids.size==review.drafts.size&&ids.all{it>0}&&ids.distinct().size==ids.size&&(review.mutation==null||ids.single()==review.mutation.entryId))
         val existing=checkNotNull(read());check(existing.review==review&&(existing.savedIds.isEmpty()||existing.savedIds==ids))
         val saved=CherryEntryAttempt(review,ids.first(),ids.drop(1))
         write(saved);check(read()==saved)
@@ -68,17 +68,21 @@ internal class CherryEntryJournal(context:Context) {
         bets.forEach{rows.put(JSONObject().put("digit",it.digit).put("amount",it.amount.toString()))}
     }
     private fun encode(attempt:CherryEntryAttempt):JSONObject {
-        val r=attempt.review;val t=r.terms;val s=r.target;val batch=r.additionalDrafts.isNotEmpty()
+        val r=attempt.review;val t=r.terms;val s=r.target;val batch=r.additionalDrafts.isNotEmpty();val m=r.mutation
         val action=JSONObject().put("agentId",s.agentId.toString()).put("customerId",s.customerId.toString())
             .put("date",s.date.toString()).put("session",s.session.name)
         if(batch)action.put("drafts",JSONArray().also{arr->r.drafts.forEach{arr.put(JSONObject().put("format",it.format.name).put("raw",it.body))}})
         else action.put("format",r.draft.format.name).put("raw",r.draft.body)
-        val out=JSONObject().put("version",if(batch)2 else 1).put("requestId",r.requestId).put("action",action)
+        val out=JSONObject().put("version",if(m!=null)3 else if(batch)2 else 1).put("requestId",r.requestId).put("action",action)
             .put("agentName",t.agentName).put("customerName",t.customerName).put("rate",t.payoutRate.toString())
             .put("commission",t.commissionRateBasisPoints).put("total",t.total.toString()).put("bets",encodeRows(t.bets))
         if(batch)out.put("individualBets",JSONArray().also{arr->t.individualBets.forEach{arr.put(encodeRows(it))}})
             .put("savedIds",JSONArray().also{arr->attempt.savedIds.forEach{arr.put(it.toString())}})
         else out.put("savedId",attempt.savedId?.toString()?:JSONObject.NULL)
+        if(m!=null)out.put("mutation",JSONObject().put("operation",m.operation).put("entryId",m.entryId.toString())
+            .put("beforeHash",m.beforeHash).put("beforeRaw",m.beforeRaw).put("beforeFormat",m.beforeFormat)
+            .put("beforeBets",encodeRows(m.beforeBets)).put("beforeCommission",m.beforeCommission.toString())
+            .put("afterCommission",m.afterCommission.toString()))
         return out
     }
     private fun decodeRows(rows:JSONArray):List<ExpandedBet>{
@@ -92,9 +96,9 @@ internal class CherryEntryJournal(context:Context) {
         }
     }
     private fun decode(o:JSONObject):CherryEntryAttempt {
-        val version=o.get("version");check(version==1||version==2);val batch=version==2
+        val version=o.get("version");check(version==1||version==2||version==3);val batch=version==2;val mutated=version==3
         val keys=setOf("version","requestId","action","agentName","customerName","rate","commission","total","bets")
-        check(o.keys().asSequence().toSet()==keys+(if(batch)setOf("individualBets","savedIds") else setOf("savedId")))
+        check(o.keys().asSequence().toSet()==keys+(if(batch)setOf("individualBets","savedIds") else if(mutated)setOf("savedId","mutation") else setOf("savedId")))
         val id=o.getString("requestId");check(UUID.fromString(id).toString()==id)
         val a=o.getJSONObject("action");check(if(batch)CherryEntryBatch.validAction(a) else CherryEntryDraft.validAction(a))
         val target=DirectEntryScope(a.getString("agentId").toLong(),a.getString("customerId").toLong(),
@@ -104,7 +108,19 @@ internal class CherryEntryJournal(context:Context) {
             (0 until inputs.length()).map{i->val d=inputs.getJSONObject(i)
                 DirectEntryDraft("cherry_ai_batch_${i+1}",d.getString("raw"),QuickFormat.valueOf(d.getString("format")),"cherry_ai")}
         }else listOf(DirectEntryDraft("cherry_ai_preview",a.getString("raw"),QuickFormat.valueOf(a.getString("format")),"cherry_ai"))
-        val bets=decodeRows(o.getJSONArray("bets"))
+        val m=if(mutated){
+            val obj=o.getJSONObject("mutation")
+            check(obj.keys().asSequence().toSet()==setOf("operation","entryId","beforeHash","beforeRaw","beforeFormat","beforeBets","beforeCommission","afterCommission"))
+            val op=obj.getString("operation");check(op in setOf("edit","delete"))
+            val eid=obj.getString("entryId").toLong();check(eid>0)
+            val hash=obj.getString("beforeHash");check(hash.matches(Regex("[a-f0-9]{64}")))
+            val beforeRaw=obj.getString("beforeRaw");check(beforeRaw.toByteArray(Charsets.UTF_8).size<=3200)
+            val before=decodeRows(obj.getJSONArray("beforeBets"))
+            val bc=obj.getString("beforeCommission").toLong();val ac=obj.getString("afterCommission").toLong()
+            check(bc>=0&&ac>=0&&(op!="delete"||ac==0L))
+            CherryMutationReview(op,eid,hash,beforeRaw,obj.getString("beforeFormat"),before,bc,ac)
+        }else null
+        val bets=if(m?.operation=="delete"){check(o.getJSONArray("bets").length()==0);emptyList()}else decodeRows(o.getJSONArray("bets"))
         val sum=bets.fold(0L){acc,b->Math.addExact(acc,b.amount)}
         check(sum==o.getString("total").toLong())
         val individual=if(batch){
@@ -117,11 +133,16 @@ internal class CherryEntryJournal(context:Context) {
         }else emptyList()
         val terms=DirectEntryReview(o.getString("agentName"),o.getString("customerName"),o.getString("rate").toLong(),
             o.getInt("commission"),bets,sum,individual)
+        if(m!=null){
+            check(terms.payoutRate>0&&terms.commissionRateBasisPoints in 0..10000&&
+                m.beforeBets.fold(0L){acc,b->Math.addExact(acc,b.amount)}>0)
+            check(m.operation!="delete"||(drafts.single().body=="delete"&&drafts.single().format==QuickFormat.MANUAL))
+        }
         val saved=if(batch){
             val ids=o.getJSONArray("savedIds");check(ids.length()==0||ids.length()==drafts.size)
             (0 until ids.length()).map{ids.getString(it).toLong()}
         }else if(o.isNull("savedId"))emptyList() else listOf(o.getString("savedId").toLong())
-        check(saved.all{it>0}&&saved.distinct().size==saved.size)
-        return CherryEntryAttempt(CherryEntryReview(id,target,drafts.first(),terms,drafts.drop(1)),saved.firstOrNull(),saved.drop(1))
+        check(saved.all{it>0}&&saved.distinct().size==saved.size&&(m==null||saved.isEmpty()||saved.single()==m.entryId))
+        return CherryEntryAttempt(CherryEntryReview(id,target,drafts.first(),terms,drafts.drop(1),m),saved.firstOrNull(),saved.drop(1))
     }
 }

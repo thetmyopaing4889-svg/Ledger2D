@@ -157,19 +157,19 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     val attempt=withContext(Dispatchers.IO){journal.begin(review)}
                     actionAttempt=attempt;pendingReview=null
                     val savedIds=attempt.savedIds.ifEmpty{nativeRead.confirmEntryReview(review).ids}
-                    check(savedIds.size==review.drafts.size&&savedIds.distinct().size==savedIds.size&&savedIds.all{it>0})
+                    check(savedIds.size==review.drafts.size&&savedIds.distinct().size==savedIds.size&&savedIds.all{it>0}&&(review.mutation==null||savedIds.single()==review.mutation.entryId))
                     actionAttempt=CherryEntryAttempt(review,savedIds.first(),savedIds.drop(1))
                     try{withContext(Dispatchers.IO){journal.saved(review,savedIds)}}
-                    catch(_:Exception){reviewError="စာရင်းသွင်းပြီးပါပြီ။ အတည်ပြုမှုမှတ်တမ်းကို ပြန်စစ်ရန် လိုနိုင်ပါသည်။"}
+                    catch(_:Exception){reviewError="လုပ်ဆောင်ချက် ပြီးပါပြီ။ အတည်ပြုမှုမှတ်တမ်းကို ပြန်စစ်ရန် လိုနိုင်ပါသည်။"}
                     reviewOpen=false
-                    actionDiagnostic("Owner confirmed; native receipt verified; saved")
+                    actionDiagnostic("Owner confirmed; native receipt verified; "+(review.mutation?.operation?:"saved"))
                 }catch(_:DirectEntryReviewChangedException){
                     try{
                         withContext(Dispatchers.IO){journal.clear(review)}
                         actionAttempt=null;pendingReview=null;reviewOpen=false
-                        status="အကြိုစစ်ဆေးထားတဲ့ အချက်အလက် ပြောင်းလဲသွားပါပြီ။ စာရင်းမသိမ်းခဲ့ပါ။ အသစ်ပြန်စစ်ပေးပါ။"
+                        status="အကြိုစစ်ဆေးထားတဲ့ အချက်အလက် ပြောင်းလဲသွားပါပြီ။ စာရင်း မပြောင်းလဲခဲ့ပါ။ အသစ်ပြန်စစ်ပေးပါ။"
                     }catch(_:Exception){reviewError="အချက်အလက် ပြောင်းလဲသွားပါပြီ။ မှတ်တမ်း ရှင်း၍မရသေးပါ။ ပြန်စစ်ပေးပါ။"}
-                    actionDiagnostic("Native revalidation rejected; no new entry")
+                    actionDiagnostic("Native revalidation rejected; no ledger change")
                 }catch(_:Exception){
                     // A journal write may have completed just before an error;
                     // re-open the durable attempt rather than creating a new token.
@@ -238,7 +238,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         job=scope.launch {
             try {
                 session.ask(key,history.toList(),q,preference,deep,nativeRead::directoryCount,{type,args->
-                    if(type in setOf(CherryEntryDraft.scope,CherryEntryBatch.scope)){
+                    if(type in setOf(CherryEntryDraft.scope,CherryEntryBatch.scope,CherryEntryMutation.scope)){
                         draftCalls++
                         val prepared=nativeRead.prepareEntryReview(args,type)
                         localReview=prepared.review
@@ -252,7 +252,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                             "status_ready"->negotiated=event.protocol?:0
                             "search"->status="လိုအပ်တဲ့ အချက်အလက်တွေ ရှာနေပါတယ်…"
                             "tool_discovery"->status="လိုအပ်တဲ့ လုပ်ဆောင်ချက်တွေ စစ်နေပါတယ်…"
-                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else if(event.nativeScope==CherryCompoundRead.scope)"အချက်အလက်တွေ ပေါင်းစပ်စစ်ဆေးနေပါတယ်…" else if(event.nativeScope in setOf(CherryEntryDraft.scope,CherryEntryBatch.scope))"စာရင်းမသွင်းခင် အကြိုစစ်ဆေးနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
+                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else if(event.nativeScope==CherryCompoundRead.scope)"အချက်အလက်တွေ ပေါင်းစပ်စစ်ဆေးနေပါတယ်…" else if(event.nativeScope in setOf(CherryEntryDraft.scope,CherryEntryBatch.scope,CherryEntryMutation.scope))"စာရင်း အကြိုစစ်ဆေးနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
                             "route"->status="Cherry စဉ်းစားနေပါတယ်…"
                             "text"->{answer+=event.text;status=""}
                         }
@@ -322,14 +322,14 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.fillMaxWidth().padding(vertical=6.dp)){
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         if(attempt.savedId!=null){
-                            Text("စာရင်းသွင်းပြီးပါပြီ",style=MaterialTheme.typography.titleMedium)
-                            Text("${attempt.review.terms.customerName} • ${attempt.review.terms.total} ကျပ် • ${attempt.savedIds.size} စာရင်း")
+                            Text(when(attempt.review.mutation?.operation){"edit"->"စာရင်းပြင်ပြီးပါပြီ";"delete"->"စာရင်းဖျက်ပြီးပါပြီ";else->"စာရင်းသွင်းပြီးပါပြီ"},style=MaterialTheme.typography.titleMedium)
+                            Text("${attempt.review.terms.customerName} • ${if(attempt.review.mutation?.operation=="delete")attempt.review.mutation.beforeBets.sumOf{it.amount} else attempt.review.terms.total} ကျပ် • ${attempt.savedIds.size} စာရင်း")
                             Text("စာရင်း #"+attempt.savedIds.joinToString(", #"))
                             Text("${attempt.review.target.date} · ${attempt.review.target.session.label}")
                             if(reviewError.isNotBlank())Text(reviewError)
                             TextButton({acknowledgeSaved()},enabled=!confirming){Text("ပြီးပါပြီ")}
                         }else{
-                            Text("ယခင်အတည်ပြုထားသော စာရင်းသွင်းမှုကို ပြန်စစ်ရန် လိုအပ်ပါသည်။")
+                            Text("ယခင်အတည်ပြုထားသော လုပ်ဆောင်ချက်ကို ပြန်စစ်ရန် လိုအပ်ပါသည်။")
                             TextButton({reviewOpen=true},enabled=!confirming){Text("ရလဒ် ပြန်စစ်မည်")}
                         }
                     }
@@ -372,7 +372,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     }
                 }
                 if(pendingReview!=null&&!busy&&actionAttempt==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Text("စာရင်းအကြိုစစ်ဆေးပြီးပါပြီ။ မသိမ်းရသေးပါ။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                    Text(if(pendingReview?.mutation==null)"စာရင်းအကြိုစစ်ဆေးပြီးပါပြီ။ မသိမ်းရသေးပါ။" else "စာရင်းအကြိုစစ်ဆေးပြီးပါပြီ။ မပြောင်းလဲရသေးပါ။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                     TextButton({reviewOpen=true}){Text("ကြည့်ရန်")}
                     TextButton({pendingReview=null;reviewOpen=false}){Text("ပယ်မည်")}
                 }

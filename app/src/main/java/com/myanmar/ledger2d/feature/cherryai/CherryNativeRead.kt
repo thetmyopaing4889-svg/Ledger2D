@@ -45,7 +45,7 @@ internal class CherryNativeRead(private val container: AppContainer) {
 
     /** One scoped device read; never refreshes, resolves conflicts or changes operational records. */
     suspend fun typedRead(scope:String,action:JSONObject):JSONObject {
-        require(when(scope){CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);else->validTypedAction(scope,action)})
+        require(when(scope){CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);CherryEntryMutation.scope->CherryEntryMutation.validAction(action);CherryEntryMutation.readScope->CherryEntryMutation.validRead(action);else->validTypedAction(scope,action)})
         fun unavailable()=JSONObject().put("scope",scope).put("status","unavailable")
         return try{
             withTimeout(5000){
@@ -53,6 +53,10 @@ internal class CherryNativeRead(private val container: AppContainer) {
                     CherryEntryDraft.read(container,action)
                 }else if(scope==CherryEntryBatch.scope)withContext(Dispatchers.IO){
                     CherryEntryBatch.prepare(container,action).response
+                }else if(scope==CherryEntryMutation.scope)withContext(Dispatchers.IO){
+                    CherryEntryMutation.prepare(container,action).response
+                }else if(scope==CherryEntryMutation.readScope)withContext(Dispatchers.IO){
+                    CherryEntryMutation.read(container,action)
                 }else if(scope=="working_context")withContext(Dispatchers.Main.immediate){
                     if(!container.workingContext.isInitialized)return@withContext unavailable()
                     val current=container.workingContext.current
@@ -95,9 +99,9 @@ internal class CherryNativeRead(private val container: AppContainer) {
 
     /** Both the review and gateway preview derive from the same native transaction. */
     suspend fun prepareEntryReview(action:JSONObject,scope:String=CherryEntryDraft.scope):CherryPreparedEntry {
-        require(when(scope){CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);else->false})
+        require(when(scope){CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);CherryEntryMutation.scope->CherryEntryMutation.validAction(action);else->false})
         fun unavailable()=CherryPreparedEntry(JSONObject().put("scope",scope).put("status","unavailable"))
-        return try{withTimeout(5000){withContext(Dispatchers.IO){if(scope==CherryEntryBatch.scope)CherryEntryBatch.prepare(container,action) else CherryEntryDraft.prepare(container,action)}}}
+        return try{withTimeout(5000){withContext(Dispatchers.IO){when(scope){CherryEntryBatch.scope->CherryEntryBatch.prepare(container,action);CherryEntryMutation.scope->CherryEntryMutation.prepare(container,action);else->CherryEntryDraft.prepare(container,action)}}}}
         catch(_:TimeoutCancellationException){unavailable()}
         catch(e:CancellationException){throw e}
         catch(_:Exception){unavailable()}
@@ -106,7 +110,8 @@ internal class CherryNativeRead(private val container: AppContainer) {
     /** Called only by the phone's explicit confirmation control, never by the tool dispatcher. */
     suspend fun confirmEntryReview(review:CherryEntryReview):DirectBatchReceipt=withContext(Dispatchers.IO){
         val writer=DirectEntryBatchWriter(container)
-        if(review.additionalDrafts.isEmpty())writer.confirmReviewed(review.requestId,review.target,review.draft,review.terms)
+        if(review.mutation!=null)CherryEntryMutation.confirm(container,review)
+        else if(review.additionalDrafts.isEmpty())writer.confirmReviewed(review.requestId,review.target,review.draft,review.terms)
         else writer.confirmReviewedBatch(review.requestId,review.target,review.drafts,review.terms)
     }
 

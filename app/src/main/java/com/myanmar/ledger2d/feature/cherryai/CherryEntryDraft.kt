@@ -18,6 +18,7 @@ import org.json.JSONObject
 internal data class CherryEntryReview(
     val requestId:String,val target:DirectEntryScope,val draft:DirectEntryDraft,val terms:DirectEntryReview,
     val additionalDrafts:List<DirectEntryDraft> = emptyList(),
+    val mutation:CherryMutationReview?=null,
 ){
     val drafts get()=listOf(draft)+additionalDrafts
 }
@@ -83,6 +84,6 @@ internal object CherryEntryDraft {
         }else null
         CherryPreparedEntry(response,review)
     }
-    fun state(result:JSONObject):String?=if(result.optString("scope") in setOf(scope,CherryEntryBatch.scope)&&result.optString("status")=="ok")
+    fun state(result:JSONObject):String?=if(result.optString("scope") in setOf(scope,CherryEntryBatch.scope,CherryEntryMutation.scope)&&result.optString("status")=="ok")
         result.optString("state").takeIf{it in setOf("ready","blocked","rejected")} else null
 }

@@ -674,3 +674,32 @@ test("v11 same-scope batch preview negotiated explicitly across both providers; 
   assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.find(m=>m.role==="tool").content),batchReady);
  }
 });
+
+test("v12 explicit negotiation, both providers resolve an existing entry and prepare local correction; v11 unchanged",async()=>{
+ const base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1";
+ const s={agentId:"1",customerId:"2",date:"2099-01-05",session:"MORNING"};
+ const a={...s,entryId:"4",operation:"edit",raw:"00 2000",format:"MANUAL"};
+ const entries={scope:"entry_candidates",status:"ok",...s,count:1,entries:[{entryId:"4",total:"1000",rowCount:1,rows:[{digit:"00",amount:"1000"}]}],nextAfterId:null};
+ const result={scope:"entry_mutation",status:"ok",...s,entryId:"4",operation:"edit",state:"ready",beforeTotal:"1000",afterTotal:"2000",issue:null};
+ const old=client([agentCall("mut","prepare_entry_mutation",a)]);
+ assert.equal((await(await old.status(secret,base)).json()).version,11);
+ assert.equal((await(await old.status(secret,base+"&entryMutation=1")).json()).version,12);
+ assert.equal((await events(await old.request({...v8,version:11}))).at(-1).type,"error");
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("find","read_entry_candidates",s),agentCall("mut","prepare_entry_mutation",a),stop]);
+  const b={...v8,version:12,preference};
+  const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"entry_candidates");
+  assert.ok(c.calls[0].p.messages[0].content.includes("no model tool can commit"));
+  assert.ok(c.calls[0].p.tools.some(t=>t.function.name==="prepare_entry_batch"));
+  assert.equal((await c.request(nextSegment({...b,version:11},first,entries))).status,400);
+  const second=(await events(await c.request(nextSegment(b,first,entries)))).at(-1);
+  assert.equal(second.scope,"entry_mutation");
+  assert.equal((await c.request(nextSegment(b,second,{...result,entryId:"5"}))).status,400);
+  const done=await events(await c.request(nextSegment(b,second,result)));
+  assert.equal(done.find(e=>e.type==="native_result").draftState,"ready");
+  assert.equal(done.at(-1).status,"complete");
+  assert.ok(!JSON.stringify(done).includes("2000"));
+  assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.filter(m=>m.role==="tool").at(-1).content),result);
+ }
+});
