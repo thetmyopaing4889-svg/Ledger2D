@@ -19,27 +19,21 @@ internal object CherryHistoryRead {
         val unavailable=JSONObject().put("scope","history").put("status","unavailable")
         return try{
             val id=action.opt("chatId") as? String
-            val hits=when {
-                id==active->emptyList()
-                action.has("index")->listOfNotNull(archive.readSource(id!!,action.getInt("index")))
-                else->archive.search(action.getString("query"),maxHits,exclude=active,onlyChat=id,preferQuestions=maxHits==6)
+            val query = action.getString("query")
+            val index = if (action.has("index")) action.getInt("index") else null
+            val hits = archive.olderEvidence(active, query, id, index, maxHits) ?: return unavailable
+            // An index is an explicit source lookup, independent of the optional search string.
+            packBatch(hits, maxBytes) { hit, snippet ->
+                index != null || archive.retainsMatch(hit.text, snippet, query)
             }
-            if(maxHits==6)return packBatch(hits,maxBytes)
-            val result=JSONObject().put("scope","history").put("status","ok")
-            val items=JSONArray()
-            for(h in hits){
-                val item=JSONObject().put("chatId",h.chatId).put("index",h.index).put("role",h.role).put("text",h.text)
-                val candidate=JSONArray(items.toString()).put(item)
-                if(result.put("hits",candidate).toString().toByteArray().size<=maxBytes)items.put(item)
-            }
-            // Matching sources that do not fit are unavailable, not a claim no matching history exists.
-            if(hits.isNotEmpty()&&items.length()==0)unavailable else result.put("hits",items)
         }catch(_:Exception){unavailable}
     }
 
     /** Share a single byte allowance across sources. No archive mutation, extra inference or full chat upload.
      * Reduce source count if even identity plus a useful snippet cannot fit. */
-    private fun packBatch(hits:List<CherryHistoryHit>,maxBytes:Int):JSONObject {
+    private fun packBatch(
+        hits: List<CherryHistoryHit>, maxBytes: Int, useful: (CherryHistoryHit, String) -> Boolean
+    ): JSONObject {
         fun envelope(items:JSONArray)=JSONObject().put("scope","history").put("status","ok").put("hits",items)
         if(hits.isEmpty())return envelope(JSONArray())
         for(count in hits.size downTo 1){
@@ -59,7 +53,7 @@ internal object CherryHistoryRead {
                     if(item(part).toString().toByteArray().size+1<=allowance)low=mid else high=mid-1
                 }
                 val snippet=h.text.substring(0,h.text.offsetByCodePoints(0,low)).trimEnd()
-                if(snippet.isBlank()||low<minOf(codePoints,12)){accepted=false;break}
+                if(snippet.isBlank()||low<minOf(codePoints,12)||!useful(h,snippet)){accepted=false;break}
                 items.put(item(snippet))
             }
             if(accepted&&envelope(items).toString().toByteArray().size<=maxBytes)return envelope(items)

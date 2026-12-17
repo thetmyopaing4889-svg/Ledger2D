@@ -104,6 +104,17 @@ internal class CherryAccess(context: Context) {
 }
 
 internal object CherryConversation {
+    /** Keep the wire payload and local budget on the same enabled, owner-edited set. */
+    fun continuity(state: CherryChatState): JSONObject {
+        val notes = JSONArray()
+        state.enabledNotes.forEach {
+            notes.put(JSONObject().put("id", it.id).put("text", it.text).put("updated", it.updated))
+        }
+        return JSONObject().put("active", state.active.id)
+            .put("previous", state.active.previous ?: JSONObject.NULL)
+            .put("memory", notes).put("limit", state.budget)
+    }
+
     fun request(messages: List<CherryMessage>, question: String, id: String, preference: String, deep: Boolean, strict: Boolean = false): JSONObject {
         require(question.isNotBlank() && question.toByteArray().size <= 8000)
         require(preference in listOf("auto", "gemma", "groq"))
@@ -211,14 +222,11 @@ internal class CherryAiClient {
         catch(e:java.net.SocketException){throw CherryFailure("status_transport_error")}
         onEvent(CherryEvent("status_ready",protocol=version))
         val payload = CherryConversation.request(messages, question, id, preference, deep, strict=true).put("version",version)
-        val memory=if(chatState.memoryEnabled)chatState.memories else emptyList()
+        val memory=chatState.enabledNotes
         val used=CherryContextBudget.estimateHistory(messages)+CherryContextBudget.estimateMemory(memory)
         val available=((chatState.budget-used-8)*2).coerceIn(0,1800)
         if(version>=3){
-            val notes=JSONArray()
-            memory.forEach{notes.put(JSONObject().put("id",it.id).put("text",it.text).put("updated",it.updated))}
-            payload.put("continuity",JSONObject().put("active",chatState.active.id)
-                .put("previous",chatState.active.previous?:JSONObject.NULL).put("memory",notes).put("limit",chatState.budget))
+            payload.put("continuity", CherryConversation.continuity(chatState))
         }
         onEvent(CherryEvent("context",protocol=version,nativeStatus=if(version>=3)"history_enabled" else "history_not_supported",historyBytes=if(version>=3)available else null))
         var continuationCount = 0

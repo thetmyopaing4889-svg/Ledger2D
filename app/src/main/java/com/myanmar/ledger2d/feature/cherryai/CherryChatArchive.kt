@@ -14,7 +14,9 @@ internal data class CherryArchivedChat(val id:String, val created:Long, val upda
 }
 internal data class CherryMemory(val id:String,val text:String,val updated:Long)
 internal data class CherryChatState(val active:CherryArchivedChat,val memories:List<CherryMemory>,
-    val memoryEnabled:Boolean,val budget:Int)
+    val memoryEnabled:Boolean,val budget:Int) {
+    val enabledNotes get() = if (memoryEnabled) memories else emptyList()
+}
 internal data class CherryHistoryHit(val chatId:String,val index:Int,val role:String,val text:String)
 internal val chatIdPattern = Regex("[a-f0-9-]{36}")
 
@@ -180,6 +182,23 @@ internal class CherryChatArchive(private val root:File) {
         val s=load();require(id!=s.active.id)
         val f=file(id);check(exists(f));f.delete();check(!exists(f))
     }
+    /** Read only from the chat snapshot that requested the tool. A missing source is different
+     * from a successful search without a match. Hold the same lock as newChat and deleteChat. */
+    @Synchronized fun olderEvidence(
+        active: String, query: String, chatId: String?, index: Int?, limit: Int
+    ): List<CherryHistoryHit>? {
+        if (readState().active.id != active) return null
+        if (chatId == active) return emptyList()
+        if (chatId != null && !exists(file(chatId))) return null
+        if (index != null) {
+            val source = readSource(chatId ?: return null, index) ?: return null
+            return listOf(source)
+        }
+        val hits = search(query, limit, exclude = active, onlyChat = chatId, preferQuestions = limit == 6)
+        // For a two-message recap keep the most recent pair, with the question first if space is tight.
+        return if (limit == 2 && query.isBlank()) hits.sortedBy { it.index } else hits
+    }
+
     @Synchronized fun search(query:String,limit:Int=2,exclude:String?=null, onlyChat:String?=null,preferQuestions:Boolean=false):List<CherryHistoryHit> {
         require((query.isNotBlank()||onlyChat!=null)&&query.toByteArray().size<=720&&limit in 1..20)
         val q=normalize(query)
@@ -193,13 +212,19 @@ internal class CherryChatArchive(private val root:File) {
                 CherryHistoryHit(onlyChat,i,m.role,excerpt(m.content,""))
             }
         }
-        return chats().filter{it.id!=exclude&&(onlyChat==null||it.id==onlyChat)}.flatMap { chat->
+        val candidates = when {
+            onlyChat == null -> chats().filter { it.id != exclude }
+            onlyChat == exclude || !exists(file(onlyChat)) -> emptyList()
+            else -> listOf(readChat(onlyChat))
+        }
+        return candidates.flatMap { chat->
             chat.messages.mapIndexedNotNull { i,m->
                 val n=normalize(m.content)
                 val score=(if(n.contains(q))100 else 0)+terms.count { n.contains(it) }*10
                 if(score==0)null else Triple(score,chat.updated,CherryHistoryHit(chat.id,i,m.role,excerpt(m.content,query)))
             }
-        }.sortedWith(compareByDescending<Triple<Int,Long,CherryHistoryHit>>{it.first}.thenByDescending{it.second})
+        }.sortedWith(compareByDescending<Triple<Int,Long,CherryHistoryHit>>{it.first}.thenByDescending{it.second}
+            .thenByDescending { it.third.index })
             .take(limit).map{it.third}
     }
     @Synchronized fun readSource(id:String,index:Int):CherryHistoryHit? {
@@ -208,6 +233,15 @@ internal class CherryChatArchive(private val root:File) {
         val m=readChat(id).messages.getOrNull(index)?:return null
         return CherryHistoryHit(id,index,m.role,excerpt(m.content,""))
     }
+    /** A truncated search result must still contain the matched phrase or term. */
+    fun retainsMatch(original: String, snippet: String, query: String): Boolean {
+        val q = normalize(query)
+        if (q.isBlank()) return true
+        val shown = normalize(snippet)
+        if (normalize(original).contains(q)) return shown.contains(q)
+        return q.split(' ').any { it.length >= 2 && shown.contains(it) }
+    }
+
     private fun normalize(s:String)=java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFKC)
         .lowercase(Locale.ROOT).replace(Regex("\\s+")," ").trim()
     private fun excerpt(s:String,q:String):String {

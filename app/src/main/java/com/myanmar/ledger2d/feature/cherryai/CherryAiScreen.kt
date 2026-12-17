@@ -262,7 +262,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         val state=archiveState?:return
         if(busy||archiveWorking||archiveError||confirming||actionAttempt!=null||profileAttempt!=null||q.isBlank())return
         pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;reviewError=""
-        val memories=if(state.memoryEnabled)state.memories else emptyList()
+        val memories=state.enabledNotes
         val assessment=CherryContextBudget.assess(history,q,memories,state.budget)
         val trace=CherryDiagnostic(diagnosticNow(),preference,deep,assessment.estimated,assessment.limit,
             CherryDiagnostic.ContextInfo(history.size,CherryContextBudget.estimateHistory(history),
@@ -442,7 +442,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }
                 val state=archiveState
                 if(state!=null&&!archiveError){
-                    val a=CherryContextBudget.assess(history,prompt.ifBlank{"?"},if(state.memoryEnabled)state.memories else emptyList(),state.budget)
+                    val a=CherryContextBudget.assess(history,prompt.ifBlank{"?"},state.enabledNotes,state.budget)
                     if(a.warning||a.transportLimit)Row(verticalAlignment=Alignment.CenterVertically){
                         Text(if(a.blocked)"စကားဝိုင်းအသစ် စဖို့ လိုပါပြီ။" else "စကားဝိုင်းအရှည် သတ်မှတ်ချက် နီးလာပါပြီ။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                         TextButton({newChatDialog=true},enabled=!busy&&!archiveWorking&&!confirming&&actionAttempt==null&&profileAttempt==null){Text("အသစ်")}

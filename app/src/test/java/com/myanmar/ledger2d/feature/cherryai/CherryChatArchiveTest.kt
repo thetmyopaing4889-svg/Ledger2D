@@ -179,4 +179,113 @@ class CherryChatArchiveTest {
         assertEquals("broken", file.readText())
         assertEquals(state, archive.load())
     }
+
+    @Test fun memoryPayloadFollowsCorrectionsToggleAndRemovalAcrossRestart() {
+        val root = folder.newFolder()
+        val a = CherryChatArchive(root)
+        val old = a.load().active.id
+        a.append(old, "old transcript", "assistant guess")
+        val note = a.saveMemory(null, "old choice").memories.single()
+        a.saveMemory(note.id, "ပြင်ထားတဲ့အကြိုက်")
+        val fresh = a.newChat().active.id
+        fun payload() = CherryConversation.continuity(CherryChatArchive(root).load())
+        val updated = payload()
+        assertEquals(fresh, updated.getString("active"))
+        assertEquals(old, updated.getString("previous"))
+        assertEquals("ပြင်ထားတဲ့အကြိုက်", updated.getJSONArray("memory").getJSONObject(0).getString("text"))
+        assertFalse(updated.toString().contains("old choice"))
+        assertFalse(updated.toString().contains("assistant guess"))
+        a.configure(5000, false)
+        assertEquals(0, payload().getJSONArray("memory").length())
+        assertEquals(0, CherryContextBudget.estimateMemory(a.load().enabledNotes))
+        a.configure(5000, true)
+        assertEquals(note.id, payload().getJSONArray("memory").getJSONObject(0).getString("id"))
+        a.removeMemory(note.id)
+        assertEquals(0, payload().getJSONArray("memory").length())
+        assertEquals("old transcript", a.readSource(old, 0)?.text)
+    }
+
+    @Test fun unavailableSourceIsDifferentFromNoMatchesOnBothProtocols() {
+        val a = CherryChatArchive(folder.newFolder())
+        val old = a.load().active.id
+        a.append(old, "original", "reply")
+        val fresh = a.newChat().active.id
+        val search = JSONObject().put("query", "absent").put("chatId", old)
+        val missing = JSONObject().put("query", "").put("chatId", old).put("index", 4)
+        for (limit in listOf(2, 6)) {
+            val empty = CherryHistoryRead.read(a, fresh, search, 1800, limit)
+            assertEquals("ok", empty.getString("status"))
+            assertEquals(0, empty.getJSONArray("hits").length())
+            assertEquals("unavailable", CherryHistoryRead.read(a, fresh, missing, 1800, limit).getString("status"))
+        }
+        a.deleteChat(old)
+        for (limit in listOf(2, 6)) {
+            val deleted = CherryHistoryRead.read(a, fresh, search, 1800, limit)
+            assertEquals("unavailable", deleted.getString("status"))
+            assertFalse(deleted.has("hits"))
+        }
+    }
+
+    @Test fun staleRequestCannotReadTheNewActiveChat() {
+        val a = CherryChatArchive(folder.newFolder())
+        val first = a.load().active.id
+        a.append(first, "old chat", "old answer")
+        val next = a.newChat().active.id
+        a.append(next, "active private question", "active private answer")
+        val action = JSONObject().put("query", "private")
+        val result = CherryHistoryRead.read(a, first, action, 1800, 6)
+        assertEquals("unavailable", result.getString("status"))
+        assertFalse(result.toString().contains("private"))
+    }
+
+    @Test fun scopedSearchSurvivesAnUnrelatedUnreadableArchive() {
+        val root = folder.newFolder()
+        val a = CherryChatArchive(root)
+        val broken = a.load().active.id
+        a.append(broken, "same", "old")
+        val wanted = a.newChat().active.id
+        a.append(wanted, "same", "new")
+        val current = a.newChat().active.id
+        root.resolve("chat-$broken.json").writeText("bad json")
+        val action = JSONObject().put("query", "same").put("chatId", wanted)
+        val hit = CherryHistoryRead.read(a, current, action, 1800, 6).getJSONArray("hits").getJSONObject(0)
+        assertEquals(wanted, hit.getString("chatId"))
+        action.put("chatId", broken)
+        assertEquals("unavailable", CherryHistoryRead.read(a, current, action, 1800, 6).getString("status"))
+        assertEquals("bad json", root.resolve("chat-$broken.json").readText())
+    }
+
+    @Test fun tightBurmeseSearchKeepsTheMatchAndLatestCorrectionOrReportsUnavailable() {
+        val root = folder.newFolder()
+        val a = CherryChatArchive(root)
+        val old = a.load().active.id
+        val query = "အကြိုက်ဆုံးအရောင်"
+        repeat(6) { i -> a.append(old, "က".repeat(400) + query + " $i " + "ခ".repeat(300), "reply") }
+        val current = a.newChat().active.id
+        val action = JSONObject().put("query", query).put("chatId", old)
+        for (limit in listOf(2, 6)) {
+            val result = CherryHistoryRead.read(CherryChatArchive(root), current, action, 360, limit)
+            assertTrue(result.toString().toByteArray().size <= 360)
+            val hits = result.getJSONArray("hits")
+            assertEquals(10, hits.getJSONObject(0).getInt("index"))
+            assertTrue(hits.getJSONObject(0).getString("text").contains("$query 5"))
+            for (i in 0 until hits.length()) assertTrue(hits.getJSONObject(i).getString("text").contains(query))
+            val small = CherryHistoryRead.read(a, current, action, 160, limit)
+            assertEquals("unavailable", small.getString("status"))
+        }
+        assertEquals(12, a.chats().single().messages.size)
+    }
+
+    @Test fun legacyRecapPreservesQuestionWhenTheLongReplyCannotFit() {
+        val a = CherryChatArchive(folder.newFolder())
+        val old = a.load().active.id
+        a.append(old, "မေးခွန်း ".repeat(100), "အဖြေ ".repeat(100))
+        val active = a.newChat().active.id
+        val action = JSONObject().put("query", "").put("chatId", old)
+        val result = CherryHistoryRead.read(a, active, action, 260, 2)
+        assertTrue(result.toString().toByteArray().size <= 260)
+        val hit = result.getJSONArray("hits").getJSONObject(0)
+        assertEquals("user", hit.getString("role"))
+        assertTrue(hit.getString("text").startsWith("မေးခွန်း"))
+    }
 }
