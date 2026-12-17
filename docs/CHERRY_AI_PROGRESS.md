@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify the v15 customer statement implementation in step 08. Check the full Android, Gateway, B0 and Hybrid runs, then append a receipt. Smart Import remains deferred.
+**Next step** — Check the [Preview 26 Android job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) and append the APK and regression evidence. Resolve failures before extending other read tools. Smart Import remains deferred.
 
 **Latest verified candidate** — [Preview 25](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399) at `5f52fb83653527b5190e369c44da1065e42e479d`. Offline only. Preserve existing installations.
 
@@ -81,3 +81,24 @@ Reviewed feature candidate `5f52fb83653527b5190e369c44da1065e42e479d`. Reproduce
 - Implemented an inclusive **1–31 day** limit per read as an engineering choice. Optional MORNING or EVENING, omitted for both. The phone and Gateway require separate unique identity matches in this request. Current parent is insufficient. Missing or unreadable identities return unavailable. No entries, pending outcomes and confirmed zero remain distinct. Customer win/loss covers completed draws only.
 - [Gateway contract](../experiments/cherry-cloud-gateway/lite/customer-statement.mjs), agent-loop.mjs, chat.mjs, CherryAiClient, CherryNativeRead, CherryAiScreen and CherryDiagnostic handle explicit negotiation, typed arguments, result verification, exact integer strings, diagnostic counts and Burmese clarification. The tool catalogue now has 15 entries when fully enabled. Earlier protocols retain their prior tools. No deployment.
 - Offline checks added in CherryNativeReadTest.kt, customer-statement.test.mjs and chat.test.mjs for transfers, duplicate names, dates, session filters, pending/empty/zero, historical rates, identity and result mismatches, both simulated providers and prior versions. Local Gateway tests passed 385/385. Android and remote CI pending. Real-model and phone checks belong to consolidated acceptance.
+
+## 2026-12-17 · 09 · Customer statement contract checks
+
+- [92bfb5d](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/92bfb5dae1d4423d8bae3df205f646c9ebc5fa74) passed [Gateway 385/385](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087/job/154415480153) with Worker dry-run, [B0 306/306 and probe 32/32](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989160), and [Hybrid 425/425](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084990525). Preview 26 Android still pending at this point.
+- Independently checked the local Gateway validator against all five aggregate shapes below, removed each required result field in turn, attempted eight disallowed extra fields per shape and checked 45 inclusive end-date offsets from −2 through +42 days. All checks passed. These are additional local checks outside the CI totals.
+- Reproduce the registry check in step 04 with a seventh true flag. The v15 catalogue adds `read_customer_statement` with native read access. v14 stays at 14 tools. No new deployment or write authority.
+
+### Consolidated acceptance case to run later
+
+Use only synthetic records. Mirror [CherryNativeReadTest.recordedAgentPeriodUsesSavedRatesAndKeepsPendingOutOfCustomerWinLoss](../app/src/test/java/com/myanmar/ledger2d/feature/cherryai/CherryNativeReadTest.kt) and ask each provider for the same period. Verify that the requested historical agent is resolved separately even after the customer moves.
+
+| Scope under the old agent, December 2026 | Total stake | Completed stake | Payout | Customer win/loss | Pending draws |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dec 1–31, both sessions | 750 | 350 | 12,250 | +11,900 | 1 |
+| Morning only | 350 | 350 | 12,250 | +11,900 | 0 |
+| Evening only | 400 | 0 | Unknown | Unknown | 1 |
+| Dec 31 morning | 200 | 200 | 0 | −200 | 0 |
+| Dec 2, no entries | 0 | 0 | No entries | No entries | 0 |
+
+- Burmese follow-up sequence for the same test customer and agent. “ဒီဇင်ဘာ ၁ ရက်ကနေ ၃၁ ရက်အထိ စာရင်းရှင်းတမ်း ပြပေးပါ။” Then “ညနေပွဲချည်းဆိုရင်ကော။” Then “၃၁ ရက်နေ့ မနက်ပွဲတစ်ပွဲပဲ ကြည့်ပေးပါ။” Check the correct year, identity and retained dates. Both IDs must be read again in each request.
+- Expect no inclusion of the other agent’s 5,000 stake. No pending stake is treated as lost. No raw bet lines, commission, payment or export. Ask for clarification when names are ambiguous. Verify an unavailable response is never described as zero. Do not infer successful live answers from these expectations.
