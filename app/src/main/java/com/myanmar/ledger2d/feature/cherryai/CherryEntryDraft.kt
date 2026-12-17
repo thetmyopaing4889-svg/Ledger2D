@@ -17,7 +17,10 @@ import org.json.JSONObject
 /** Local-only immutable review. The request ID is random and never crosses the gateway. */
 internal data class CherryEntryReview(
     val requestId:String,val target:DirectEntryScope,val draft:DirectEntryDraft,val terms:DirectEntryReview,
-)
+    val additionalDrafts:List<DirectEntryDraft> = emptyList(),
+){
+    val drafts get()=listOf(draft)+additionalDrafts
+}
 internal data class CherryPreparedEntry(val response:JSONObject,val review:CherryEntryReview?=null)
 
 /** The gateway receives only the v9 preview; the phone alone retains the review. */
@@ -80,6 +83,6 @@ internal object CherryEntryDraft {
         }else null
         CherryPreparedEntry(response,review)
     }
-    fun state(result:JSONObject):String?=if(result.optString("scope")==scope&&result.optString("status")=="ok")
+    fun state(result:JSONObject):String?=if(result.optString("scope") in setOf(scope,CherryEntryBatch.scope)&&result.optString("status")=="ok")
         result.optString("state").takeIf{it in setOf("ready","blocked","rejected")} else null
 }

@@ -647,3 +647,30 @@ test("v10 advertises only local owner confirmation, not a provider write tool, a
  const old=client([stop]);await events(await old.request({...v8,version:9}));
  assert.ok(!old.calls[0].p.messages[0].content.includes("no model tool can commit"));
 });
+
+const batchAction={agentId:"1",customerId:"2",date:"2099-01-05",session:"MORNING",drafts:[{format:"MANUAL",raw:"00 1000"},{format:"MANUAL",raw:"00 2000"}]};
+const batchReady={scope:"entry_batch",status:"ok",agentId:"1",customerId:"2",date:"2099-01-05",session:"MORNING",state:"ready",rows:[{digit:"00",amount:"3000",isClosed:false,exceedsLimit:false}],total:"3000",issue:null,draftTotals:["1000","2000"]};
+test("v11 same-scope batch preview negotiated explicitly across both providers; no write tool",async()=>{
+ const base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1";
+ const old=client([agentCall("batch","prepare_entry_batch",batchAction)]);
+ assert.equal((await(await old.status(secret,base)).json()).version,10);
+ assert.equal((await(await old.status(secret,base+"&entryBatch=1")).json()).version,11);
+ assert.equal((await events(await old.request({...v8,version:10}))).at(-1).type,"error");
+ assert.ok(!old.calls[0].p.tools.some(t=>t.function.name==="prepare_entry_batch"));
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("batch","prepare_entry_batch",batchAction),stop]);
+  const b={...v8,version:11,preference};
+  const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"entry_batch");assert.deepEqual(first.action,batchAction);
+  assert.ok(c.calls[0].p.tools.some(t=>t.function.name==="prepare_entry_batch"));
+  assert.ok(!c.calls[0].p.tools.some(t=>/save|commit|confirm|delete|write/.test(t.function.name)&&t.function.name!=="read_saved_draw"));
+  assert.equal((await c.request(nextSegment({...b,version:10},first,batchReady))).status,400);
+  assert.equal((await c.request(nextSegment(b,first,{...batchReady,draftTotals:["1000","1000"]}))).status,400);
+  assert.equal(c.calls.length,1);
+  const done=await events(await c.request(nextSegment(b,first,batchReady)));
+  assert.equal(done.find(e=>e.type==="native_result").draftState,"ready");
+  assert.equal(done.at(-1).status,"complete");
+  assert.ok(!JSON.stringify(done).includes(batchAction.drafts[0].raw));
+  assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.find(m=>m.role==="tool").content),batchReady);
+ }
+});

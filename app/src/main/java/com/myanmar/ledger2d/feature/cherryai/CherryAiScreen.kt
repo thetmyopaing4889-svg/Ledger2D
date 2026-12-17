@@ -156,9 +156,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 try{
                     val attempt=withContext(Dispatchers.IO){journal.begin(review)}
                     actionAttempt=attempt;pendingReview=null
-                    val savedId=attempt.savedId?:nativeRead.confirmEntryReview(review).ids.single()
-                    actionAttempt=CherryEntryAttempt(review,savedId)
-                    try{withContext(Dispatchers.IO){journal.saved(review,savedId)}}
+                    val savedIds=attempt.savedIds.ifEmpty{nativeRead.confirmEntryReview(review).ids}
+                    check(savedIds.size==review.drafts.size&&savedIds.distinct().size==savedIds.size&&savedIds.all{it>0})
+                    actionAttempt=CherryEntryAttempt(review,savedIds.first(),savedIds.drop(1))
+                    try{withContext(Dispatchers.IO){journal.saved(review,savedIds)}}
                     catch(_:Exception){reviewError="စာရင်းသွင်းပြီးပါပြီ။ အတည်ပြုမှုမှတ်တမ်းကို ပြန်စစ်ရန် လိုနိုင်ပါသည်။"}
                     reviewOpen=false
                     actionDiagnostic("Owner confirmed; native receipt verified; saved")
@@ -237,9 +238,9 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         job=scope.launch {
             try {
                 session.ask(key,history.toList(),q,preference,deep,nativeRead::directoryCount,{type,args->
-                    if(type==CherryEntryDraft.scope){
+                    if(type in setOf(CherryEntryDraft.scope,CherryEntryBatch.scope)){
                         draftCalls++
-                        val prepared=nativeRead.prepareEntryReview(args)
+                        val prepared=nativeRead.prepareEntryReview(args,type)
                         localReview=prepared.review
                         prepared.response
                     }else nativeRead.typedRead(type,args)
@@ -251,7 +252,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                             "status_ready"->negotiated=event.protocol?:0
                             "search"->status="လိုအပ်တဲ့ အချက်အလက်တွေ ရှာနေပါတယ်…"
                             "tool_discovery"->status="လိုအပ်တဲ့ လုပ်ဆောင်ချက်တွေ စစ်နေပါတယ်…"
-                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else if(event.nativeScope==CherryCompoundRead.scope)"အချက်အလက်တွေ ပေါင်းစပ်စစ်ဆေးနေပါတယ်…" else if(event.nativeScope==CherryEntryDraft.scope)"စာရင်းမသွင်းခင် အကြိုစစ်ဆေးနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
+                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else if(event.nativeScope==CherryCompoundRead.scope)"အချက်အလက်တွေ ပေါင်းစပ်စစ်ဆေးနေပါတယ်…" else if(event.nativeScope in setOf(CherryEntryDraft.scope,CherryEntryBatch.scope))"စာရင်းမသွင်းခင် အကြိုစစ်ဆေးနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
                             "route"->status="Cherry စဉ်းစားနေပါတယ်…"
                             "text"->{answer+=event.text;status=""}
                         }
@@ -276,7 +277,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 // ask() has verified the native-result receipt and terminal answer.
                 // A partial/canceled/failed or multi-draft turn cannot expose Save.
                 if(negotiated>=10&&draftCalls==1&&!journalError)pendingReview=localReview
-                else if(negotiated>=10&&draftCalls>1)status="စာရင်းအကြိုစစ်ဆေးချက် တစ်ခုထက်ပိုနေပါတယ်။ သိမ်းလိုတဲ့ စာရင်းကို တစ်ခုချင်းစီ ပြန်မေးပေးပါ။"
+                else if(negotiated>=10&&draftCalls>1)status="စာရင်းအကြိုစစ်ဆေးချက် တစ်ခုထက်ပိုနေပါတယ်။ ဒိုင်၊ ထိုးသား၊ ရက်နှင့် အချိန်တူသော စာရင်းများကို တစ်စုတည်း ပြန်မေးပေးပါ။"
             }catch(e:CancellationException){
                 terminal="canceled";diagnosticError="client_canceled"
                 status="ရပ်ထားပါတယ်။ ထပ်မေးနိုင်ပါတယ်။";prompt=q
@@ -322,7 +323,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         if(attempt.savedId!=null){
                             Text("စာရင်းသွင်းပြီးပါပြီ",style=MaterialTheme.typography.titleMedium)
-                            Text("${attempt.review.terms.customerName} • ${attempt.review.terms.total} ကျပ် • #${attempt.savedId}")
+                            Text("${attempt.review.terms.customerName} • ${attempt.review.terms.total} ကျပ် • ${attempt.savedIds.size} စာရင်း")
+                            Text("စာရင်း #"+attempt.savedIds.joinToString(", #"))
                             Text("${attempt.review.target.date} · ${attempt.review.target.session.label}")
                             if(reviewError.isNotBlank())Text(reviewError)
                             TextButton({acknowledgeSaved()},enabled=!confirming){Text("ပြီးပါပြီ")}

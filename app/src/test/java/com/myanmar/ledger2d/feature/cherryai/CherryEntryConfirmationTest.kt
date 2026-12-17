@@ -14,6 +14,7 @@ import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,5 +85,47 @@ class CherryEntryConfirmationTest {
             assertNull(reader.prepareEntryReview(action()).review)
             assertTrue(container.bets.observeAgentEntries(a,day,session).first().isEmpty())
         }finally{db.close()}
+    }
+
+    @Test fun sameScopeBatchBindsIndividualAmountsAndRecoversAllReceipts()=runBlocking{
+        val context=RuntimeEnvironment.getApplication()
+        val db=Room.inMemoryDatabaseBuilder(context,LedgerDatabase::class.java).allowMainThreadQueries().build()
+        val journal=CherryEntryJournal(context)
+        val file=File(context.noBackupFilesDir,"cherry-ai-entry-attempt.json")
+        try{
+            val container=AppContainer(db);val reader=CherryNativeRead(container)
+            val a=db.agentDao().upsert(AgentEntity(name="A",rate=80,createdAt=1,updatedAt=1))
+            val c=db.customerDao().upsert(CustomerEntity(agentId=a,name="C",createdAt=1,updatedAt=1))
+            val day=LocalDate.of(2099,1,5);val session=DrawSession.MORNING
+            fun action(second:String="00 2000")=JSONObject().put("agentId",a.toString()).put("customerId",c.toString())
+                .put("date",day.toString()).put("session",session.name).put("drafts",JSONArray().also{
+                    it.put(JSONObject().put("format","MANUAL").put("raw","00 1000"))
+                    it.put(JSONObject().put("format","MANUAL").put("raw",second))
+                })
+            assertTrue(CherryEntryBatch.validAction(action()))
+            val preview=reader.prepareEntryReview(action(),CherryEntryBatch.scope)
+            assertEquals("ready",preview.response.getString("state"))
+            assertEquals("3000",preview.response.getString("total"))
+            assertEquals(listOf("1000","2000"),(0..1).map{preview.response.getJSONArray("draftTotals").getString(it)})
+            val review=checkNotNull(preview.review)
+            assertEquals(2,review.drafts.size)
+            assertEquals(listOf(1000L,2000L),review.terms.individualBets.map{it.single().amount})
+            assertNull(reader.prepareEntryReview(action("not a valid entry"),CherryEntryBatch.scope).review)
+            assertTrue(runCatching{reader.confirmEntryReview(review.copy(terms=review.terms.copy(individualBets=review.terms.individualBets.reversed())))}.exceptionOrNull() is DirectEntryReviewChangedException)
+            assertTrue(container.bets.observeAgentEntries(a,day,session).first().isEmpty())
+            journal.begin(review)
+            assertEquals(review,CherryEntryJournal(context).load()?.review)
+            val saved=reader.confirmEntryReview(review)
+            assertEquals(2,saved.ids.distinct().size)
+            val resumed=checkNotNull(CherryEntryJournal(context).load())
+            assertTrue(resumed.savedIds.isEmpty())
+            db.closedDayDao().upsert(ClosedDayEntity(date=day,createdAt=1,updatedAt=1))
+            assertEquals(saved,reader.confirmEntryReview(resumed.review))
+            assertNull(reader.prepareEntryReview(action(),CherryEntryBatch.scope).review)
+            assertEquals(2,container.bets.observeAgentEntries(a,day,session).first().size)
+            journal.saved(review,saved.ids)
+            assertEquals(saved.ids,CherryEntryJournal(context).load()?.savedIds)
+            journal.clear(review);assertNull(journal.load())
+        }finally{file.delete();File(file.path+".bak").delete();File(file.path+".new").delete();db.close()}
     }
 }

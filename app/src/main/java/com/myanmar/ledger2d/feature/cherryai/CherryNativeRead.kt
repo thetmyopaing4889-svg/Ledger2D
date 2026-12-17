@@ -45,12 +45,14 @@ internal class CherryNativeRead(private val container: AppContainer) {
 
     /** One scoped device read; never refreshes, resolves conflicts or changes operational records. */
     suspend fun typedRead(scope:String,action:JSONObject):JSONObject {
-        require(if(scope==CherryEntryDraft.scope)CherryEntryDraft.validAction(action) else validTypedAction(scope,action))
+        require(when(scope){CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);else->validTypedAction(scope,action)})
         fun unavailable()=JSONObject().put("scope",scope).put("status","unavailable")
         return try{
             withTimeout(5000){
                 if(scope==CherryEntryDraft.scope)withContext(Dispatchers.IO){
                     CherryEntryDraft.read(container,action)
+                }else if(scope==CherryEntryBatch.scope)withContext(Dispatchers.IO){
+                    CherryEntryBatch.prepare(container,action).response
                 }else if(scope=="working_context")withContext(Dispatchers.Main.immediate){
                     if(!container.workingContext.isInitialized)return@withContext unavailable()
                     val current=container.workingContext.current
@@ -92,10 +94,10 @@ internal class CherryNativeRead(private val container: AppContainer) {
     }
 
     /** Both the review and gateway preview derive from the same native transaction. */
-    suspend fun prepareEntryReview(action:JSONObject):CherryPreparedEntry {
-        require(CherryEntryDraft.validAction(action))
-        fun unavailable()=CherryPreparedEntry(JSONObject().put("scope",CherryEntryDraft.scope).put("status","unavailable"))
-        return try{withTimeout(5000){withContext(Dispatchers.IO){CherryEntryDraft.prepare(container,action)}}}
+    suspend fun prepareEntryReview(action:JSONObject,scope:String=CherryEntryDraft.scope):CherryPreparedEntry {
+        require(when(scope){CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);else->false})
+        fun unavailable()=CherryPreparedEntry(JSONObject().put("scope",scope).put("status","unavailable"))
+        return try{withTimeout(5000){withContext(Dispatchers.IO){if(scope==CherryEntryBatch.scope)CherryEntryBatch.prepare(container,action) else CherryEntryDraft.prepare(container,action)}}}
         catch(_:TimeoutCancellationException){unavailable()}
         catch(e:CancellationException){throw e}
         catch(_:Exception){unavailable()}
@@ -103,7 +105,9 @@ internal class CherryNativeRead(private val container: AppContainer) {
 
     /** Called only by the phone's explicit confirmation control, never by the tool dispatcher. */
     suspend fun confirmEntryReview(review:CherryEntryReview):DirectBatchReceipt=withContext(Dispatchers.IO){
-        DirectEntryBatchWriter(container).confirmReviewed(review.requestId,review.target,review.draft,review.terms)
+        val writer=DirectEntryBatchWriter(container)
+        if(review.additionalDrafts.isEmpty())writer.confirmReviewed(review.requestId,review.target,review.draft,review.terms)
+        else writer.confirmReviewedBatch(review.requestId,review.target,review.drafts,review.terms)
     }
 
     suspend fun directoryCount(scope: String): JSONObject = withContext(Dispatchers.IO) {

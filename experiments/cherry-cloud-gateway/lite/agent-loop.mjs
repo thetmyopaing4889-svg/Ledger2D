@@ -4,6 +4,7 @@ import {nativeTool,historyTool,validScope,validHistoryAction,validateNativeResul
 import {typedReadToolsV6,typedScopeForTool,validTypedAction,validateTypedResult} from "./typed-read.mjs";
 import {compoundTool,validCompoundAction,validateCompoundResult} from "./compound-read.mjs";
 import {entryDraftTool,validEntryDraftAction,validateEntryDraftResult} from "./entry-draft.mjs";
+import {entryBatchTool,validEntryBatchAction,validateEntryBatchResult} from "./entry-batch.mjs";
 const enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true});
 export const MAX_AGENT_TOOLS=12, MAX_AGENT_GRANT=56000, MAX_AGENT_BODY=92000;
 const MAX_LIFETIME=10*60*1000, GRANT_LIFETIME=120000;
@@ -17,13 +18,14 @@ export const searchTool={type:"function",function:{name:"search_cherry",descript
 const discovery={type:"function",function:{name:"list_cherry_tools",description:"Optional: inspect the current approved tool catalogue and available read capabilities. You can call known tools directly without this step.",parameters:{type:"object",properties:{},required:[],additionalProperties:false}}};
 const tools=Object.freeze([searchTool,nativeTool,historyTool,...typedReadToolsV6,discovery]);
 const byName=new Map(tools.map(t=>[t.function.name,t]));
-export function registry(allowHistory=true,compound=false,draft=false){
- return [...tools.filter(t=>allowHistory||t!==historyTool),...(compound?[compoundTool]:[]),...(draft?[entryDraftTool]:[])];
+export function registry(allowHistory=true,compound=false,draft=false,batch=false){
+ return [...tools.filter(t=>allowHistory||t!==historyTool),...(compound?[compoundTool]:[]),...(draft?[entryDraftTool]:[]),...(batch?[entryBatchTool]:[])];
 }
-export function catalogue(allowHistory,compound=false,draft=false){
- return registry(allowHistory,compound,draft).map(t=>({name:t.function.name,description:t.function.description,access:t===discovery?"catalogue":t===searchTool?"knowledge_read":t===compoundTool?"compound_read":t===entryDraftTool?"native_draft":"native_read"}));
+export function catalogue(allowHistory,compound=false,draft=false,batch=false){
+ return registry(allowHistory,compound,draft,batch).map(t=>({name:t.function.name,description:t.function.description,access:t===discovery?"catalogue":t===searchTool?"knowledge_read":t===compoundTool?"compound_read":(t===entryDraftTool||t===entryBatchTool)?"native_draft":"native_read"}));
 }
-export function parseAction(name,a,compound=false,draft=false){
+export function parseAction(name,a,compound=false,draft=false,batch=false){
+ if(name==="prepare_entry_batch")return batch&&validEntryBatchAction(a)?{scope:"entry_batch"}:null;
  if(name==="prepare_entry_draft")return draft&&validEntryDraftAction(a)?{scope:"entry_draft"}:null;
  if(name==="run_cherry_compound")return compound&&validCompoundAction(a)?{scope:"compound_read"}:null;
  if(!byName.has(name))return null;
@@ -38,7 +40,8 @@ export const isNativeScope=s=>s!=="knowledge"&&s!=="catalogue";
 export function remainingHistory(continuity,steps){
  return Math.max(0,continuity.historyBytes-steps.filter(s=>s.scope==="history").reduce((n,s)=>n+bytes(s.result),0));
 }
-export function validateAgentResult(result,entry,continuity,steps,compound=false,draft=false){
+export function validateAgentResult(result,entry,continuity,steps,compound=false,draft=false,batch=false){
+ if(entry.scope==="entry_batch")return batch?validateEntryBatchResult(result,entry.action):null;
  if(entry.scope==="entry_draft")return draft?validateEntryDraftResult(result,entry.action):null;
  if(entry.scope==="compound_read")return compound?validateCompoundResult(result,entry.action):null;
  const c={...continuity,historyBytes:remainingHistory(continuity,steps)};
@@ -47,22 +50,22 @@ export function validateAgentResult(result,entry,continuity,steps,compound=false
 }
 const stable=a=>a===null||typeof a!=="object"?JSON.stringify(a):Array.isArray(a)?"["+a.map(stable).join(",")+"]":"{"+Object.keys(a).sort().map(k=>JSON.stringify(k)+":"+stable(a[k])).join(",")+"}";
 const signature=e=>e.call.function.name+":"+stable(e.scope==="knowledge"?{query:e.action.query.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," "),document:e.action.document??null,line:e.action.line??null}:e.action);
-export function validAgentEntry(e,compound=false,draft=false){
+export function validAgentEntry(e,compound=false,draft=false,batch=false){
  const call=e?.call;
  if(!call||typeof call.id!=="string"||!/^[A-Za-z0-9_-]{1,160}$/.test(call.id)||call.type!=="function"||typeof call.function?.arguments!=="string")return false;
- const descriptor=parseAction(call.function.name,e.action,compound,draft);
+ const descriptor=parseAction(call.function.name,e.action,compound,draft,batch);
  try{return !!descriptor&&descriptor.scope===e.scope&&stable(JSON.parse(call.function.arguments))===stable(e.action)}catch{return false}
 }
-export function canAdd(steps,entry,compound=false,draft=false){
- return steps.length<MAX_AGENT_TOOLS&&validAgentEntry(entry,compound,draft)&&!steps.some(x=>x.call.id===entry.call.id||signature(x)===signature(entry));
+export function canAdd(steps,entry,compound=false,draft=false,batch=false){
+ return steps.length<MAX_AGENT_TOOLS&&validAgentEntry(entry,compound,draft,batch)&&!steps.some(x=>x.call.id===entry.call.id||signature(x)===signature(entry));
 }
 const b64=v=>btoa(String.fromCharCode(...new Uint8Array(v))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const un64=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),x=>x.charCodeAt(0));
 const key=async secret=>crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("cherry-agent-continuation-v7:"+secret)),{name:"AES-GCM"},false,["encrypt","decrypt"]);
 const aad=enc.encode("cherry-agent-continuation-v7");
-export async function sealAgentGrant(secret,state,compound=false,draft=false){
+export async function sealAgentGrant(secret,state,compound=false,draft=false,batch=false){
  const now=Date.now();
- if(!canAdd(state.steps,state.pending,compound,draft)||now>state.startedAt+MAX_LIFETIME)throw Error("invalid_agent_state");
+ if(!canAdd(state.steps,state.pending,compound,draft,batch)||now>state.startedAt+MAX_LIFETIME)throw Error("invalid_agent_state");
  const plain=enc.encode(JSON.stringify({...state,expires:Math.min(now+GRANT_LIFETIME,state.startedAt+MAX_LIFETIME)}));
  if(plain.length>41000)throw Error("agent_transport_limit");
  const nonce=crypto.getRandomValues(new Uint8Array(12));
@@ -71,7 +74,7 @@ export async function sealAgentGrant(secret,state,compound=false,draft=false){
  if(grant.length>MAX_AGENT_GRANT)throw Error("agent_transport_limit");
  return grant;
 }
-export async function openAgentGrant(secret,grant,digest,continuity,compound=false,draft=false){
+export async function openAgentGrant(secret,grant,digest,continuity,compound=false,draft=false,batch=false){
  try{
   if(typeof grant!=="string"||grant.length>MAX_AGENT_GRANT||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(grant))return null;
   const [nonce,cipher]=grant.split(".").map(un64);
@@ -79,10 +82,10 @@ export async function openAgentGrant(secret,grant,digest,continuity,compound=fal
   const s=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:nonce,additionalData:aad},await key(secret),cipher)));
   const now=Date.now();
   if(s.digest!==digest||!Number.isSafeInteger(s.startedAt)||!Number.isSafeInteger(s.expires)||s.startedAt>now||s.expires<now||s.expires>s.startedAt+MAX_LIFETIME||
-   !["cloudflare","groq"].includes(s.provider)||typeof s.switched!=="boolean"||!Array.isArray(s.steps)||s.steps.length>=MAX_AGENT_TOOLS||!canAdd(s.steps,s.pending,compound,draft)||!isNativeScope(s.pending.scope))return null;
+   !["cloudflare","groq"].includes(s.provider)||typeof s.switched!=="boolean"||!Array.isArray(s.steps)||s.steps.length>=MAX_AGENT_TOOLS||!canAdd(s.steps,s.pending,compound,draft,batch)||!isNativeScope(s.pending.scope))return null;
   const prior=[];
   for(const e of s.steps){
-   if(!canAdd(prior,e,compound,draft)|| (isNativeScope(e.scope)?!validateAgentResult(e.result,e,continuity,prior,compound,draft):Object.hasOwn(e,"result")))return null;
+   if(!canAdd(prior,e,compound,draft,batch)|| (isNativeScope(e.scope)?!validateAgentResult(e.result,e,continuity,prior,compound,draft,batch):Object.hasOwn(e,"result")))return null;
    prior.push(e);
   }
   if(s.pending.scope==="history"&&remainingHistory(continuity,prior)<160)return null;

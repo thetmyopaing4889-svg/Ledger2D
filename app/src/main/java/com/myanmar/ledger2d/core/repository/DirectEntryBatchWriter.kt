@@ -38,6 +38,7 @@ data class DirectBatchReceipt(val ids:List<Long>)
 data class DirectEntryReview(
     val agentName:String,val customerName:String,val payoutRate:Long,val commissionRateBasisPoints:Int,
     val bets:List<ExpandedBet>,val total:Long,
+    val individualBets:List<List<ExpandedBet>> = emptyList(),
 )
 class DirectEntryReviewChangedException:IllegalStateException("စာရင်းအကြိုစစ်ဆေးချက် ပြောင်းလဲသွားပါပြီ။")
 
@@ -110,6 +111,10 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
     suspend fun preview(scope:DirectEntryScope,drafts:List<DirectEntryDraft>):DirectBatchPreview =
         db.withTransaction{prepare(scope,drafts).preview}
 
+    /** Same native parser/validator snapshot, including the individual message allocations. */
+    suspend fun previewReviewedBatch(scope:DirectEntryScope,drafts:List<DirectEntryDraft>):Pair<DirectBatchPreview,List<ParseResult.Success>> =
+        db.withTransaction{prepare(scope,drafts).let{it.preview to it.individual}}
+
     private fun fingerprint(scope:DirectEntryScope,drafts:List<DirectEntryDraft>,review:DirectEntryReview?):String {
         val hash=MessageDigest.getInstance("SHA-256")
         fun add(value:String){
@@ -125,6 +130,10 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
             add("review-v1");add(review.agentName);add(review.customerName)
             add(review.payoutRate.toString());add(review.commissionRateBasisPoints.toString())
             add(review.total.toString());review.bets.forEach{add(it.digit);add(it.amount.toString())}
+            if(review.individualBets.isNotEmpty()){
+                add("review-batch-v1");add(review.individualBets.size.toString())
+                review.individualBets.forEach{rows->add(rows.size.toString());rows.forEach{add(it.digit);add(it.amount.toString())}}
+            }
         }
         return hash.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
     }
@@ -134,8 +143,15 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
 
     /** Locally approved, immutable single draft. Revalidation and receipt are atomic. */
     suspend fun confirmReviewed(requestId:String,scope:DirectEntryScope,draft:DirectEntryDraft,review:DirectEntryReview):DirectBatchReceipt {
-        require(!scope.backdated&&draft.origin=="cherry_ai")
+        require(!scope.backdated&&draft.origin=="cherry_ai"&&review.individualBets.isEmpty())
         return confirmInternal(requestId,scope,listOf(draft),review.copy(bets=review.bets.toList()))
+    }
+
+    /** Atomic same-scope multi-message save; bind both aggregate and individual allocations. */
+    suspend fun confirmReviewedBatch(requestId:String,scope:DirectEntryScope,drafts:List<DirectEntryDraft>,review:DirectEntryReview):DirectBatchReceipt {
+        require(!scope.backdated&&drafts.size in 2..6&&drafts.all{it.origin=="cherry_ai"}&&review.individualBets.size==drafts.size)
+        return confirmInternal(requestId,scope,drafts,review.copy(bets=review.bets.toList(),
+            individualBets=review.individualBets.map{it.toList()}))
     }
 
     private suspend fun confirmInternal(requestId:String,scope:DirectEntryScope,drafts:List<DirectEntryDraft>,review:DirectEntryReview?):DirectBatchReceipt {
@@ -160,7 +176,8 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
                 if(!prepared.preview.canConfirm||parsed==null||agent==null||customer==null||
                     customer.agentId!=scope.agentId||agent.name!=review.agentName||customer.name!=review.customerName||
                     agent.rate!=review.payoutRate||customer.commissionRateBasisPoints!=review.commissionRateBasisPoints||
-                    parsed.total!=review.total||parsed.bets.sortedBy{it.digit}!=review.bets)
+                    parsed.total!=review.total||parsed.bets.sortedBy{it.digit}!=review.bets||
+                    (review.individualBets.isNotEmpty()&&prepared.individual.map{it.bets.sortedBy{bet->bet.digit}}!=review.individualBets))
                     throw DirectEntryReviewChangedException()
             }
             require(prepared.preview.canConfirm){"စာရင်းအားလုံးကို ပြန်စစ်ပါ။"}
