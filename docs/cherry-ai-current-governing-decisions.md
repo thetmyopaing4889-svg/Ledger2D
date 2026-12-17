@@ -532,3 +532,7 @@ Plan [4f64fde](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/4f64fde3b
 ## §19.8 — Owner decision, 2026-12-17
 
 Finish the Cherry AI foundation first. Defer Smart Import after Preview 23 C1 and leave the manual workflow alone. Earlier “next” instructions for Import are historical. Keep a handover entry for every completed step in the [progress log](CHERRY_AI_PROGRESS.md). All unrelated acceptance, privacy, deployment and data boundaries continue to apply.
+
+## §19.8 — Memory and history evidence, Preview 25 (2026-12-17)
+
+[Implementation and verification log](CHERRY_AI_PROGRESS.md) steps 02–07 records the Android changes, Gateway evidence handling, tool inventory and two preview results. [Preview 25](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399) passed offline at `5f52fb83653527b5190e369c44da1065e42e479d`. Android 1,448 and Gateway 378. No deployment or phone acceptance. Preview certificates differ, preserve installed data. Continue the non-Import foundation per §19.8 and keep the log current.

@@ -2,7 +2,9 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify the [Preview 25 Android job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399) and record the artifact identity. The proposed next code task is in step 04.
+**Next step** — Continue §19.8 outside Import. The proposed next code task is the read-only customer statement in step 04. Begin by testing the recorded agent/customer scope and pending versus zero against the native calculator. Keep the unresolved conversation checks in step 07 on the integrated acceptance list.
+
+**Latest verified candidate** — [Preview 25](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399) at `5f52fb83653527b5190e369c44da1065e42e479d`. Offline only. Preserve existing installations.
 
 Read [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first), the [governing register](cherry-ai-current-governing-decisions.md) and [technical handover](CHERRY_AI_HANDOVER_2026-12-17.md). Follow the current next step above when older instructions conflict. No Dev deployment or owner phone acceptance is implied by a green build.
 
@@ -63,3 +65,11 @@ Reviewed feature candidate `5f52fb83653527b5190e369c44da1065e42e479d`. Reproduce
 - [Preview 24](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50080670755), `51d78abb02dccb371b22b7d9c33439e375d81f62`, passed. Compared the downloaded test XML against Preview 23. Android 1,448 passed with no failures, errors or skips. All 1,442 prior cases remain. All 17 CherryChatArchiveTest cases passed, including the six new ones. Lint counts remain 121 warnings and 19 hints.
 - Verified both artifact digests and matched the APK SHA-256 to CI, `211921b83d3f273c3265adff27ca88cadb9152f75886b8628f4c72f5c7470b13`. Inspected version 24 of `com.myanmar.ledger2d.cherryailite`, DEX evidence, and the unchanged checked permission and service summary. APK signing certificate SHA-256 `4065c7967f6232e5e82b65a386b12dea267ab4e6977054872ae2c0952663ceed` differs from Preview 23. Preserve existing installations.
 - No physical phone, model, signing configuration or runtime deployment change. Preview 25 covers the later Gateway work. Check its Android results separately.
+
+## 2026-12-17 · 07 · Combined Preview 25 verified
+
+- [Full-app CI](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399), [B0](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272440) and [Hybrid](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272439) all passed at [5f52fb8](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/5f52fb83653527b5190e369c44da1065e42e479d). Android 1,448/1,448, including the 17 archive cases, no skips or errors. Gateway 378/378, B0 contract 306/306, isolated probe 32/32, Hybrid 425/425. Lint still reports 121 warnings and 19 hints, same counts as Preview 23. Worker validation was a dry-run.
+- Downloaded checks and APK archives. Verified their SHA-256 digests against GitHub, checked test XML, and matched the extracted APK hash to CI. APK SHA-256 `3fa3cec4602dc2d7bc4ee57b69012e3d7eb3030f23a9796f2fc67deb60517b66`. Package `com.myanmar.ledger2d.cherryailite`, versionCode 25. Checked manifest permission and service summary matches Preview 23. DEX includes the archive and history reader changes.
+- Certificate SHA-256 `6e24bb4296b14f3c83372b5086ab9c7895a167bb8c03c571c3e1cfc2bb1a8f59` differs from 23 and 24. Do not assume an in-place upgrade. Preserve installed apps and data. No signing changes, deployment or phone test in this step.
+- **Open acceptance checks** — After the separately authorized matching Dev rollout, use disposable data on both providers. Check corrected and disabled notes across restart, missing sources versus empty searches, previous-chat recap under limited space, assistant suggestion versus owner approval, and natural Burmese follow-ups when context conflicts. Review diagnostic timing and actual usage. Verify evidence against original sources. The full foundation, UI and real-model acceptance remain open.
+- **Handover** — Follow the current next step at the top. Record changes and evidence after every step. Smart Import remains deferred under §19.8.
