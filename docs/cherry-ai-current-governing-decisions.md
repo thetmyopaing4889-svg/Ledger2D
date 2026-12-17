@@ -536,3 +536,7 @@ Finish the Cherry AI foundation first. Defer Smart Import after Preview 23 C1 an
 ## §19.8 — Memory and history evidence, Preview 25 (2026-12-17)
 
 [Implementation and verification log](CHERRY_AI_PROGRESS.md) steps 02–07 records the Android changes, Gateway evidence handling, tool inventory and two preview results. [Preview 25](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399) passed offline at `5f52fb83653527b5190e369c44da1065e42e479d`. Android 1,448 and Gateway 378. No deployment or phone acceptance. Preview certificates differ, preserve installed data. Continue the non-Import foundation per §19.8 and keep the log current.
+
+## §19.8 — Read-only customer period statements, Preview 26 (2026-12-17)
+
+[Steps 08–10](CHERRY_AI_PROGRESS.md) record the v15 candidate, 31-day per-read bound, two independently matched identities, synthetic cases, native calculator and artifact verification. [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) passed 1,451 Android tests and 385 Gateway tests at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`. No deployment, phone acceptance, exports, settlement writes or Import changes. Preserve installed data because the preview signing certificate changed.

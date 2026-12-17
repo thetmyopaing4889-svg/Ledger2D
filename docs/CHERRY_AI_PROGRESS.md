@@ -2,9 +2,9 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Check the [Preview 26 Android job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) and append the APK and regression evidence. Resolve failures before extending other read tools. Smart Import remains deferred.
+**Next step** — Continue the non-Import foundation under §19.8. Proposed next task is a separate read-only agent period statement. Resolve the saved-commission naming discrepancy against the native calculation and UI before exposing totals. See step 10. Keep open phone cases from steps 07 and 09.
 
-**Latest verified candidate** — [Preview 25](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399) at `5f52fb83653527b5190e369c44da1065e42e479d`. Offline only. Preserve existing installations.
+**Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
 Read [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first), the [governing register](cherry-ai-current-governing-decisions.md) and [technical handover](CHERRY_AI_HANDOVER_2026-12-17.md). Follow the current next step above when older instructions conflict. No Dev deployment or owner phone acceptance is implied by a green build.
 
@@ -102,3 +102,10 @@ Use only synthetic records. Mirror [CherryNativeReadTest.recordedAgentPeriodUses
 
 - Burmese follow-up sequence for the same test customer and agent. “ဒီဇင်ဘာ ၁ ရက်ကနေ ၃၁ ရက်အထိ စာရင်းရှင်းတမ်း ပြပေးပါ။” Then “ညနေပွဲချည်းဆိုရင်ကော။” Then “၃၁ ရက်နေ့ မနက်ပွဲတစ်ပွဲပဲ ကြည့်ပေးပါ။” Check the correct year, identity and retained dates. Both IDs must be read again in each request.
 - Expect no inclusion of the other agent’s 5,000 stake. No pending stake is treated as lost. No raw bet lines, commission, payment or export. Ask for clarification when names are ambiguous. Verify an unavailable response is never described as zero. Do not infer successful live answers from these expectations.
+
+## 2026-12-17 · 10 · Preview 26 verified, customer statement offline milestone
+
+- [Android job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087/job/154415479628) passed at [92bfb5d](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/92bfb5dae1d4423d8bae3df205f646c9ebc5fa74). Downloaded checks and APK archives, verified their digests against GitHub, then compared test XML with Preview 25. All 1,448 earlier cases and three new cases passed, 1,451 total, no errors, failures or skips. CherryNativeReadTest passed 11/11. Lint counts unchanged at 121 warnings and 19 hints. Gateway 385/385, B0 306/306, probe 32/32 and Hybrid 425/425 passed on that revision, as recorded in step 09.
+- Confirmed APK SHA-256 `ff75dbee9e3c103467f4c95e9d28d92a85d79d770b87a37b6e868bab1b2ac4df` against CI. Manifest package `com.myanmar.ledger2d.cherryailite`, versionCode 26, checked permission and service summary unchanged. DEX contains the new reader, v15 capability query, scope and identity error. Certificate SHA-256 `1b381b005d165be0410ebdbc9687d751332345822e8e402471200cc15902b2ca` differs from Preview 25. Preserve installations and data. No signing configuration edits.
+- Current boundary is read-only customer aggregates for a single recorded pair. Full phone and real-model verification remain pending per steps 07 and 09. The Gateway is a candidate only. No live deployment, main change or Smart Import work.
+- **Proposed next implementation** — For one verified recorded agent, compare [LedgerViewModel.agentStatement](../app/src/main/java/com/myanmar/ledger2d/feature/main/LedgerViewModel.kt), [BetDao.agentStatementCommissionRows](../app/src/main/java/com/myanmar/ledger2d/core/database/Daos.kt), [AgentStatementCalculator](../app/src/main/java/com/myanmar/ledger2d/core/domain/AgentStatement.kt), the UI and [source notes](cherry-knowledge-2205/statement-dashboard.md). The query sums saved commissionAmount while the domain comments use NET. Trace the value from its writer first. Preserve native signs and completed-versus-pending treatment. Keep agent data out of the customer result. This next scope has not been implemented.
