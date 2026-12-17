@@ -30,3 +30,30 @@ Append a dated entry for every completed step. Update **Next step** above. Recor
 - In `experiments/cherry-cloud-gateway/lite/`, context.mjs and chat.mjs classify validated history reads in order. The shared model guidance distinguishes an assistant-only suggestion, an excerpt containing user words, an empty search and an inaccessible source. Use higher message indices for chronology only inside one chat. A current correction wins. Clarify unresolved conflicts and verify real app data before drawing conclusions.
 - Extended chat.test.mjs for v3 and v14 on both simulated routes, explicit recaps and mixed multi-step results. New guidance uses outcome labels only. No extra provider call, storage, protocol or deployment change.
 - Local offline check from `experiments/cherry-cloud-gateway` with Node 24, `node --test *.test.mjs c1b/*.test.mjs c1c/*.test.mjs c1d/*.test.mjs c1e/*.test.mjs c1f/*.test.mjs lite/*.test.mjs` passed 378/378. These fixtures verify instructions and payloads. They do not prove real-model adherence. Next, verify the combined CI run and record the outcome.
+
+## 2026-12-17 · 04 · What the current AI can actually call
+
+Reviewed feature candidate `5f52fb83653527b5190e369c44da1065e42e479d`. Reproduce in `experiments/cherry-cloud-gateway/lite` with `node --input-type=module -e "import {catalogue} from './agent-loop.mjs'; console.log(catalogue(true,true,true,true,true,true).map(x=>x.name))"`. All flags enabled produced 14 names. The negotiated protocol, history allowance and device readiness can reduce that set. This is source coverage only.
+
+| Area | Candidate tools | Boundary to preserve |
+| --- | --- | --- |
+| App knowledge and discovery | `search_cherry`, `list_cherry_tools` | Reviewed documentation describes behavior. Use device evidence for current records. |
+| Prior dialogue | `search_chat_history` | Bounded excerpts with role and source. No automatic authorization or identity inference. |
+| Phone context | `read_working_context`, `read_saved_draw` | Working date and session only. Preserve saved, archive and cached values, conflicts and closures. No arbitrary current-screen read. |
+| Directory | `read_directory_count`, `read_directory_identity` | Distinguish missing and ambiguous identities. Current parent alone cannot establish historical ownership. |
+| Totals | `read_session_summary`, `run_cherry_compound` | One session or bounded dependent reads and arithmetic. A pending payout is different from zero. No period statement tool yet. |
+| Entries | `read_entry_candidates`, `prepare_entry_draft`, `prepare_entry_batch`, `prepare_entry_mutation` | Scoped selection and preview. Keep the local confirmation and receipt path. |
+| Profiles | `prepare_directory_profile` | Limited create and rename previews. Only a verified device receipt establishes a change. |
+
+**Remaining work.** Under §19.2, dedicated period statements, broader reports, rules and scores, screen context, and additional approved native workflows need separate coverage checks. Complete the shared UI and recovery tests before consolidated phone acceptance. Smart Import stays deferred. A missing tool does not authorize a write.
+
+**Proposed next implementation.** Start a bounded, read-only customer statement for one recorded agent and customer over an explicit range and optional session. Inspect [LedgerViewModel.customerStatement](../app/src/main/java/com/myanmar/ledger2d/feature/main/LedgerViewModel.kt), [CustomerStatementCalculator](../app/src/main/java/com/myanmar/ledger2d/core/domain/CustomerStatement.kt) and [the existing tests](../app/src/test/java/com/myanmar/ledger2d/core/domain/CustomerStatementTest.kt). Compare with [agent-side semantics](../app/src/main/java/com/myanmar/ledger2d/core/domain/AgentStatement.kt) and [source notes](cherry-knowledge-2205/statement-dashboard.md). This is a proposed implementation order within the approved read scope.
+
+- Reuse the native transaction and calculator. Scope by recorded IDs, persisted rates and saved winners. Keep agent commission and profit out of the customer statement. Never reconstruct it from current parent or a single summary.
+- Test duplicate names, transferred customers, reversed dates, morning/evening filters, incomplete periods, confirmed zero, unavailable evidence and no rows. Check old protocol exclusion and both simulated providers. No export or settlement writes.
+
+## 2026-12-17 · 05 · Gateway CI and project entry point
+
+- Linked this log and the master plan from the root README so a new collaborator can find the active schedule immediately.
+- Candidate `5f52fb83653527b5190e369c44da1065e42e479d` passed the [Gateway job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399/job/154402386371) with 378 tests and a Worker dry-run. [B0](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272440) passed 306 contract tests and 32 isolated Android probe tests. [Hybrid](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272439) passed 425 offline tests. Do not add overlapping test suites to estimate unique coverage.
+- Full Android jobs for Preview 24 and 25 were still running at this checkpoint. Verify them and append the results here. No Worker rollout or live model traffic.
