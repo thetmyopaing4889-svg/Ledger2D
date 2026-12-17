@@ -1,3 +1,4 @@
+import {validTypedAction} from "./typed-read.mjs";
 // Stateless, read-only phone handoff. No DB credentials, arbitrary SQL, or write tools.
 const enc=new TextEncoder(),dec=new TextDecoder("utf-8",{fatal:true});
 const hex=bytes=>Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
@@ -39,7 +40,7 @@ export async function openGrant(secret,grant,digest){
   const [blob,sig]=grant.split(".");
   if(!await crypto.subtle.verify("HMAC",await key(secret),un64(sig),enc.encode(blob)))return null;
   const s=JSON.parse(dec.decode(un64(blob)));
-  if(s.digest!==digest||!Number.isFinite(s.expires)||s.expires<Date.now()||!(validScope(s.scope)||(s.scope==="history"&&validHistoryAction(s.action)))||!["cloudflare","groq"].includes(s.provider))return null;
+  if(s.digest!==digest||!Number.isFinite(s.expires)||s.expires<Date.now()||!(validScope(s.scope)||(s.scope==="history"&&validHistoryAction(s.action))||validTypedAction(s.scope,s.action))||!["cloudflare","groq"].includes(s.provider))return null;
   if(!Array.isArray(s.searches)||s.searches.length>3||typeof s.switched!=="boolean"||typeof s.call?.id!=="string")return null;
   return s;
  }catch{return null;}

@@ -307,3 +307,88 @@ test("v4 opt-in bounded batch recall retains v1-v3 negotiation and both provider
  assert.equal((await legacy.request({...v3,grant:read.grant,nativeResult:result})).status,400);
  assert.equal(legacy.calls.length,1);
 });
+
+const typedCall=(name,args)=>frame({tool_calls:[{index:0,id:"typed_x",type:"function",function:{name,arguments:JSON.stringify(args)}}]})+frame({},"tool_calls")+'data: [DONE]\n\n';
+const drawAction={date:"2026-12-15",session:"EVENING"};
+const drawFixture={scope:"draw_result",status:"ok",...drawAction,observedAt:123,savedDigit:"00",savedUpdatedAt:1,
+ archiveRowPresent:true,archiveDigit:"42",liveRowPresent:true,liveDigit:"33",liveSourceAt:2,manualLock:true,closedDay:false,conflict:true};
+const v5={...v3,version:5,requestId:"typed-read-test-123456789"};
+test("v5 typed reads explicitly opt in and preserve all older protocol contracts",async()=>{
+ const c=client([]);
+ assert.equal((await (await c.status(secret,"?capabilities=history&historyBatch=1&typedReads=1")).json()).version,5);
+ assert.equal((await (await c.status(secret,"?capabilities=history&historyBatch=1")).json()).version,4);
+ assert.equal((await (await c.status(secret,"?capabilities=history&typedReads=1")).json()).version,3);
+ assert.equal((await (await c.status(secret,"?typedReads=1")).json()).version,2);
+ for(const version of [1,2,3,4]){
+  const legacy=client([typedCall("read_saved_draw",drawAction)]);
+  const b=version>=3?{...v3,version}:{version};
+  const e=await events(await legacy.request(b));
+  assert.equal(e.at(-1).type,"error");
+  assert.ok(!legacy.calls[0].p.tools.some(t=>t.function.name==="read_saved_draw"));
+ }
+});
+test("both providers read one exact saved draw, preserve zero and conflict, and reject invalid continuation",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([typedCall("read_saved_draw",drawAction),stop]),b={...v5,preference};
+  const read=(await events(await c.request(b))).at(-1);
+  assert.equal(read.scope,"draw_result");assert.deepEqual(read.action,drawAction);assert.equal(read.historyBytes,undefined);
+  assert.equal(c.calls.length,1);
+  assert.ok(c.calls[0].p.tools.some(t=>t.function.name==="read_saved_draw"));
+  for(const bad of [
+   {...drawFixture,date:"2026-12-16"},{...drawFixture,session:"MORNING"},
+   {...drawFixture,savedDigit:"0"},{...drawFixture,savedDigit:null},
+   {...drawFixture,archiveRowPresent:false},{...drawFixture,conflict:false},
+   {...drawFixture,liveRowPresent:false},{...drawFixture,closedDay:"yes"},
+   {...drawFixture,privateValue:"NO"}
+  ])assert.equal((await c.request({...b,grant:read.grant,nativeResult:bad})).status,400);
+  assert.equal((await c.request({...b,version:4,grant:read.grant,nativeResult:drawFixture})).status,400);
+  assert.equal(c.calls.length,1);
+  const done=await events(await c.request({...b,grant:read.grant,nativeResult:drawFixture}));
+  assert.equal(c.calls.length,2);assert.equal(done.at(-1).status,"complete");
+  assert.deepEqual(JSON.parse(c.calls[1].p.messages.at(-1).content),drawFixture);
+  assert.equal(done.find(x=>x.type==="native_result").readEmpty,false);
+  assert.ok(!JSON.stringify(done).includes("savedDigit"));
+  assert.ok(!c.calls[1].p.tools.some(t=>t.function.name==="read_saved_draw"));
+ }
+});
+test("typed draw missing and unavailable remain distinct, working context has no ledger values",async()=>{
+ for(const [result,empty] of [
+  [{...drawFixture,savedDigit:null,savedUpdatedAt:null,archiveRowPresent:false,archiveDigit:null,
+    liveRowPresent:false,liveDigit:null,liveSourceAt:null,manualLock:false,conflict:false},true],
+  [{scope:"draw_result",status:"unavailable"},null],
+  [{...drawFixture,savedDigit:null,savedUpdatedAt:null,archiveRowPresent:false,archiveDigit:null,
+    liveRowPresent:false,liveDigit:null,liveSourceAt:null,manualLock:true,conflict:false},false]
+ ]){
+  const c=client([typedCall("read_saved_draw",drawAction),stop]),read=(await events(await c.request(v5))).at(-1);
+  const done=await events(await c.request({...v5,grant:read.grant,nativeResult:result}));
+  assert.equal(done.find(x=>x.type==="native_result").readEmpty,empty);
+ }
+ const c=client([typedCall("read_working_context",{}),stop]),read=(await events(await c.request(v5))).at(-1);
+ assert.equal(read.scope,"working_context");assert.deepEqual(read.action,{});
+ const context={scope:"working_context",status:"ok",date:"2026-12-15",session:"MORNING",observedAt:1};
+ assert.equal((await c.request({...v5,grant:read.grant,nativeResult:{...context,privateData:"no"}})).status,400);
+ const f=await events(await c.request({...v5,grant:read.grant,nativeResult:context}));
+ assert.equal(f.find(x=>x.type==="native_result").readEmpty,null);
+ assert.deepEqual(JSON.parse(c.calls[1].p.messages.at(-1).content),context);
+});
+test("typed read invalid arguments cannot allocate a native grant",async()=>{
+ for(const [name,args] of [["read_saved_draw",{date:"2026-02-30",session:"MORNING"}],["read_saved_draw",{date:"2026-12-15",session:"ALL"}],
+   ["read_saved_draw",{...drawAction,sql:"SELECT"}],["read_working_context",{date:"2026-12-15"}],["delete_entry",{}]]){
+  const c=client([typedCall(name,args)]),e=await events(await c.request(v5));
+  assert.equal(e.at(-1).type,"error");assert.ok(!e.some(x=>x.type==="native_read"));
+ }
+});
+
+test("v5 reports measured context components without raw text or extra inference",async()=>{
+ const question="privately supplied question",prior="private old question",answer="private old answer";
+ const c=client([stop]),b={...v5,messages:[{role:"user",content:prior},{role:"assistant",content:answer},{role:"user",content:question}]};
+ const e=await events(await c.request(b)),a=e.find(x=>x.type==="route"&&x.phase==="attempt");
+ assert.equal(c.calls.length,1);
+ const bytes=x=>new TextEncoder().encode(x).length;
+ assert.deepEqual(a.componentBytes,{priorMessages:bytes(prior)+bytes(answer),question:bytes(question),
+  confirmedNotes:bytes(JSON.stringify(v5.continuity.memory)),knowledge:0,nativeResult:0});
+ assert.ok(e.some(x=>x.type==="usage"&&x.inputTokens===20));
+ assert.ok(!JSON.stringify(e).includes(question));assert.ok(!JSON.stringify(e).includes(prior));
+ const legacy=client([stop]),old=await events(await legacy.request(v3));
+ assert.ok(!old.find(x=>x.type==="route"&&x.phase==="attempt").componentBytes);
+});

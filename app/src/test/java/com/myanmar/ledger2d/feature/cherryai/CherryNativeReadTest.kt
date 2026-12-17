@@ -6,6 +6,15 @@ import com.myanmar.ledger2d.AppContainer
 import com.myanmar.ledger2d.core.database.AgentEntity
 import com.myanmar.ledger2d.core.database.CustomerEntity
 import com.myanmar.ledger2d.core.database.LedgerDatabase
+import com.myanmar.ledger2d.core.database.WinningNumberEntity
+import com.myanmar.ledger2d.core.database.HistoryResultEntity
+import com.myanmar.ledger2d.core.database.LiveDailyResultEntity
+import com.myanmar.ledger2d.core.database.ManualWinnerLockEntity
+import com.myanmar.ledger2d.core.database.ClosedDayEntity
+import com.myanmar.ledger2d.core.model.DrawSession
+import com.myanmar.ledger2d.core.model.DrawIdentity
+import java.time.LocalDate
+import org.json.JSONObject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -43,5 +52,58 @@ class CherryNativeReadTest {
             assertEquals(beforeCustomers,container.customers.getForAgent(a)+container.customers.getForAgent(b))
             assertTrue(runCatching { reader.directoryCount("arbitrary_query") }.isFailure)
         } finally { if(db.isOpen)db.close() }
+    }
+
+    @Test fun savedDrawSnapshotDistinguishesZeroMissingConflictAndManualLock()=runBlocking{
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try{
+            val container=AppContainer(db);val reader=CherryNativeRead(container)
+            val date=LocalDate.of(2026,12,15);val morning=DrawSession.MORNING;val evening=DrawSession.EVENING
+            fun action(session:DrawSession)=JSONObject().put("date",date.toString()).put("session",session.name)
+            val first=reader.typedRead("draw_result",action(morning))
+            assertEquals("ok",first.getString("status"));assertTrue(first.isNull("savedDigit"))
+            assertEquals(true,CherryNativeRead.typedReadEmpty("draw_result",first))
+            db.winningNumberDao().upsert(WinningNumberEntity(date=date,session=morning,digit="00",createdAt=1,updatedAt=2))
+            db.historyResultDao().upsert(HistoryResultEntity(date=date,morning2d="42",morningSet="",morningValue="",
+                evening2d="--",eveningSet="",eveningValue="",modern930="",internet930="",modern200="",internet200=""))
+            db.liveDailyResultDao().upsert(LiveDailyResultEntity(date=date,modern930=null,internet930=null,modern200=null,internet200=null,
+                morning2d="33",morningSet=null,morningValue=null,evening2d=null,eveningSet=null,eveningValue=null,
+                reference930SourceAt=null,reference200SourceAt=null,morningSourceAt=3,eveningSourceAt=null,updatedAt=3))
+            db.manualWinnerLockDao().upsert(ManualWinnerLockEntity(date=date,session=morning,createdAt=1,updatedAt=1))
+            db.manualWinnerLockDao().upsert(ManualWinnerLockEntity(date=date,session=evening,createdAt=1,updatedAt=1))
+            db.closedDayDao().upsert(ClosedDayEntity(date=date,createdAt=1,updatedAt=1))
+            val before=db.winningNumberDao().getAll()
+            val result=reader.typedRead("draw_result",action(morning))
+            assertEquals("ok",result.getString("status"))
+            assertEquals("00",result.getString("savedDigit"));assertEquals("42",result.getString("archiveDigit"))
+            assertEquals("33",result.getString("liveDigit"));assertEquals(3L,result.getLong("liveSourceAt"))
+            assertTrue(result.getBoolean("manualLock"));assertTrue(result.getBoolean("closedDay"));assertTrue(result.getBoolean("conflict"))
+            assertEquals(false,CherryNativeRead.typedReadEmpty("draw_result",result))
+            val other=reader.typedRead("draw_result",action(evening))
+            assertTrue(other.isNull("savedDigit"));assertTrue(other.isNull("archiveDigit"));assertTrue(other.isNull("liveDigit"))
+            assertTrue(other.getBoolean("archiveRowPresent"));assertTrue(other.getBoolean("liveRowPresent"));assertTrue(other.getBoolean("manualLock"))
+            assertFalse(other.getBoolean("conflict"))
+            assertEquals(before,db.winningNumberDao().getAll())
+            assertEquals("42",container.history.get(date)?.morning2d)
+            assertTrue(runCatching{reader.typedRead("draw_result",JSONObject().put("date","2026-02-30").put("session","MORNING"))}.isFailure)
+            assertTrue(runCatching{reader.typedRead("draw_result",action(morning).put("sql","SELECT"))}.isFailure)
+        }finally{if(db.isOpen)db.close()}
+    }
+
+    @Test fun workingContextReadsActualSelectionWithoutInitializingOrChangingIt()=runBlocking{
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try{
+            val c=AppContainer(db);val reader=CherryNativeRead(c)
+            assertEquals("unavailable",reader.typedRead("working_context",JSONObject()).getString("status"))
+            val date=LocalDate.of(2026,12,10)
+            c.workingContext.initialize(DrawIdentity(date,DrawSession.EVENING))
+            val result=reader.typedRead("working_context",JSONObject())
+            assertEquals("ok",result.getString("status"));assertEquals(date.toString(),result.getString("date"))
+            assertEquals("EVENING",result.getString("session"))
+            assertEquals(DrawIdentity(date,DrawSession.EVENING),c.workingContext.current)
+            assertNull(CherryNativeRead.typedReadEmpty("working_context",result))
+        }finally{if(db.isOpen)db.close()}
     }
 }

@@ -167,13 +167,13 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         var diagnosticError=""
         job=scope.launch {
             try {
-                session.ask(key,history.toList(),q,preference,deep,nativeRead::directoryCount,state,
+                session.ask(key,history.toList(),q,preference,deep,nativeRead::directoryCount,nativeRead::typedRead,state,
                     {action,bytes,maxHits->CherryHistoryRead.read(archive,state.active.id,action,bytes,maxHits)}){ event ->
                     withContext(Dispatchers.Main.immediate){
                         trace.observe(event,SystemClock.elapsedRealtime())
                         when(event.type){
                             "search"->status="လိုအပ်တဲ့ အချက်အလက်တွေ ရှာနေပါတယ်…"
-                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else "App ထဲက စာရင်းတွေ စစ်နေပါတယ်…"
+                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
                             "route"->status="Cherry စဉ်းစားနေပါတယ်…"
                             "text"->{answer+=event.text;status=""}
                         }

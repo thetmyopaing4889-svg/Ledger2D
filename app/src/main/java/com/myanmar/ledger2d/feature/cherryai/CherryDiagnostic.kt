@@ -27,6 +27,8 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
     private val nativeEvents = mutableListOf<String>()
     private val usageEvents = mutableListOf<String>()
     private val inferenceSizes = mutableListOf<String>()
+    private val contextSizes = linkedMapOf<String,Pair<String,List<Int>>>()
+    private val inputUsage = mutableMapOf<String,Long>()
     private val timeline = mutableListOf<String>()
     private fun elapsed(now:Long)=(now-startedMs).coerceAtLeast(0)
     private fun stage(name:String, now:Long, detail:String="") {
@@ -68,6 +70,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
                     event.memoryNotes?.let{n->
                         memoryDelivery="Gateway composed model input with $n note(s); not proof of model recall"
                     }
+                    event.componentBytes?.takeIf{it.size==5}?.let{b->contextSizes[inference(event)]=event.provider to b}
                     event.inferenceBytes?.takeIf{it.size==4}?.let{b->
                         inferenceSizes.add("${event.provider}"+inference(event)+": provider payload ${b[0]} / fixed instruction ${b[1]} / composed system ${b[2]} / tool schema ${b[3]} bytes")
                     }
@@ -101,7 +104,10 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
                 val entry=if(event.usageStatus=="actual"&&event.inputTokens!=null&&event.outputTokens!=null)
                     "${event.provider}: input ${event.inputTokens} / output ${event.outputTokens}"
                     else "${event.provider}: unknown"
-                if(event.attempt!=null)reportedUsage.add(inference(event))
+                if(event.attempt!=null){
+                    reportedUsage.add(inference(event))
+                    if(event.usageStatus=="actual"&&event.inputTokens!=null)inputUsage[inference(event)]=event.inputTokens
+                }
                 if(usageEvents.size<16)usageEvents.add(entry+inference(event))
                 stage("Provider usage reported",nowMs,entry+inference(event))
             }
@@ -137,8 +143,9 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine()
         appendLine("CONNECTION & ROUTING")
         appendLine("Negotiated protocol: ${protocol?:"unknown"}")
+        appendLine("Saved draw / working context read: ${protocol?.let{if(it>=5)"available" else "not supported"}?:"unknown"}")
         appendLine("Directory read capability: ${protocol?.let{if(it>=2)"available" else "not supported"}?:"unknown"}")
-        appendLine("Older chat batch limit: ${protocol?.let{when(it){4->"6";3->"2";else->"not supported"}}?:"unknown"}")
+        appendLine("Older chat batch limit: ${protocol?.let{when(it){4,5->"6";3->"2";else->"not supported"}}?:"unknown"}")
         appendLine("Older chat capability: ${protocol?.let{if(it>=3)"available" else "not supported"}?:"unknown"}")
         appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
         appendLine("Model: ${model.ifBlank{"unknown"}}")
@@ -162,6 +169,13 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Older-chat retrieval allowance bytes: ${historyAllowance?:"not reported"}")
         appendLine("Measured provider input sizes (UTF-8 bytes, overlapping components, not tokens):")
         inferenceSizes.ifEmpty{listOf("Not reported by this gateway")}.forEach{appendLine(it)}
+        appendLine("Context calibration samples (component UTF-8 bytes paired with total provider input tokens):")
+        if(contextSizes.isEmpty())appendLine("Not reported by this gateway")
+        contextSizes.forEach{(attempt,sample)->
+            val (source,b)=sample
+            appendLine("$source$attempt: prior text ${b[0]} / question ${b[1]} / confirmed notes JSON ${b[2]} / Knowledge JSON ${b[3]} / native result JSON ${b[4]} bytes; total actual input tokens ${inputUsage[attempt]?:"unknown"}")
+        }
+        appendLine("Components overlap the measured system/payload. No per-component token count or quota conversion inferred.")
         appendLine("Instruction / evidence / cached token breakdown: not exposed")
         appendLine()
         appendLine("PROVIDER-REPORTED TOKENS (PER INFERENCE)")

@@ -151,4 +151,20 @@ class CherryDiagnosticTest {
         assertTrue(r.contains("eligible in payload"))
         assertFalse(r.contains("Gateway accepted read: history"))
     }
+
+    @Test fun typedReadCapabilityAndContextCalibrationReportOnlyObservations(){
+        val d=CherryDiagnostic(1,"auto",false)
+        d.observe(CherryEvent("status_ready",protocol=5),2)
+        d.observe(CherryEvent("route",provider="groq",segment=1,attempt=1,routePhase="attempt",
+            componentBytes=listOf(400,20,30,100,0)),3)
+        d.observe(CherryEvent("usage",provider="groq",segment=1,attempt=1,usageStatus="actual",inputTokens=222,outputTokens=10),4)
+        d.observe(CherryEvent("route",provider="cloudflare",segment=2,attempt=1,routePhase="attempt",
+            componentBytes=listOf(400,20,30,100,300)),5)
+        val report=d.receipt("complete",6)
+        assertTrue(report.contains("Saved draw / working context read: available"))
+        assertTrue(report.contains("Older chat batch limit: 6"))
+        assertTrue(report.contains("prior text 400 / question 20 / confirmed notes JSON 30 / Knowledge JSON 100 / native result JSON 0 bytes; total actual input tokens 222"))
+        assertTrue(report.contains("native result JSON 300 bytes; total actual input tokens unknown"))
+        assertFalse(report.contains("Gateway accepted read: draw_result"))
+    }
 }

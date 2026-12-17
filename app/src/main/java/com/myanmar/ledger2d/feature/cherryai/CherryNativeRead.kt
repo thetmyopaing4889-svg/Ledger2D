@@ -2,6 +2,8 @@ package com.myanmar.ledger2d.feature.cherryai
 
 import androidx.room.withTransaction
 import com.myanmar.ledger2d.AppContainer
+import com.myanmar.ledger2d.core.model.DrawSession
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -12,6 +14,75 @@ import org.json.JSONObject
 
 /** Exposes only typed aggregates through the existing repositories. No write path. */
 internal class CherryNativeRead(private val container: AppContainer) {
+    companion object {
+        val typedScopes=setOf("draw_result","working_context")
+        private val datePattern=Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+        private val digitPattern=Regex("[0-9]{2}")
+        private fun strictDate(value:Any?):LocalDate? {
+            val text=value as? String ?: return null
+            if(!datePattern.matches(text)||text.startsWith("0000"))return null
+            return runCatching{LocalDate.parse(text)}.getOrNull()
+        }
+        fun validTypedAction(scope:String,action:JSONObject):Boolean {
+            val keys=action.keys().asSequence().toSet()
+            return when(scope){
+                "working_context"->keys.isEmpty()
+                "draw_result"->keys==setOf("date","session")&&strictDate(action.opt("date"))!=null&&
+                    action.opt("session") in setOf("MORNING","EVENING")
+                else->false
+            }
+        }
+        fun typedReadEmpty(scope:String,result:JSONObject):Boolean? {
+            if(result.optString("status")!="ok"||scope!="draw_result")return null
+            return result.isNull("savedDigit")&&!result.getBoolean("archiveRowPresent")&&
+                !result.getBoolean("liveRowPresent")&&!result.getBoolean("manualLock")&&!result.getBoolean("closedDay")
+        }
+    }
+
+    /** One scoped device read; never refreshes, resolves conflicts or changes operational records. */
+    suspend fun typedRead(scope:String,action:JSONObject):JSONObject {
+        require(validTypedAction(scope,action))
+        fun unavailable()=JSONObject().put("scope",scope).put("status","unavailable")
+        return try{
+            withTimeout(5000){
+                if(scope=="working_context")withContext(Dispatchers.Main.immediate){
+                    if(!container.workingContext.isInitialized)return@withContext unavailable()
+                    val current=container.workingContext.current
+                    JSONObject().put("scope",scope).put("status","ok")
+                        .put("date",current.date.toString()).put("session",current.session.name)
+                        .put("observedAt",System.currentTimeMillis())
+                }else withContext(Dispatchers.IO){
+                    val date=checkNotNull(strictDate(action.opt("date")))
+                    val session=DrawSession.valueOf(action.getString("session"))
+                    container.database.withTransaction {
+                        val saved=container.winners.get(date,session)
+                        val archive=container.history.get(date)
+                        val live=container.liveResults.get(date)
+                        val locked=container.database.manualWinnerLockDao().get(date,session)!=null
+                        val closed=container.closedDays.isClosed(date)
+                        val morning=session==DrawSession.MORNING
+                        val winner=saved?.digit
+                        // A corrupt operational digit must not appear as a missing winner.
+                        check(winner==null||digitPattern.matches(winner))
+                        // Archive and daily-flow fields can contain placeholders: present rows remain distinct.
+                        val arc=(if(morning)archive?.morning2d else archive?.evening2d)?.takeIf{digitPattern.matches(it)}
+                        val cached=(if(morning)live?.morning2d else live?.evening2d)?.takeIf{digitPattern.matches(it)}
+                        val sourceAt=if(morning)live?.morningSourceAt else live?.eveningSourceAt
+                        JSONObject().put("scope",scope).put("status","ok").put("date",date.toString())
+                            .put("session",session.name).put("observedAt",System.currentTimeMillis())
+                            .put("savedDigit",winner?:JSONObject.NULL).put("savedUpdatedAt",saved?.updatedAt?:JSONObject.NULL)
+                            .put("archiveRowPresent",archive!=null).put("archiveDigit",arc?:JSONObject.NULL)
+                            .put("liveRowPresent",live!=null).put("liveDigit",cached?:JSONObject.NULL)
+                            .put("liveSourceAt",sourceAt?:JSONObject.NULL).put("manualLock",locked).put("closedDay",closed)
+                            .put("conflict",listOfNotNull(winner,arc,cached).distinct().size>1)
+                    }
+                }
+            }
+        }catch(_:TimeoutCancellationException){unavailable()}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){unavailable()}
+    }
+
     suspend fun directoryCount(scope: String): JSONObject = withContext(Dispatchers.IO) {
         require(scope in setOf("agents", "customers", "both"))
         fun unavailable() = JSONObject().put("scope", scope).put("status", "unavailable")
