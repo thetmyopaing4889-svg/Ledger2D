@@ -7,13 +7,21 @@ class ImportPermissionPolicyTest {
     @Test fun directQuickEntryRoutesOnlyAuthorizedVariants(){
         val authorized = setOf("com.myanmar.ledger2d.directimportpreview", "com.myanmar.ledger2d.messengerevidence")
         val packages = authorized + setOf("com.myanmar.ledger2d", "com.myanmar.ledger2d.rulespreview",
-            "com.myanmar.ledger2d.setintegrationtest", "other.messengerevidence", "")
+            "com.myanmar.ledger2d.setintegrationtest", "other.messengerevidence", "com.myanmar.ledger2d.cherryailite", "")
         for(pkg in packages)for(debug in listOf(false,true))
             for(quick in listOf(false,true))for(entry in listOf(0L,1L,99L)){
                 assertEquals("$pkg/$debug/$quick/$entry",
                     quick && entry==0L && (if(debug) pkg in authorized else pkg=="com.myanmar.ledger2d"),
                     useDirectQuickEntry(quick,entry,debug,pkg))
             }
+    }
+    @Test fun aiPreviewDoesNotInheritManualImportFromItsManifest() {
+        val pkg = "com.myanmar.ledger2d.cherryailite"
+        assertFalse(useDirectQuickEntry(true,0L,true,pkg))
+        if(com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW){
+            assertTrue(com.myanmar.ledger2d.BuildConfig.DEBUG)
+            assertEquals(pkg, com.myanmar.ledger2d.BuildConfig.APPLICATION_ID)
+        }
     }
     @Test fun actualDebugVariantExposesImportScreen(){
         val pkg = com.myanmar.ledger2d.BuildConfig.APPLICATION_ID

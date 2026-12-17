@@ -5,7 +5,7 @@ import java.util.*;
 /** Evidence from explicit captures only. Missing metadata is unknown, never identity. */
 final class DeviceOverlapEvidence {
     private static JSONObject diagnostic(JSONObject s){return s==null?null:s.optJSONObject("diagnostic");}
-    private static int window(JSONObject s){
+    static int window(JSONObject s){
         JSONObject d=diagnostic(s);if(d==null)return -1;
         if(d.has("window_id"))return d.optInt("window_id",-1);
         JSONArray a=d.optJSONArray("node_dump");int id=-1;

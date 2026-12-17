@@ -120,6 +120,14 @@ final class CaptureStore extends SQLiteOpenHelper {
         JSONArray rows=MessengerStructure.PKG.equals(pkg)?MessengerStructure.review(raw):BatchCandidates.build(raw);
         saveReview(id,rows,true);return rows;
     }
+    /** Read only an existing stopped review. Unlike review(), never builds or saves missing rows. */
+    String stoppedReviewSnapshot(String id) {
+        try(Cursor c=getReadableDatabase().rawQuery(
+                "SELECT review FROM capture_batches WHERE id=? AND state=1 AND review_engine=?",
+                new String[]{id,Integer.toString(REVIEW_ENGINE)})){
+            return c.moveToFirst() && !c.isNull(0) ? c.getString(0) : null;
+        }
+    }
     boolean legacyReview(String id){
         try(Cursor c=getReadableDatabase().rawQuery("SELECT review_engine FROM capture_batches WHERE id=? AND review IS NOT NULL",new String[]{id})){
             return c.moveToFirst()&&c.getInt(0)!=REVIEW_ENGINE;
