@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Continue §19.8 outside Import. The proposed read-only agent period report should follow the actual report view in step 11. Test saved commission, pending draws and the user’s two settlement directions against the native view first. Keep phone cases from steps 07 and 09 open.
+**Next step** — Continue the [workflow study](CHERRY_AI_WORKFLOW_STUDY.md) before extending native tools. Start with the report versus net commission questions in steps 11–12. Preserve the proposed agent statement task and open phone cases from steps 07 and 09. Smart Import stays deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -123,3 +123,9 @@ Owner asked to learn each workflow while building Cherry. Source walkthrough at 
 5. Home’s commission card → [CommissionReviewScreen](../app/src/main/java/com/myanmar/ledger2d/feature/main/CommissionReviewScreen.kt) → [NetCommissionReviewResults](../app/src/main/java/com/myanmar/ledger2d/feature/main/NetCommissionReviewResults.kt) exposes **ပြန်ပေးကော်မရှင်** and **အသားတင်ကော်မရှင်** separately. [NetCommissionLedger](../app/src/main/java/com/myanmar/ledger2d/core/domain/NetCommissionLedger.kt) can mark net unknown for stale confirmed rebates. Route explicit net questions here. Ask which amount is meant if context leaves both plausible.
 
 Source audit only. Before enabling a tool, compare two synthetic records with equal saved commission and different confirmed rebates. The report commission should match across them while valid rebate-adjusted net differs. Test pending and zero separately. No code, data, deployment or APK change.
+
+## 2026-12-17 · 12 · What Cherry uses to answer
+
+- Reviewed Preview 26 source and read back the Dev Worker capabilities. Dev still negotiates up to v3. The agent-loop and customer statement work remains offline. Cherry has no general repository reader.
+- [Workflow study and reproducible checks](CHERRY_AI_WORKFLOW_STUDY.md) maps 20 study areas and 38 distinct starting files to check. Revalidated 53 knowledge documents and 637 excerpt hashes. The initial statement search missed the saved commission warning, but a targeted lookup retrieved it. A Burmese net-commission location question produced no automatic search. Neither observation establishes the final model answer.
+- Next, compare evidence returned for real Burmese phrasings with the active screen and native source before adding capabilities. No runtime edits, deployment, private records or phone tests in this step.
