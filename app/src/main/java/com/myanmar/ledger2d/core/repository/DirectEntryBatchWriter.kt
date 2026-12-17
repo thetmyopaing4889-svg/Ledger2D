@@ -176,7 +176,7 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
                 if(!prepared.preview.canConfirm||parsed==null||agent==null||customer==null||
                     customer.agentId!=scope.agentId||agent.name!=review.agentName||customer.name!=review.customerName||
                     container.agents.rateForDraw(scope.agentId,scope.date,scope.session)!=review.payoutRate||
-                    container.customers.rateForDraw(scope.customerId,scope.date,scope.session)!=review.commissionRateBasisPoints||
+                    container.commissions.rateForDraw(scope.customerId,scope.date,scope.session)!=review.commissionRateBasisPoints||
                     parsed.total!=review.total||parsed.bets.sortedBy{it.digit}!=review.bets||
                     (review.individualBets.isNotEmpty()&&prepared.individual.map{it.bets.sortedBy{bet->bet.digit}}!=review.individualBets))
                     throw DirectEntryReviewChangedException()

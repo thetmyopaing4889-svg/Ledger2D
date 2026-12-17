@@ -82,7 +82,7 @@ internal object CherryEntryDraft {
             CherryEntryReview(UUID.randomUUID().toString(),target,draft,
                 DirectEntryReview(agent.name,customer.name,
                     checkNotNull(container.agents.rateForDraw(target.agentId,target.date,target.session)),
-                    checkNotNull(container.customers.rateForDraw(target.customerId,target.date,target.session)),
+                    checkNotNull(container.commissions.rateForDraw(target.customerId,target.date,target.session)),
                     bets.toList(),total))
         }else null
         CherryPreparedEntry(response,review)
