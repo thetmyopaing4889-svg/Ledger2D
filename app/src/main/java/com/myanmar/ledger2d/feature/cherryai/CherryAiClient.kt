@@ -42,7 +42,7 @@ internal data class CherryEvent(
     val readEmpty: Boolean? = null, val routePhase: String = "",
     val inferenceBytes: List<Int>? = null, val memoryNotes: Int? = null,
     val componentBytes: List<Int>? = null, val resolution: String? = null,
-    val compoundCounts: List<Int>? = null
+    val compoundCounts: List<Int>? = null, val draftState: String? = null
 )
 internal class CherryFailure(val code: String): IOException(code)
 
@@ -171,7 +171,7 @@ internal class CherryAiClient {
         suspend fun verify(token: String, onRetry:suspend ()->Unit={}, onHttp: suspend (Int)->Unit = {}): Int = withContext(Dispatchers.IO) {
             require(tokenPattern.matches(token))
             retryStatusRead(onRetry){
-            val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1").openConnection() as HttpsURLConnection
+            val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1").openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects=false
                 c.connectTimeout=10000
@@ -183,7 +183,7 @@ internal class CherryAiClient {
                     200->{
                         val reply=c.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readLine() }
                         if(reply==null||reply.length>1000||JSONObject(reply).optString("status")!="ready")throw CherryFailure("invalid_status")
-                        JSONObject(reply).optInt("version",1).takeIf { it in 1..8 } ?: throw CherryFailure("invalid_status")
+                        JSONObject(reply).optInt("version",1).takeIf { it in 1..9 } ?: throw CherryFailure("invalid_status")
                     }
                     401->throw CherryFailure("unauthorized")
                     404,503->throw CherryFailure("disabled")
@@ -225,10 +225,12 @@ internal class CherryAiClient {
         var visible = false
         var expectedNativeScope:String?=null
         var expectedCompoundCounts:List<Int>?=null
+        var expectedDraftState:String?=null
         val nativeScopes=setOf("agents","customers","both")+
             (if(version>=3)setOf("history") else emptySet())+
             (if(version>=6)CherryNativeRead.typedScopes else if(version>=5)CherryNativeRead.v5Scopes else emptySet())+
-            (if(version>=8)setOf(CherryCompoundRead.scope) else emptySet())
+            (if(version>=8)setOf(CherryCompoundRead.scope) else emptySet())+
+            (if(version>=9)setOf(CherryEntryDraft.scope) else emptySet())
         while (true) {
         val body = payload.toString().toByteArray(StandardCharsets.UTF_8)
         val continued=continuationCount>0
@@ -337,6 +339,10 @@ internal class CherryAiClient {
                                     val action=e.optJSONObject("action")?:throw CherryFailure("invalid_stream")
                                     if(!CherryCompoundRead.validAction(action))throw CherryFailure("invalid_stream")
                                     typedAction=action
+                                }else if(scope==CherryEntryDraft.scope){
+                                    val action=e.optJSONObject("action")?:throw CherryFailure("invalid_stream")
+                                    if(!CherryEntryDraft.validAction(action))throw CherryFailure("invalid_stream")
+                                    typedAction=action
                                 }else if(scope in CherryNativeRead.typedScopes){
                                     val action=e.optJSONObject("action")?:throw CherryFailure("invalid_stream")
                                     if(!CherryNativeRead.validTypedAction(scope,action))throw CherryFailure("invalid_stream")
@@ -367,7 +373,9 @@ internal class CherryAiClient {
                                         .also{if(it!=expectedCompoundCounts||it.sum() !in 2..6)throw CherryFailure("invalid_stream")}
                                 }else null
                                 if(scope==CherryCompoundRead.scope&&counts!=expectedCompoundCounts)throw CherryFailure("invalid_stream")
-                                onEvent(event.copy(compoundCounts=counts,nativeScope=scope,nativeStatus=outcome,historySources=sources,historyBytes=returned,readEmpty=e.opt("readEmpty") as? Boolean,
+                                val draftState=if(scope==CherryEntryDraft.scope&&outcome=="ok")e.optString("draftState").takeIf{it in setOf("ready","blocked","rejected")}?:throw CherryFailure("invalid_stream") else null
+                                if(scope==CherryEntryDraft.scope&&draftState!=expectedDraftState)throw CherryFailure("invalid_stream")
+                                onEvent(event.copy(draftState=draftState,compoundCounts=counts,nativeScope=scope,nativeStatus=outcome,historySources=sources,historyBytes=returned,readEmpty=e.opt("readEmpty") as? Boolean,
                                     resolution=if(scope in CherryScopedLedgerRead.scopes)e.optString("resolution").takeIf{it in setOf("not_found","matched","ambiguous")} else null))
                             }
                             "tool_discovery"->{
@@ -407,16 +415,18 @@ internal class CherryAiClient {
                 CherryCompoundRead.scope->CherryCompoundRead.execute(typedAction?:throw CherryFailure("invalid_stream")){type,args->
                     if(type in setOf("agents","customers","both"))nativeRead(type) else typedRead(type,args)
                 }
+                CherryEntryDraft.scope->typedRead(scope,typedAction?:throw CherryFailure("invalid_stream"))
                 in CherryNativeRead.typedScopes->typedRead(scope,typedAction?:throw CherryFailure("invalid_stream"))
                 else->nativeRead(scope)
             }
             val outcome=result.optString("status").takeIf{it in setOf("ok","unavailable")}.orEmpty()
             val empty=if(outcome!="ok")null else if(scope=="history")result.optJSONArray("hits")?.let{it.length()==0}
-                else if(scope==CherryCompoundRead.scope)null
+                else if(scope==CherryCompoundRead.scope||scope==CherryEntryDraft.scope)null
                 else if(scope in CherryNativeRead.typedScopes)CherryNativeRead.typedReadEmpty(scope,result)
                 else listOf("agents","customers").filter{result.has(it)}.takeIf{it.isNotEmpty()}?.all{result.optLong(it,-1)==0L}
             expectedCompoundCounts=CherryCompoundRead.counts(result)
-            onEvent(CherryEvent("local_read_finished",compoundCounts=expectedCompoundCounts,segment=segment,nativeScope=scope,nativeStatus=outcome,readEmpty=empty,
+            expectedDraftState=CherryEntryDraft.state(result)
+            onEvent(CherryEvent("local_read_finished",draftState=expectedDraftState,compoundCounts=expectedCompoundCounts,segment=segment,nativeScope=scope,nativeStatus=outcome,readEmpty=empty,
                 resolution=CherryScopedLedgerRead.resolution(result)))
             if(canceled.get())throw CherryFailure("canceled")
             payload.put("grant",continuation).put("nativeResult",result)

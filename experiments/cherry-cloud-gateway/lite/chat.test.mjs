@@ -600,3 +600,31 @@ test("both v8 providers receive Burmese-first domain guidance and can retrieve t
   assert.ok(e.some(x=>x.type==="search"&&x.round===1));
  }
 });
+
+const draftAction={agentId:"1",customerId:"2",date:"2099-01-05",session:"MORNING",format:"MANUAL",raw:"00 1000"};
+const {raw:ignoredDraftRaw,...draftIdentity}=draftAction;
+const draftReady={scope:"entry_draft",status:"ok",...draftIdentity,state:"ready",rows:[{digit:"00",amount:"1000",isClosed:false,exceedsLimit:false}],total:"1000",issue:null};
+test("v9 entry draft capability is negotiated separately and v8 cannot call it",async()=>{
+ const c=client([stop]),base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1";
+ assert.equal((await(await c.status(secret,base)).json()).version,8);
+ assert.equal((await(await c.status(secret,base+"&entryDraft=1")).json()).version,9);
+ await events(await c.request(v8));assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="prepare_entry_draft"));
+ const old=client([agentCall("draft","prepare_entry_draft",draftAction)]);
+ assert.equal((await events(await old.request(v8))).at(-1).type,"error");
+});
+test("v9 both providers may preview natively, with scope-bound state and no write receipt",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("draft","prepare_entry_draft",draftAction),stop]);
+  const b={...v8,version:9,preference};
+  const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"entry_draft");assert.deepEqual(first.action,draftAction);
+  assert.equal((await c.request(nextSegment({...b,version:8},first,draftReady))).status,400);
+  assert.equal((await c.request(nextSegment(b,first,{...draftReady,total:"1001"}))).status,400);
+  assert.equal(c.calls.length,1);
+  const result=await events(await c.request(nextSegment(b,first,draftReady)));
+  assert.equal(result.find(e=>e.type==="native_result").draftState,"ready");
+  assert.equal(result.at(-1).status,"complete");
+  assert.ok(!JSON.stringify(result).includes(draftAction.raw));
+  assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.find(m=>m.role==="tool").content),draftReady);
+ }
+});

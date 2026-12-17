@@ -43,11 +43,13 @@ internal class CherryNativeRead(private val container: AppContainer) {
 
     /** One scoped device read; never refreshes, resolves conflicts or changes operational records. */
     suspend fun typedRead(scope:String,action:JSONObject):JSONObject {
-        require(validTypedAction(scope,action))
+        require(if(scope==CherryEntryDraft.scope)CherryEntryDraft.validAction(action) else validTypedAction(scope,action))
         fun unavailable()=JSONObject().put("scope",scope).put("status","unavailable")
         return try{
             withTimeout(5000){
-                if(scope=="working_context")withContext(Dispatchers.Main.immediate){
+                if(scope==CherryEntryDraft.scope)withContext(Dispatchers.IO){
+                    CherryEntryDraft.read(container,action)
+                }else if(scope=="working_context")withContext(Dispatchers.Main.immediate){
                     if(!container.workingContext.isInitialized)return@withContext unavailable()
                     val current=container.workingContext.current
                     JSONObject().put("scope",scope).put("status","ok")
