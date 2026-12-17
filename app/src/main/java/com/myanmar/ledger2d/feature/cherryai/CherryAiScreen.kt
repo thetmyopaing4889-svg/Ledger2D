@@ -174,7 +174,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                         when(event.type){
                             "search"->status="လိုအပ်တဲ့ အချက်အလက်တွေ ရှာနေပါတယ်…"
                             "tool_discovery"->status="လိုအပ်တဲ့ လုပ်ဆောင်ချက်တွေ စစ်နေပါတယ်…"
-                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
+                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else if(event.nativeScope==CherryCompoundRead.scope)"အချက်အလက်တွေ ပေါင်းစပ်စစ်ဆေးနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
                             "route"->status="Cherry စဉ်းစားနေပါတယ်…"
                             "text"->{answer+=event.text;status=""}
                         }

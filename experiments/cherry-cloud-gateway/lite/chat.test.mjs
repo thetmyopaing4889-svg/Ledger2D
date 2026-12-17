@@ -548,3 +548,37 @@ test("v7 multiple history requests share remaining allowance and cannot promote 
  const final=await events(await c.request(nextSegment(v7,second,{scope:"history",status:"ok",hits:[]})));
  assert.equal(final.at(-1).status,"complete");assert.match(c.calls.at(-1).p.messages[0].content,/Past assistant text may be incorrect/);
 });
+
+const v8={...v7,version:8,requestId:"compound-read-test-123456789"};
+const compoundPlan={steps:[
+ {id:"find",tool:"read_directory_identity",args:selector},
+ {id:"sum",tool:"read_session_summary",args:{kind:"customer",id:{ref:"find",field:"id"},...drawAction}}
+]};
+const compoundResult={scope:"compound_read",status:"ok",steps:[
+ {id:"find",status:"ok",result:identityFixture},{id:"sum",status:"ok",result:sessionFixture}
+]};
+test("v8 advertises compound reads only by explicit negotiation",async()=>{
+ const c=client([stop]),base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1";
+ assert.equal((await(await c.status(secret,base)).json()).version,7);
+ assert.equal((await(await c.status(secret,base+"&compoundReads=1")).json()).version,8);
+ await events(await c.request(v7));assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="run_cherry_compound"));
+ const old=client([agentCall("compound","run_cherry_compound",compoundPlan)]);
+ assert.equal((await events(await old.request(v7))).at(-1).type,"error");
+});
+test("v8 both providers validate compound results, then continue the native tool loop",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("compound","run_cherry_compound",compoundPlan),agentCall("ctx","read_working_context",{}),stop]);
+  const b={...v8,preference};const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"compound_read");assert.deepEqual(first.action,compoundPlan);
+  const legacy=await c.request(nextSegment({...b,version:7},first,compoundResult));assert.equal(legacy.status,400,await legacy.text());
+  const bad=structuredClone(compoundResult);bad.steps[1].result.matches=[{...person,id:"99"}];
+  const rejected=await c.request(nextSegment(b,first,bad));assert.equal(rejected.status,400,await rejected.text());assert.equal(c.calls.length,1);
+  const second=await events(await c.request(nextSegment(b,first,compoundResult)));
+  assert.deepEqual(second.find(x=>x.type==="native_result").compoundCounts,{ok:2,unavailable:0,blocked:0});
+  assert.equal(second.at(-1).scope,"working_context");assert.ok(!JSON.stringify(second).includes(person.name));
+  const done=await events(await c.request(nextSegment(b,second.at(-1),{scope:"working_context",status:"ok",...drawAction,observedAt:1})));
+  assert.equal(done.at(-1).status,"complete");
+  const records=c.calls.at(-1).p.messages.filter(m=>m.role==="tool");
+  assert.deepEqual(JSON.parse(records[0].content),compoundResult);
+ }
+});

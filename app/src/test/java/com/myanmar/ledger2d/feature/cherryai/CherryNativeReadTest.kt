@@ -161,6 +161,20 @@ class CherryNativeReadTest {
             val missing=reader.typedRead("session_summary",summary(JSONObject().put("kind","customer").put("id",c.toString()).put("agentId",b.toString())))
             assertEquals("not_found",CherryScopedLedgerRead.resolution(missing));assertTrue(missing.isNull("summary"))
             assertNull(CherryNativeRead.typedReadEmpty("session_summary",missing))
+            // Compound execution uses the existing real Room readers, not a duplicate ledger engine.
+            val plan=JSONObject("""{"steps":[
+                {"id":"who","tool":"read_directory_identity","args":{"kind":"customer","name":"Fixture C","agentId":"$a"}},
+                {"id":"am","tool":"read_session_summary","args":{"kind":"customer","id":{"ref":"who","field":"id"},"date":"$date","session":"MORNING"}},
+                {"id":"pm","tool":"read_session_summary","args":{"kind":"customer","id":{"ref":"who","field":"id"},"date":"$date","session":"EVENING"}},
+                {"id":"total","tool":"calculate","args":{"operation":"sum","field":"stake","sources":["am","pm"]}},
+                {"id":"payout","tool":"calculate","args":{"operation":"sum","field":"payout","sources":["am","pm"]}}
+            ]}""")
+            val compound=CherryCompoundRead.execute(plan){type,args->reader.typedRead(type,args)}
+            assertEquals(listOf(4,0,1),CherryCompoundRead.counts(compound))
+            val steps=compound.getJSONArray("steps")
+            assertEquals("3500",steps.getJSONObject(3).getJSONObject("result").getString("value"))
+            assertEquals("blocked",steps.getJSONObject(4).getString("status"))
+            assertFalse(compound.toString().contains("private"))
             assertEquals(before,container.bets.observeAgentEntries(a,date,morning).first())
             assertTrue(runCatching{reader.typedRead("directory_identity",selector().put("id",c.toString()))}.isFailure)
             assertTrue(runCatching{reader.typedRead("session_summary",action.put("session","ALL"))}.isFailure)

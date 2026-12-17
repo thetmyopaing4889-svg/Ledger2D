@@ -42,6 +42,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
     private fun inference(event:CherryEvent)=if(event.attempt!=null)" [HTTP ${event.segment} / attempt ${event.attempt}]" else ""
     private fun outcome(event:CherryEvent)=event.nativeStatus.ifBlank{"unknown"}+
         (event.resolution?.let{" / "+it}?: "")+
+        (event.compoundCounts?.takeIf{it.size==3}?.let{" / returned ${it[0]}, unavailable ${it[1]}, blocked ${it[2]}"}?:"")+
         when(event.readEmpty){true->" / empty or zero";false->" / nonempty";null->""}
     fun observe(event: CherryEvent, nowMs: Long){
         if(event.requestId.isNotEmpty())id=event.requestId
@@ -165,8 +166,9 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Negotiated protocol: ${protocol?:"unknown"}")
         appendLine("Saved draw / working context read: ${protocol?.let{if(it>=5)"available" else "not supported"}?:"unknown"}")
         appendLine("Exact directory identity / session summary: ${protocol?.let{if(it>=6)"available" else "not supported"}?:"unknown"}")
+        appendLine("Compound read capability: ${protocol?.let{if(it>=8)"available" else "not supported"}?:"unknown"}")
         appendLine("Directory read capability: ${protocol?.let{if(it>=2)"available" else "not supported"}?:"unknown"}")
-        appendLine("Older chat batch limit: ${protocol?.let{when(it){4,5,6,7->"6";3->"2";else->"not supported"}}?:"unknown"}")
+        appendLine("Older chat batch limit: ${protocol?.let{when(it){4,5,6,7,8->"6";3->"2";else->"not supported"}}?:"unknown"}")
         appendLine("Older chat capability: ${protocol?.let{if(it>=3)"available" else "not supported"}?:"unknown"}")
         appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
         appendLine("Model: ${model.ifBlank{"unknown"}}")

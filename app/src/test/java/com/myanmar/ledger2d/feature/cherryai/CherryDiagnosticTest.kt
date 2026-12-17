@@ -202,4 +202,15 @@ class CherryDiagnosticTest {
         assertTrue(r.contains("Full request provider token total: unknown"))
         assertTrue(r.contains("Continuation POST attempted | HTTP 3"))
     }
+    @Test fun compoundReceiptReportsCountsNotRawValues(){
+        val d=CherryDiagnostic(0,"auto",false)
+        d.observe(CherryEvent("status_ready",protocol=8),1)
+        d.observe(CherryEvent("local_read_finished",nativeScope="compound_read",nativeStatus="ok",compoundCounts=listOf(2,1,1)),2)
+        d.observe(CherryEvent("native_result",nativeScope="compound_read",nativeStatus="ok",compoundCounts=listOf(2,1,1)),3)
+        val r=d.receipt("complete",4)
+        assertTrue(r.contains("Compound read capability: available"))
+        assertTrue(r.contains("Older chat batch limit: 6"))
+        assertTrue(r.contains("Gateway accepted read: compound_read / ok / returned 2, unavailable 1, blocked 1"))
+        assertFalse(r.contains("compound_read / ok / empty or zero"))
+    }
 }
