@@ -1,6 +1,8 @@
 # Cherry AI — Current governing decisions and acceptance register
 
-**Current amendment** — [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) applies with §§19.2–19.6. See the dated entries below for evidence.
+**Current priority · 2026-12-17** — [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first) supersedes earlier sequencing. Follow the [progress log](CHERRY_AI_PROGRESS.md) for current work.
+
+**Previous amendment** — [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) applies with §§19.2–19.6. See the dated entries below for evidence.
 
 Date: 2026-12-15. Owner confirmed the audit continuation and explicitly instructed that a superseded decision is not unfinished work. This register consolidates existing decisions; it does not grant new runtime authority or replace compatible original contracts. Evidence snapshot: 68a4b8a1c408ad8c13c5e462af315e4869efad2d. The prior audit reviewed relevant source sections and receipts, not every chat transcript or every source body. Do not claim exhaustive historical or semantic verification.
 
@@ -526,3 +528,7 @@ Plan [4f64fde](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/4f64fde3b
 ## §19.6 — Preview 23 offline Smart Import verification (2026-12-17)
 
 [Preview 23](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50066918532) at 9dd804cd2d7cab0aff000c2be9cf6a1387df541d passed Gateway 376 and Android 1,442. [Evidence, limitations and next scope](cherry-smart-import-audit-2026-12-17.md#c1-local-review-verifier--preview-23). Debug-only local verifier tested with synthetic snapshots. No user-facing Smart Import yet. No permission, signing configuration, Dev or production change. The generated Preview 23 signing certificate differs from 22. Preserve existing installations.
+
+## §19.8 — Owner decision, 2026-12-17
+
+Finish the Cherry AI foundation first. Defer Smart Import after Preview 23 C1 and leave the manual workflow alone. Earlier “next” instructions for Import are historical. Keep a handover entry for every completed step in the [progress log](CHERRY_AI_PROGRESS.md). All unrelated acceptance, privacy, deployment and data boundaries continue to apply.

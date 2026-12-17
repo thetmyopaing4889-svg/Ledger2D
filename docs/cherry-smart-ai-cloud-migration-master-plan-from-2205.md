@@ -1,6 +1,8 @@
 # Cherry Smart AI — Cloud Migration Master Plan (2205)
 
-**Latest approved scope** — [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) extends §§19.2–19.6. Check the [decision register](cherry-ai-current-governing-decisions.md) for evidence and precedence.
+**Current owner decision · 2026-12-17** — [§19.8](#198-foundation-first) takes priority over older sequencing below. Smart Import is deferred. Read the [progress log](CHERRY_AI_PROGRESS.md) before resuming.
+
+**Prior scope** — [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) extends §§19.2–19.6. Check the [decision register](cherry-ai-current-governing-decisions.md) for evidence and precedence.
 
 Date: 2026-12-13. Documentation revision for owner review; no product implementation or release authorization. Original three approved plans remain binding except the local-model requirements explicitly superseded below. Do not treat proposed engineering defaults as measured or owner-approved acceptance thresholds.
 
@@ -1184,3 +1186,20 @@ The owner accepted the proposed improvements to Cherry. Extend the current syste
 ### 19.7.3 Decide after measurement
 
 Keep vector databases, embedding model choice, full hybrid retrieval, context compression, a large evaluation suite and multi-agent expansion as options. Compare representative Burmese retrieval relevance, factual and tool accuracy, latency, reported usage, storage and privacy against the integrated baseline before adoption. Maintain free-only operation. No 500-question prerequisite or intermediate owner phone trials. Distinguish approved design, implementation, CI, deployment and real owner acceptance in every checkpoint.
+
+## 19.8 Foundation first
+
+Owner decision, 2026-12-17 · Cherry AI အခြေခံစနစ်ကို အရင်ပြီးအောင် တည်ဆောက်မယ်။ Smart Import ကို နောက်မှ ဆက်လုပ်မယ်။ တစ်ဆင့်ပြီးတိုင်း နောက်လူ ဆက်လုပ်နိုင်အောင် မှတ်တမ်းရေးမယ်။
+
+This overrides the immediate Import follow-up in §19.7.2 item 3, §19.6 scheduling, Preview 23 notes and the older handover. Retain the design and synthetic verifier. Pause all further Smart Import work until the owner returns to that design after the foundation. Preserve existing manual Import. The owner knows which messages belong in the entry. A chat title may differ from the intended ထိုးသား. Leave the selection method open for that discussion.
+
+### Active sequence
+
+1. Complete memory, context, reasoning and result verification. Start with previous-chat retrieval across restart and new chats, source identity, corrections and disabled notes. Check natural Burmese follow-ups, negation and uncertain references. Distinguish a genuine empty result from evidence that could not be read.
+2. Complete remaining approved in-app capabilities outside Import. Track actual reads, calculations, dependent steps, corrections and recovery. Verify current scope, date, session and effective terms. Require local review, explicit confirmation, revalidation and a durable receipt for changes. A resumed task never authorizes execution.
+3. Complete Living UI and temporary Settings Diagnostics under §19.3. Keep both providers, natural Burmese family conversation, shared-device privacy and free-only operation. Follow §19.2 for consolidated acceptance after a separately authorized matching Dev rollout. Include restart, cancellation, duplicate prevention, unavailable data and verified answers. Fix and retest failures. No intermediate phone requests.
+4. Return to Smart Import for the owner's design discussion later. Pending Import work does not block foundation acceptance.
+
+### Record each completed step
+
+Update the [progress log](CHERRY_AI_PROGRESS.md) **after every completed step**, including decisions, implementation and verification. Keep one current next action at the top. Record what changed and why, affected files, branch or revision, checks and evidence, remaining risks, untested boundaries and the next reproducible action. Mark pending checks explicitly and append the outcome once available. Link superseding decisions here and in the register. Keep the prior evidence. Never include private chat content, family details, credentials or live ledger records.

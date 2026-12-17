@@ -1,5 +1,7 @@
 # Cherry AI Smart Import — source audit and first increment
 
+**Deferred by owner · 2026-12-17** — [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first) supersedes the schedule below. Stop at Preview 23 C1. See the [progress log](CHERRY_AI_PROGRESS.md).
+
 17 Dec 2026 · §19.6, §19.7 · [feature snapshot 14afbf5](https://github.com/thetmyopaing4889-svg/Ledger2D/tree/14afbf511f2e6aec9e8b0410aa78eabbab93660f). The branch was 525 commits ahead of the protected Build 2205 and zero behind. This is a source and package assessment. No real messages, live permission, device capture or production writes were used.
 
 ## A. What the current app actually does

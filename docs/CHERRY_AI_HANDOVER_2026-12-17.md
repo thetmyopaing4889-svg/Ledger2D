@@ -3,10 +3,14 @@ Date: 2026-12-17
 Language: Burmese-first, with exact English technical names and paths.
 Purpose: hand the current project to another AI/developer without losing owner decisions, verified evidence, protected workflows, or the exact next task.
 
+## Start here · 2026-12-17
+
+Read [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first) and the [progress log](CHERRY_AI_PROGRESS.md) first. Continue the AI foundation on `feature/cherry-ai-from-2205-20261212`. Check the live branch head. Record every completed step and its verification. Smart Import is deferred by the owner, including Phase C. All older next-step instructions below about Import are historical.
+
 > **Source snapshot used for this handover:** `c390fbd0c8553c285406b9c6132682550412a9e4` on `feature/cherry-ai-from-2205-20261212`.
 > This handover file is a documentation-only commit added after that snapshot. On pickup, re-check the branch HEAD and work from the current HEAD containing this file. Do not assume the snapshot SHA is still the branch HEAD.
 
-## Latest checkpoint — Preview 23
+## Historical checkpoint — Preview 23
 
 [Smart Import audit, plan and verified first increment](cherry-smart-import-audit-2026-12-17.md) supersedes the immediate Phase A scheduling instruction in the older snapshot below. Code 9dd804cd2d7cab0aff000c2be9cf6a1387df541d. Continue with the isolated foreground task and target binding in Phase C. The local review verifier has synthetic tests only. Real capture, model integration and phone acceptance remain open. Preserve existing installations and permissions. Preview 23 is signed differently from Preview 22.
 
@@ -152,7 +156,7 @@ These are offline/CI results. They do **not** prove real model quality, real Vib
 
 The v14 commit changes Cherry AI client/screen/diagnostics, directory profile review/journal/native read, Room audit lookup, and Gateway Lite protocol negotiation. It does not implement Smart Import or replace the existing Import pipeline.
 
-## 5. Next domain task — Smart Import (approved scope, not implemented)
+## 5. Deferred domain task — Smart Import (approved scope, not implemented)
 
 Master Plan §19.6 adds owner-directed Viber/Messenger Quick Entry Smart Import to the capability-first AI goal. The owner wants Cherry AI to be able to capture the specifically requested conversation and prepare ledger entries, with special emphasis on avoiding incorrect imports.
 
@@ -274,7 +278,7 @@ The two existing D1 docs are explicitly partial and must not be treated as compl
 - Existing docs describe inspected source and test fixtures, not a new replay of all tests or physical device validation.
 - The user has previously reported duplicate-message recurrence; do not claim that current logic is perfectly duplicate-free.
 
-## 9. Exact next work sequence for Smart Import
+## 9. Deferred work sequence for Smart Import
 
 ### Phase A — re-verify and map, no code changes
 
