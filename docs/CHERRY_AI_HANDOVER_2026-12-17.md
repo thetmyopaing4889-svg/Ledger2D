@@ -6,7 +6,11 @@ Purpose: hand the current project to another AI/developer without losing owner d
 > **Source snapshot used for this handover:** `c390fbd0c8553c285406b9c6132682550412a9e4` on `feature/cherry-ai-from-2205-20261212`.
 > This handover file is a documentation-only commit added after that snapshot. On pickup, re-check the branch HEAD and work from the current HEAD containing this file. Do not assume the snapshot SHA is still the branch HEAD.
 
-## Current priority amendment — 2026-12-17
+## Latest checkpoint — Preview 23
+
+[Smart Import audit, plan and verified first increment](cherry-smart-import-audit-2026-12-17.md) supersedes the immediate Phase A scheduling instruction in the older snapshot below. Code 9dd804cd2d7cab0aff000c2be9cf6a1387df541d. Continue with the isolated foreground task and target binding in Phase C. The local review verifier has synthetic tests only. Real capture, model integration and phone acceptance remain open. Preserve existing installations and permissions. Preview 23 is signed differently from Preview 22.
+
+## Earlier priority amendment — 2026-12-17
 
 **Preview 22 checkpoint.** The first §19.7 increment passed full-app CI at [d0282bf](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50050550182). Read the [implementation receipt](cherry-ai-current-governing-decisions.md#197--first-implementation-and-verification-receipt-2026-12-17) before continuing §9 Phase A. The inspected Preview 20 and 22 signing certificates differ. Preserve installed data and do not uninstall. No live deployment or phone acceptance yet.
 

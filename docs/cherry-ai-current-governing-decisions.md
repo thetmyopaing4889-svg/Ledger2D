@@ -522,3 +522,7 @@ Plan [4f64fde](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/4f64fde3b
 ## §19.6 — Smart Import source audit and implementation plan (2026-12-17)
 
 [Phase A and B checkpoint](cherry-smart-import-audit-2026-12-17.md) after Preview 22. Preserve the manual route and package policy. Build the read-only review check first, before the existing handoff clears capture evidence. On-device readiness and same-name identity remain unverified. No new permission, deployment or production integration.
+
+## §19.6 — Preview 23 offline Smart Import verification (2026-12-17)
+
+[Preview 23](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50066918532) at 9dd804cd2d7cab0aff000c2be9cf6a1387df541d passed Gateway 376 and Android 1,442. [Evidence, limitations and next scope](cherry-smart-import-audit-2026-12-17.md#c1-local-review-verifier--preview-23). Debug-only local verifier tested with synthetic snapshots. No user-facing Smart Import yet. No permission, signing configuration, Dev or production change. The generated Preview 23 signing certificate differs from 22. Preserve existing installations.
