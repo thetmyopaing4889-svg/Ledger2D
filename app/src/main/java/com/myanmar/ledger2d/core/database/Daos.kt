@@ -250,6 +250,8 @@ data class AgentStatementCommissionRow(
     suspend fun isRecoveredHistoryDigit(epochDay:Long,session:String,digit:String):Boolean
     @Query("SELECT * FROM audit_events WHERE entityType = 'DIRECT_ENTRY_BATCH' AND action = :requestAction ORDER BY id LIMIT 1")
     suspend fun directBatchReceipt(requestAction: String): AuditEventEntity?
+    @Query("SELECT * FROM audit_events WHERE entityType = 'CHERRY_DIRECTORY_PROFILE' AND action = :requestAction ORDER BY id LIMIT 1")
+    suspend fun cherryProfileReceipt(requestAction: String): AuditEventEntity?
     @Query("SELECT * FROM audit_events ORDER BY createdAt DESC") fun observeAll(): Flow<List<AuditEventEntity>>
     @Insert suspend fun insert(value: AuditEventEntity): Long
 }

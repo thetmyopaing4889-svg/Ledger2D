@@ -731,3 +731,23 @@ test("v13 directory profile preview is separately negotiated; both providers, ex
   assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.find(m=>m.role==="tool").content),ready);
  }
 });
+
+test("v14 allows local directory confirmation only; binds negotiation and preserves v13",async()=>{
+ const base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1";
+ const a={operation:"rename",kind:"agent",name:"New fixture",targetId:"1"};
+ const ready={scope:"directory_profile",status:"ok",action:a,state:"ready",profile:{previousName:"Old fixture",parentName:null,rate:"80",commissionBasisPoints:null},issue:null};
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("profile","prepare_directory_profile",a),stop]);
+  assert.equal((await(await c.status(secret,base)).json()).version,13);
+  assert.equal((await(await c.status(secret,base+"&directoryProfileConfirm=1")).json()).version,14);
+  const b={...v8,version:14,preference};
+  const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"directory_profile");
+  assert.ok(c.calls[0].p.messages[0].content.includes("Only the owner on the phone can confirm"));
+  assert.ok(!c.calls[0].p.tools.some(t=>/save_directory|confirm_directory|write_directory/.test(t.function.name)));
+  assert.equal((await c.request(nextSegment({...b,version:13},first,ready))).status,400);
+  const done=await events(await c.request(nextSegment(b,first,ready)));
+  assert.equal(done.find(e=>e.type==="native_result").draftState,"ready");
+  assert.equal(done.at(-1).status,"complete");
+ }
+});

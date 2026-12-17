@@ -117,6 +117,18 @@ internal class CherryNativeRead(private val container: AppContainer) {
         else writer.confirmReviewedBatch(review.requestId,review.target,review.drafts,review.terms)
     }
 
+    suspend fun prepareProfileReview(action:JSONObject):CherryPreparedProfile {
+        require(CherryDirectoryProfile.validAction(action))
+        fun unavailable()=CherryPreparedProfile(JSONObject().put("scope",CherryDirectoryProfile.scope).put("status","unavailable"))
+        return try{withTimeout(5000){withContext(Dispatchers.IO){CherryProfileConfirmation.prepare(container,action)}}}
+        catch(_:TimeoutCancellationException){unavailable()}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){unavailable()}
+    }
+    suspend fun confirmProfileReview(review:CherryProfileReview):Long=withContext(Dispatchers.IO){
+        CherryProfileConfirmation.confirm(container,review)
+    }
+
     suspend fun directoryCount(scope: String): JSONObject = withContext(Dispatchers.IO) {
         require(scope in setOf("agents", "customers", "both"))
         fun unavailable() = JSONObject().put("scope", scope).put("status", "unavailable")

@@ -227,4 +227,80 @@ class CherryNativeReadTest {
         }finally{if(db.isOpen)db.close()}
     }
 
+
+    @Test fun directoryConfirmationCreatesAndRenamesExactlyOnceWithDurableReceipt()=runBlocking{
+        val context=RuntimeEnvironment.getApplication()
+        val db=Room.inMemoryDatabaseBuilder(context,LedgerDatabase::class.java).allowMainThreadQueries().build()
+        val journal=CherryProfileJournal(context)
+        try{
+            val c=AppContainer(db);val reader=CherryNativeRead(c)
+            val a=db.agentDao().upsert(AgentEntity(name="Fixture A",rate=80,phone="private",createdAt=1,updatedAt=1))
+            val x=db.customerDao().upsert(CustomerEntity(agentId=a,name="Fixture C",commissionRateBasisPoints=1500,phone="private",createdAt=1,updatedAt=1))
+            val original=checkNotNull(c.customers.get(x))
+            val newAgent=JSONObject().put("kind","agent").put("operation","create").put("name","Fixture D").put("rate","90")
+            val newCustomer=JSONObject().put("kind","customer").put("operation","create").put("name","Fixture E").put("agentId",a.toString()).put("commissionBasisPoints",0)
+            val rename=JSONObject().put("kind","customer").put("operation","rename").put("name","Fixture F").put("agentId",a.toString()).put("targetId",x.toString())
+            suspend fun prepare(action:JSONObject)=checkNotNull(reader.prepareProfileReview(action).review)
+            val agentReview=prepare(newAgent)
+            assertEquals(1,c.agents.observeAll().first().size)
+            assertEquals(agentReview,journal.begin(agentReview).review)
+            val added=reader.confirmProfileReview(agentReview)
+            assertEquals(90L,c.agents.get(added)?.rate)
+            // Simulate death after Room commit and before the journal receipt.
+            val reopened=CherryProfileJournal(context)
+            assertNull(reopened.load()?.savedId)
+            assertEquals(added,reader.confirmProfileReview(checkNotNull(reopened.load()).review))
+            reopened.saved(agentReview,added)
+            assertEquals(added,reopened.load()?.savedId)
+            reopened.clear(agentReview)
+            assertNull(reopened.load())
+            assertEquals(2,c.agents.observeAll().first().size)
+            val customerReview=prepare(newCustomer)
+            val customer=reader.confirmProfileReview(customerReview)
+            assertEquals(customer,reader.confirmProfileReview(customerReview))
+            assertEquals(0,c.customers.get(customer)?.commissionRateBasisPoints)
+            val r=prepare(rename)
+            assertEquals(x,reader.confirmProfileReview(r))
+            assertEquals(x,reader.confirmProfileReview(r))
+            val updated=checkNotNull(c.customers.get(x))
+            assertEquals(original.copy(name="Fixture F",updatedAt=updated.updatedAt),updated)
+            assertEquals(2,c.customers.getForAgent(a).size)
+            val renameAgent=JSONObject().put("kind","agent").put("operation","rename").put("name","Fixture Z").put("targetId",a.toString())
+            val old=checkNotNull(c.agents.get(a))
+            assertEquals(a,reader.confirmProfileReview(prepare(renameAgent)))
+            val changed=checkNotNull(c.agents.get(a))
+            assertEquals(old.copy(name="Fixture Z",updatedAt=changed.updatedAt),changed)
+            assertEquals(a,c.customers.get(x)?.agentId)
+        }finally{
+            journal.load()?.let{journal.clear(it.review)}
+            db.close()
+        }
+    }
+
+    @Test fun directoryConfirmationRejectsStaleParentTargetDuplicateAndChangedReceipt()=runBlocking{
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java).allowMainThreadQueries().build()
+        try{
+            val c=AppContainer(db);val reader=CherryNativeRead(c)
+            val a=db.agentDao().upsert(AgentEntity(name="Fixture A",rate=80,createdAt=1,updatedAt=1))
+            val x=db.customerDao().upsert(CustomerEntity(agentId=a,name="Fixture C",createdAt=1,updatedAt=1))
+            val rename=JSONObject().put("kind","customer").put("operation","rename").put("name","Fixture D").put("agentId",a.toString()).put("targetId",x.toString())
+            suspend fun prepare()=checkNotNull(reader.prepareProfileReview(rename).review)
+            val stale=prepare()
+            c.customers.save(checkNotNull(c.customers.get(x)).copy(phone="changed"))
+            assertTrue(runCatching{reader.confirmProfileReview(stale)}.exceptionOrNull() is com.myanmar.ledger2d.core.repository.DirectEntryReviewChangedException)
+            val staleParent=prepare()
+            c.agents.save(checkNotNull(c.agents.get(a)).copy(rate=90))
+            assertTrue(runCatching{reader.confirmProfileReview(staleParent)}.exceptionOrNull() is com.myanmar.ledger2d.core.repository.DirectEntryReviewChangedException)
+            val duplicate=prepare()
+            val other=db.customerDao().upsert(CustomerEntity(agentId=a,name="Fixture D",createdAt=1,updatedAt=1))
+            assertTrue(runCatching{reader.confirmProfileReview(duplicate)}.exceptionOrNull() is com.myanmar.ledger2d.core.repository.DirectEntryReviewChangedException)
+            assertEquals("Fixture C",c.customers.get(x)?.name)
+            assertEquals("Fixture D",c.customers.get(other)?.name)
+            val ready=checkNotNull(reader.prepareProfileReview(JSONObject(rename.toString()).put("name","Fixture E")).review)
+            assertEquals(x,reader.confirmProfileReview(ready))
+            assertTrue(runCatching{reader.confirmProfileReview(ready.copy(snapshot="0".repeat(64)))}.isFailure)
+            assertEquals("Fixture E",c.customers.get(x)?.name)
+            assertEquals("changed",c.customers.get(x)?.phone)
+        }finally{db.close()}
+    }
 }
