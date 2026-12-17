@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Continue the [workflow study](CHERRY_AI_WORKFLOW_STUDY.md) before extending native tools. Start with the report versus net commission questions in steps 11–12. Preserve the proposed agent statement task and open phone cases from steps 07 and 09. Smart Import stays deferred.
+**Next step** — Use the [workflow guide](CHERRY_APP_WORKFLOWS_MM.md) and [offline question set](CHERRY_RETRIEVAL_CHECK_26.md) to review missing evidence for commission, working times and real navigation. Check new wording and follow-ups before changing retrieval. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -129,3 +129,15 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Reviewed Preview 26 source and read back the Dev Worker capabilities. Dev still negotiates up to v3. The agent-loop and customer statement work remains offline. Cherry has no general repository reader.
 - [Workflow study and reproducible checks](CHERRY_AI_WORKFLOW_STUDY.md) maps 20 study areas and 38 distinct starting files to check. Revalidated 53 knowledge documents and 637 excerpt hashes. The initial statement search missed the saved commission warning, but a targeted lookup retrieved it. A Burmese net-commission location question produced no automatic search. Neither observation establishes the final model answer.
 - Next, compare evidence returned for real Burmese phrasings with the active screen and native source before adding capabilities. No runtime edits, deployment, private records or phone tests in this step.
+
+## 2026-12-17 · 13 · First pass through the 20 study areas
+
+- The owner emphasized understanding what users see and do across the app before teaching Cherry. Followed [snapshot 5b11f44](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/5b11f44aa50c41c2604b6315d7f3fea66dc68c92) and [recorded routes, rules and checks in Burmese](CHERRY_APP_WORKFLOWS_MM.md). Retrieved 67 distinct reference files, inspected relevant excerpts, checked the routes against the source and matched the selected test suite names to the downloaded Preview 26 XML.
+- The app may still select morning at noon while ordinary intake is closed. Commission on the agent report and net after customer rebates come from different paths. A selected historical Analysis target does not automatically become the Research cutoff. Distinguish saved winners from display values. Read each section for more details.
+- Source walkthrough only. No claim of complete line-by-line coverage, physical-device interaction or real-model acceptance. The manual Import notes preserve the owner's reported steps. No Smart Import work.
+
+## 2026-12-17 · 14 · Burmese retrieval baseline
+
+- [32 reproducible questions](CHERRY_RETRIEVAL_CHECK_26.md) across the 16 app topics, two standalone phrasings apiece. The remaining four topics concern the newer AI itself. Their behavior is documented against the branch and negotiation evidence separately.
+- Replayed the embedded Node script and compared output exactly. Nine initial searches included the chosen line, three reached the same file only, three returned other documents and 17 did not initiate a prefetch. Explicit document and line lookup reached each of the 32 designated lines. These numbers measure one stage of evidence selection. Other relevant sources or follow-up model searches can still support an answer.
+- Next, compare Burmese paraphrases and context-dependent follow-ups, with negative controls for greetings, personal memory and real device reads. Keep additional prompts outside this baseline for independent verification. No model call, deployment, code change or new APK. Developer notes do not update the runtime corpus.

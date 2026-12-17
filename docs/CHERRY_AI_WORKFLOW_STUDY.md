@@ -2,6 +2,8 @@
 
 2026-12-17 · [Source snapshot](https://github.com/thetmyopaing4889-svg/Ledger2D/tree/2bfb224497dc3424086f362cda3d100260bd7d69) · [Progress and next action](CHERRY_AI_PROGRESS.md)
 
+**First source walkthrough completed on 2026-12-17.** Read the [Burmese workflow guide](CHERRY_APP_WORKFLOWS_MM.md) for the 20 areas and the [32-query retrieval check](CHERRY_RETRIEVAL_CHECK_26.md) for the baseline and reproduction script. This developer documentation does not automatically enter the runtime index.
+
 ## How an answer is produced
 
 - The [Android client](../app/src/main/java/com/myanmar/ledger2d/feature/cherryai/CherryAiClient.kt) negotiates available features. The [Gateway](../experiments/cherry-cloud-gateway/lite/chat.mjs) assembles the question, conversation, enabled notes, shared instructions and relevant evidence. The model generates the wording and may request additional supported lookups. No general GitHub or source-file reader is registered in the [tool list](../experiments/cherry-cloud-gateway/lite/agent-loop.mjs).
