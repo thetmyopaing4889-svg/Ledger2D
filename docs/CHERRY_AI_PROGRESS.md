@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Check the combined Android and Gateway workflow on the newest code revision below. Record its test results, artifact identity, and remaining gaps.
+**Next step** — Verify the [Preview 25 Android job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399) and record the artifact identity. The proposed next code task is in step 04.
 
 Read [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first), the [governing register](cherry-ai-current-governing-decisions.md) and [technical handover](CHERRY_AI_HANDOVER_2026-12-17.md). Follow the current next step above when older instructions conflict. No Dev deployment or owner phone acceptance is implied by a green build.
 
@@ -57,3 +57,9 @@ Reviewed feature candidate `5f52fb83653527b5190e369c44da1065e42e479d`. Reproduce
 - Linked this log and the master plan from the root README so a new collaborator can find the active schedule immediately.
 - Candidate `5f52fb83653527b5190e369c44da1065e42e479d` passed the [Gateway job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272399/job/154402386371) with 378 tests and a Worker dry-run. [B0](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272440) passed 306 contract tests and 32 isolated Android probe tests. [Hybrid](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50081272439) passed 425 offline tests. Do not add overlapping test suites to estimate unique coverage.
 - Full Android jobs for Preview 24 and 25 were still running at this checkpoint. Verify them and append the results here. No Worker rollout or live model traffic.
+
+## 2026-12-17 · 06 · Android verification of memory changes
+
+- [Preview 24](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50080670755), `51d78abb02dccb371b22b7d9c33439e375d81f62`, passed. Compared the downloaded test XML against Preview 23. Android 1,448 passed with no failures, errors or skips. All 1,442 prior cases remain. All 17 CherryChatArchiveTest cases passed, including the six new ones. Lint counts remain 121 warnings and 19 hints.
+- Verified both artifact digests and matched the APK SHA-256 to CI, `211921b83d3f273c3265adff27ca88cadb9152f75886b8628f4c72f5c7470b13`. Inspected version 24 of `com.myanmar.ledger2d.cherryailite`, DEX evidence, and the unchanged checked permission and service summary. APK signing certificate SHA-256 `4065c7967f6232e5e82b65a386b12dea267ab4e6977054872ae2c0952663ceed` differs from Preview 23. Preserve existing installations.
+- No physical phone, model, signing configuration or runtime deployment change. Preview 25 covers the later Gateway work. Check its Android results separately.
