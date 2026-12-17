@@ -194,4 +194,37 @@ class CherryNativeReadTest {
             assertEquals("not_found",CherryScopedLedgerRead.resolution(noMatch));assertEquals(true,CherryNativeRead.typedReadEmpty("directory_identity",noMatch))
         }finally{if(db.isOpen)db.close()}
     }
+    @Test fun directoryProfilePreviewPreservesExistingDirectoryAndFinancialTerms()=runBlocking{
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try{
+            val c=AppContainer(db);val reader=CherryNativeRead(c)
+            val a=db.agentDao().upsert(AgentEntity(name="Fixture A",rate=80,phone="private",createdAt=1,updatedAt=1))
+            val b=db.agentDao().upsert(AgentEntity(name="Fixture B",rate=90,createdAt=1,updatedAt=1))
+            val x=db.customerDao().upsert(CustomerEntity(agentId=a,name="Fixture C",commissionRateBasisPoints=1500,phone="private",createdAt=1,updatedAt=1))
+            val createAgent=JSONObject().put("kind","agent").put("operation","create").put("name","Fixture D").put("rate","80")
+            val createCustomer=JSONObject().put("kind","customer").put("operation","create").put("name","Fixture D").put("agentId",a.toString()).put("commissionBasisPoints",0)
+            val rename=JSONObject().put("kind","customer").put("operation","rename").put("name","Fixture E").put("agentId",a.toString()).put("targetId",x.toString())
+            suspend fun preview(action:JSONObject)=reader.typedRead(CherryDirectoryProfile.scope,action)
+            assertEquals("ready",preview(createAgent).getString("state"))
+            assertEquals(0,preview(createCustomer).getJSONObject("profile").getInt("commissionBasisPoints"))
+            val result=preview(rename)
+            assertEquals("ready",result.getString("state"))
+            assertEquals("Fixture C",result.getJSONObject("profile").getString("previousName"))
+            assertEquals(1500,result.getJSONObject("profile").getInt("commissionBasisPoints"))
+            assertFalse(result.toString().contains("private"))
+            assertEquals("wrong_parent",preview(JSONObject(rename.toString()).put("agentId",b.toString())).getString("issue"))
+            assertEquals("duplicate_name",preview(JSONObject(createAgent.toString()).put("name","fixture a")).getString("issue"))
+            assertEquals("duplicate_name",preview(JSONObject(createCustomer.toString()).put("name","Fixture C")).getString("issue"))
+            assertEquals("no_change",preview(JSONObject(rename.toString()).put("name","Fixture C")).getString("issue"))
+            assertTrue(runCatching{preview(JSONObject(rename.toString()).put("commissionBasisPoints",0))}.isFailure)
+            assertEquals(2,c.agents.observeAll().first().size)
+            assertEquals(1,c.customers.getForAgent(a).size)
+            assertEquals("Fixture C",c.customers.get(x)?.name)
+            assertEquals(1500,c.customers.get(x)?.commissionRateBasisPoints)
+            assertEquals("private",c.customers.get(x)?.phone)
+            assertEquals(80L,c.agents.get(a)?.rate)
+        }finally{if(db.isOpen)db.close()}
+    }
+
 }

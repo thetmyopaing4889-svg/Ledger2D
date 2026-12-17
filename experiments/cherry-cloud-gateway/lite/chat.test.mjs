@@ -703,3 +703,31 @@ test("v12 explicit negotiation, both providers resolve an existing entry and pre
   assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.filter(m=>m.role==="tool").at(-1).content),result);
  }
 });
+
+test("v13 directory profile preview is separately negotiated; both providers, exact scope and prior-version exclusion",async()=>{
+ const base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1";
+ const a={operation:"create",kind:"customer",name:"Fixture C",agentId:"1",commissionBasisPoints:1500};
+ const ready={scope:"directory_profile",status:"ok",action:a,state:"ready",profile:{previousName:null,parentName:"Fixture A",rate:null,commissionBasisPoints:1500},issue:null};
+ const old=client([agentCall("profile","prepare_directory_profile",a)]);
+ assert.equal((await(await old.status(secret,base)).json()).version,12);
+ assert.equal((await(await old.status(secret,base+"&directoryProfile=1")).json()).version,13);
+ assert.equal((await events(await old.request({...v8,version:12}))).at(-1).type,"error");
+ assert.ok(!old.calls[0].p.tools.some(t=>t.function.name==="prepare_directory_profile"));
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("profile","prepare_directory_profile",a),stop]);
+  const b={...v8,version:13,preference};
+  const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"directory_profile");assert.deepEqual(first.action,a);
+  assert.ok(c.calls[0].p.messages[0].content.includes("cannot confirm or save directory changes"));
+  assert.equal((await c.request(nextSegment({...b,version:12},first,ready))).status,400);
+  assert.equal((await c.request(nextSegment(b,first,{...ready,action:{...a,agentId:"2"}}))).status,400);
+  assert.equal((await c.request(nextSegment(b,first,{...ready,profile:{...ready.profile,commissionBasisPoints:2000}}))).status,400);
+  assert.equal((await c.request(nextSegment(b,first,{...ready,profile:{...ready.profile,phone:"private"}}))).status,400);
+  assert.equal(c.calls.length,1);
+  const done=await events(await c.request(nextSegment(b,first,ready)));
+  assert.equal(done.find(e=>e.type==="native_result").draftState,"ready");
+  assert.equal(done.at(-1).status,"complete");
+  assert.ok(!JSON.stringify(done).includes("Fixture C"));
+  assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.find(m=>m.role==="tool").content),ready);
+ }
+});

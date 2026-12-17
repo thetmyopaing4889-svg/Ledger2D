@@ -45,11 +45,13 @@ internal class CherryNativeRead(private val container: AppContainer) {
 
     /** One scoped device read; never refreshes, resolves conflicts or changes operational records. */
     suspend fun typedRead(scope:String,action:JSONObject):JSONObject {
-        require(when(scope){CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);CherryEntryMutation.scope->CherryEntryMutation.validAction(action);CherryEntryMutation.readScope->CherryEntryMutation.validRead(action);else->validTypedAction(scope,action)})
+        require(when(scope){CherryDirectoryProfile.scope->CherryDirectoryProfile.validAction(action);CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);CherryEntryMutation.scope->CherryEntryMutation.validAction(action);CherryEntryMutation.readScope->CherryEntryMutation.validRead(action);else->validTypedAction(scope,action)})
         fun unavailable()=JSONObject().put("scope",scope).put("status","unavailable")
         return try{
             withTimeout(5000){
-                if(scope==CherryEntryDraft.scope)withContext(Dispatchers.IO){
+                if(scope==CherryDirectoryProfile.scope)withContext(Dispatchers.IO){
+                    CherryDirectoryProfile.prepare(container,action)
+                }else if(scope==CherryEntryDraft.scope)withContext(Dispatchers.IO){
                     CherryEntryDraft.read(container,action)
                 }else if(scope==CherryEntryBatch.scope)withContext(Dispatchers.IO){
                     CherryEntryBatch.prepare(container,action).response
