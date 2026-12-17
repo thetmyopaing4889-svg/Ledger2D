@@ -181,4 +181,25 @@ class CherryDiagnosticTest {
         assertTrue(r.contains("session_summary / ok / not_found"))
         assertTrue(r.contains("session_summary / ok / matched / empty or zero"))
     }
+
+    @Test fun agentLoopCountsAllSegmentsAndDoesNotInventMissingUsage(){
+        val d=CherryDiagnostic(0,"auto",false)
+        d.observe(CherryEvent("status_ready",protocol=7),1)
+        for(segment in 1..3){
+            d.observe(CherryEvent("post_started",segment=segment),segment.toLong()+2)
+            d.observe(CherryEvent("route",provider="cloudflare",segment=segment,attempt=1,routePhase="attempt"),10L+segment)
+            if(segment!=2)d.observe(CherryEvent("usage",provider="cloudflare",segment=segment,attempt=1,usageStatus="actual",inputTokens=100L,outputTokens=20L),20L+segment)
+        }
+        d.observe(CherryEvent("native_read",nativeScope="directory_identity"),25)
+        d.observe(CherryEvent("search",round=1),26)
+        d.observe(CherryEvent("tool_discovery",round=2,hitCount=8),27)
+        val r=d.receipt("complete",30)
+        assertTrue(r.contains("Chat POST attempts (device): 3"))
+        assertTrue(r.contains("Observed inference attempts: 3"))
+        assertTrue(r.contains("Tool requests: native 1 / Knowledge 1 / discovery 1"))
+        assertTrue(r.contains("Older chat batch limit: 6"))
+        assertTrue(r.contains("Sum of reported usage: input 200 / output 40 / 2 of 3 attempts"))
+        assertTrue(r.contains("Full request provider token total: unknown"))
+        assertTrue(r.contains("Continuation POST attempted | HTTP 3"))
+    }
 }

@@ -13,6 +13,9 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
     private var finalReason = ""
     private var protocol:Int?=null
     private var postAttempts=0
+    private var toolDiscoveryCount=0
+    private var nativeReadCount=0
+    private var knowledgeToolCount=0
     private var localReadStarted:Long?=null
     private var archiveState="not attempted"
     private var modelFinish=false
@@ -29,11 +32,12 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
     private val inferenceSizes = mutableListOf<String>()
     private val contextSizes = linkedMapOf<String,Pair<String,List<Int>>>()
     private val inputUsage = mutableMapOf<String,Long>()
+    private val outputUsage = mutableMapOf<String,Long>()
     private val timeline = mutableListOf<String>()
     private fun elapsed(now:Long)=(now-startedMs).coerceAtLeast(0)
     private fun stage(name:String, now:Long, detail:String="") {
         lastStage=name
-        if(timeline.size<64)timeline.add("+${elapsed(now)} ms | $name"+if(detail.isBlank())"" else " | $detail")
+        if(timeline.size<(if((protocol?:0)>=7)160 else 64))timeline.add("+${elapsed(now)} ms | $name"+if(detail.isBlank())"" else " | $detail")
     }
     private fun inference(event:CherryEvent)=if(event.attempt!=null)" [HTTP ${event.segment} / attempt ${event.attempt}]" else ""
     private fun outcome(event:CherryEvent)=event.nativeStatus.ifBlank{"unknown"}+
@@ -59,7 +63,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
             }
             "post_started"-> {
                 postAttempts++
-                stage(if(event.segment==2)"Continuation POST attempted" else "Chat POST attempted",nowMs,
+                stage(if(event.segment>=2)"Continuation POST attempted" else "Chat POST attempted",nowMs,
                     "HTTP ${event.segment} / ${event.payloadBytes?:"unknown"} request bytes")
             }
             "chat_http"->stage("Chat HTTP response",nowMs,"HTTP ${event.segment} / status ${event.httpStatus?:"unknown"}")
@@ -80,13 +84,19 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
                 stage(if(event.from.isBlank())"Provider route" else "Provider fallback",nowMs,entry)
             }
             "search"->{
+                if(event.round>0)knowledgeToolCount++
                 val label=if(event.round==0)"Server preselection" else "AI-requested search ${event.round}"
                 val docs=event.documents.joinToString(", ").ifBlank{"no matching documents"}
                 val refs=event.evidenceSources.joinToString(", ").ifBlank{"line references not reported"}
-                if(searchEvents.size<8)searchEvents.add("$label: $docs / passages: ${event.hitCount?:"unknown"} / $refs")
+                if(searchEvents.size<(if((protocol?:0)>=7)16 else 8))searchEvents.add("$label: $docs / passages: ${event.hitCount?:"unknown"} / $refs")
                 stage(label,nowMs,"documents: ${event.documents.size}")
             }
+            "tool_discovery"->{
+                toolDiscoveryCount++
+                stage("AI tool catalogue requested",nowMs,"available tools: ${event.hitCount?:"unknown"}")
+            }
             "native_read"->{
+                nativeReadCount++
                 nativeEvents.add("Requested: ${event.nativeScope}"+(event.historyBytes?.let{" / allowance $it bytes"}?:""))
                 stage("Read requested",nowMs,event.nativeScope)
             }
@@ -107,7 +117,12 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
                     else "${event.provider}: unknown"
                 if(event.attempt!=null){
                     reportedUsage.add(inference(event))
-                    if(event.usageStatus=="actual"&&event.inputTokens!=null)inputUsage[inference(event)]=event.inputTokens
+                    if(event.usageStatus=="actual"&&event.inputTokens!=null&&event.outputTokens!=null){
+                        inputUsage[inference(event)]=event.inputTokens
+                        outputUsage[inference(event)]=event.outputTokens
+                    }else{
+                        inputUsage.remove(inference(event));outputUsage.remove(inference(event))
+                    }
                 }
                 if(usageEvents.size<16)usageEvents.add(entry+inference(event))
                 stage("Provider usage reported",nowMs,entry+inference(event))
@@ -130,6 +145,10 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("App build: $build")
         appendLine("Request ID: ${id.ifBlank{"not allocated"}}")
         appendLine("Chat POST attempts (device): $postAttempts")
+        if((protocol?:0)>=7){
+            appendLine("Observed inference attempts: ${attempts.size}")
+            appendLine("Tool requests: native $nativeReadCount / Knowledge $knowledgeToolCount / discovery $toolDiscoveryCount")
+        }
         appendLine("Mode: $preference / ${if(deep)"deep" else "normal"}")
         appendLine("Terminal: $status")
         appendLine("Last observed stage: $lastStage")
@@ -147,7 +166,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Saved draw / working context read: ${protocol?.let{if(it>=5)"available" else "not supported"}?:"unknown"}")
         appendLine("Exact directory identity / session summary: ${protocol?.let{if(it>=6)"available" else "not supported"}?:"unknown"}")
         appendLine("Directory read capability: ${protocol?.let{if(it>=2)"available" else "not supported"}?:"unknown"}")
-        appendLine("Older chat batch limit: ${protocol?.let{when(it){4,5,6->"6";3->"2";else->"not supported"}}?:"unknown"}")
+        appendLine("Older chat batch limit: ${protocol?.let{when(it){4,5,6,7->"6";3->"2";else->"not supported"}}?:"unknown"}")
         appendLine("Older chat capability: ${protocol?.let{if(it>=3)"available" else "not supported"}?:"unknown"}")
         appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
         appendLine("Model: ${model.ifBlank{"unknown"}}")
@@ -183,6 +202,11 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("PROVIDER-REPORTED TOKENS (PER INFERENCE)")
         usageEvents.ifEmpty{listOf("Unknown / not reported")}.forEach{appendLine(it)}
         attempts.filterKeys{it !in reportedUsage}.forEach{(attempt,source)->appendLine("$source: unknown (no usage event)$attempt")}
+        if((protocol?:0)>=7){
+            val known=attempts.keys.filter{it in inputUsage&&it in outputUsage}
+            if(known.isNotEmpty())appendLine("Sum of reported usage: input ${known.sumOf{inputUsage.getValue(it)}} / output ${known.sumOf{outputUsage.getValue(it)}} / ${known.size} of ${attempts.size} attempts")
+            if(known.size!=attempts.size||attempts.isEmpty())appendLine("Full request provider token total: unknown (one or more attempts lack actual usage)")
+        }
         appendLine("Quota charge: not exposed; do not infer from token counts.")
         appendLine()
         appendLine("DEVICE TIMELINE")

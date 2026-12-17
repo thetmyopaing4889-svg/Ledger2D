@@ -173,6 +173,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                         trace.observe(event,SystemClock.elapsedRealtime())
                         when(event.type){
                             "search"->status="လိုအပ်တဲ့ အချက်အလက်တွေ ရှာနေပါတယ်…"
+                            "tool_discovery"->status="လိုအပ်တဲ့ လုပ်ဆောင်ချက်တွေ စစ်နေပါတယ်…"
                             "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
                             "route"->status="Cherry စဉ်းစားနေပါတယ်…"
                             "text"->{answer+=event.text;status=""}
@@ -206,6 +207,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     "disabled"->"Cherry AI ကို Server မှာ ဖွင့်ပေးဖို့ လိုသေးပါတယ်။"
                     "status_timeout","status_transport_error"->"AI ဆီ မေးခွန်း မပို့ရသေးပါ။ ချိတ်ဆက်မှု စစ်ဆေးလို့ မရသေးပါဘူး။"
                     "rate_limited","quota_exhausted"->"AI အသုံးပြုခွင့် ခဏပြည့်နေပါတယ်။ နောက်မှ ထပ်မေးပါနော်။"
+                    "repeat_tool"->"လုပ်ဆောင်ချက် ထပ်နေတဲ့အတွက် ရပ်ထားပါတယ်။ မေးခွန်းကို ပြန်မေးနိုင်ပါတယ်နော်။"
+                    "agent_transport_limit"->"လုပ်ဆောင်ချက်ရဲ့ သတ်မှတ်ချက် ပြည့်သွားပါတယ်။ မပြီးသေးတဲ့အပိုင်းကို သီးသန့်မေးနိုင်ပါတယ်နော်။"
                     "canceled"->"ရပ်ထားပါတယ်။"
                     "archive_save_failed"->"အဖြေ သိမ်းဆည်း၍ မရပါ။ ဒီအဖြေကို မပိတ်ခင် ကူးယူထားပါ။"
                     else->"ဆက်သွယ်မှု အဆင်မပြေသေးပါ။ ထပ်မေးကြည့်ပါနော်။"

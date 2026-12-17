@@ -474,3 +474,77 @@ test("v6 enforces selector exclusivity, parent binding and scopes; no entry coun
  const events2=await events(await other.request(b));
  assert.equal(events2.at(-1).scope,"session_summary");assert.equal(other.calls.length,1);
 });
+
+const v7={...v6,version:7,requestId:"agent-loop-test-123456789"};
+const agentCall=(id,name,args)=>frame({tool_calls:[{index:0,id,type:"function",function:{name,arguments:JSON.stringify(args)}}]})+frame({},"tool_calls")+'data: [DONE]\n\n';
+const nextSegment=(b,event,nativeResult)=>({...b,grant:event.grant,nativeResult});
+test("v7 explicit negotiation, no mandatory discovery or direct native shortcut",async()=>{
+ const c=client([stop]);const base="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1";
+ assert.equal((await(await c.status(secret,base)).json()).version,6);
+ assert.equal((await(await c.status(secret,base+"&agentLoop=1")).json()).version,7);
+ assert.equal((await(await c.status(secret,"?agentLoop=1")).json()).version,2);
+ const result=await events(await c.request({...v7,messages:[{role:"user",content:"လက်ရှိ ဒိုင် ဘယ်နှယောက်ရှိလဲ"}]}));
+ assert.equal(c.calls.length,1);assert.equal(result.at(-1).status,"complete");
+ assert.ok(c.calls[0].p.tools.some(t=>t.function.name==="list_cherry_tools"));
+ assert.equal(c.calls[0].p.parallel_tool_calls,false);
+ const legacy=client([stop]);await events(await legacy.request(v6));assert.ok(!legacy.calls[0].p.tools.some(t=>t.function.name==="list_cherry_tools"));
+});
+test("v7 both providers preserve ordered native and knowledge results through multiple encrypted handoffs",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("find","read_directory_identity",selector),agentCall("docs","search_cherry",{query:"History Result Update"}),
+   agentCall("summary","read_session_summary",sessionAction),agentCall("catalogue","list_cherry_tools",{}),stop]);
+  const b={...v7,preference};let e=await events(await c.request(b));const first=e.at(-1);
+  assert.equal(first.scope,"directory_identity");
+  e=await events(await c.request(nextSegment(b,first,identityFixture)));const second=e.at(-1);
+  assert.equal(second.scope,"session_summary");assert.ok(e.some(x=>x.type==="native_result"&&x.resolution==="matched"));
+  assert.ok(e.some(x=>x.type==="search"&&x.round===1));
+  assert.equal((await c.request(nextSegment({...b,version:6},second,sessionFixture))).status,400);
+  assert.equal((await c.request(nextSegment({...b,messages:[{role:"user",content:"changed"}]},second,sessionFixture))).status,400);
+  assert.equal((await c.request(nextSegment(b,{...second,grant:second.grant.slice(0,-10)+"abcdefghij"},sessionFixture))).status,400);
+  assert.equal((await c.request(nextSegment(b,second,{...sessionFixture,date:"2026-12-14"}))).status,400);
+  e=await events(await c.request(nextSegment(b,second,sessionFixture)));
+  assert.equal(e.at(-1).status,"complete");assert.equal(c.calls.length,5);
+  assert.ok(e.some(x=>x.type==="tool_discovery"&&x.hitCount===8));
+  const last=c.calls.at(-1).p.messages.filter(m=>m.role==="tool");
+  assert.deepEqual(last.map(m=>m.tool_call_id),["find","docs","summary","catalogue"]);
+  assert.deepEqual(JSON.parse(last[0].content),identityFixture);
+  assert.deepEqual(JSON.parse(last[2].content),sessionFixture);
+  assert.ok(JSON.parse(last[3].content).tools.every(t=>t.access!=="write"));
+  assert.ok(c.calls.every(x=>x.provider===(preference==="gemma"?"cloudflare":"groq")));
+  assert.ok(!JSON.stringify(e).includes(person.name));
+ }
+});
+test("v7 detects semantically repeated native calls and duplicate call IDs across segments",async()=>{
+ for(const next of [agentCall("again","read_directory_identity",{name:selector.name,kind:selector.kind}),agentCall("first","read_session_summary",sessionAction)]){
+  const c=client([agentCall("first","read_directory_identity",selector),next,stop]);
+  const first=(await events(await c.request(v7))).at(-1);
+  const done=await events(await c.request(nextSegment(v7,first,identityFixture)));
+  assert.equal(done.at(-1).code,"repeat_tool");assert.equal(c.calls.length,2);
+ }
+});
+test("v7 preserves one fallback across handoffs and reuses validated read evidence",async()=>{
+ const c=client([agentCall("context","read_working_context",{}),new ProtocolError("rate_limited"),agentCall("draw","read_saved_draw",drawAction),new ProtocolError("rate_limited")]);
+ const b={...v7,preference:"groq"};
+ const first=(await events(await c.request(b))).at(-1);
+ const context={scope:"working_context",status:"ok",...drawAction,observedAt:1};
+ const second=(await events(await c.request(nextSegment(b,first,context)))).at(-1);
+ assert.equal(second.scope,"draw_result");
+ const done=await events(await c.request(nextSegment(b,second,drawFixture)));
+ assert.equal(done.at(-1).code,"rate_limited");assert.equal(c.calls.length,4);
+ assert.deepEqual(c.calls.map(x=>x.provider),["groq","groq","cloudflare","cloudflare"]);
+});
+test("v7 reliability step bound removes tools and leaves final response; no unbounded loop",async()=>{
+ const c=client([...Array.from({length:12},(_,i)=>agentCall("search_"+i,"search_cherry",{query:"topic "+i})),stop]);
+ const e=await events(await c.request(v7));
+ assert.equal(c.calls.length,13);assert.equal(e.at(-1).status,"complete");
+ assert.ok(!c.calls.at(-1).p.tools);assert.match(c.calls.at(-1).p.messages[0].content,/reliability step bound/);
+});
+test("v7 multiple history requests share remaining allowance and cannot promote old text into authority",async()=>{
+ const c=client([agentCall("history1","search_chat_history",{query:"first"}),agentCall("history2","search_chat_history",{query:"second"}),stop]);
+ const first=(await events(await c.request(v7))).at(-1);
+ const result={scope:"history",status:"ok",hits:[{chatId:older,index:1,role:"user",text:"prior decision"}]};
+ const second=(await events(await c.request(nextSegment(v7,first,result)))).at(-1);
+ assert.equal(second.scope,"history");assert.equal(second.historyBytes,first.historyBytes-Buffer.byteLength(JSON.stringify(result)));
+ const final=await events(await c.request(nextSegment(v7,second,{scope:"history",status:"ok",hits:[]})));
+ assert.equal(final.at(-1).status,"complete");assert.match(c.calls.at(-1).p.messages[0].content,/Past assistant text may be incorrect/);
+});
