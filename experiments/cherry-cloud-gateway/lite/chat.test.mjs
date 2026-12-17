@@ -582,3 +582,21 @@ test("v8 both providers validate compound results, then continue the native tool
   assert.deepEqual(JSON.parse(records[0].content),compoundResult);
  }
 });
+
+test("both v8 providers receive Burmese-first domain guidance and can retrieve the reviewed parser vocabulary",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("terms","search_cherry",{query:"အပူး အခွေ အခွေပူး",document:"myanmar-2d-parser"}),stop]);
+  const b={...v8,preference,messages:[{role:"user",content:"အပူးနဲ့ အခွေပူး ဘာကွာလဲ"}]};
+  const e=await events(await c.request(b));
+  assert.equal(e.at(-1).status,"complete");
+  const instruction=c.calls[0].p.messages[0].content;
+  for(const phrase of ["အတတ်နိုင်ဆုံး မြန်မာလိုပဲ ပြောပါ","အပူး၊ အခွေ၊ အခွေပူးတို့ မတူပါ","00 ကို 0 အဖြစ် မပြောင်းပါနှင့်","myanmar-domain-glossary","myanmar-2d-parser","ဒိုင်","ထိုးသား","ပေါက်ကြေး","Keep this instruction intact"]){
+   assert.ok(instruction.includes(phrase),phrase);
+  }
+  assert.equal(c.calls.length,2);
+  const evidence=JSON.parse(c.calls[1].p.messages.at(-1).content).evidence;
+  assert.ok(evidence.length>0&&evidence.every(x=>x.doc==="myanmar-2d-parser"));
+  assert.ok(evidence.some(x=>x.text.includes("အခွေပူး")));
+  assert.ok(e.some(x=>x.type==="search"&&x.round===1));
+ }
+});
