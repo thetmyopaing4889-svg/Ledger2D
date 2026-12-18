@@ -47,7 +47,11 @@ internal class CherryChatArchive(private val root:File) {
     }
     private fun writeChat(chat:CherryArchivedChat){
         val messages=JSONArray()
-        chat.messages.forEach { messages.put(JSONObject().put("role",it.role).put("content",it.content)) }
+        chat.messages.forEach { message ->
+            val row = JSONObject().put("role",message.role).put("content",message.content)
+            message.calendarDay?.let { row.put("calendarDay",it) }
+            messages.put(row)
+        }
         write(file(chat.id),JSONObject().put("version",1).put("id",chat.id).put("created",chat.created)
             .put("updated",chat.updated).put("previous",chat.previous?:JSONObject.NULL).put("messages",messages))
     }
@@ -55,7 +59,11 @@ internal class CherryChatArchive(private val root:File) {
         val x=read(file(id));check(x.getInt("version")==1&&x.getString("id")==id)
         val a=x.getJSONArray("messages")
         val messages=(0 until a.length()).map { i->
-            val m=a.getJSONObject(i);CherryMessage(m.getString("role"),m.getString("content"))
+            val m=a.getJSONObject(i)
+            val day = if (m.isNull("calendarDay")) null else m.getString("calendarDay").also {
+                check(i % 2 == 0 && java.time.LocalDate.parse(it).toString() == it)
+            }
+            CherryMessage(m.getString("role"),m.getString("content"),day)
         }
         check(messages.size%2==0&&messages.withIndex().all{(i,m)->m.role==(if(i%2==0)"user" else "assistant")&&m.content.isNotBlank()})
         val prev=if(x.isNull("previous"))null else x.getString("previous").also{check(chatIdPattern.matches(it))}
@@ -84,11 +92,11 @@ internal class CherryChatArchive(private val root:File) {
         val s=CherryChatState(initial(),emptyList(),true,CherryContextBudget.DEFAULT)
         writeChat(s.active);writeState(s);return s
     }
-    @Synchronized fun append(chatId:String,question:String,answer:String):CherryChatState {
+    @Synchronized fun append(chatId:String,question:String,answer:String,calendarDay:String? = null):CherryChatState {
         require(question.isNotBlank()&&answer.isNotBlank())
         val s=load();check(s.active.id==chatId)
         val next=s.active.copy(updated=System.currentTimeMillis(),messages=s.active.messages+
-            listOf(CherryMessage("user",question),CherryMessage("assistant",answer)))
+            listOf(CherryMessage("user",question,calendarDay),CherryMessage("assistant",answer)))
         writeChat(next)
         return s.copy(active=next)
     }

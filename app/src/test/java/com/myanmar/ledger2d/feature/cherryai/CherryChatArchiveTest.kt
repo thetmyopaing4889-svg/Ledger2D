@@ -288,4 +288,47 @@ class CherryChatArchiveTest {
         assertEquals("user", hit.getString("role"))
         assertTrue(hit.getString("text").startsWith("မေးခွန်း"))
     }
+
+    @Test fun relativeDaySurvivesCompletionAndReopenWithoutChangingMessageText() {
+        val root = folder.newFolder()
+        val archive = CherryChatArchive(root)
+        val id = archive.load().active.id
+        val question = "မနေ့က ညနေပွဲ ရှင်းတမ်း"
+        val day = CherryConversation.calendarDay(question, java.time.LocalDate.of(2024,3,1))
+        archive.append(id, question, "ထိုးသား ဘယ်သူလဲရှင့်", day)
+        val reopened = CherryChatArchive(root)
+        val messages = reopened.load().active.messages
+        assertEquals(question, messages.first().content)
+        assertEquals("2024-03-01", messages.first().calendarDay)
+        assertNull(messages.last().calendarDay)
+        val reply = "ထိုးသား #၁၂ ပါ"
+        val payload = CherryConversation.request(messages,reply,"calendar-test-1234","auto",false,true)
+        payload.put("version",15)
+        CherryConversation.attachReadDays(payload,messages,null)
+        assertFalse(payload.has("readDays"))
+        payload.put("version",16)
+        CherryConversation.attachReadDays(payload,messages,CherryConversation.calendarDay(reply))
+        val days = payload.getJSONArray("readDays")
+        assertEquals(2, days.length())
+        assertEquals("2024-03-01", days.getString(0))
+        assertTrue(days.isNull(1))
+        assertEquals(2, payload.getJSONArray("messages").getJSONObject(0).length())
+        assertTrue(reopened.newChat().active.messages.isEmpty())
+    }
+
+    @Test fun legacyRelativeQuestionsRemainUndatedAndNewDatesUseTheSubmissionDay() {
+        val root = folder.newFolder()
+        val archive = CherryChatArchive(root)
+        archive.append(archive.load().active.id,"မနေ့က မနက်ပွဲ","အဖြေ")
+        val messages = CherryChatArchive(root).load().active.messages
+        val payload = JSONObject().put("version",16)
+        for (q in listOf("ပြီးခဲ့တဲ့ အပတ်", "တစ်နေ့က", "လွန်ခဲ့တဲ့ ၂ ရက်က", "တစ်မြန်နေ့က")) {
+            CherryConversation.attachReadDays(payload,messages,
+                CherryConversation.calendarDay(q,java.time.LocalDate.of(2027,1,1)))
+            val days = payload.getJSONArray("readDays")
+            assertTrue(days.isNull(0))
+            assertEquals("2027-01-01", days.getString(1))
+        }
+        assertNull(CherryConversation.calendarDay("၂၀၂၆-၁၂-၁၈ ညနေပွဲ"))
+    }
 }

@@ -97,3 +97,62 @@ test("a postposition inside a person name must not select the shorter identity",
  assert.equal(followupConflict(f,"directory_identity",{kind:"agent",name:"မောင်"}),"read_identity_unclear");
  assert.equal(followupConflict(f,"directory_identity",{kind:"agent",name:"မောင်ကိုကို"}),null);
 });
+
+const dated=(qs,days)=>readFollowup(messages(...qs),days);
+const original=base.replace("၂၀၂၆-၁၂-၁၈","မနေ့က");
+
+test("v16 calendar days follow the originating user turn, including leap years and new years",()=>{
+ for(const [word,day,want] of [
+  ["မနေ့က","2024-03-01","2024-02-29"],["မနေ့က","2027-01-01","2026-12-31"],
+  ["တစ်မြန်နေ့က","2026-03-01","2026-02-27"],["လွန်ခဲ့တဲ့ ၂ ရက်က","2024-03-02","2024-02-29"]
+ ]){
+  const f=dated([original.replace("မနေ့က",word),"ညနေ","ထိုးသား #၉ ပါ"],[day,null,null]);
+  assert.equal(check(f,{...action,start:want,end:want}),null);
+  assert.equal(check(f,{...action,start:day,end:day}),"read_draw_unclear");
+ }
+ assert.deepEqual(dated([original,"မနေ့က ညနေ"],["2026-12-18","2026-12-19"]).range,{start:date,end:date});
+});
+
+test("v16 last statement week is Monday to Friday even over a year boundary",()=>{
+ for(const word of ["ပြီးခဲ့တဲ့အပတ်","ပြီးခဲ့တဲ့ အပါတ်","ပြီးခဲ့တဲ့တစ်ပတ်"]){
+  for(let i=4;i<=10;i++){
+   const day="2027-01-"+String(i).padStart(2,"0");
+   const f=dated([base,word+" ညနေပွဲ"],[null,day]);
+   const a={...action,start:"2026-12-28",end:"2027-01-01"};
+   assert.equal(check(f,a),null);
+   assert.equal(check(f,{...a,end:"2027-01-03"}),"read_draw_unclear");
+  }
+ }
+ assert.equal(dated(["ပြီးခဲ့တဲ့အပတ် မနက်ပွဲ ပေါက်ဂဏန်း"],[date]).range,null);
+});
+
+test("v16 vague dates need an absolute reply, never a borrowed date or an assistant suggestion",()=>{
+ for(const word of ["တစ်နေ့က","မနေ့တစ်နေ့က","မနေ့က 2024-02-02","မနေ့ကနေ ဒီနေ့အထိ","မနေ့က မဟုတ်ဘူး","ပြီးခဲ့တဲ့အပတ် တနင်္လာ"]){
+  const q=original.replace("မနေ့က",word);
+  assert.equal(dated([q],[date]).range,null,word);
+  assert.equal(check(dated([q,date,"ညနေ"],[date,null,null])),null);
+ }
+ assert.equal(dated([original,"ထိုးသား #၉"],[null,null]).range,null);
+ assert.equal(dated(["မနေ့က အိပ်ပျော်လား"],[date]),null);
+ assert.equal(dated(["မနေ့က စာရင်း ဘယ်လိုသွင်းရမလဲ"],[date]),null);
+ assert.equal(dated(["ရှင်းတမ်း ဆိုတာ ဘာလဲ"],[null]),null);
+ assert.equal(dated(["ဒိုင်စာရင်းရှင်းတမ်းမှာ ပြထားတဲ့ ကော်မရှင်က အသားတင်လား"],[null]),null);
+});
+
+test("v16 missing role, unlabelled guesses, name mismatch, and fresh chat do not authorize a statement",()=>{
+ const q="၂၀၂၆-၁၂-၁၈ ထိုးသား “လှ” ညနေပွဲရှင်းတမ်း";
+ assert.equal(check(dated([q],[null])),"read_identity_unclear");
+ assert.equal(check(dated([q,"ဒိုင် #၃ ပါ"],[null,null])),null);
+ for(const answer of ["#၉ ပါ","ဒုတိယလူပါ"]){
+  const f=dated([base,"ညနေ",answer],[null,null,null]);
+  assert.equal(check(f),"read_identity_unclear");
+  assert.equal(followupConflict(f,"compound_read",{steps:[{tool:"read_directory_identity",args:{kind:"customer",id:"9"}}]}),"read_identity_unclear");
+ }
+ const f=dated([base,"ညနေ","ထိုးသား #၉ ပါ"],[null,null,null]);
+ assert.equal(check(f),null);
+ assert.equal(check(f,action,[pair[0],verified("customer","9","တခြား")]),"read_identity_unclear");
+ assert.equal(check(f,{...action,customerId:"8"}),"read_identity_unclear");
+ assert.equal(followupConflict(f,"session_summary",{kind:"customer",date,session:"EVENING",id:"9"},pair),"read_identity_unclear");
+ for(const qs of [["ထိုးသား #၉"],[base,"နေကောင်းလား","ထိုးသား #၉"]])
+  assert.equal(check(dated(qs,qs.map(()=>null))),"read_draw_unclear");
+});

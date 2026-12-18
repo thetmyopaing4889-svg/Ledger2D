@@ -1,4 +1,4 @@
-import {readFollowup,followupAdvice,followupConflict} from "./read-followup.mjs";
+import {validReadDays,readFollowup,followupAdvice,followupConflict} from "./read-followup.mjs";
 import {answerContext} from "./answer-context.mjs";
 import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream} from "../protocol.mjs";
 import {contextPlan,cherryInstruction,previousChatRequest,historyGuidance} from "./context.mjs";
@@ -99,7 +99,7 @@ export function createLite({env,open,search}){
   if(statusPath){
    const params=new URL(request.url).searchParams;
    const features=["historyBatch","typedReads","directoryReads","agentLoop","compoundReads",
-    "entryDraft","entryConfirm","entryBatch","entryMutation","directoryProfile","directoryProfileConfirm","customerStatement"];
+    "entryDraft","entryConfirm","entryBatch","entryMutation","directoryProfile","directoryProfileConfirm","customerStatement","readDays"];
    let version=nativeReady?2:1;
    if(nativeReady&&params.get("capabilities")==="history"){
     version=3;
@@ -107,11 +107,11 @@ export function createLite({env,open,search}){
    }
    return json({status:"ready",version},200);
   }
-  let r,preference,deep,provider,plan,digest,resume=null,nativeResult=null,nativeEnabled=false,continuity=null,historyMaxHits=2,typedEnabled=false,directoryEnabled=false,agentEnabled=false,compoundEnabled=false,draftEnabled=false,confirmEnabled=false,batchEnabled=false,mutationEnabled=false,profileEnabled=false,profileConfirmEnabled=false,statementEnabled=false,agentState=null;
+  let r,readDays,preference,deep,provider,plan,digest,resume=null,nativeResult=null,nativeEnabled=false,continuity=null,historyMaxHits=2,typedEnabled=false,directoryEnabled=false,agentEnabled=false,compoundEnabled=false,draftEnabled=false,confirmEnabled=false,batchEnabled=false,mutationEnabled=false,profileEnabled=false,profileConfirmEnabled=false,statementEnabled=false,agentState=null;
   try{
    const {body:b,size}=await readBody(request);
    const v=b.version;
-   agentEnabled=Number.isInteger(v)&&v>=7&&v<=15;
+   agentEnabled=Number.isInteger(v)&&v>=7&&v<=16;
    compoundEnabled=agentEnabled&&v>=8;
    draftEnabled=agentEnabled&&v>=9;
    confirmEnabled=agentEnabled&&v>=10;
@@ -119,25 +119,27 @@ export function createLite({env,open,search}){
    mutationEnabled=agentEnabled&&v>=12;
    profileEnabled=agentEnabled&&v>=13;
    profileConfirmEnabled=agentEnabled&&v>=14;
-   statementEnabled=v===15;
+   statementEnabled=agentEnabled&&v>=15;
    valid(agentEnabled||size<=32000);
    valid(agentEnabled||[3,4,5,6].includes(b.version)||size<=24000);
    const base=["version","requestId","messages","preference","deep"];
    nativeEnabled=agentEnabled||[2,3,4,5,6].includes(b.version);
    typedEnabled=agentEnabled||[5,6].includes(b.version);
    directoryEnabled=agentEnabled||b.version===6;
-   historyMaxHits=[4,5,6,7,8,9,10,11,12,13,14,15].includes(b.version)?6:2;
-   if([3,4,5,6,7,8,9,10,11,12,13,14,15].includes(b.version))base.push("continuity");
+   historyMaxHits=[4,5,6,7,8,9,10,11,12,13,14,15,16].includes(b.version)?6:2;
+   if([3,4,5,6,7,8,9,10,11,12,13,14,15,16].includes(b.version))base.push("continuity");
+   if(v===16)base.push("readDays");
    valid(!nativeEnabled||nativeReady);
    const continued=nativeEnabled&&Object.hasOwn(b,"grant");
    valid((b.version===1||nativeEnabled)&&exact(b,continued?[...base,"grant","nativeResult"]:base)&&["auto","gemma","groq"].includes(b.preference)&&typeof b.deep==="boolean");
    preference=b.preference;deep=b.deep;
    r=validateRequest({version:1,taskId:b.requestId,requestId:b.requestId,messages:b.messages,maxTokens:deep?8192:4096,effort:deep?"deep":"complex"});
-   if([3,4,5,6,7,8,9,10,11,12,13,14,15].includes(b.version)){continuity=validateContinuity(b.continuity,r.messages);valid(continuity,"invalid_request");}
+   if([3,4,5,6,7,8,9,10,11,12,13,14,15,16].includes(b.version)){continuity=validateContinuity(b.continuity,r.messages);valid(continuity,"invalid_request");}
+   if(v===16){valid(validReadDays(b.readDays,r.messages));readDays=b.readDays;}
    provider=route(r.messages.at(-1).content,preference);
    plan=contextPlan(r.messages);
    if(nativeEnabled){
-    digest=await digestRequest(continuity?{r,preference,continuity,...([4,5,6,7,8,9,10,11,12,13,14,15].includes(b.version)?{historyMaxHits}: {}),...(typedEnabled?{typedReads:true}:{}),...(directoryEnabled?{directoryReads:true}:{}),...(agentEnabled?{agentLoop:true}:{}),...(compoundEnabled?{compoundReads:true}:{}),...(draftEnabled?{entryDraft:true}:{}),...(confirmEnabled?{localEntryConfirmation:true}:{}),...(batchEnabled?{entryBatch:true}:{}),...(mutationEnabled?{entryMutation:true}:{}),...(profileEnabled?{directoryProfile:true}:{}),...(profileConfirmEnabled?{directoryProfileConfirm:true}:{}),...(statementEnabled?{customerStatement:true}:{})}:{r,preference});
+    digest=await digestRequest(continuity?{r,preference,continuity,...([4,5,6,7,8,9,10,11,12,13,14,15,16].includes(b.version)?{historyMaxHits}: {}),...(typedEnabled?{typedReads:true}:{}),...(directoryEnabled?{directoryReads:true}:{}),...(agentEnabled?{agentLoop:true}:{}),...(compoundEnabled?{compoundReads:true}:{}),...(draftEnabled?{entryDraft:true}:{}),...(confirmEnabled?{localEntryConfirmation:true}:{}),...(batchEnabled?{entryBatch:true}:{}),...(mutationEnabled?{entryMutation:true}:{}),...(profileEnabled?{directoryProfile:true}:{}),...(profileConfirmEnabled?{directoryProfileConfirm:true}:{}),...(statementEnabled?{customerStatement:true}:{}),...(readDays?{readDays}:{})}:{r,preference});
     if(agentEnabled){
      agentState=continued?await openAgentGrant(env.CHERRY_NATIVE_GRANT_SECRET,b.grant,digest,continuity,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled):{digest,startedAt:Date.now(),provider,switched:false,steps:[]};
      valid(agentState,"invalid_request");
@@ -156,7 +158,7 @@ export function createLite({env,open,search}){
     }
    }
   }catch{return json({error:"invalid_request"},400)}
-  const followup=readFollowup(r.messages);
+  const followup=readFollowup(r.messages,readDays);
   const followupText=followupAdvice(followup);
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),110000);
   const stop=()=>abort.abort();request.signal.addEventListener("abort",stop,{once:true});if(request.signal.aborted)stop();

@@ -838,6 +838,8 @@ test("v15 requires all negotiated capabilities, older clients keep the previous 
  const c=client([stop]);
  assert.equal((await(await c.status(secret,base)).json()).version,14);
  assert.equal((await(await c.status(secret,base+"&customerStatement=1")).json()).version,15);
+ assert.equal((await(await c.status(secret,base+"&customerStatement=1&readDays=1")).json()).version,16);
+ assert.equal((await(await c.status(secret,base+"&readDays=1")).json()).version,14);
  assert.equal((await(await c.status(secret,"?capabilities=history&customerStatement=1")).json()).version,3);
  await events(await c.request({...v15,version:14}));
  assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="read_customer_statement"));
@@ -1001,5 +1003,95 @@ test("a fresh chat, missing selector and assistant suggestions cannot provide a 
   const p=legacy.calls[0].p;
   assert.match(p.messages[0].content,/2026-12-31, EVENING/);
   assert.ok(!p.tools.some(t=>t.function.name==="read_customer_statement"));
+ }
+});
+
+const v16={...v15,version:16,readDays:["2024-03-01"],messages:[{
+ role:"user",content:"မနေ့က ဒိုင် “Previous agent” နဲ့ ထိုးသား “Fixture customer” ရဲ့ ညနေပွဲရှင်းတမ်း ကြည့်ပေးပါ"
+}]};
+const duplicate={...identityFixture,matchCount:2,matches:[person,{...person,id:"13",agentId:"7"}]};
+const requestAgent=agentCall("agent","read_directory_identity",{kind:"agent",name:"Previous agent"});
+const requestCustomer=args=>agentCall("cust","read_directory_identity",{kind:"customer",...args});
+const selected={...statementAction,start:"2024-02-29",end:"2024-02-29",session:"EVENING"};
+
+test("v16 validates the user-day vector before inference and binds it to every continuation",async()=>{
+ const c=client([requestAgent]);
+ for(const readDays of [null,[],[null,null],["2024-02-30"],["2024-3-1"],[{}],[123]]){
+  assert.equal((await c.request({...v16,readDays})).status,400);
+ }
+ assert.equal((await c.request({...v16,messages:[{role:"user",content:"hello"}]})).status,400);
+ assert.equal((await c.request({...v16,version:15})).status,400);
+ assert.equal((await c.request({...v16,version:17})).status,400);
+ assert.equal(c.calls.length,0);
+ const first=(await events(await c.request(v16))).at(-1);
+ assert.equal(first.scope,"directory_identity");
+ for(const readDays of [["2024-03-02"],[null]]){
+  assert.equal((await c.request(nextSegment({...v16,readDays},first,recordedAgent))).status,400);
+ }
+ assert.equal(c.calls.length,1);
+});
+
+test("v16 both routes complete a duplicate clarification then reread the selected pair for the original day",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const initial={...v16,preference};
+  const clarification="နာမည်တူ နှစ်ယောက်ရှိပါတယ်။ ထိုးသား #၁၂ လား၊ ထိုးသား #၁၃ လားရှင့်";
+  const c=client([requestCustomer(selector),stop.replace("မင်္ဂလာပါရှင့်",clarification)]);
+  const lookup=(await events(await c.request(initial))).at(-1);
+  assert.equal(lookup.scope,"directory_identity");
+  const done=await events(await c.request(nextSegment(initial,lookup,duplicate)));
+  assert.equal(done.at(-1).status,"complete");
+  const answer=done.filter(x=>x.type==="text_delta").map(x=>x.text).join("");
+  assert.equal(answer,clarification);
+  const reply={...initial,requestId:"selected-customer-12345",readDays:[...initial.readDays,null],
+   messages:[...initial.messages,{role:"assistant",content:answer},{role:"user",content:"ထိုးသား #၁၂ ပါ"}]};
+  for(const action of [selected,{...selected,start:"2024-03-01",end:"2024-03-01"}]){
+   const d=client([requestAgent,requestCustomer({id:"12"}),agentCall("total","read_customer_statement",action),stop]);
+   const first=(await events(await d.request(reply))).at(-1);
+   assert.deepEqual(first.action,{kind:"agent",name:"Previous agent"});
+   const second=(await events(await d.request(nextSegment(reply,first,recordedAgent)))).at(-1);
+   assert.deepEqual(second.action,{kind:"customer",id:"12"});
+   const third=await events(await d.request(nextSegment(reply,second,identityFixture)));
+   const read=third.at(-1);
+   assert.ok(d.calls.every(x=>x.provider===(preference==="gemma"?"cloudflare":"groq")));
+   for(const {p} of d.calls){
+    assert.match(p.messages[0].content,/user turn 1, 2024-02-29 through 2024-02-29, EVENING/);
+    assert.doesNotMatch(p.messages[0].content,/Fixture customer|Previous agent|2024-03-01/);
+   }
+   if(action!==selected){
+    assert.equal(read.code,"read_draw_unclear");
+    assert.ok(!third.some(e=>e.type==="native_read"));
+    continue;
+   }
+   assert.equal(read.scope,"customer_statement");
+   assert.deepEqual(read.action,selected);
+   const result={...statementReply,action,draws:1,completed:0,pending:1,stake:"400",completedStake:"0",winningStake:null,payout:null,customerWinLoss:null};
+   assert.equal((await events(await d.request(nextSegment(reply,read,result)))).at(-1).status,"complete");
+  }
+ }
+});
+
+test("v16 no silent duplicate choice, parent filter, role guess or ID with a different name",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const initial={...v16,preference};
+  for(const args of [{id:"12"},{...selector,agentId:"7"}]){
+   const c=client([requestCustomer(selector),agentCall("retry","read_directory_identity",{kind:"customer",...args})]);
+   const first=(await events(await c.request(initial))).at(-1);
+   const last=await events(await c.request(nextSegment(initial,first,duplicate)));
+   assert.equal(last.at(-1).code,"read_identity_unclear");
+   assert.ok(!last.some(e=>e.type==="native_read"));
+  }
+  const reply=content=>({...initial,readDays:[...initial.readDays,null],messages:correctionMessages(content,initial.messages[0].content)});
+  for(const content of ["#၁၂ ပါ","ဒုတိယလူပါ","ထိုးသား #၁၃ ပါ"]){
+   const c=client([requestCustomer({id:"12"})]);
+   assert.equal((await events(await c.request(reply(content)))).at(-1).code,"read_identity_unclear");
+  }
+  const c=client([requestAgent,requestCustomer({id:"12"}),agentCall("t","read_customer_statement",selected)]);
+  const b=reply("ထိုးသား #၁၂ ပါ");
+  const one=(await events(await c.request(b))).at(-1);
+  const two=(await events(await c.request(nextSegment(b,one,recordedAgent)))).at(-1);
+  const changed={...identityFixture,matches:[{...person,name:"Changed"}]};
+  const blocked=await events(await c.request(nextSegment(b,two,changed)));
+  assert.equal(blocked.at(-1).code,"read_identity_unclear");
+  assert.ok(!blocked.some(e=>e.type==="native_read"));
  }
 });

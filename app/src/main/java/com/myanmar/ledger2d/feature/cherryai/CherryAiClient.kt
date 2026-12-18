@@ -28,7 +28,7 @@ import javax.net.ssl.HttpsURLConnection
 
 internal const val CHERRY_ORIGIN = "https://cherry-ai-gateway-dev.thetmyopaing4889.workers.dev"
 internal val tokenPattern = Regex("[a-f0-9]{64}")
-internal data class CherryMessage(val role: String, val content: String)
+internal data class CherryMessage(val role: String, val content: String, val calendarDay: String? = null)
 internal data class CherryEvent(
     val type: String, val text: String = "", val provider: String = "",
     val requestId: String = "", val model: String = "", val from: String = "",
@@ -104,6 +104,21 @@ internal class CherryAccess(context: Context) {
 }
 
 internal object CherryConversation {
+    // Capture once before the request. Never date an old undated question on replay.
+    private val relative = Regex("မနေ့က|တစ်နေ့က|တနေ့က|တစ်မြန်နေ့က|တမြန်နေ့က|လွန်ခဲ့တဲ့[၂2]ရက်က|ပြီးခဲ့တဲ့အပတ်|ပြီးခဲ့တဲ့တစ်ပတ်|ပြီးခဲ့တဲ့အပါတ်")
+    fun calendarDay(question: String, today: java.time.LocalDate = java.time.LocalDate.now()): String? {
+        val compact = question.filterNot { it.isWhitespace() || it == '\u200b' }
+        return today.toString().takeIf { relative.containsMatchIn(compact) }
+    }
+
+    fun attachReadDays(payload: JSONObject, messages: List<CherryMessage>, day: String?) {
+        if (payload.getInt("version") != 16) return
+        val days = JSONArray()
+        messages.filter { it.role == "user" }.forEach { days.put(it.calendarDay ?: JSONObject.NULL) }
+        days.put(day ?: JSONObject.NULL)
+        payload.put("readDays", days)
+    }
+
     /** Keep the wire payload and local budget on the same enabled, owner-edited set. */
     fun continuity(state: CherryChatState): JSONObject {
         val notes = JSONArray()
@@ -182,7 +197,7 @@ internal class CherryAiClient {
         suspend fun verify(token: String, onRetry:suspend ()->Unit={}, onHttp: suspend (Int)->Unit = {}): Int = withContext(Dispatchers.IO) {
             require(tokenPattern.matches(token))
             retryStatusRead(onRetry){
-            val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1").openConnection() as HttpsURLConnection
+            val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1").openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects=false
                 c.connectTimeout=10000
@@ -194,7 +209,7 @@ internal class CherryAiClient {
                     200->{
                         val reply=c.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readLine() }
                         if(reply==null||reply.length>1000||JSONObject(reply).optString("status")!="ready")throw CherryFailure("invalid_status")
-                        JSONObject(reply).optInt("version",1).takeIf { it in 1..15 } ?: throw CherryFailure("invalid_status")
+                        JSONObject(reply).optInt("version",1).takeIf { it in 1..16 } ?: throw CherryFailure("invalid_status")
                     }
                     401->throw CherryFailure("unauthorized")
                     404,503->throw CherryFailure("disabled")
@@ -211,6 +226,7 @@ internal class CherryAiClient {
                     deep: Boolean, nativeRead: suspend (String) -> JSONObject,
                     typedRead:suspend (String,JSONObject)->JSONObject,
                     chatState:CherryChatState, historyRead:suspend (JSONObject,Int,Int)->JSONObject,
+                    questionDay: String? = null,
                     onEvent: suspend (CherryEvent) -> Unit) = withContext(Dispatchers.IO) {
         require(tokenPattern.matches(token))
         val id = UUID.randomUUID().toString()
@@ -222,6 +238,7 @@ internal class CherryAiClient {
         catch(e:java.net.SocketException){throw CherryFailure("status_transport_error")}
         onEvent(CherryEvent("status_ready",protocol=version))
         val payload = CherryConversation.request(messages, question, id, preference, deep, strict=true).put("version",version)
+        CherryConversation.attachReadDays(payload, messages, questionDay)
         val memory=chatState.enabledNotes
         val used=CherryContextBudget.estimateHistory(messages)+CherryContextBudget.estimateMemory(memory)
         val available=((chatState.budget-used-8)*2).coerceIn(0,1800)

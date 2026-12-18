@@ -280,6 +280,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             else newChatDialog=true
             return
         }
+        val questionDay = CherryConversation.calendarDay(q)
         val session=CherryAiClient();client=session;busy=true;prompt="";runningQuestion=q;answer="";status="Cherry စဉ်းစားနေပါတယ်…"
         var terminal="failed"
         var diagnosticError=""
@@ -304,7 +305,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                         }else nativeRead.typedRead(type,args)
                     }else nativeRead.typedRead(type,args)
                 },state,
-                    {action,bytes,maxHits->CherryHistoryRead.read(archive,state.active.id,action,bytes,maxHits)}){ event ->
+                    {action,bytes,maxHits->CherryHistoryRead.read(archive,state.active.id,action,bytes,maxHits)}, questionDay){ event ->
                     withContext(Dispatchers.Main.immediate){
                         trace.observe(event,SystemClock.elapsedRealtime())
                         when(event.type){
@@ -324,7 +325,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 try {
                     val completedAnswer=answer
                     withContext(NonCancellable){
-                        archiveState=withContext(Dispatchers.IO){archive.append(state.active.id,q,completedAnswer)}
+                        archiveState=withContext(Dispatchers.IO){archive.append(state.active.id,q,completedAnswer,questionDay)}
                     }
                     trace.observe(CherryEvent("archive_saved"),diagnosticNow())
                 }catch(e:Exception){
@@ -353,7 +354,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     "rate_limited","quota_exhausted"->"AI အသုံးပြုခွင့် ခဏပြည့်နေပါတယ်။ နောက်မှ ထပ်မေးပါနော်။"
                     "statement_identity_required"->"စာရင်းရှင်းတမ်းအတွက် ဒိုင်နဲ့ ထိုးသားကို အတိအကျ မခွဲနိုင်သေးဘူးရှင့်။ အဲဒီတုန်းက စာရင်းတင်ခဲ့တဲ့ ဒိုင်နဲ့ ထိုးသားကို ပြောပေးပါနော်။"
                     "read_draw_unclear"->"ကြည့်ချင်တဲ့ ရက်နဲ့ အကြိမ် မသေချာသေးပါဘူးရှင့်။ ဘယ်ရက်အတွက် မနက်ပွဲ၊ ညနေပွဲ ဒါမှမဟုတ် နှစ်ပွဲလုံး ကြည့်ချင်တာလဲ ပြောပေးပါနော်။"
-                    "read_identity_unclear"->"ဘယ်သူ့စာရင်းကို ကြည့်မလဲ မသေချာသေးပါဘူးရှင့်။ စာရင်းတင်ခဲ့တဲ့ ဒိုင်နဲ့ ထိုးသားနာမည်ကို တိတိကျကျ ပြောပေးပါနော်။"
+                    "read_identity_unclear"->"ဘယ်သူ့စာရင်းကို ကြည့်မလဲ မသေချာသေးပါဘူးရှင့်။ စာရင်းတင်ခဲ့တဲ့ ဒိုင်နဲ့ ထိုးသားနာမည်ကို ပြောပေးပါနော်။ နာမည်တူရင် ဒိုင် #၃၊ ထိုးသား #၁၂ လိုမျိုး သက်ဆိုင်ရာ နံပါတ်နဲ့ ပြောပေးပါရှင့်။"
                     "read_context_only"->"အရင်စာရင်းကို ဆက်ကြည့်ဖို့ပဲ နားလည်ထားပါတယ်ရှင့်။ စာရင်းပြင်ချင်ရင် ပြင်မယ့်အချက်ကို သီးသန့်ပြောပေးပါနော်။"
                     "statement_scope_invalid"->"ဒိုင်နဲ့ ထိုးသားတစ်ဦးစီအတွက် စမယ့်ရက်နဲ့ ဆုံးမယ့်ရက်ကို ၃၁ ရက်အတွင်း သတ်မှတ်ပေးပါနော်။"
                     "repeat_tool"->"လုပ်ဆောင်ချက် ထပ်နေတဲ့အတွက် ရပ်ထားပါတယ်။ မေးခွန်းကို ပြန်မေးနိုင်ပါတယ်နော်။"

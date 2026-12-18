@@ -7,6 +7,30 @@ const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&!d.startsWith("0000")&&
 const months=["ဇန်နဝါရီ","ဖေဖော်ဝါရီ","မတ်","ဧပြီ","မေ","ဇွန်","ဇူလိုင်","သြဂုတ်","စက်တင်ဘာ","အောက်တိုဘာ","နိုဝင်ဘာ","ဒီဇင်ဘာ"];
 const pad=n=>String(n).padStart(2,"0");
 
+// v16 dates are calendar labels captured by the phone for each user turn.
+// UTC arithmetic here moves whole dates, never the Worker's or active draw's clock.
+const relativeTokens=/မနေ့တစ်နေ့က|မနေ့တနေ့က|မနေ့က|တစ်နေ့က|တနေ့က|တစ်မြန်နေ့က|တမြန်နေ့က|လွန်ခဲ့တဲ့2ရက်က|ပြီးခဲ့တဲ့အပတ်|ပြီးခဲ့တဲ့အပါတ်|ပြီးခဲ့တဲ့တစ်ပတ်/gu;
+export function validReadDays(days,messages){
+ const users=messages.filter(m=>m.role==="user");
+ return Array.isArray(days)&&days.length===users.length&&days.every((day,i)=>day===null||
+  (typeof day==="string"&&valid(day)&&!!clean(users[i].content).match(relativeTokens)));
+}
+
+function relativePeriod(text,day,statement){
+ const q=clean(text),matches=q.match(relativeTokens);
+ if(!matches)return period(text);
+ // "တစ်နေ့က" can also mean "the other day". Do not pick a day silently.
+ if(!day||matches.length!==1||/ကနေ|အထိ/u.test(q)||/မနေ့တ|^တ(?:စ်)?နေ့က/u.test(matches[0])||
+    /ဒီနေ့|ဒီအပတ်|မနက်ဖြန်|မဟုတ်|အစား|\d{4}|\d+ရက်|\d+လပိုင်း/u.test(q.replace(relativeTokens,"")))return null;
+ const anchor=new Date(day);
+ const move=n=>new Date(anchor.getTime()+n*86400000).toISOString().slice(0,10);
+ const week=matches[0].startsWith("ပြီးခဲ့တဲ့");
+ if(week&&(!statement||/တနင်္လာ|အင်္ဂါ|ဗုဒ္ဓဟူး|ကြာသပတေး|သောကြာ|စနေ|တနင်္ဂနွေ/u.test(q)))return null;
+ const offset=week?-7-(anchor.getUTCDay()+6)%7:matches[0]==="မနေ့က"?-1:-2;
+ const start=move(offset),end=week?move(offset+4):start;
+ return valid(start)&&valid(end)?{start,end}:null;
+}
+
 function period(text){
  const raw=digits(text.normalize("NFKC"));
  const dates=[...raw.matchAll(/(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/g)]
@@ -37,23 +61,28 @@ const sessionOf=s=>/^(?:မနက်|morning)/u.test(s)?"MORNING":/^(?:ညနေ
 const correction=/မဟုတ်(?:ဘူး|ပါဘူး|ဘဲ|ပဲ|ပါ)?|အစားထိုး|အစား|instead/gu;
 // A separately labelled replacement updates just one field. Do not insert
 // names into system instructions. Refer to their user-turn positions instead.
-function change(text){
+function change(text,enhanced){
  if(text.length>320)return null;
  const label=text.trim().match(/^(?:အဲ\s*|ဒါဆို\s*)?(ဒိုင်|ထိုးသား)\s*(?:[“"][^”"\n]+[”"]|#[0-9၀-၉]+)\s*(?:ကို|ပါ|ပဲ|နဲ့|ကော|ရော|ပြောင်းပေး|ကိုပြောတာ|ပါနော်|[။?၊\s])*$/u);
  if(label){
   const field=label[1]==="ဒိုင်"?"agent":"customer";
-  return {field,value:person(text,field)};
+  return {field,value:person(text,field),replace:text.includes("ပြောင်းပေး")};
  }
  let q=clean(text);
  if(!q||q.length>128)return null;
  // Strip only discourse particles and an explicit instruction to keep the date.
  // Unconsumed words leave the whole request to the normal conversation path.
  q=q.replace(/^(?:အဲဒါ|အဲ့ဒါ|အဲဒီဟာ|အဲ့ဒီဟာ)/u,"").replace(/^(?:ရက်|ရက်စွဲ)မပြောင်း(?:ဘူး|ဘဲ)/u,"");
+ if(enhanced&&/^(?:#\d+|ပထမ(?:လူ|တစ်ယောက်)?|ဒုတိယ(?:လူ|တစ်ယောက်)?|တတိယ(?:လူ|တစ်ယောက်)?)(?:ပါ|ပဲ|ကို|လေ|နော်|ကိုပြောတာ)*$/u.test(q))
+  return {unlabelled:true};
+ const relative=enhanced?q.match(relativeTokens)?.[0]:null;
+ if(relative&&q.startsWith(relative))q=q.slice(relative.length);
+ else if(relative)return null;
  const iso=q.match(/^(ဒါဆို|အဲဒီ|အဲ့ဒီ|အဲမဟုတ်ဘူး)?(\d{4}-\d{1,2}-\d{1,2})/u);
  const day=q.match(/^(?:ဒါဆို|အဲဒီ|အဲ့ဒီ)?(\d{1,2})ရက်(?:နေ့)?/u);
  if(iso||day)q=q.slice((iso||day)[0].length);
  const tokens=q.match(sessionTokens)??[];
- if(!tokens.length&&!iso&&!day)return null;
+ if(!tokens.length&&!iso&&!day&&!relative)return null;
  const rest=q.replace(sessionTokens,"").replace(correction,"")
   .replace(/ဒါဆို|အဲဒီ|အဲ့ဒီ|အဲ|အဲ့|ဆိုရင်|ချည်း|တစ်ပွဲ|တစ်ကြိမ်|ပဲယူ|ပဲ|တွေပဲ|တွေ|တော့|ကော|ရော|ကို|နဲ့|ပါ|ရှင့်|နော်|ပြောတာ|ကြည့်ချင်တာ|ကြည့်|စစ်|ပြ|ပေး|အတွက်|တုန်းက|ကွာ|ဟုတ်|မှာ|သာ|လေး|လေ|ပွဲ|only|please/gu,"");
  if(rest)return null;
@@ -65,7 +94,7 @@ function change(text){
  }else if(tokens.length>1){
   session=/မနက်(?:ပွဲ)?ရောညနေ(?:ပွဲ)?ပါ/u.test(q)||/နှစ်(?:ပွဲ|ကြိမ်)လုံး/u.test(q)?"BOTH":"UNCLEAR";
  }
- return {session,day:day?.[1],iso:iso?.[2]};
+ return {session,day:day?.[1],iso:iso?.[2],relative};
 }
 
 // Match labelled exact selectors only. Never extract a name from prose or
@@ -89,36 +118,50 @@ function person(text,kind){
  return matches[0][1]?{name:matches[0][1]}:{id:digits(matches[0][2])};
 }
 
-export function readFollowup(messages){
+export function readFollowup(messages,readDays){
+ const enhanced=!!readDays;
  const users=messages.filter(m=>m.role==="user").map(m=>m.content);
  const changes=[];
  let i=users.length-1;
  for(;i>=0;i--){
-  const delta=change(users[i]);
+  const delta=change(users[i],enhanced);
   if(!delta)break;
   changes.unshift({...delta,at:i+1});
  }
- if(!changes.length)return null;
+ if(!changes.length&&!enhanced)return null;
  const source=users[i]??"";
  // Keep how-to follow-ups with the ordinary knowledge planner.
  if(/ဘယ်လို|ဘယ်နား|ဘယ်မှာ|ဘာကွာ|ခလုတ်|ဆက်တင်|ဖွင့်ရင်|ပိတ်ချိန်|ရွေးပေး|သွင်း|သိမ်း|ဖျက်|နှုန်း|အတိတ်ရလဒ်|အကြောင်းပြောင်း|မစစ်|မကြည့်/u.test(source))return null;
  const anchor=/(?:ဒိုင်|ထိုးသား|ပေါက်ဂဏန်း|ထွက်ဂဏန်း|ရှင်းတမ်း|စာရင်း|ထိုးငွေ|ထိုးကြေး|statement|summary|draw)/iu.test(source);
- if(!anchor&&changes.every(d=>d.field))return null;
+ if(!enhanced&&!anchor&&changes.every(d=>d.field))return null;
  // A short reply after a screen/help question is not a ledger correction.
  if(/အမြန်စာရင်း|ထီပေါက်စဉ်|ဘယ်ခလုတ်|ဘယ်ကနေဝင်|အသုံးပြုပုံ|သုံးနည်း|quick entry/iu.test(source))return null;
  const base=anchor?source:"";
  const selectors={agent:person(base,"agent"),customer:person(base,"customer")};
  const changed={};
  const facts=base.replace(/[“"][^”"\n]+[”"]/gu,"");
- let range=period(facts);
+ const statement=/ရှင်းတမ်း|statement/iu.test(facts);
+ // Only constrain explicit read topics. Let the model handle unrelated dialogue.
+ const explicitStatement=statement&&(selectors.agent||selectors.customer||/[0-9၀-၉]/u.test(facts));
+ if(!changes.length&&(!anchor||!(explicitStatement||clean(facts).match(relativeTokens))||
+    /ပြင်|ပယ်ဖျက်|ပို့|ထုတ်နည်း|ဆိုတာ|ဖွင့်|ပိတ်|သတ်မှတ်|ထည့်|ပြောင်း|အသစ်|ရေးပေး|မလုပ်|မပြပါ|မစစ်|မကြည့်/u.test(facts)))return null;
+ let range=enhanced?relativePeriod(facts,readDays[i],statement):period(facts);
+ let unlabelled=false;
  const initial=clean(facts).match(sessionTokens)??[];
  let session=initial.length===1?sessionOf(initial[0]):null;
+ if(enhanced&&initial.length>1)session=/နှစ်(?:ကြိမ်|ပွဲ)လုံး|မနက်(?:ပွဲ)?ရောညနေ(?:ပွဲ)?ပါ/u.test(clean(facts))?"BOTH":"UNCLEAR";
  for(const delta of changes){
+  if(delta.unlabelled)unlabelled=true;
   if(delta.field){
-   selectors[delta.field]=delta.value;
+   unlabelled=false;
+   const prior=selectors[delta.field];
+   const name=prior?.name??prior?.selectedName;
+   selectors[delta.field]=enhanced&&name&&delta.value?.id&&!delta.replace?
+    {...delta.value,selectedName:name}:delta.value;
    changed[delta.field]=delta.at;
   }
   if(delta.iso)range=period(delta.iso);
+  if(delta.relative)range=delta.iso||delta.day?null:relativePeriod(delta.relative,readDays[delta.at-1],statement);
   if(delta.day){
    const month=range?.start.slice(0,7);
    const day=month+"-"+pad(delta.day);
@@ -126,18 +169,23 @@ export function readFollowup(messages){
   }
   if(delta.session)session=delta.session;
  }
- return {turn:anchor?i+1:null,range,session,...selectors,changed,
+ return {turn:anchor?i+1:null,range,session,...selectors,changed,unlabelled,statement:enhanced&&statement,enhanced,
   hasAgent:!!changed.agent||base.includes("ဒိုင်"),hasCustomer:!!changed.customer||base.includes("ထိုးသား")};
 }
 
 export function followupAdvice(f){
  if(!f)return "";
  const people=[f.hasAgent&&!f.agent?"agent":null,f.hasCustomer&&!f.customer?"customer":null].filter(Boolean);
+ if(f.statement){
+  for(const key of ["agent","customer"])if(!f[key]&&!people.includes(key))people.push(key);
+ }
  const clarify=people.length?" Ask for an exact "+people.join(" and ")+" name or ID.":"";
  const date=f.range?f.range.start+" through "+f.range.end:"unresolved dates";
  const origin=f.turn?"user turn "+f.turn:"no linked user request";
  const replacements=Object.entries(f.changed).map(([kind,n])=>" Replace "+kind+" from user turn "+n+".").join("");
- return clarify+replacements+" Active chat read clarification ("+origin+", "+date+", "+(f.session??"session unspecified")+"). Use only the linked user request and its corrections. Change only what the user changed. Recheck the exact people in this request. Never use an assistant guess, memory or the current parent as a substitute. Ask briefly in Burmese for unresolved scope before reading. No new permission or write.";
+ const selection=f.enhanced?" State concrete dates. For duplicates ask for the role and ID (ဒိုင် #… or ထိုးသား #…). Check the selected ID against the original name. Never use list order. If dates are unclear ask for YYYY-MM-DD.":"";
+ const blocked=f.unlabelled?" The selection has no role. Ask for a labelled ID before any read.":"";
+ return clarify+selection+blocked+replacements+" Active chat read clarification ("+origin+", "+date+", "+(f.session??"session unspecified")+"). Use only the linked user request and its corrections. Change only what the user changed. Recheck the exact people in this request. Never use an assistant guess, memory or the current parent as a substitute. Ask briefly in Burmese for unresolved scope before reading. No new permission or write.";
 }
 
 function confirmed(steps,kind,selector){
@@ -149,6 +197,7 @@ function confirmed(steps,kind,selector){
   for(const hit of results){
    if(hit?.status!=="ok"||hit.kind!==kind||!["directory_identity","session_summary"].includes(hit.scope)||hit.matchCount!==1)continue;
    const row=hit.matches[0];
+   if(selector.id===row.id&&selector.selectedName&&selector.selectedName!==row.name)return null;
    if(selector.id===row.id||selector.name===row.name)ids.add(row.id);
   }
  }
@@ -164,6 +213,7 @@ function personMatches(f,kind,target,steps){
 
 const identityError="read_identity_unclear",timeError="read_draw_unclear";
 function checkRead(f,scope,a,steps){
+ if(f.unlabelled&&["directory_identity","customer_statement","draw_result","session_summary"].includes(scope))return identityError;
  if(scope==="directory_identity"){
   if(!f.range||f.session==="UNCLEAR")return timeError;
   if(!f.turn)return identityError;
@@ -175,12 +225,17 @@ function checkRead(f,scope,a,steps){
  if(!f.turn||!f.range||f.session==="UNCLEAR")return timeError;
  if(scope==="customer_statement"){
   if(a.start!==f.range.start||a.end!==f.range.end||(a.session??"BOTH")!==(f.session??"BOTH"))return timeError;
+  for(const kind of ["customer","agent"]){
+   if(f[kind]?.selectedName&&confirmed(steps,kind,f[kind])!==a[kind+"Id"])return identityError;
+  }
   if(!personMatches(f,"agent",{id:a.agentId},steps)||!personMatches(f,"customer",{id:a.customerId},steps))return identityError;
  }else{
   if(f.range.start!==f.range.end||a.date!==f.range.start||a.session!==f.session)return timeError;
   if(scope==="session_summary"){
    // A customer-only summary must not replace a recorded-agent statement.
-   if(a.agentId!==undefined||(f.hasCustomer&&f.hasAgent)||!personMatches(f,a.kind,a,steps))return identityError;
+   if(f.statement||a.agentId!==undefined||(f.hasCustomer&&f.hasAgent))return identityError;
+   if(f[a.kind]?.selectedName&&confirmed(steps,a.kind,f[a.kind])!==a.id)return identityError;
+   if(!personMatches(f,a.kind,a,steps))return identityError;
   }
  }
  return null;
