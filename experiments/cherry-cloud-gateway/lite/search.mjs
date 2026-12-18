@@ -1,3 +1,4 @@
+import {evidenceHints} from "./evidence.mjs";
 const norm=s=>s.normalize("NFKC").toLowerCase();
 const ignore=new Set(["what","how","why","please","explain","the","and","for","about","is","app","cherry","to","of","in","a","an","or","with","from","this","that","it","be","on","as"]);
 export function keys(s){
@@ -11,7 +12,8 @@ export function keys(s){
  }
  return [...out];
 }
-const hints=[
+// Preserve the original document-scoped ranking for explicit tool requests.
+const documentHints=[
  [["history result update","history update","အတိတ်ရလဒ်","ထီပေါက်စဉ်အပ်ဒိတ်","ရလဒ်ပြန်ဖြည့်"],"history-recovery",[8,12,13]],
  [["quick entry","အမြန်စာရင်း"],"quick-entry",[7,10]],
  [["statement","ရှင်းတမ်း"],"statement-dashboard",[7,8,12]],
@@ -19,6 +21,11 @@ const hints=[
  [["calendar","ပိတ်ရက်"],"workflow-live-result-calendar",[17,18,19]],
  [["glossary","ဝေါဟာရ","winner","repair","ဒိုင်","ထိုးသား"],"myanmar-domain-glossary",[]],
  [["better data","formula","ဖော်မြူလာ"],"better-data",[]]
+];
+const hints=[
+ [["calendar","ပိတ်ရက်"],"workflow-live-result-calendar",[17,18,19]],
+ [["glossary","ဝေါဟာရ","winner","repair","ဒိုင်","ထိုးသား"],"myanmar-domain-glossary",[]],
+ [["formula","ဖော်မြူလာ"],"better-data",[]]
 ];
 // Optional, trusted local ranker. It can suggest corpus positions only, never new text.
 // Production uses the original lexical order unless a measured source is configured.
@@ -30,8 +37,22 @@ export function createSearch(chunks,index,candidateIds=null){
   const allowed=i=>!document||chunks[i].doc===document;
   const add=(i,n)=>{if(allowed(i))score.set(i,(score.get(i)??0)+n)};
   if(document&&line!=null)return docs.get(document).filter(i=>chunks[i].lines[0]<=line&&line<=chunks[i].lines[1]).map(i=>chunks[i]);
-  for(const [aliases,doc,lines] of hints)if(aliases.some(a=>q.includes(norm(a).replace(/\s+/g,"")))){
+  for(const [aliases,doc,lines] of (document?documentHints:hints))if(aliases.some(a=>q.includes(norm(a).replace(/\s+/g,"")))){
    for(const i of docs.get(doc)??[])add(i,lines.length?(lines.some(n=>chunks[i].lines[0]<=n&&n<=chunks[i].lines[1])?100:1):8);
+  }
+  // Boost each verified chunk once, even when several related facets
+  // point to it. Preserve lexical ordering for unrelated passages.
+  if(!document){
+   const boosted=new Set();
+   for(const [doc,...lines] of evidenceHints(query)){
+    for(const line of lines)for(const i of docs.get(doc)??[]){
+     const [start,end]=chunks[i].lines;
+     if(start<=line&&line<=end&&!boosted.has(i)){
+      add(i,Math.max(100,260-20*boosted.size));
+      boosted.add(i);
+     }
+    }
+   }
   }
   // Inverted index: only look at matching postings. Ignore very common tokens.
   for(const k of keys(query).slice(0,64)){

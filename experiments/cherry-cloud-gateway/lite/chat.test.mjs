@@ -898,3 +898,16 @@ test("v15 invalid scope gives an actionable error before reading the phone",asyn
  assert.ok(!e.some(x=>x.type==="native_read"));
  assert.equal(e.at(-1).code,"statement_scope_invalid");
 });
+
+test("navigation uses reviewed evidence on both routes without an automatic count or extra model turn",async()=>{
+ for(const preference of ["gemma","groq"])for(const version of [v3,v15]){
+  const c=client([stop]);
+  const content="ငါ့ App ထဲမှာ ဒိုင်ကော်မရှင် ဘယ်နားမှာ ကြည့်ရမလဲ";
+  const result=await events(await c.request({...version,preference,messages:[{role:"user",content}]}));
+  assert.equal(c.calls.length,1);
+  assert.ok(!result.some(e=>e.type==="native_read"));
+  assert.ok(result.some(e=>e.type==="search"&&e.documents.includes("workflow-home-navigation")));
+  assert.match(c.calls[0].p.messages[0].content,/HomeCommissionCard/);
+  assert.equal(result.at(-1).status,"complete");
+ }
+});

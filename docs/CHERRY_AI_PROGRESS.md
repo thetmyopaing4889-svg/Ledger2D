@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Implement the offline retrieval plan in step 18 and verify both frozen sets before any rollout. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Verify the exact candidate for step 19 in Actions, then check independent Burmese wording and false triggers before assessing answer quality. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -164,3 +164,10 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Starting revision `dade6fee57b552935db9eb996678b9bceae5ebb7`. Owner requested the next step after the workflow review. Limit implementation to the Lite knowledge planner, excerpt ranking and synthetic tests. Keep all Android logic, full shared instructions, free-only provider selection, agent tool decisions, effective permissions, corpus pins and evidence budget unchanged.
 - Keep location requests out of automatic directory counts, preserve genuine counts and current question wording. Use only a relevant adjacent user turn to expand ambiguous references. Combine related pinned excerpts for working time, commissions and navigation. Hints may only rank existing evidence. They must never select a write or supply an answer.
 - Compare [32 standalone](CHERRY_RETRIEVAL_CHECK_26.md) and [24 standalone/follow-up questions plus 10 controls](CHERRY_WORKFLOW_EVIDENCE_26.md) with the unchanged baseline. Add different wording and topic shifts. Run the Gateway suite, verify the exact pushed revision and record CI separately. No live call, deployment, device change or owner trial.
+
+## 2026-12-18 · 19 · Burmese questions and adjacent context
+
+- Implementation after plan `4213b458ffc024ed02c3d05e01534fe9277a0c04`. In the [Lite gateway](../experiments/cherry-cloud-gateway/lite/), context.mjs separates location and explicit whole-directory counts. A referring turn may borrow a short topic label from the adjacent user turn. It cannot scan past a different subject or copy old free text into search. The query retains the new wording up to the existing 240-character bound.
+- evidence.mjs expands workflow terms to existing excerpt references. search.mjs boosts each matching chunk at most once. Explicit document/line behavior, provenance penalty, optional candidate limits, four-excerpt/3600-character budget, shared instruction, provider selection and tool permissions stay intact. Added evidence.test.mjs and mock v3/v15 conversations in chat.test.mjs on both model routes.
+- Early checks missed the partial JPEG export follow-up and older used dates. A broad repair cue then crowded out a historical Analysis question. Kept export context for the related rebate and narrowed the repair wording. Local Node tests passed 391/391. The existing [standalone set](CHERRY_RETRIEVAL_CHECK_26.md) reached 32/32 selected lines (was 9). The [second set](CHERRY_WORKFLOW_EVIDENCE_26.md) reached 24/24 (was 2) and the ten controls behaved as expected. These are development checks, not unseen accuracy or final-answer scores.
+- Reproduce both embedded scripts against this candidate, then run the [workflow](../.github/workflows/cherry-ai-lite-app.yml) test command. CI pending at commit time. No rollout, device trial, model traffic, pin update or Android source change. An APK alone cannot activate this Worker change.

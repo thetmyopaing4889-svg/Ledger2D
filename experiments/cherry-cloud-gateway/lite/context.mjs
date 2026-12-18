@@ -1,30 +1,34 @@
 // Cherry Lite §17: retain fixed instructions; only retrieve relevant pinned evidence.
-const norm=s=>s.normalize("NFKC").toLowerCase().replace(/\s+/g,"");
-const topics=[
- ["History Result Update", ["historyresultupdate","historyupdate","ထီပေါက်စဉ်update","ရလဒ်ပြန်ဖြည့်","အတိတ်ရလဒ်","ရက်လောက်မဖွင့်","ရက်လောက်မဖွင့်"]],
- ["Quick Entry", ["quickentry","အမြန်စာရင်းသွင်း","အမြန်စာရင်း"]],
- ["backup restore", ["backup","restore","အရန်သိမ်း","အရန်ဖိုင်"]],
- ["Better Data", ["betterdata","formulaအသစ်ရှာ"]],
- ["calendar", ["livecalendar","ပိတ်ရက်သတ်မှတ်"]],
- ["statement", ["ရှင်းတမ်း","statement","voucher"]]
-];
-const topicOf=s=>topics.find(([,aliases])=>aliases.some(x=>norm(s).includes(norm(x))))?.[0];
+import {compact as norm,subject} from "./evidence.mjs";
+
 export function contextPlan(messages){
  const question=messages.at(-1).content;
  const q=norm(question);
- const explicit=topicOf(question);
- const refers=/^(ဒါဆို|ဒါက|ဒါကို|အဲ့|အဲဒီ|အဲဒါ|နောက်တစ်|နောက်ထပ်|သုံးရက်|နှစ်ရက်|then|whatif)/u.test(q);
- // Only prior USER messages can establish a topic; a previous assistant guess is not evidence.
- const previous=refers?messages.slice(0,-1).reverse().find(m=>m.role==="user"&&topicOf(m.content)):null;
- const topic=explicit??(previous?topicOf(previous.content):null);
- const appSpecific=!!topic||/(?:app|cherry|ချယ်ရီ|ခလုတ်|စာရင်း|ထွက်ဂဏန်း|ပေါက်ဂဏန်း|ဒိုင်|ထိုးသား|စာရင်းသွင်း)/u.test(q)&&/(?:ဘယ်လို|ဘယ်မှာ|ဘာကွာ|မလား|ပျက်|လုပ်|ပြင်|နှိပ်|စစ်|how|where|does)/u.test(q);
- const count=/(?:ဘယ်နှ|ဘယ်န|အရေအတွက်|စုစုပေါင်း|howmany|numberof|count)/u.test(q);
- const actual=/(?:လက်ရှိ|ငါ့|ငါ့app|appထဲ|အခု|ရှိလဲ|ရှိသလဲ|စစ်ပေး|currently|myapp|current)/u.test(q);
+ const current=subject(question);
+ const refers=/^(?:ဒါဆို|ဒါက|ဒါကို|အဲ့|အဲဒီ|အဲဒါ|နောက်တစ်|နောက်ထပ်|သုံးရက်|နှစ်ရက်|then|whatif)/u.test(q);
+ // A new subject wins. Only reuse a label from the immediately preceding
+ // user turn. Never copy old free text or treat an assistant guess as evidence.
+ const previous=refers?messages.slice(0,-1).findLast(m=>m.role==="user"):null;
+ const prior=previous&&subject(previous.content);
+ const related=(prior==="statement"||prior==="statement export")&&current==="commission";
+ const location=/(?:ဘယ်နား|ဘယ်မှာ|ဘယ်နေရာ|ဘယ်လို|where|howdo)/u.test(q);
+ const count=/(?:ဘယ်(?:နှ|န)(?:စ်)?(?:ယောက်|ဦး|ဦး|ခု|လောက်)|အရေအတွက်|howmany|numberof)/u.test(q)
+  ||/\bcount\b/iu.test(question)||/စုစုပေါင်း.*(?:ရှိလဲ|ရှိသလဲ)/u.test(q);
+ const actual=/(?:လက်ရှိ|ငါ့|appထဲ|အခု|ရှိလဲ|ရှိသလဲ|စစ်ပေး|currently|myapp|current)/u.test(q);
  const agents=/(?:ဒိုင်|agent)/u.test(q),customers=/(?:ထိုးသား|customer)/u.test(q);
- // Exact, unambiguous question only; broader questions use the model-selected read tool.
- const scope=count&&actual&&(agents||customers)&&!/(?:ပေါက်|ထိုးကြေး|ဒီနေ့|မနေ့|အမြတ်|အရှုံး|ဘယ်ဒိုင်|ဒိုင်တစ်|အောက်မှာ|under|today|yesterday|profit|stake)/u.test(q)
+ const shift=/(?:ထားလိုက်|မဟုတ်|အကြောင်းပြောင်း|မဆိုင်|မေ့လိုက်|instead|forgetthat)/u.test(q)
+  ||previousChatRequest(question)||(location&&/(?:ထိုးသား|ဒိုင်)စာရင်း/u.test(q))||/(?:မှတ်မိ|မှတ်ထား|မိသားစု|နာမည်|စားမလဲ|နေကောင်း)/u.test(q);
+ const inherited=!shift&&!count&&(!current||related)?prior:null;
+ const topic=current??inherited??undefined;
+ // Automatic legacy handoff is for an unambiguous whole directory count only.
+ const excluded=/(?:မစစ်|မရှာ|မဖတ်|မပြော|မလုပ်|မလို|မပြနဲ့|donot|don[’']t|ပေါက်|ထိုးကြေး|ထိုးငွေ|တစ်စောင်|စောင်|ကျန်ငွေ|ကျပ်|ပမာဏ|အကြွေး|ပြေစာ|ငွေစာရင်း|မှတ်တမ်း|အောက်က|ဒီနေ့|မနေ့|အမြတ်|အရှုံး|ဘယ်ဒိုင်|ဒိုင်တစ်|အောက်မှာ|under|today|yesterday|profit|stake)/u.test(q);
+ const scope=count&&actual&&!location&&!topic&&!shift&&!excluded&&(agents||customers)
    ?agents&&customers?"both":agents?"agents":"customers":null;
- return {topic,appSpecific,query:topic??(appSpecific&&!scope?question.slice(0,240):null),scope};
+ const appSpecific=!!topic||/(?:app|cherry|ချယ်ရီ|ခလုတ်|စာရင်း|ထွက်ဂဏန်း|ပေါက်ဂဏန်း|ဒိုင်|ထိုးသား)/u.test(q)
+   &&(location||/(?:ဘာကွာ|မလား|ပျက်|လုပ်|ပြင်|နှိပ်|စစ်|how|does)/u.test(q));
+ const prefix=inherited?inherited+" ":"";
+ const query=appSpecific&&!scope?(prefix+question).slice(0,240):null;
+ return {topic,appSpecific,query,scope};
 }
 // Only an explicit broad recall of the preceding chat uses the direct linked-chat path.
 export function previousChatRequest(question){
