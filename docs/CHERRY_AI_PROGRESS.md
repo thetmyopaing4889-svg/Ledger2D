@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify the next candidate's Android and Gateway jobs, and publish the seven-turn correction replay and limits. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Finish verifying Preview 30 and 31 Android artifacts, then use the [correction checks](CHERRY_READ_CORRECTIONS_MM.md) in the remaining foundation acceptance review. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 29](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50203067739) at `1057b58110c0d016eec899ed1b88041bffaacd61`, protocol v15 offline. See [answer evidence](CHERRY_ANSWER_REVIEW.md) and [Burmese examples](CHERRY_ANSWER_REVIEW_MM.md). Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -233,3 +233,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - [Preview 30 source](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/0b25f89863909af813a98512c4870617e4295045) passed [Gateway 406/406 + dry run](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50240815658/job/154952701441), [B0 306/306 + probe 32/32](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50240815649) and [Hybrid 425/425](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50240815648). Android pending at this checkpoint.
 - Separate language probes found that ညနေပွဲလေ and မနက်ပွဲမဟုတ်ဘဲ ညနေပွဲကြည့်ချင်တာ did not enter the short-correction path. A bare name containing ကို could be shortened as if it contained a postposition. Updated read-followup.mjs and read-followup.test.mjs to cover the particles, preserve name boundaries and leave screen questions with the ordinary planner.
 - Local Gateway 408/408. All previous evidence, control and scoped statement checks passed. A new seven-turn simulation per provider allowed all seven matching requests and stopped six stale alternatives before a statement read. This does not establish model language quality. No new protocol, access, deployment, signing change or Smart Import work.
+
+## 2026-12-18 · 30 · Seven linked turns and boundary checks
+
+- [Preview 31 candidate](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/8eeb97626cc9202838e55ed250acf2abe22ad2cb) passed [408/408 Gateway tests and dry run](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50241171116/job/154953859722), [306 B0 tests and 32 probe tests](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50241170976), [425 Hybrid checks](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50241171455). Full Android checks pending.
+- Compared all changed implementation and test files to the exact source. Added [Burmese cases, synthetic sequence and scripts](CHERRY_READ_CORRECTIONS_MM.md). Each mock provider preference accepted seven corrected reads and stopped six stale alternatives before statement handoff. A local day sweep covered 731 valid and 13 impossible dates and rejected 2,924 inconsistent actions. Replayed all three Preview 29 scripts without changing those fixtures.
+- Scope is deliberately limited to recognizable short follow-ups within the active request. No general understanding score, long-term storage change, phone trial, deployment or actual inference. More complex phrasing still relies on model reasoning and separate validation. Keep the date, identity, natural-language and provider checks distinct.
