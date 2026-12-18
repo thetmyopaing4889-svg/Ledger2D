@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Freeze the additional offline questions and the runtime coverage comparison for the [20 walkthroughs](CHERRY_APP_WORKFLOWS_MM.md). Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Use the [frozen follow-up checks and evidence map](CHERRY_WORKFLOW_EVIDENCE_26.md) before tuning retrieval. Start with Burmese location versus count and stale topic carryover. Retain all existing permissions and model-led routing. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -152,3 +152,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 
 - Corrected §09 of the [guide](CHERRY_APP_WORKFLOWS_MM.md) after `e92e7324e78299d3bcdf2780acc0cf3c2f272df0`. The initial value of the draw selector was mistaken for the effective filter. Traced CustomerSettlementJpegScreen.kt from preset and draw through selectedSession and requestedSession. WEEK passes null (both sessions). MORNING only applies after the one-draw option is selected. The customer report starts at DAY and both sessions.
 - Added exact visible labels for the second Home commission page and the reviewed-import mismatch dialog. Follow the value sent to the next screen or repository before inferring behavior from a control's initial state. Source checks only.
+
+## 2026-12-18 · 17 · Runtime coverage and conversational baseline
+
+- Compared the 20 walkthroughs at `751270ac35337a7601511d96738efc86c0b0b137` with the [pinned knowledge and context planner](CHERRY_WORKFLOW_EVIDENCE_26.md). Verified 42 direct references across the first 16 topics. Keep branch-specific AI behavior separate. The Home result button and destination use different labels. The pinned supported-variant wording is insufficient to identify the Preview 26 form.
+- Rebuilt the local index (53 documents, 637 chunks, 588207 bytes) and replayed the embedded script twice with identical results. Of 12 standalone and 12 follow-up probes, 2 included the target line, 1 only the document, 5 other sources and 16 no prefetch. Targeted lookup reached 24/24. No inference about final answers.
+- Ten controls exposed two incorrect directory count scopes for ဘယ်နားမှာ and a stale backup topic after a subject change. Three genuine counts retained their scopes. The exact prompts and previous turns are in the reproduction block. No model, phone read, deployment, runtime edit or APK. Next, compare candidate changes to the frozen checks and keep new questions for independent testing.
