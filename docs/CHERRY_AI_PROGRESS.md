@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Continue foundation verification for ambiguous or missing identities and relative dates outside the short-correction forms. Check how the current user can resolve a clarification across a completed turn without reviving old scope. Keep real-model and restart/phone checks separate until a matching authorized Dev rollout. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Implement scoped clarification and calendar checks below, then verify the exact candidate offline. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 31](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50241171116) at `8eeb97626cc9202838e55ed250acf2abe22ad2cb`, protocol v15 offline. [Active-chat corrections](CHERRY_READ_CORRECTIONS_MM.md) · [Answer checks](CHERRY_ANSWER_REVIEW_MM.md). Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -246,3 +246,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Verified GitHub archive digests for all four ZIPs, the APK package names and both extracted APK hashes against the CI logs. Compared XML test class/method names and lint counts by severity and rule with Preview 29. Each Android build passed all 1,451 tests with no failures, skips or errors. Both still have 121 lint warnings and 19 hints.
 - APK SHA-256 for 30 `36d470d9cde55d11933cf140d25d3720768010888652556e84107bf4c9af7d43`. APK SHA-256 for 31 `cf852a3dde4a9d5756cf3efa11abcfb058d33ce21475fde156f490f748d7473e`.
 - [Correction review and replay](CHERRY_READ_CORRECTIONS_MM.md) checked against published documentation. The new error messages are in the APK. The server-side correction logic is still offline and cannot be enabled by installing an APK alone. No installation, signing changes, Dev rollout, real model or live account data used. Treat actual end-to-end answers and the untested phrasing listed in the review as open.
+
+## 2026-12-18 · 32 · Plan for clarification across completed turns
+
+- Confirmed feature tip `740652db0eaf28845742dde22d10bdd4c677635b`, §19.8 and Preview 31. The active chat currently keeps complete message pairs but has no question dates. Recomputing yesterday when a clarification arrives after midnight would move the ledger period. [StatementPeriods](../app/src/main/java/com/myanmar/ledger2d/core/domain/CustomerStatement.kt) anchors a statement week on Monday and ends Friday.
+- Add an explicitly negotiated v16 extension with only a nullable phone calendar day per active user turn for supported relative phrases. Keep message text and old protocols intact. Bind dates to the existing continuation and retain the original day locally on completion. Missing or ambiguous time needs clarification. No timestamp, location, name or account in the added field.
+- Constrain proposed reads for supported explicit requests and adjacent clarifications. Require labelled selections for duplicate names, fresh independent identity evidence, and no inferred recorded agent. Test both mocked routes, ambiguous and missing cases, date boundaries, a completed question then selection, changed context, archive reopen, protocol fallback and existing regressions. Preserve model control, local confirmations, signing, main, Build 2205, manual Import and existing rollout boundaries. No real data, deployment or phone checks.
