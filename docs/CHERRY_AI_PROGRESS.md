@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify v17 follow-ups that change the requested view while keeping the same agent and date, then change agents or switch to a customer statement. Check missing dates, multiple same-name agents, negative wording, an interrupted request and stale evidence without broadening to all agents. Preserve live provider and physical acceptance for a separately authorized matching Dev rollout. Keep Smart Import deferred.
+**Next step** — Implement and verify the scoped v17 agent follow-ups in step 49 on offline fixtures. Reserve provider and phone acceptance for separate Dev approval. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 36](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50288411446) at `6ea17fce63cee675389e4f73a1632c94e8e5290a`, protocol v17 offline. [Agent report and commission](CHERRY_AGENT_COMMISSION_MM.md) · [Read outcomes](CHERRY_READ_OUTCOMES_MM.md) · [Date and identity clarification](CHERRY_READ_CLARIFICATION_MM.md). No Dev rollout or owner phone acceptance yet.
 
@@ -346,3 +346,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - [Preview 36](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50288411446) succeeded at [6ea17fce](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/6ea17fce63cee675389e4f73a1632c94e8e5290a). [Android](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50288411446/job/155112115764) 1,466 passed, no failures, errors or skips. XML comparison retained all Preview 35 cases and added four covering the two native views, stale and missing evidence, role checks and negotiated diagnostics. Lint stayed at 121 warnings and 19 hints with identical counts per rule. Gateway 432, B0 306 plus probe 32 and Hybrid 425 passed at the same commit.
 - Checked the GitHub digests and integrity of both ZIPs. CI verified the APK signature and version code 36. Confirmed isolated package `com.myanmar.ledger2d.cherryailite`, new reader, scoped query and capability in the APK and matched extracted SHA-256 `01d2fbbdf2c4fd364bc3353073fcbeaaaf2250051b281fbd479685cc05ef1b88` with CI. Do not assume in-place upgrade compatibility.
 - Repeated both published [commission checks](CHERRY_AGENT_COMMISSION_MM.md). Exact SQL comparison and 13,300 rejected arithmetic variants reproduced. The feature supports one explicit agent, a requested view and at most 31 days on compatible v17 peers. It does not expose an all-agent tool, cross-view conversational guarantee, payment, export or underlying customer records. Both cloud model routes were mocked. No permission, schema, signing, main, 2205, live data or manual Import changes. No worker deployment or physical phone acceptance. The APK alone cannot activate v17.
+
+## 2026-12-18 · 49 · Plan adjacent agent report follow-ups
+
+- Start from verified Preview 36. Trace a dated Burmese agent report through net commission, evening only, an explicit replacement or a two-agent comparison. Also check switching to a named customer statement.
+- Reuse only adjacent user constraints and phone dates. Require fresh exact identities and separate validated results in the same request. Test duplicates, missing dates, negative wording, stale evidence, interruption, missing values and large integer differences. Do not broaden to all agents.
+- Retain model-led tool choice and existing v17 permissions. No new reader, deployment, real data, signing, main, Build 2205 or Import changes. Record offline evidence, CI and the handoff for the next reviewer.
