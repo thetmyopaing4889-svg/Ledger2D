@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Use the [frozen follow-up checks and evidence map](CHERRY_WORKFLOW_EVIDENCE_26.md) before tuning retrieval. Start with Burmese location versus count and stale topic carryover. Retain all existing permissions and model-led routing. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Implement the offline retrieval plan in step 18 and verify both frozen sets before any rollout. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -158,3 +158,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Compared the 20 walkthroughs at `751270ac35337a7601511d96738efc86c0b0b137` with the [pinned knowledge and context planner](CHERRY_WORKFLOW_EVIDENCE_26.md). Verified 42 direct references across the first 16 topics. Keep branch-specific AI behavior separate. The Home result button and destination use different labels. The pinned supported-variant wording is insufficient to identify the Preview 26 form.
 - Rebuilt the local index (53 documents, 637 chunks, 588207 bytes) and replayed the embedded script twice with identical results. Of 12 standalone and 12 follow-up probes, 2 included the target line, 1 only the document, 5 other sources and 16 no prefetch. Targeted lookup reached 24/24. No inference about final answers.
 - Ten controls exposed two incorrect directory count scopes for ဘယ်နားမှာ and a stale backup topic after a subject change. Three genuine counts retained their scopes. The exact prompts and previous turns are in the reproduction block. No model, phone read, deployment, runtime edit or APK. Next, compare candidate changes to the frozen checks and keep new questions for independent testing.
+
+## 2026-12-18 · 18 · Retrieval change plan
+
+- Starting revision `dade6fee57b552935db9eb996678b9bceae5ebb7`. Owner requested the next step after the workflow review. Limit implementation to the Lite knowledge planner, excerpt ranking and synthetic tests. Keep all Android logic, full shared instructions, free-only provider selection, agent tool decisions, effective permissions, corpus pins and evidence budget unchanged.
+- Keep location requests out of automatic directory counts, preserve genuine counts and current question wording. Use only a relevant adjacent user turn to expand ambiguous references. Combine related pinned excerpts for working time, commissions and navigation. Hints may only rank existing evidence. They must never select a write or supply an answer.
+- Compare [32 standalone](CHERRY_RETRIEVAL_CHECK_26.md) and [24 standalone/follow-up questions plus 10 controls](CHERRY_WORKFLOW_EVIDENCE_26.md) with the unchanged baseline. Add different wording and topic shifts. Run the Gateway suite, verify the exact pushed revision and record CI separately. No live call, deployment, device change or owner trial.
