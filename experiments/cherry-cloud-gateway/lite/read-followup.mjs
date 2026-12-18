@@ -34,10 +34,11 @@ function period(text){
 // complete request, a digression or a question about the UI ends the chain.
 const sessionTokens=/မနက်(?:ပိုင်း)?(?:အကြိမ်|ပွဲ)?|ညနေ(?:ပိုင်း)?(?:အကြိမ်|ပွဲ)?|နှစ်(?:ကြိမ်|ပွဲ)လုံး|နှစ်ခုလုံး|morning|evening/gu;
 const sessionOf=s=>/^(?:မနက်|morning)/u.test(s)?"MORNING":/^(?:ညနေ|evening)/u.test(s)?"EVENING":"BOTH";
-const correction=/မဟုတ်(?:ဘူး|ပါဘူး|ပါ)?|အစားထိုး|အစား|instead/gu;
+const correction=/မဟုတ်(?:ဘူး|ပါဘူး|ဘဲ|ပဲ|ပါ)?|အစားထိုး|အစား|instead/gu;
 // A separately labelled replacement updates just one field. Do not insert
 // names into system instructions. Refer to their user-turn positions instead.
 function change(text){
+ if(text.length>320)return null;
  const label=text.trim().match(/^(?:အဲ\s*|ဒါဆို\s*)?(ဒိုင်|ထိုးသား)\s*(?:[“"][^”"\n]+[”"]|#[0-9၀-၉]+)\s*(?:ကို|ပါ|ပဲ|နဲ့|ကော|ရော|ပြောင်းပေး|ကိုပြောတာ|ပါနော်|[။?၊\s])*$/u);
  if(label){
   const field=label[1]==="ဒိုင်"?"agent":"customer";
@@ -45,13 +46,16 @@ function change(text){
  }
  let q=clean(text);
  if(!q||q.length>128)return null;
+ // Strip only discourse particles and an explicit instruction to keep the date.
+ // Unconsumed words leave the whole request to the normal conversation path.
+ q=q.replace(/^(?:အဲဒါ|အဲ့ဒါ|အဲဒီဟာ|အဲ့ဒီဟာ)/u,"").replace(/^(?:ရက်|ရက်စွဲ)မပြောင်း(?:ဘူး|ဘဲ)/u,"");
  const iso=q.match(/^(ဒါဆို|အဲဒီ|အဲ့ဒီ|အဲမဟုတ်ဘူး)?(\d{4}-\d{1,2}-\d{1,2})/u);
  const day=q.match(/^(?:ဒါဆို|အဲဒီ|အဲ့ဒီ)?(\d{1,2})ရက်(?:နေ့)?/u);
  if(iso||day)q=q.slice((iso||day)[0].length);
  const tokens=q.match(sessionTokens)??[];
  if(!tokens.length&&!iso&&!day)return null;
  const rest=q.replace(sessionTokens,"").replace(correction,"")
-  .replace(/ဒါဆို|အဲဒီ|အဲ့ဒီ|အဲ|အဲ့|ဆိုရင်|ချည်း|တစ်ပွဲ|တစ်ကြိမ်|ပဲယူ|ပဲ|တွေပဲ|တွေ|တော့|ကော|ရော|ကို|နဲ့|ပါ|ရှင့်|နော်|ပြောတာ|ကြည့်|စစ်|ပြ|ပေး|အတွက်|တုန်းက|ကွာ|ဟုတ်|မှာ|သာ|လေး|ပွဲ|only|please/gu,"");
+  .replace(/ဒါဆို|အဲဒီ|အဲ့ဒီ|အဲ|အဲ့|ဆိုရင်|ချည်း|တစ်ပွဲ|တစ်ကြိမ်|ပဲယူ|ပဲ|တွေပဲ|တွေ|တော့|ကော|ရော|ကို|နဲ့|ပါ|ရှင့်|နော်|ပြောတာ|ကြည့်ချင်တာ|ကြည့်|စစ်|ပြ|ပေး|အတွက်|တုန်းက|ကွာ|ဟုတ်|မှာ|သာ|လေး|လေ|ပွဲ|only|please/gu,"");
  if(rest)return null;
  const sides=q.split(correction);
  let session=tokens.length?sessionOf(tokens[0]):null;
@@ -74,7 +78,9 @@ function person(text,kind){
  if(!matches.length){
   // A plain name needs explicit boundaries on both sides. Never fuzzy-match.
   const tail=text.split(marker)[1].trimStart();
-  const plain=tail.match(/^([^\s၊။“”"#]+?)(?:\s*(?:နဲ့|ရဲ့|အတွက်|ကို|အောက်က|အောက်မှာ)|\s+(?:ထိုးသား|ဒိုင်|[0-9၀-၉]|မနက်|ညနေ|မှာ)|[၊။]|$)/u);
+  // ကို may itself be part of a name. Require a boundary after a
+  // postposition. Never split the middle of a name into a shorter lookup.
+  const plain=tail.match(/^([^\s၊။“”"#]+?)(?:\s*(?:နဲ့|ရဲ့|အတွက်|အောက်က|အောက်မှာ)(?=\s|ထိုးသား|ဒိုင်|[၊။]|$)|\s+ကို(?=\s|$)|\s+(?:ထိုးသား|ဒိုင်|[0-9၀-၉]|မနက်|ညနေ|မှာ)|[၊။]|$)/u);
   if(plain&&!/^(?:မသိ|တစ်|ဘယ်|အကုန်|အားလုံး|နဲ့|ရဲ့|အောက်|ကို$|မရှိ|ကော်မရှင်|အရေအတွက်|စာရင်း|ရှင်းတမ်း|ထိုးသား|ဒိုင်|အတွက်)/u.test(plain[1]))
    return {name:plain[1]};
   return null;
@@ -98,6 +104,8 @@ export function readFollowup(messages){
  if(/ဘယ်လို|ဘယ်နား|ဘယ်မှာ|ဘာကွာ|ခလုတ်|ဆက်တင်|ဖွင့်ရင်|ပိတ်ချိန်|ရွေးပေး|သွင်း|သိမ်း|ဖျက်|နှုန်း|အတိတ်ရလဒ်|အကြောင်းပြောင်း|မစစ်|မကြည့်/u.test(source))return null;
  const anchor=/(?:ဒိုင်|ထိုးသား|ပေါက်ဂဏန်း|ထွက်ဂဏန်း|ရှင်းတမ်း|စာရင်း|ထိုးငွေ|ထိုးကြေး|statement|summary|draw)/iu.test(source);
  if(!anchor&&changes.every(d=>d.field))return null;
+ // A short reply after a screen/help question is not a ledger correction.
+ if(/အမြန်စာရင်း|ထီပေါက်စဉ်|ဘယ်ခလုတ်|ဘယ်ကနေဝင်|အသုံးပြုပုံ|သုံးနည်း|quick entry/iu.test(source))return null;
  const base=anchor?source:"";
  const selectors={agent:person(base,"agent"),customer:person(base,"customer")};
  const changed={};

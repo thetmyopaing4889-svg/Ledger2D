@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify the correction candidate against the exact Actions revision, replay the Preview 29 checks and document supported phrasing and limitations. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Verify the next candidate's Android and Gateway jobs, and publish the seven-turn correction replay and limits. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 29](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50203067739) at `1057b58110c0d016eec899ed1b88041bffaacd61`, protocol v15 offline. See [answer evidence](CHERRY_ANSWER_REVIEW.md) and [Burmese examples](CHERRY_ANSWER_REVIEW_MM.md). Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -227,3 +227,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - For recognized short changes, the gateway walks adjacent user turns within the current request. It keeps the date or period, recorded agent and customer until replaced. No prior assistant message, previous-chat excerpt or saved note supplies these constraints. A correction contributes a scope check and guidance, never a tool request or a grant. Other conversation continues through the model and normal search planner.
 - The guard checks conflicting sessions, date changes, labelled identities and ambiguity before supported read handoffs. A recognized read correction cannot be used to prepare a new entry or profile. Current-request directory validation and signed continuations still apply. New errors restore the pending question via the existing Android failure path.
 - Local Gateway 406/406. Replayed 72 × 4 prompt checks, 12 additional prompts, 18 controls and six simulated v15 statement states per preference. This only verifies scripted routes. New offline tests include wrong sessions, missing identities, topic changes, assistant guesses, recovery of exact names, date boundaries and refusal of mismatched continuations. CI pending. No Dev rollout, actual inference or phone trial.
+
+## 2026-12-18 · 29 · Spoken forms and name boundaries
+
+- [Preview 30 source](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/0b25f89863909af813a98512c4870617e4295045) passed [Gateway 406/406 + dry run](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50240815658/job/154952701441), [B0 306/306 + probe 32/32](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50240815649) and [Hybrid 425/425](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50240815648). Android pending at this checkpoint.
+- Separate language probes found that ညနေပွဲလေ and မနက်ပွဲမဟုတ်ဘဲ ညနေပွဲကြည့်ချင်တာ did not enter the short-correction path. A bare name containing ကို could be shortened as if it contained a postposition. Updated read-followup.mjs and read-followup.test.mjs to cover the particles, preserve name boundaries and leave screen questions with the ordinary planner.
+- Local Gateway 408/408. All previous evidence, control and scoped statement checks passed. A new seven-turn simulation per provider allowed all seven matching requests and stopped six stale alternatives before a statement read. This does not establish model language quality. No new protocol, access, deployment, signing change or Smart Import work.

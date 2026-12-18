@@ -80,3 +80,20 @@ test("single and compound reads are checked before accepting a proposed scope",(
  assert.equal(followupConflict(f,"entry_draft",{}),"read_context_only");
  assert.equal(followupConflict(null,"entry_draft",{}),null);
 });
+
+test("spoken corrections preserve meaning without converting other requests into follow-ups",()=>{
+ for(const q of ["ညနေပွဲလေ","အဲ့ဒါ မနက် မဟုတ်ဘူး ညနေ","မနက်အစား ညနေပွဲ","မနက်ပွဲမဟုတ်ဘဲ ညနေပွဲကြည့်ချင်တာ","ရက်မပြောင်းဘူး၊ ညနေပွဲပဲ"]){
+  assert.equal(check(follow(base,q)),null,q);
+  assert.equal(check(follow(base,q),{...action,session:"MORNING"}),"read_draw_unclear");
+ }
+ for(const q of ["ညနေစာ စားကြမယ်","ညနေ မစစ်နဲ့","မနက်ဖြန်","ညနေ ၄ ခွဲဆိုရင်ကော"])assert.equal(follow(base,q),null);
+ assert.equal(follow("အမြန်စာရင်း ဖွင့်ထားတယ်","ညနေပွဲကော"),null);
+});
+
+test("a postposition inside a person name must not select the shorter identity",()=>{
+ const f=follow("ဒိုင် မောင်ကိုကိုနဲ့ ထိုးသား ကိုကိုရဲ့ ၂၀၂၆-၁၂-၁၈ ရှင်းတမ်း","ညနေကော");
+ assert.equal(f.agent.name,"မောင်ကိုကို");
+ assert.equal(f.customer.name,"ကိုကို");
+ assert.equal(followupConflict(f,"directory_identity",{kind:"agent",name:"မောင်"}),"read_identity_unclear");
+ assert.equal(followupConflict(f,"directory_identity",{kind:"agent",name:"မောင်ကိုကို"}),null);
+});
