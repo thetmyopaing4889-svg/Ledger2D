@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify both candidate runs and rerun all three question sets against the exact final source. Record the APK digest, offline tests and remaining answer-quality checks. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Verify the full Android checks and APK archives for the matching commits, then assess answer grounding and variant evidence per step 21. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -177,3 +177,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - First candidate `7f0d1fe88614f2f406e75bcdc39ad0ebac612b71` passed [Gateway 391/391 and dry run](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50198976025/job/154815174462), [B0 306/306](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50198976021) and [Hybrid 425/425](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50198976057). Full Android job pending at this checkpoint.
 - [Fresh probes and reproduction](CHERRY_RETRIEVAL_FOLLOWUPS_27.md) first showed 15/16 relevant lines and 7/8 controls. context.mjs now requires a reference or related detail for a transition like ဒါဆို. evidence.mjs adds customer report selection and keeps the customer-facing commission exclusion separate from the agent's saved field. A new test initially failed because general commission excerpts crowded out statement-dashboard L12. Elevated that specific field for customer reports.
 - Local Gateway 393/393 including two additional evidence.test.mjs cases. Replayed 32 + 24 + 16 targets and 10 + 8 controls. Changes stay within step 18. Matching CI pending. Keep the first-run misses in the record. No final-answer or device claims.
+
+## 2026-12-18 · 21 · Gateway evidence delivered to both mock providers
+
+- [Preview 28 code](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/db62d311df898e4c344b9188eeff221d73e988bb) passed [393 Gateway tests and the Worker dry run](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50199356832/job/154816466981), [306 B0 tests and 32 probe tests](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50199356816), [425 Hybrid checks](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50199356821). Both full Android jobs pending at this point.
+- Matched local implementation, gateway tests, builder and pin manifest against GitHub. Replayed the three embedded sets. [Request-level check and limitations](CHERRY_RETRIEVAL_CHECK_28.md) ran the 72 prompts on v3/v15 × Gemma/GPT-OSS using a fixed local response. All 288 prompts contained the designated excerpt. No automatic native read occurred for these questions. Mean serialized evidence rose from 1,550 to 4,101 bytes. No new call to a real model, deployed change or measured token usage.
+- Keep actual answer review separate. Initial evidence can include irrelevant text and omit important supporting detail. Preserve the package distinction in §§05–06 and the result label in §10 of the [source guide](CHERRY_APP_WORKFLOWS_MM.md).
