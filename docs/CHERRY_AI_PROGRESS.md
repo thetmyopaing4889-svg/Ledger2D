@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Compare the 20 [source walkthroughs](CHERRY_APP_WORKFLOWS_MM.md) with the runtime evidence. Replay new Burmese paraphrases, follow-ups and controls before modifying retrieval. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Freeze the additional offline questions and the runtime coverage comparison for the [20 walkthroughs](CHERRY_APP_WORKFLOWS_MM.md). Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -147,3 +147,8 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Expanded all 20 sections of the [Burmese guide](CHERRY_APP_WORKFLOWS_MM.md) at predecessor `ce834cb96e7e06a77804be03ead993f1056ecefe`. Each has a concrete question, an expected explanation, line links and one related method checked against the existing [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) unit-test XML (1,451 cases). These tests cover individual rules. The example answers have not been run on a device or against a model.
 - Corrected the old unconditional Quick Entry description. Follow the CI application ID through the Gradle flag, package policy and screen branch. The AI preview opens the single-entry form. The owner's manual Import flow belongs to a Direct Quick Entry build. Changing the reviewed target there can also move existing drafts. Leave capture boundaries and identity with the owner.
 - Keep viewing a week distinct from choosing a working draw, closing a session from choosing it, and customer statement defaults from JPEG defaults. Verify the Home commission pager, stale net handling and the two result labels before teaching Cherry navigation. No runtime, package, deployment or data change.
+
+## 2026-12-18 · 16 · Follow the submitted filter
+
+- Corrected §09 of the [guide](CHERRY_APP_WORKFLOWS_MM.md) after `e92e7324e78299d3bcdf2780acc0cf3c2f272df0`. The initial value of the draw selector was mistaken for the effective filter. Traced CustomerSettlementJpegScreen.kt from preset and draw through selectedSession and requestedSession. WEEK passes null (both sessions). MORNING only applies after the one-draw option is selected. The customer report starts at DAY and both sessions.
+- Added exact visible labels for the second Home commission page and the reviewed-import mismatch dialog. Follow the value sent to the next screen or repository before inferring behavior from a control's initial state. Source checks only.
