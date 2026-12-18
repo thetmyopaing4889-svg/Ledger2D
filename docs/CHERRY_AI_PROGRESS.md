@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Prepare offline answer checks using the [review criteria](CHERRY_RETRIEVAL_CHECK_28.md) and current UI source. Prioritize package-specific Quick Entry, Home result labels, effective report filters and money/time boundaries. Check whether irrelevant excerpts can be reduced without losing dependent facts. Keep real-model and device acceptance separate. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Implement and compare the offline answer checks in step 23 with Preview 28. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 28](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50199356832) at `db62d311df898e4c344b9188eeff221d73e988bb`, protocol v15 offline. Gateway evidence selection changed. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -190,3 +190,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Downloaded both APK archives and both checks archives. Compared ZIP SHA-256 digests with GitHub, verified the APK package and matched each extracted APK digest to its job log. For both builds, compared the XML multiset of test class/method pairs and lint counts per rule and severity against Preview 26. Same 1,451 tests passed with zero skipped, failed or errored. Same 121 warnings and 19 hints. This is not a zero-warning build.
 - Preview 27 APK SHA-256 `6f40980b57b45fe84f0cc4f30ab332cad4e0370a393153ca87559a8f4726c6bd`. Preview 28 APK SHA-256 `bf1d7023d3c9e3a8ac68f84c47d78eb67f00b1621783420230939a45570406f7`.
 - Replayed the [mock request script](CHERRY_RETRIEVAL_CHECK_28.md) from the published note with the frozen inputs. Same rank distribution on all four combinations. The implementation is in the Worker source. Installing an APK does not update the Worker. Neither version was deployed or installed by this work. The latest recorded Dev capability remains v3, not rechecked here. No real provider response, owner acceptance or Smart Import work.
+
+## 2026-12-18 · 23 · Stage 4 plan
+
+- Owner requested the next step after Preview 28. Start from `ec4143a2ce5526ee1a8bbfcc3e91680fe647eb67`. Check the source for Quick Entry build variants, Home result labels, commission, customer periods and exported sessions before changing guidance. Keep the fixed shared instruction and 2205 pins intact. Distinguish conditional branch UI details from a claim about the installed package.
+- Limit changes to the Lite gateway, synthetic tests and handover. Give both providers only relevant, verified context. Test whether low-relevance initial excerpts can be removed while preserving dependencies, full explicit searches, current limits and model-led decisions. Keep the existing services, permissions and free-only operation.
+- Recheck the original questions and controls, add multi-fact and ambiguity checks with natural Burmese answer examples, measure serialized size including extra guidance and verify the exact pushed revision in Actions. A mock provider only verifies requests and handling. No live inference, deployment, phone test, signing change or Smart Import work.
