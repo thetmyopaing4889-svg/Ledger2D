@@ -2,6 +2,19 @@
 
 [အလုပ်မှတ်တမ်း](CHERRY_AI_PROGRESS.md) · [Preview 35](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50258418294) · [စမ်းသပ်ထားတဲ့ code](../app/src/test/java/com/myanmar/ledger2d/feature/cherryai/CherryAgentCommissionTest.kt)
 
+## Cherry ကို မေးကြည့်မယ့် နမူနာ
+
+[Preview 36](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50288411446) မှာ ထည့်ထားတဲ့ ဖတ်ရှုမှုအတွက် စမ်းသပ်မေးခွန်းတွေပါ။ မော်ဒယ်နဲ့ ဖုန်း အစစ်ကို ချိတ်မစမ်းရသေးပါဘူး။ ဖုန်းနဲ့ Gateway နှစ်ဖက်လုံးက v17 ကို လက်ခံမှ ဒီလုပ်ဆောင်ချက်ကို သုံးနိုင်ပါမယ်။
+
+| မေးခွန်း | ပြန်စစ်ဖို့ မျှော်မှန်းထားတာ |
+| --- | --- |
+| ၂၀၂၆-၁၂-၀၁ ဒိုင် “က” ရဲ့ မနက်ပွဲ အစီရင်ခံစာ ပြပါ | မနက်ပွဲအတွက် ထိုးကြေး၊ ကော်မရှင်၊ ပေါက်ကြေးနဲ့ မိမိရရန်၊ မိမိပေးရန်။ |
+| “၂၀၂၆-၁၂-၀၁ ဒိုင် #၇ ရဲ့ မနက်ပွဲ အသားတင်ကော်မရှင် ပြပါ” | ဒိုင် #၇ အတွက် ရရှိကော်မရှင်၊ ပြန်ပေးကော်မရှင်၊ အသားတင်နဲ့ အတည်ပြုချက် အခြေအနေ။ |
+| “ညနေပွဲပဲ” လို့ ဆက်ပြော | မူလဒိုင်နဲ့ ရက်ကို ထိန်းထားပြီး ညနေပွဲကိုပဲ ပြန်စစ်ပါ။ |
+| “ပြီးခဲ့တဲ့အပတ် ဒိုင် #၇ ရဲ့ အသားတင်ကော်မရှင် ပြပါ” | မေးတဲ့နေ့ကို အခြေခံပြီး အရင်အပတ် တနင်္လာနေ့ကနေ သောကြာနေ့အထိ စစ်ပါ။ |
+
+တစ်ခါမှာ ဒိုင်တစ်ယောက်နဲ့ ရက် ၃၁ ရက်အထိ စစ်နိုင်ဖို့ ထည့်ထားပါတယ်။ မနက်၊ ညနေ မသတ်မှတ်ရင် နှစ်ပွဲလုံး ပါပါတယ်။ နာမည်တူနေရင် ဒိုင်နံပါတ်နဲ့ ခွဲပြောပါ။ စာရင်းပြင်တာ၊ ငွေချေတာ၊ ပုံဖိုင်ထုတ်တာ မပါပါဘူး။
+
 ## ဘယ်နေရာမှာ ဘာကြည့်ရမလဲ
 
 - ပင်မစာမျက်နှာ → **ဒိုင်** → **အစီရင်ခံစာ** မှာ ဒိုင်၊ ရက်နဲ့ ပွဲကို ရွေးပြီး **စာရင်းကြည့်မည်** ကို နှိပ်ပါ။ အဲဒီမှာ ပြတဲ့ ကော်မရှင်က ထိုးစာရင်းထဲမှာ သိမ်းထားတဲ့ ပမာဏပါ။ ပြန်ပေးကော်မရှင် မနုတ်ရသေးပါဘူး။
@@ -48,10 +61,18 @@ import sqlite3
 src=Path("app/src/main/java/com/myanmar/ledger2d/core/database")
 def query(file, method):
     s=(src/(file+'.kt')).read_text()
+    if file == "CustomerCommissionRebate" and 'const val NET_COMMISSION_ROWS' in s:
+        return s.split('const val NET_COMMISSION_ROWS = """',1)[1].split('"""',1)[0]
     return s.split('fun '+method+'(')[0].rsplit('@Query("""',1)[1].split('""")')[0]
 report=query("Daos","agentStatementCommissionRows")
 rated=query("Daos","agentStatementRatedRows")
 net=query("CustomerCommissionRebate","observeNetCommissionLedger")
+rebateSource=(src/"CustomerCommissionRebate.kt").read_text()
+def scoped(agent, start, end):
+    if 'fun agentCommissionRows(' not in rebateSource:
+        return None
+    suffix=rebateSource.split('@Query("SELECT * FROM (" + NET_COMMISSION_ROWS + "',1)[1].split('")',1)[0]
+    return list(db.execute('SELECT * FROM ('+net+suffix,dict(agentId=agent,start=start,through=end)))
 db=sqlite3.connect(":memory:")
 db.row_factory=sqlite3.Row
 db.executescript("""
@@ -73,6 +94,8 @@ for i in (1,2):
     stakes=list(db.execute(rated,scope))
     win=sum(s['amount']*s['payoutRate'] for s in stakes if s['digit']=='00')
     row,=[r for r in db.execute(net,dict(through=10)) if r['agentId']==i]
+    if scoped(i,10,10) is not None:
+        assert scoped(i,10,10)==[row] and not scoped(i,11,12) and not scoped(i,8,9)
     assert gross==[row['grossAmount']]==[15000]
     assert len(stakes)==2 and sum(s['amount'] for s in stakes)==row['currentStake']==100000
     assert row['snapshotStake']==row['currentStake'] and row['snapshotGross']==row['grossAmount']
@@ -85,9 +108,63 @@ assert any(r['savedRate']>r['currentMaxRate'] for r in db.execute(net,dict(throu
 db.execute('DELETE FROM bet_entries WHERE id=1')
 assert not list(db.execute(report,dict(agentId=1,start=10,end=10)))
 orphan,=[r for r in db.execute(net,dict(through=10)) if r['agentId']==1]
+if scoped(1,10,10) is not None:
+    assert scoped(1,10,10)==[orphan]
 assert orphan['currentStake'] is None and orphan['savedRebate']==5000
 print("rate conflict and orphan evidence preserved")
 PY
 ```
 
 Expected columns are agent, stored commission, saved rebate, adjusted net commission, payout and signed amount due. Rows are `1 15000 5000 10000 160000 -75000` and `2 15000 8000 7000 0 85000`.
+
+## Preview 36 · Read-only v17
+
+[Candidate](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/6ea17fce63cee675389e4f73a1632c94e8e5290a). [Native reader](../app/src/main/java/com/myanmar/ledger2d/feature/cherryai/CherryAgentReport.kt) · [Gateway validator](../experiments/cherry-cloud-gateway/lite/agent-report.mjs) · [Scope checks](../experiments/cherry-cloud-gateway/lite/read-followup.mjs).
+
+- Append agentReport=1 to the full v16 capability chain. The v17 digest, registered tool, phone allowance, independent identity check, native receipt and diagnostic capability require both sides. v16 has no new report tool. A reported failure clears that agent's request-local evidence. The existing identity lookup still returns its usual bounded evidence. The new result contains aggregates and the requested agent ID without profile names or customer rows.
+- REPORT uses one recorded agent and 1–31 inclusive days. Stored rates and winners determine completed payouts. Only completed stake minus completed commission minus payout determines direction. Both amounts due and payout are null when nothing is complete. A saved winning digit 00 is valid. The comparison script above also checks the new agent/date projection of the original net SQL.
+- COMMISSION reads through the requested end date up to the phone's calendar day. A range extending beyond today returns unavailable. Counts refer to ledger keys, including retained orphan confirmations. If confirmed is zero, rebate is null even though the native ledger may show gross as its current net. Disclose missing confirmations. If there is a conflict, net is null. No records also means no net figure. Neither view proves payment.
+- The veto checks supported Burmese forms in the active chat. Use a clearly labelled agent, explicit dates and requested view. Unsupported or ambiguous phrasing can require restating the question. The model selects tools and generates the response. No deployment, owner data, phone acceptance or claim of model accuracy.
+
+### Reproduce amount checks
+
+From the repository root, run `node --test experiments/cherry-cloud-gateway/lite/agent-report.test.mjs`. The following additional arithmetic sweep uses synthetic inputs to the validator. It does not call a model or read the phone.
+
+```sh
+cd experiments/cherry-cloud-gateway/lite
+node --input-type=module <<'NODE'
+import assert from "node:assert/strict";
+import {validateReportResult} from "./agent-report.mjs";
+const action={agentId:"7",start:"2026-12-01",end:"2026-12-01",view:"REPORT"};
+const base={scope:"agent_report",status:"ok",action,observedAt:1};
+let reports=0,reviews=0,refused=0;
+function check(r,wrong){
+ assert.equal(validateReportResult(r,r.action),r);
+ assert.equal(validateReportResult({...r,...wrong},r.action),null);
+ refused++;
+}
+for(let stake=100;stake<=1000;stake+=100)for(let commission=0;commission<=stake;commission+=10){
+ for(const extra of [0,100])for(const payout of new Set([0,stake-commission,stake,stake*80])){
+  const due=stake-commission-payout;
+  const r={...base,draws:extra?2:1,completed:1,pending:extra?1:0,stake:String(stake+extra),
+   commission:String(commission+(extra?10:0)),completedStake:String(stake),
+   completedCommission:String(commission),payout:String(payout),userReceives:String(Math.max(0,-due)),userPays:String(Math.max(0,due))};
+  check(r,{userPays:String(Number(r.userPays)+1)});
+  check(r,{userReceives:String(Number(r.userReceives)+1)});
+  reports++;
+ }
+ for(const rebate of new Set([0,Math.floor(commission/2),commission])){
+  const r={...base,action:{...action,view:"COMMISSION"},rows:1,confirmed:1,conflicts:0,orphans:0,
+   gross:String(commission),rebate:String(rebate),net:String(commission-rebate)};
+  check(r,{net:String(commission-rebate+1)});
+  check(r,{confirmed:0});
+  const stale={...r,conflicts:1,net:null};
+  if(rebate>0)check(stale,{net:r.net});
+  reviews++;
+ }
+}
+console.log({reports,reviews,refused});
+NODE
+```
+
+Expected counts are 4,440 report cases, 1,660 commission cases and 13,300 rejected variants. Changes include off-by-one amounts, invalid confirmation counts and fabricated net values for stale rows.
