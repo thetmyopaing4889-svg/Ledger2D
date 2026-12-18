@@ -941,3 +941,65 @@ test("both routes retain shared instructions and conditional UI details with mea
   }
  }
 });
+
+const correctionMessages=(question,first="၂၀၂၆-၁၂-၀၁ ကနေ ၂၀၂၆-၁၂-၃၁ အထိ ဒိုင် “Previous agent” နဲ့ ထိုးသား “Fixture customer” ရဲ့ မနက်ပွဲ ရှင်းတမ်း ပြပါ")=>[
+ {role:"user",content:first},{role:"assistant",content:"2025-03-01 မနက်ပွဲ၊ အခြားဒိုင်"},{role:"user",content:question}
+];
+
+test("v15 Burmese correction blocks the wrong draw before handoff, both routes reverify the original pair",async()=>{
+ for(const preference of ["gemma","groq"])for(const session of ["MORNING",undefined,"EVENING"]){
+  const b={...v15,preference,messages:correctionMessages("အဲ မဟုတ်ဘူး ညနေပွဲကို ပြောတာ")};
+  const action={...statementAction,...(session?{session}:{})};
+  const c=client([agentCall("a","read_directory_identity",{kind:"agent",name:"Previous agent"}),
+   agentCall("b","read_directory_identity",selector),agentCall("p","read_customer_statement",action),stop]);
+  const first=(await events(await c.request(b))).at(-1);
+  assert.equal(first.scope,"directory_identity");
+  const second=(await events(await c.request(nextSegment(b,first,recordedAgent)))).at(-1);
+  assert.equal(second.scope,"directory_identity");
+  const third=await events(await c.request(nextSegment(b,second,identityFixture)));
+  const read=third.at(-1);
+  assert.ok(c.calls.every(x=>x.provider===(preference==="gemma"?"cloudflare":"groq")));
+  for(const {p} of c.calls){
+   assert.match(p.messages[0].content,/user turn 1, 2026-12-01 through 2026-12-31, EVENING/);
+   assert.doesNotMatch(p.messages[0].content,/အခြားဒိုင်|2025-03-01/);
+  }
+  if(session!=="EVENING"){
+   assert.equal(read.code,"read_draw_unclear");
+   assert.ok(!third.some(e=>e.type==="native_read"));
+   assert.equal(c.calls.length,3);
+   continue;
+  }
+  assert.equal(read.scope,"customer_statement");
+  assert.deepEqual(read.action,action);
+  const result={...statementReply,action,draws:1,completed:0,pending:1,stake:"400",completedStake:"0",
+   winningStake:null,payout:null,customerWinLoss:null};
+  const altered={...b,messages:correctionMessages("မနက်ပွဲကို ပြန်ပြပါ")};
+  assert.equal((await c.request(nextSegment(altered,read,result))).status,400);
+  const done=await events(await c.request(nextSegment(b,read,result)));
+  assert.equal(done.at(-1).status,"complete");
+  assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.at(-1).content),result);
+ }
+});
+
+test("a fresh chat, missing selector and assistant suggestions cannot provide a corrected ledger scope",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const attempt=agentCall("guess","read_directory_identity",selector);
+  for(const messages of [
+   [{role:"user",content:"ညနေပွဲကို ပြောတာ"}],
+   correctionMessages("ညနေကော","2026-12-01 ဒိုင် #၇ အတွက် ထိုးငွေ စစ်ပေးပါ"),
+   correctionMessages("မနက်မဟုတ်ဘူး"),
+   correctionMessages("ညနေပွဲကို ပြောတာ","အခု ဘာစားရမလဲ")
+  ]){
+   const c=client([attempt]),e=await events(await c.request({...v15,preference,messages}));
+   assert.ok(!e.some(r=>r.type==="native_read"));
+   assert.ok(["read_identity_unclear","read_draw_unclear"].includes(e.at(-1).code));
+  }
+  const legacy=client([stop]);
+  const e=await events(await legacy.request({...v3,preference,messages:correctionMessages("ညနေပွဲကို ပြောတာ")}));
+  assert.equal(e.at(-1).status,"complete");
+  assert.ok(!e.some(x=>x.type==="search"||x.type==="native_read"));
+  const p=legacy.calls[0].p;
+  assert.match(p.messages[0].content,/2026-12-31, EVENING/);
+  assert.ok(!p.tools.some(t=>t.function.name==="read_customer_statement"));
+ }
+});
