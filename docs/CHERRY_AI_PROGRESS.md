@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Use the [workflow guide](CHERRY_APP_WORKFLOWS_MM.md) and [offline question set](CHERRY_RETRIEVAL_CHECK_26.md) to review missing evidence for commission, working times and real navigation. Check new wording and follow-ups before changing retrieval. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Compare the 20 [source walkthroughs](CHERRY_APP_WORKFLOWS_MM.md) with the runtime evidence. Replay new Burmese paraphrases, follow-ups and controls before modifying retrieval. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -141,3 +141,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - [32 reproducible questions](CHERRY_RETRIEVAL_CHECK_26.md) across the 16 app topics, two standalone phrasings apiece. The remaining four topics concern the newer AI itself. Their behavior is documented against the branch and negotiation evidence separately.
 - Replayed the embedded Node script and compared output exactly. Nine initial searches included the chosen line, three reached the same file only, three returned other documents and 17 did not initiate a prefetch. Explicit document and line lookup reached each of the 32 designated lines. These numbers measure one stage of evidence selection. Other relevant sources or follow-up model searches can still support an answer.
 - Next, compare Burmese paraphrases and context-dependent follow-ups, with negative controls for greetings, personal memory and real device reads. Keep additional prompts outside this baseline for independent verification. No model call, deployment, code change or new APK. Developer notes do not update the runtime corpus.
+
+## 2026-12-18 · 15 · User workflow review, second pass
+
+- Expanded all 20 sections of the [Burmese guide](CHERRY_APP_WORKFLOWS_MM.md) at predecessor `ce834cb96e7e06a77804be03ead993f1056ecefe`. Each has a concrete question, an expected explanation, line links and one related method checked against the existing [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) unit-test XML (1,451 cases). These tests cover individual rules. The example answers have not been run on a device or against a model.
+- Corrected the old unconditional Quick Entry description. Follow the CI application ID through the Gradle flag, package policy and screen branch. The AI preview opens the single-entry form. The owner's manual Import flow belongs to a Direct Quick Entry build. Changing the reviewed target there can also move existing drafts. Leave capture boundaries and identity with the owner.
+- Keep viewing a week distinct from choosing a working draw, closing a session from choosing it, and customer statement defaults from JPEG defaults. Verify the Home commission pager, stale net handling and the two result labels before teaching Cherry navigation. No runtime, package, deployment or data change.
