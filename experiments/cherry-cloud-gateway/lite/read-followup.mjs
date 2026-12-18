@@ -1,3 +1,4 @@
+import {agentDelta,comparisonAdvice} from "./agent-followup.mjs";
 // A constraint on a proposed read, never a tool selector. Keep the user's
 // original turns intact. No stored notes, assistant text, or past tool results.
 const digits=s=>s.replace(/[၀-၉]/gu,c=>String(c.charCodeAt(0)-0x1040));
@@ -124,7 +125,7 @@ export function readFollowup(messages,readDays,reportEnabled=false){
  const changes=[];
  let i=users.length-1;
  for(;i>=0;i--){
-  const delta=change(users[i],enhanced);
+  const delta=change(users[i],enhanced)??(reportEnabled&&agentDelta(users[i]));
   if(!delta)break;
   changes.unshift({...delta,at:i+1});
  }
@@ -137,29 +138,65 @@ export function readFollowup(messages,readDays,reportEnabled=false){
  // A short reply after a screen/help question is not a ledger correction.
  if(/အမြန်စာရင်း|ထီပေါက်စဉ်|ဘယ်ခလုတ်|ဘယ်ကနေဝင်|အသုံးပြုပုံ|သုံးနည်း|quick entry/iu.test(source))return null;
  const base=anchor?source:"";
- const selectors={agent:person(base,"agent"),customer:person(base,"customer")};
+ // A possessive immediately before the report label is also a boundary.
+ const agentText=reportEnabled?base.replace(/ရဲ့(?=စာရင်း|အစီရင်ခံစာ|အသားတင်ကော်မရှင်)/gu,"ရဲ့ "):base;
+ const selectors={agent:person(base.includes("“")||base.includes('"')?base:agentText,"agent"),customer:person(base,"customer")};
  const changed={};
  const facts=base.replace(/[“"][^”"\n]+[”"]/gu,"");
- const statement=/ရှင်းတမ်း|statement/iu.test(facts);
+ let statement=/ရှင်းတမ်း|statement/iu.test(facts);
  // Only constrain a proposed read. Never infer an agent from a customer,
  // supply a missing range or silently expand a request to all agents.
  const compact=clean(facts);
- const single=reportEnabled&&(selectors.agent||changes.some(d=>d.field==="agent"))&&facts.includes("ဒိုင်")&&!/ထိုးသား|ဒိုင်အားလုံး|ဒိုင်အကုန်|ဒိုင်တိုင်း|မဖတ်|မပြနဲ့|မကြည့်|မစစ်|မလို|မဟုတ်|အစား|မပို့|export|jpeg|မထုတ်/iu.test(compact);
+ const otherTask=/ပြင်|ပယ်ဖျက်|ပို့|ထုတ်နည်း|ဆိုတာ|ဖွင့်|ပိတ်|သတ်မှတ်|ထည့်|ပြောင်း|အသစ်|ရေးပေး|မလုပ်|မပြပါ|မစစ်|မကြည့်/u;
+ const excluded=/ထိုးသား|ဒိုင်အားလုံး|ဒိုင်အကုန်|ဒိုင်တိုင်း|မဖတ်|မပြနဲ့|မပြတော့|မကြည့်|မလို|မဟုတ်|အစား|မထုတ်|မပေး|မယူ|နှိုင်းယှဉ်|export|jpeg/iu;
+ const single=reportEnabled&&enhanced&&(selectors.agent||changes.some(d=>d.field==="agent"))&&
+  facts.includes("ဒိုင်")&&!otherTask.test(compact)&&!excluded.test(compact);
  const review=single&&/အသားတင်ကော်မရှင်|ပြန်ပေးကော်မရှင်|ကော်မရှင်ပြန်ပေး|netcommission|rebate/iu.test(compact);
- const report=single&&/အစီရင်ခံစာ|ရှင်းတမ်း|report|statement/iu.test(compact);
- const view=review?"COMMISSION":report?"REPORT":null;
+ const report=single&&(/အစီရင်ခံစာ|ရှင်းတမ်း|report|statement/iu.test(compact)||
+  !/နဲ့|နှင့်|နှင့်|အားလုံး|အကုန်|လုံးစုံ/u.test(compact)&&/စာရင်း(?:ကို)?(?:ပြ|ကြည့်|ကြည့်|စစ်)(?:ပေး)?(?:ပါ)?(?:ဦး|ဦး|နော်|ကွာ)?$/u.test(compact));
+ let view=review?"COMMISSION":report?"REPORT":null;
  // Only constrain explicit read topics. Let the model handle unrelated dialogue.
  const explicitStatement=statement&&(selectors.agent||selectors.customer||/[0-9၀-၉]/u.test(facts));
  if(!changes.length&&(!anchor||!(view||explicitStatement||clean(facts).match(relativeTokens))||
-    /ပြင်|ပယ်ဖျက်|ပို့|ထုတ်နည်း|ဆိုတာ|ဖွင့်|ပိတ်|သတ်မှတ်|ထည့်|ပြောင်း|အသစ်|ရေးပေး|မလုပ်|မပြပါ|မစစ်|မကြည့်/u.test(facts)))return null;
+    otherTask.test(facts)))return null;
  let range=enhanced?relativePeriod(facts,readDays[i],statement||view):period(facts);
  let unlabelled=false;
  const initial=clean(facts).match(sessionTokens)??[];
  let session=initial.length===1?sessionOf(initial[0]):null;
  if(enhanced&&initial.length>1)session=/နှစ်(?:ကြိမ်|ပွဲ)လုံး|မနက်(?:ပွဲ)?ရောညနေ(?:ပွဲ)?ပါ/u.test(clean(facts))?"BOTH":"UNCLEAR";
  for(const delta of changes){
+  if(delta.view||delta.peer||delta.choice||delta.statement||delta.swap){
+   // A short edit cannot start a report, select a parent from a customer,
+   // carry a third agent, or silently pick one side for a statement.
+   if(!view||!selectors.agent)return null;
+   if(delta.view){view=delta.view;changed.view=delta.at;}
+   if(delta.peer){
+    if(selectors.peer)return null;
+    selectors.peer=delta.peer;
+    changed.peer=delta.at;
+   }
+   if(delta.choice){
+    const matches=["agent","peer"].filter(k=>selectors[k]?.name===delta.choice.selectedName);
+    if(matches.length!==1)return null;
+    selectors[matches[0]]=delta.choice;
+    changed[matches[0]]=delta.at;
+    unlabelled=false;
+   }
+   if(delta.statement){
+    if(selectors.peer)return null;
+    statement=true;
+    view=null;
+    delete changed.view;
+   }
+  }
   if(delta.unlabelled)unlabelled=true;
   if(delta.field){
+   if(selectors.peer){
+    if(delta.field!=="agent"||!delta.replace){unlabelled=true;continue;}
+    delete selectors.peer;
+    delete changed.peer;
+   }
+   if(view&&delta.field==="customer")return null;
    unlabelled=false;
    const prior=selectors[delta.field];
    const name=prior?.name??prior?.selectedName;
@@ -189,10 +226,10 @@ export function followupAdvice(f){
  const clarify=people.length?" Ask for an exact "+people.join(" and ")+" name or ID.":"";
  const date=f.range?f.range.start+" through "+f.range.end:"unresolved dates";
  const origin=f.turn?"user turn "+f.turn:"no linked user request";
- const replacements=Object.entries(f.changed).map(([kind,n])=>" Replace "+kind+" from user turn "+n+".").join("");
+ const replacements=Object.entries(f.changed).filter(([key])=>key!=="peer").map(([kind,n])=>" Replace "+kind+" from user turn "+n+".").join("");
  const selection=f.enhanced?" State concrete dates. For duplicates ask for the role and ID (ဒိုင် #… or ထိုးသား #…). Check the selected ID against the original name. Never use list order. If dates are unclear ask for YYYY-MM-DD.":"";
- const blocked=f.unlabelled?" The selection has no role. Ask for a labelled ID before any read.":"";
- const agentHint=f.view?" User requested the single agent view "+f.view+". Do not ask for a customer.":"";
+ const blocked=f.unlabelled&&f.peer?" Ask which agent with both name and labelled ID before reading.":f.unlabelled?" The selection has no role. Ask for a labelled ID before any read.":"";
+ const agentHint=f.peer?" Compare two distinct agents in "+f.view+" only. The second agent comes from user turn "+f.changed.peer+". Resolve both exact identities afresh before either report. If ambiguous ask for ဒိုင် <name> #ID. Read each separately with identical dates, session and view. Do not use earlier amounts.":f.view?" User requested the single agent view "+f.view+". Do not ask for a customer.":"";
  return clarify+selection+blocked+replacements+agentHint+" Active chat read clarification ("+origin+", "+date+", "+(f.session??"session unspecified")+"). Use only the linked user request and its corrections. Change only what the user changed. Recheck the exact people in this request. Never use an assistant guess, memory or the current parent as a substitute. Ask briefly in Burmese for unresolved scope before reading. No new permission or write.";
 }
 
@@ -212,8 +249,16 @@ function confirmed(steps,kind,selector){
  return ids.size===1?[...ids][0]:null;
 }
 
-function personMatches(f,kind,target,steps){
- const expected=f[kind];
+function pairIds(f,steps){
+ const ids=[f.agent,f.peer].map(s=>confirmed(steps,"agent",s));
+ return ids.every(Boolean)&&ids[0]!==ids[1]?ids:null;
+}
+
+export function comparisonEvidence(f,steps,identities){
+ return f?.peer?comparisonAdvice(f,steps,pairIds(f,identities)):"";
+}
+
+function personMatches(f,kind,target,steps,expected=f[kind]){
  if(!expected)return false;
  if(target.name!==undefined&&expected.name!==undefined)return target.name===expected.name;
  return typeof target.id==="string"&&target.id===(expected.id??confirmed(steps,kind,expected));
@@ -224,14 +269,15 @@ function checkRead(f,scope,a,steps){
  if(scope==="agent_report"){
   if(!f.turn||!f.view||f.view!==a.view||f.hasCustomer||f.unlabelled||!f.agent||!f.range||
      a.start!==f.range.start||a.end!==f.range.end||(a.session??"BOTH")!==(f.session??"BOTH")||
-     confirmed(steps,"agent",f.agent)!==a.agentId)return "agent_report_unclear";
+     (f.peer?!pairIds(f,steps)?.includes(a.agentId):confirmed(steps,"agent",f.agent)!==a.agentId))return "agent_report_unclear";
   return null;
  }
- if(f.view&&["session_summary","customer_statement"].includes(scope))return "agent_report_unclear";
+ if(f.view&&["session_summary","customer_statement","agents","customers","both","draw_result"].includes(scope))return "agent_report_unclear";
  if(f.unlabelled&&["directory_identity","customer_statement","draw_result","session_summary"].includes(scope))return identityError;
  if(scope==="directory_identity"){
   if(!f.range||f.session==="UNCLEAR")return timeError;
   if(!f.turn)return identityError;
+  if(f.peer&&a.kind==="agent"&&a.agentId===undefined&&personMatches(f,"agent",a,steps,f.peer))return null;
   const selector=f[a.kind];
   if(a.agentId!==undefined||!selector||!personMatches(f,a.kind,a,steps))return identityError;
   return null;

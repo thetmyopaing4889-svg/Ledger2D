@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Implement and verify the scoped v17 agent follow-ups in step 49 on offline fixtures. Reserve provider and phone acceptance for separate Dev approval. Keep Smart Import deferred.
+**Next step** — Verify the exact code commit in GitHub Actions and record the follow-up replay, remaining limitations and next review. No live rollout. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 36](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50288411446) at `6ea17fce63cee675389e4f73a1632c94e8e5290a`, protocol v17 offline. [Agent report and commission](CHERRY_AGENT_COMMISSION_MM.md) · [Read outcomes](CHERRY_READ_OUTCOMES_MM.md) · [Date and identity clarification](CHERRY_READ_CLARIFICATION_MM.md). No Dev rollout or owner phone acceptance yet.
 
@@ -352,3 +352,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Start from verified Preview 36. Trace a dated Burmese agent report through net commission, evening only, an explicit replacement or a two-agent comparison. Also check switching to a named customer statement.
 - Reuse only adjacent user constraints and phone dates. Require fresh exact identities and separate validated results in the same request. Test duplicates, missing dates, negative wording, stale evidence, interruption, missing values and large integer differences. Do not broaden to all agents.
 - Retain model-led tool choice and existing v17 permissions. No new reader, deployment, real data, signing, main, Build 2205 or Import changes. Record offline evidence, CI and the handoff for the next reviewer.
+
+## 2026-12-18 · 50 · v17 scoped follow-ups implemented, CI pending
+
+- Added adjacent Burmese view, session, explicit replacement, named customer statement and two-agent comparison checks to the Lite Gateway. Reuse only linked user constraints, including the originating phone day. Both agents require fresh, distinct identities before either report. A name plus labelled ID can clarify a duplicate. An explicit replacement exits comparison.
+- Model chooses existing tools. Compare separate, validated same-scope receipts in user order using integer arithmetic. Keep missing coverage, incomplete confirmations, pending draws, conflicts, changed identities and interruptions out of differences. No new tool, permission, persistent state, phone payload or change to the v17 contract.
+- Locally passed 441 Gateway tests including nine new tests, both simulated adapters and the v17 help and read replays. Repeated the 4,440 report / 1,660 review arithmetic sweep with 13,300 mismatches rejected. Exact CI, artifact verification and review note pending. No provider or physical phone acceptance.

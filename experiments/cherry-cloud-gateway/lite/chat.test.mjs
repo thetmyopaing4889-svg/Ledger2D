@@ -1320,3 +1320,86 @@ test("v17 no report from a guessed ID, duplicate, stale session, or wrong view",
   assert.ok(!last.some(x=>x.type==="native_read"));
  }
 });
+
+const conversation17=(preference,turns)=>({...v16,version:17,requestId:crypto.randomUUID(),preference,
+ readDays:turns.map((_,i)=>i?null:"2024-03-01"),
+ messages:turns.flatMap((content,i)=>[...(i?[{role:"assistant",content:"ဒိုင် #၆ မနက်ပွဲ 888888"}]:[]),{role:"user",content}])});
+const chain17=["မနေ့က ဒိုင် ကိုအောင်ရဲ့ စာရင်းပြပါဦး။","အသားတင်ကော်မရှင်ကော။","ညနေပွဲချည်းဆိုရင်ကော။","ဒါဆို ကိုမောင်နဲ့ နှိုင်းယှဉ်ပြပါဦး။"];
+const left17={...recordedAgent,matches:[{id:"7",name:"ကိုအောင်"}]};
+const right17={...recordedAgent,matches:[{id:"8",name:"ကိုမောင်"}]};
+const find17=r=>agentCall("lookup"+r.matches[0].id,"read_directory_identity",{kind:"agent",name:r.matches[0].name});
+const price17=(agentId,gross)=>({scope:"agent_report",status:"ok",observedAt:100,action:{...net17,agentId,session:"EVENING"},
+ rows:1,confirmed:1,gross,rebate:"0",net:gross,orphans:0,conflicts:0});
+const last17=async(c,b)=>(await events(await c.request(b))).at(-1);
+
+test("v17 both adapters re-resolve each user edit, including a replaced agent and a customer statement",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const {session,...whole}=report17;
+  const net={...whole,view:"COMMISSION"};
+  const eve={...net,session:"EVENING"};
+  for(const [turns,r,a] of [
+   [chain17.slice(0,1),left17,whole],[chain17.slice(0,2),left17,net],[chain17.slice(0,3),left17,eve],
+   [[...chain17,"ဒိုင် ကိုမောင် ကို ပြောင်းကြည့်ပေး"],right17,{...eve,agentId:"8"}]]){
+   const b=conversation17(preference,turns);
+   const c=client([find17(r),reportCall(a)]);
+   const first=await last17(c,b);
+   assert.equal(first.scope,"directory_identity");
+   const handoff=await last17(c,nextSegment(b,first,r));
+   assert.equal(handoff.scope,"agent_report");
+   assert.deepEqual(handoff.action,a);
+  }
+  const b=conversation17(preference,[...chain17.slice(0,3),"ထိုးသား “Fixture customer” ရဲ့ ရှင်းတမ်းပြပါ"]);
+  const c=client([find17(left17),requestCustomer({name:person.name}),agentCall("statement","read_customer_statement",selected)]);
+  let next=await last17(c,b);
+  for(const result of [left17,identityFixture])next=await last17(c,nextSegment(b,next,result));
+  assert.equal(next.scope,"customer_statement");
+  assert.deepEqual(next.action,selected);
+ }
+});
+
+test("v17 two separate sealed agent reads give ordered evidence only after both receipts",async()=>{
+ const left=price17("7","10000"),right=price17("8","12000");
+ for(const preference of ["gemma","groq"])for(const missing of [false,true]){
+  const b=conversation17(preference,chain17);
+  const c=client([find17(left17),find17(right17),agentCall("second","read_agent_report",right.action),reportCall(left.action),stop]);
+  let next=await last17(c,b);
+  for(const result of [left17,right17,right,missing?unreachable("agent_report"):left]){
+   assert.equal(next.scope,result.scope);
+   if(result.action)assert.deepEqual(next.action,result.action);
+   if(result===right){
+    // A changed question or new request after interruption cannot resume the old grant.
+    for(const other of [conversation17(preference,chain17),{...b,readDays:["2024-03-02",null,null,null]}])
+     assert.equal((await c.request(nextSegment(other,next,result))).status,400);
+    assert.equal((await c.request(nextSegment(b,next,left))).status,400);
+   }
+   next=await last17(c,nextSegment(b,next,result));
+  }
+  assert.equal(next.status,"complete");
+  assert.equal(c.calls.length,5);
+  for(const {p,provider} of c.calls){
+   assert.equal(provider,preference==="gemma"?"cloudflare":"groq");
+   const system=p.messages[0].content;
+   assert.doesNotMatch(system,/ကိုအောင်|ကိုမောင်|888888/);
+   assert.match(system,/2024-02-29 through 2024-02-29, EVENING/);
+   if(p===c.calls.at(-1).p&&!missing)assert.match(system,/gross=-2000, rebate=0, net=-2000/);
+   else assert.doesNotMatch(system,/Exact differences/);
+  }
+ }
+});
+
+test("v17 blocks premature, ambiguous or unrelated comparison reads before native handoff",async()=>{
+ const b=conversation17("gemma",chain17);
+ const a=price17("7","10000").action;
+ const ambiguous={...right17,matchCount:2,matches:[...right17.matches,{id:"9",name:"ကိုမောင်"}]};
+ for(const proof of [[left17],[left17,ambiguous],[left17,unreachable("directory_identity")]]){
+  const c=client([find17(left17),...(proof.length===2?[find17(right17)]:[]),reportCall(a)]);
+  let next=await last17(c,b);
+  for(const result of proof)next=await last17(c,nextSegment(b,next,result));
+  assert.equal(next.code,"agent_report_unclear");
+ }
+ for(const [body,call] of [[b,requestAgent],[{...b,readDays:[null,null,null,null]},find17(left17)]]){
+  const c=client([call]);
+  const next=await last17(c,body);
+  assert.match(next.code,/read_(identity|draw)_unclear/);
+ }
+});
