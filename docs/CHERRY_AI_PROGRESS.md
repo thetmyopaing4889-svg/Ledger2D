@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Run the report/commission comparison below before enabling any additional report tool. Preserve the integrated checks in steps 07 and 09. Keep Smart Import deferred.
+**Next step** — Verify exact Preview 35 Room comparison, prior test coverage, lint and artifacts. Evaluate a bounded single-agent read only after the comparison passes. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 34](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50254986526) at `35a2ef061cc3ca911e81f4b5d0c7ce843c7e0678`, protocol v16 offline. [Read outcomes](CHERRY_READ_OUTCOMES_MM.md) · [Date and identity clarification](CHERRY_READ_CLARIFICATION_MM.md) · [Active-chat corrections](CHERRY_READ_CORRECTIONS_MM.md) · [Answer checks](CHERRY_ANSWER_REVIEW_MM.md). Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -312,3 +312,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Confirmed feature HEAD `556dd65d01568ac67326303bffc4c5ca076e2f50`, §19.8, Preview 34 and the branch-specific paths in step 11. Traced LedgerNav, dashboard, AgentStatementWorkspace, AgentLedgerReportResults, LedgerViewModel, repositories and SQL. The report and Cherry session summary use stored entry commission. CommissionReviewScreen uses a separate net ledger with confirmed rebate snapshots. The report field name savedNetCommission is not sufficient evidence of post-rebate net. AgentLedgerFrame reverses the calculator pair for receive/pay display.
 - First verify with disposable Room records, using the native statement calculator, net ledger, saved rates, session summary and actual rebate confirmation path with simulated export callbacks. Cover two equal gross values, different rebates, pending winner, zero, no confirmation, invalidated terms, orphan rows, unavailable and isolation. Confirm no changes to stored terms during reads.
 - Reinforce existing model guidance for single and compound reads. Check both mocked adapters, prior protocols and full preview CI. No new remote read or write in this first checkpoint. Keep original data, manual workflows, main, 2205, signing, deployment and device acceptance separate. Review any extension only after these comparisons.
+
+## 2026-12-18 · 43 · Commission evidence candidate
+
+- Implemented [step 42](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/a6acefe0533d74df07e0e2eb4e8190842d883459). Added CherryAgentCommissionTest.kt for isolated Room comparisons. Real app DAOs, rebate repository with a simulated export callback, report and net calculators, user directions and Cherry session reader. No real account, JPEG, device or deployment. Android execution pending CI.
+- Gateway lite/read-outcome.mjs and chat.test.mjs now identify saved session commission as pre-rebate in v16 guidance, including compound input. No rate-based reconstruction, assumption of payment or change to earlier protocols. Direct and compound mocked provider calls preserve the original result. Unavailable or empty evidence does not assert commission.
+- Local Gateway 425/425 with the pinned knowledge index verified. Pending exact CI and archive checks. No new read scope at this checkpoint.

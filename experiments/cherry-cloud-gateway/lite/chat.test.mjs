@@ -1228,3 +1228,35 @@ test("v16 compound arithmetic preserves saved 00, blocks unknown payout and stil
   assert.deepEqual(JSON.parse(p.messages.at(-1).content),result);
  }
 });
+
+test("v16 both routes label saved session commission before rebates for direct and compound reads",async()=>{
+ for(const preference of ["gemma","groq"])for(const batch of [false,true]){
+  const b={...v16,preference,readDays:[null],messages:[{role:"user",content:"ဒိုင်ကော်မရှင်က အသားတင်ပဲလား"}]};
+  const call=batch?agentCall("bundle","run_cherry_compound",compoundPlan):agentCall("session","read_session_summary",sessionAction);
+  const result=batch?compoundResult:sessionFixture;
+  const c=client([call,stop]);
+  const read=(await events(await c.request(b))).at(-1);
+  assert.equal(read.scope,result.scope);
+  const done=await events(await c.request(nextSegment(b,read,result)));
+  assert.equal(done.at(-1).status,"complete");
+  const p=c.calls.at(-1).p;
+  assert.match(p.messages[0].content,/ကော်မရှင် before customer rebates/);
+  assert.match(p.messages[0].content,/ပြန်ပေးကော်မရှင် or အသားတင်ကော်မရှင်/);
+  assert.doesNotMatch(p.messages[0].content,/Fixture customer|Fixture agent/);
+  assert.deepEqual(JSON.parse(p.messages.at(-1).content),result);
+ }
+});
+
+test("v16 no entries or unavailable session never asserts a commission observation",async()=>{
+ for(const result of [unreachable("session_summary"),{...sessionFixture,summary:{
+  entryCount:0,stake:"0",commission:"0",savedDigit:"00",payout:"0"}}]){
+  const b={...v16,readDays:[null],messages:[{role:"user",content:"ပွဲအကျဉ်းချုပ် ပြပါ"}]};
+  const c=client([agentCall("session","read_session_summary",sessionAction),stop]);
+  const read=(await events(await c.request(b))).at(-1);
+  const done=await events(await c.request(nextSegment(b,read,result)));
+  assert.equal(done.at(-1).status,"complete");
+  const text=c.calls.at(-1).p.messages[0].content;
+  assert.doesNotMatch(text,/ကော်မရှင် before customer rebates/);
+  assert.ok(text.includes(result.status==="ok"?"session_summary=no_entries":"session_summary=unavailable"));
+ }
+});
