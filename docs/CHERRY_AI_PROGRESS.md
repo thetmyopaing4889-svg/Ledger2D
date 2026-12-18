@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify CI on the new Lite candidate and add the Burmese review examples and measured limitations to the [answer review](CHERRY_ANSWER_REVIEW.md). Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Verify the Preview 29 Android job and archives. Keep the [Burmese review sheet](CHERRY_ANSWER_REVIEW_MM.md) for separate model and device acceptance. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 28](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50199356832) at `db62d311df898e4c344b9188eeff221d73e988bb`, protocol v15 offline. Gateway evidence selection changed. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -202,3 +202,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - After the plan at `c3eef3b349942eba0c16db83b12c4ef29e4f8fac`, added answer-context.mjs and integrated it into chat.mjs. Conditional branch guidance covers entry variants, Home labels, commission and report/JPEG defaults. It is separate from version 2205 knowledge. Only initial evidence is pruned. The fixed instruction, model-selected reads, explicit searches, permissions and knowledge pins are retained.
 - Early checks found the generic Quick Entry evidence crowding out both levels of limits. Export follow-ups could receive the agent report field. Updated evidence.mjs to prioritize the requested workflow and related facts. Added answer-context.test.mjs and chat.test.mjs checks for multi-source answers, unknown-topic fallback, labels and truthful byte diagnostics.
 - Local Gateway 399/399, 18 controls, 72 prompts × four mock combinations with all chosen lines present. [Source links, measurement and reproduction](CHERRY_ANSWER_REVIEW.md). Mean evidence bytes including the UI notes fell about 20%. Some targets moved later. No claim of reduced provider cost or final-answer accuracy. Actions pending at commit time. No deployment or device test.
+
+## 2026-12-18 · 25 · Fresh prompts and scoped statement checks
+
+- [Candidate 1057b581](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/1057b58110c0d016eec899ed1b88041bffaacd61) passed [Gateway 399/399 with dry run](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50203067739/job/154828850332), [B0 306/306 and 32/32 probe](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50203067678), and [Hybrid 425/425](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50203067555). Android pending at this checkpoint.
+- Added [Burmese reference answers and checks](CHERRY_ANSWER_REVIEW_MM.md) and [additional runnable probes](CHERRY_ANSWER_REVIEW.md). The 12 post-commit prompts met all selected evidence requirements. The original 18 controls retained the expected scopes and search behavior. Two mock v15 sequences with six requests each verified the exact downstream statement, including a customer who changed agents. States cover both sessions, morning, pending evening, actual zero payout, empty period and unavailable read.
+- The example replies are authored review material. The scripts validate the context and simulated native result handoff. They do not measure the model's choices or actual prose. Preserve the first observed replies for separate evaluation when authorized. Do not store private user data.
