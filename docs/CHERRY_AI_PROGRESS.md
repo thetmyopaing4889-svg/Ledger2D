@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify the exact code commit in GitHub Actions and record the follow-up replay, remaining limitations and next review. No live rollout. Keep Smart Import deferred.
+**Next step** — Verify the pending full app job and Preview 37 artifacts for the code in step 51. Record the exact evidence and next review here. No live rollout. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 36](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50288411446) at `6ea17fce63cee675389e4f73a1632c94e8e5290a`, protocol v17 offline. [Agent report and commission](CHERRY_AGENT_COMMISSION_MM.md) · [Read outcomes](CHERRY_READ_OUTCOMES_MM.md) · [Date and identity clarification](CHERRY_READ_CLARIFICATION_MM.md). No Dev rollout or owner phone acceptance yet.
 
@@ -358,3 +358,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Added adjacent Burmese view, session, explicit replacement, named customer statement and two-agent comparison checks to the Lite Gateway. Reuse only linked user constraints, including the originating phone day. Both agents require fresh, distinct identities before either report. A name plus labelled ID can clarify a duplicate. An explicit replacement exits comparison.
 - Model chooses existing tools. Compare separate, validated same-scope receipts in user order using integer arithmetic. Keep missing coverage, incomplete confirmations, pending draws, conflicts, changed identities and interruptions out of differences. No new tool, permission, persistent state, phone payload or change to the v17 contract.
 - Locally passed 441 Gateway tests including nine new tests, both simulated adapters and the v17 help and read replays. Repeated the 4,440 report / 1,660 review arithmetic sweep with 13,300 mismatches rejected. Exact CI, artifact verification and review note pending. No provider or physical phone acceptance.
+
+## 2026-12-18 · 51 · Follow-up review and offline replay
+
+- Added [Burmese review and reproducible checks](CHERRY_AGENT_FOLLOWUPS_MM.md) for [3ded32f6](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/3ded32f6c3ad3b6ef092a554c21f75d3d84142c3). Checked both examples from the repository root. The focused suite passed 96 tests. For all 366 phone days of 2024, two views, three sessions and name or ID as the second agent, 8,784 valid proposals passed and 79,056 conflicting or insufficiently verified proposals were denied. These are scope checks, not model completion counts.
+- Repeated the earlier help and handoff replays including v3, v15, v16 and v17, date, stale session, role and unavailable-result checks. Both provider routes use synthetic responses. New code is confined to Lite agent-followup, read-followup, chat and tests. No new phone contract. Two sequential reads may observe different snapshots. Live phrasing and spontaneous tool choice are unverified.
+- [Gateway](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50291315609/job/155121889850) 441 passed with Worker dry run, [B0](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50291315678) 306 plus probe 32 and [Hybrid](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50291315654) 425 passed. Android app regression, lint and package verification pending.
