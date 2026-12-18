@@ -1095,3 +1095,136 @@ test("v16 no silent duplicate choice, parent filter, role guess or ID with a dif
   assert.ok(!blocked.some(e=>e.type==="native_read"));
  }
 });
+
+const outcomeBody=preference=>({...v16,preference,readDays:[null],messages:[{
+ role:"user",content:"၂၀၂၆-၁၂-၀၁ ကနေ ၂၀၂၆-၁၂-၃၁ အထိ ဒိုင် “Previous agent” နဲ့ ထိုးသား “Fixture customer” ရဲ့ ရှင်းတမ်း"
+}]});
+async function matchedPair(c,b){
+ const one=(await events(await c.request(b))).at(-1);
+ assert.equal(one.scope,"directory_identity");
+ const two=(await events(await c.request(nextSegment(b,one,recordedAgent)))).at(-1);
+ assert.equal(two.scope,"directory_identity");
+ return (await events(await c.request(nextSegment(b,two,identityFixture)))).at(-1);
+}
+const unreachable=scope=>({scope,status:"unavailable"});
+const absent={...identityFixture,matches:[],matchCount:0};
+
+test("v16 both adapters receive verified statement distinctions without altering the result",async()=>{
+ const empty={...statementReply,draws:0,completed:0,pending:0,stake:"0",completedStake:"0",
+  winningStake:null,payout:null,customerWinLoss:null};
+ const zero={...empty,draws:1,completed:1,stake:"350",completedStake:"350",winningStake:"0",payout:"0",customerWinLoss:"-350"};
+ for(const preference of ["gemma","groq"])for(const [r,label,readEmpty] of [
+  [unreachable("customer_statement"),"unavailable",null],
+  [empty,"no_entries",true],
+  [{...empty,draws:1,pending:1,stake:"350"},"all_pending",false],
+  [statementReply,"partial+payout_recorded",false],
+  [{...zero,draws:2,pending:1,stake:"750"},"partial+payout_zero",false],
+  [zero,"complete+payout_zero",false],
+  [{...zero,winningStake:"5",payout:"350",customerWinLoss:"0"},"complete+payout_recorded+balance_zero",false]
+ ]){
+  const b=outcomeBody(preference);
+  const c=client([requestAgent,requestCustomer(selector),periodCall,stop]);
+  const period=await matchedPair(c,b);
+  assert.equal(period.scope,"customer_statement");
+  const done=await events(await c.request(nextSegment(b,period,r)));
+  assert.equal(done.at(-1).status,"complete");
+  const receipt=done.find(e=>e.type==="native_result");
+  assert.equal(receipt.readEmpty,readEmpty);
+  assert.equal(receipt.status,r.status);
+  const p=c.calls.at(-1).p;
+  const guidance=p.messages[0].content;
+  assert.ok(guidance.includes("customer_statement="+label+"."));
+  assert.doesNotMatch(guidance,/Fixture customer|Previous agent|11900|12250/);
+  assert.deepEqual(JSON.parse(p.messages.at(-1).content),r);
+  assert.equal(c.calls.length,4);
+ }
+});
+
+test("v16 unavailable or disappeared identity invalidates a prior match before handoff and a new request starts clean",async()=>{
+ for(const preference of ["gemma","groq"])for(const r of [unreachable("directory_identity"),absent]){
+  const b=outcomeBody(preference);
+  const c=client([requestAgent,requestCustomer(selector),agentCall("again","read_directory_identity",{kind:"customer",id:"12"}),periodCall,
+   requestAgent,requestCustomer(selector),periodCall,stop]);
+  const again=await matchedPair(c,b);
+  assert.equal(again.scope,"directory_identity");
+  const last=await events(await c.request(nextSegment(b,again,r)));
+  assert.ok(!last.some(x=>x.type==="native_read"));
+  assert.equal(last.at(-1).code,"statement_identity_required");
+  const receipt=last.find(e=>e.type==="native_result");
+  assert.equal(receipt.resolution,r===absent?"not_found":null);
+  assert.equal(receipt.readEmpty,r===absent?true:null);
+  assert.ok(c.calls.at(-1).p.messages[0].content.includes(r===absent?"directory_identity=not_found":"directory_identity=unavailable"));
+  const fresh={...b,requestId:crypto.randomUUID()};
+  const period=await matchedPair(c,fresh);
+  assert.equal(period.scope,"customer_statement");
+  assert.doesNotMatch(c.calls[4].p.messages[0].content,/Verified read outcomes/);
+  assert.equal((await events(await c.request(nextSegment(fresh,period,statementReply)))).at(-1).status,"complete");
+ }
+});
+
+test("v16 compound ambiguity and blocked dependencies do not hide an independent zero or revive old matches",async()=>{
+ const plan={steps:[...compoundPlan.steps,{id:"count",tool:"read_directory_count",args:{scope:"agents"}}]};
+ for(const preference of ["gemma","groq"])for(const [r,label] of [[duplicate,"ambiguous"],[absent,"not_found"],[unreachable("directory_identity"),"unavailable"]]){
+  const b={...v16,preference,readDays:[null],messages:[{role:"user",content:"ဒိုင် ဘယ်နှစ်ယောက်ရှိလဲ၊ စာရင်းလည်း ကြည့်ပေးပါ"}]};
+  const c=client([requestAgent,requestCustomer(selector),agentCall("mixed","run_cherry_compound",plan),periodCall]);
+  const mixed=await matchedPair(c,b);
+  assert.equal(mixed.scope,"compound_read");
+  const result={scope:"compound_read",status:"ok",steps:[
+   {id:"find",status:r.status,result:r},{id:"sum",status:"blocked"},
+   {id:"count",status:"ok",result:{scope:"agents",status:"ok",agents:0}}
+  ]};
+  const last=await events(await c.request(nextSegment(b,mixed,result)));
+  const receipt=last.find(e=>e.type==="native_result");
+  assert.deepEqual(receipt.compoundCounts,r.status==="ok"?{ok:2,blocked:1,unavailable:0}:{ok:1,blocked:1,unavailable:1});
+  assert.equal(receipt.readEmpty,null);
+  assert.ok(c.calls.at(-1).p.messages[0].content.includes("compound_read=["+label+", blocked, count_zero]"));
+  assert.equal(last.at(-1).code,"statement_identity_required");
+  assert.ok(!last.some(e=>e.type==="native_read"));
+ }
+});
+
+test("v16 a topic switch during clarification cannot revive the old customer or date",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const b={...outcomeBody(preference),readDays:[null,null,null]};
+  b.messages.push({role:"assistant",content:"ထိုးသား #၁၂ လားရှင့်"},{role:"user",content:"ဒီနေ့ နေကောင်းလား"},
+   {role:"assistant",content:"ဟုတ်ကဲ့"},{role:"user",content:"ထိုးသား #၁၂ ပါ"});
+  const c=client([requestCustomer({id:"12"})]);
+  const e=await events(await c.request(b));
+  assert.equal(e.at(-1).code,"read_draw_unclear");
+  assert.ok(!e.some(x=>x.type==="native_read"));
+  assert.match(c.calls[0].p.messages[0].content,/no linked user request, unresolved dates/);
+ }
+});
+
+test("v16 compound arithmetic preserves saved 00, blocks unknown payout and still returns an independent zero",async()=>{
+ const plan={steps:[
+  ...["MORNING","EVENING"].map((session,i)=>({id:i?"pm":"am",tool:"read_session_summary",args:{...sessionAction,session}})),
+  {id:"sum",tool:"calculate",args:{operation:"sum",field:"payout",sources:["am","pm"]}},
+  {id:"count",tool:"read_directory_count",args:{scope:"customers"}}
+ ]};
+ for(const preference of ["gemma","groq"])for(const pending of [true,false]){
+  const b={...v16,preference,readDays:[null],messages:[{role:"user",content:"နှစ်ပွဲလုံး ပေါက်ကြေးပေါင်းပြီး ထိုးသားအရေအတွက်ပါ ပြပါ"}]};
+  const c=client([agentCall("combined","run_cherry_compound",plan),stop]);
+  const read=(await events(await c.request(b))).at(-1);
+  assert.equal(read.scope,"compound_read");
+  const add={id:"sum",status:"ok",result:{scope:"calculation",status:"ok",field:"payout",value:"0"}};
+  const result={scope:"compound_read",status:"ok",steps:[
+   ...["MORNING","EVENING"].map((session,i)=>({id:i?"pm":"am",status:"ok",result:{...sessionFixture,session,
+    summary:{...sessionFixture.summary,savedDigit:i&&pending?null:"00",payout:i&&pending?null:"0"}}})),
+   pending?{id:"sum",status:"blocked"}:add,
+   {id:"count",status:"ok",result:{scope:"customers",status:"ok",customers:0}}
+  ]};
+  if(pending){
+   const fabricated=structuredClone(result);
+   fabricated.steps[2]=add;
+   assert.equal((await c.request(nextSegment(b,read,fabricated))).status,400);
+   assert.equal(c.calls.length,1);
+  }
+  const done=await events(await c.request(nextSegment(b,read,result)));
+  assert.equal(done.at(-1).status,"complete");
+  const p=c.calls.at(-1).p;
+  assert.ok(p.messages[0].content.includes(pending?"[payout_zero, payout_unknown, blocked, count_zero]":
+   "[payout_zero, payout_zero, calculated_zero, count_zero]"));
+  assert.deepEqual(JSON.parse(p.messages.at(-1).content),result);
+ }
+});

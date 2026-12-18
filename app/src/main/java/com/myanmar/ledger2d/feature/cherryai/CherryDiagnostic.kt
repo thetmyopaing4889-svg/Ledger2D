@@ -44,7 +44,25 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         (event.draftState?.let{" / preview "+it+" (not saved)"}?:"")+
         (event.resolution?.let{" / "+it}?: "")+
         (event.compoundCounts?.takeIf{it.size==3}?.let{" / returned ${it[0]}, unavailable ${it[1]}, blocked ${it[2]}"}?:"")+
-        when(event.readEmpty){true->" / empty or zero";false->" / nonempty";null->""}
+        readExtent(event)
+
+    private fun readExtent(event: CherryEvent): String {
+        if ((protocol ?: 0) < 16) return when(event.readEmpty) {
+            true -> " / empty or zero"
+            false -> " / nonempty"
+            null -> ""
+        }
+        if (event.nativeStatus != "ok" || event.readEmpty == null) return ""
+        // Only structural facts. Keep monetary values and people out of diagnostics.
+        return when (event.nativeScope) {
+            "history" -> if (event.readEmpty) " / no hits" else " / hits"
+            "directory_identity" -> ""
+            "customer_statement", "session_summary" -> if (event.readEmpty) " / no entries" else " / entries present"
+            "agents", "customers", "both" -> if (event.readEmpty) " / zero count" else " / nonzero count"
+            "draw_result" -> if (event.readEmpty) " / no draw evidence" else " / draw evidence present"
+            else -> ""
+        }
+    }
     fun observe(event: CherryEvent, nowMs: Long){
         if(event.requestId.isNotEmpty())id=event.requestId
         if(event.provider.isNotEmpty()){provider=event.provider;model=event.model}

@@ -226,4 +226,26 @@ class CherryDiagnosticTest {
             assertFalse(report.contains("readDays"))
         }
     }
+    @Test fun v16ReportsStructuralOutcomesWithoutConflatingZeroAndUnknown() {
+        val d=CherryDiagnostic(0,"auto",false)
+        d.observe(CherryEvent("status_ready",protocol=16),1)
+        fun record(scope:String, empty:Boolean?, resolution:String?=null, status:String="ok") {
+            d.observe(CherryEvent("native_result",nativeScope=scope,nativeStatus=status,
+                readEmpty=empty,resolution=resolution),2)
+        }
+        record("history",true)
+        record("agents",true)
+        record("directory_identity",true,"not_found")
+        record("session_summary",null,"ambiguous")
+        record("session_summary",true,"matched")
+        record("customer_statement",false)
+        record("customer_statement",null,status="unavailable")
+        val report=d.receipt("complete",3)
+        for (line in listOf("history / ok / no hits","agents / ok / zero count",
+            "directory_identity / ok / not_found","session_summary / ok / ambiguous",
+            "session_summary / ok / matched / no entries","customer_statement / ok / entries present",
+            "customer_statement / unavailable")) assertTrue(line,report.contains(line))
+        assertFalse(report.contains("empty or zero"))
+        assertFalse(report.contains("unavailable / no entries"))
+    }
 }

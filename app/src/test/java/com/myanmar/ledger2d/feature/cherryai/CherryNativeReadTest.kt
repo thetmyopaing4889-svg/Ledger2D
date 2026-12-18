@@ -400,4 +400,70 @@ class CherryNativeReadTest {
             assertEquals(moved,db.customerDao().get(customer))
         } finally { db.close() }
     }
+    private fun lookup(kind: String, count: Int = 1) = JSONObject()
+        .put("scope","directory_identity").put("status","ok").put("kind",kind)
+        .put("matchCount",count).put("matches", org.json.JSONArray().apply {
+            repeat(count) { put(JSONObject().put("id", if (kind == "agent") "1" else (2+it).toString())) }
+        })
+
+    @Test fun laterMissingOrAmbiguousLookupRequiresFreshEvidenceForThatRole() {
+        val action = period(1,2)
+        for (count in listOf(0,2)) {
+            val ids = CherryCustomerStatement.Identities(refresh = true)
+            ids.observe(lookup("agent"))
+            ids.observe(lookup("customer"))
+            assertTrue(ids.permits(action))
+            ids.observe(lookup("customer",count))
+            assertFalse(ids.permits(action))
+            ids.observe(lookup("customer"))
+            assertTrue(ids.permits(action))
+            ids.observe(JSONObject().put("scope","customer_statement").put("status","unavailable"), action)
+            ids.observe(lookup("customer"))
+            assertFalse(ids.permits(action))
+            ids.observe(lookup("agent"))
+            assertTrue(ids.permits(action))
+        }
+    }
+
+    @Test fun failedCompoundLookupUsesTheRequestedRoleAndBlockedStepsSupplyNoEvidence() {
+        val ids = CherryCustomerStatement.Identities(refresh = true)
+        val action = period(1,2)
+        val args = JSONObject().put("kind","customer").put("id","2")
+        val plan = JSONObject().put("steps",org.json.JSONArray()
+            .put(JSONObject().put("tool","read_directory_identity").put("args",args))
+            .put(JSONObject().put("tool","read_session_summary").put("args",args)))
+        val failed = JSONObject().put("scope","directory_identity").put("status","unavailable")
+        val batch = JSONObject().put("scope","compound_read").put("status","ok")
+            .put("steps",org.json.JSONArray()
+                .put(JSONObject().put("status","unavailable").put("result",failed))
+                .put(JSONObject().put("status","blocked")))
+        ids.observe(lookup("agent"))
+        ids.observe(lookup("customer"))
+        for (r in listOf(batch,JSONObject().put("scope","compound_read").put("status","unavailable"),failed)) {
+            ids.observe(r,if (r === failed) args else plan)
+            assertFalse(ids.permits(action))
+            ids.observe(lookup("customer"))
+            assertTrue(ids.permits(action))
+        }
+    }
+
+    @Test fun receiptMustMatchThePhoneEvenWhenNoAmountWasReturned() {
+        val scope = "session_summary"
+        for ((status,empty,resolution) in listOf(
+            Triple("ok",null,"ambiguous"), Triple("ok",null,"not_found"),
+            Triple("ok",true,"matched"), Triple("ok",false,"matched"),
+            Triple("unavailable",null,null)
+        )) {
+            val expected = CherryReadReceipt(status,empty,resolution)
+            fun receipt() = JSONObject().put("scope",scope).put("status",status)
+                .put("readEmpty",empty ?: JSONObject.NULL).put("resolution",resolution ?: JSONObject.NULL)
+            assertTrue(expected.accepts(scope,receipt()))
+            assertFalse(expected.accepts(scope,receipt().put("readEmpty",empty != true)))
+            assertFalse(expected.accepts(scope,receipt().put("resolution",if(resolution=="matched")"not_found" else "matched")))
+            assertFalse(expected.accepts(scope,receipt().apply { remove("readEmpty") }))
+            assertFalse(expected.accepts(scope,receipt().apply { remove("resolution") }))
+            assertFalse(expected.accepts(scope,receipt().put("status",if(status=="ok")"unavailable" else "ok")))
+            assertFalse(expected.accepts("directory_identity",receipt()))
+        }
+    }
 }

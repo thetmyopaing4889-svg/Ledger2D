@@ -35,24 +35,52 @@ internal object CherryCustomerStatement {
     }
 
     /** Per request only. Current parent membership is never evidence of the requested agent. */
-    class Identities {
+    class Identities(private val refresh: Boolean = false) {
         private val resolved = mutableSetOf<Pair<String, String>>()
 
-        fun observe(result: JSONObject) {
-            if (result.optString("status") != "ok") return
-            if (result.optString("scope") == CherryCompoundRead.scope) {
-                val steps = result.getJSONArray("steps")
-                for (i in 0 until steps.length()) {
-                    val step = steps.getJSONObject(i)
-                    if (step.optString("status") == "ok") step.optJSONObject("result")?.let { record(it) }
+        // v16 mirrors currentMatches on the Gateway. A blocked step never ran.
+        fun observe(result: JSONObject, action: JSONObject? = null) {
+            val ok = result.optString("status") == "ok"
+            when (result.optString("scope")) {
+                CherryCompoundRead.scope -> {
+                    val plan = action?.optJSONArray("steps")
+                    if (!ok) {
+                        if (refresh && plan != null) for (i in 0 until plan.length()) {
+                            val step = plan.getJSONObject(i)
+                            if (step.optString("tool") in setOf("read_directory_identity","read_session_summary"))
+                                forget(step.getJSONObject("args").getString("kind"))
+                        }
+                        return
+                    }
+                    val steps = result.getJSONArray("steps")
+                    for (i in 0 until steps.length()) {
+                        val step = steps.getJSONObject(i)
+                        if (step.optString("status") == "blocked") continue
+                        val args = plan?.optJSONObject(i)?.optJSONObject("args")
+                        step.optJSONObject("result")?.let { record(it, args) }
+                    }
                 }
-            } else record(result)
+                CherryCustomerStatement.scope -> if (refresh && !ok && action != null) {
+                    resolved.remove("agent" to action.getString("agentId"))
+                    resolved.remove("customer" to action.getString("customerId"))
+                }
+                else -> record(result, action)
+            }
         }
 
-        private fun record(r: JSONObject) {
-            if (CherryScopedLedgerRead.resolution(r) != "matched") return
+        private fun forget(kind: String) {
+            resolved.removeAll { it.first == kind }
+        }
+
+        private fun record(r: JSONObject, args: JSONObject?) {
+            if (r.optString("scope") !in CherryScopedLedgerRead.scopes) return
+            val kind = (r.opt("kind") ?: args?.opt("kind")) as? String ?: return
+            if (CherryScopedLedgerRead.resolution(r) != "matched") {
+                if (refresh) forget(kind)
+                return
+            }
             val item = r.getJSONArray("matches").getJSONObject(0)
-            resolved.add(r.getString("kind") to item.getString("id"))
+            resolved.add(kind to item.getString("id"))
         }
 
         fun permits(action: JSONObject) = validAction(action) &&

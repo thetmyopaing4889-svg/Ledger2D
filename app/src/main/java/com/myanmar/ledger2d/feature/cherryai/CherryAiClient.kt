@@ -44,6 +44,17 @@ internal data class CherryEvent(
     val componentBytes: List<Int>? = null, val resolution: String? = null,
     val compoundCounts: List<Int>? = null, val draftState: String? = null
 )
+// Compare receipt metadata without retaining names, amounts or result objects.
+internal data class CherryReadReceipt(val status: String, val empty: Boolean?, val resolution: String?) {
+    fun accepts(scope: String, event: JSONObject): Boolean {
+        if (event.opt("scope") != scope || event.opt("status") != status || !event.has("readEmpty")) return false
+        if (event.opt("readEmpty") != (empty ?: JSONObject.NULL)) return false
+        return if (scope in CherryScopedLedgerRead.scopes)
+            event.has("resolution") && event.opt("resolution") == (resolution ?: JSONObject.NULL)
+        else !event.has("resolution")
+    }
+}
+
 internal class CherryFailure(val code: String): IOException(code)
 
 internal object CherryActivationFile {
@@ -248,9 +259,8 @@ internal class CherryAiClient {
         onEvent(CherryEvent("context",protocol=version,nativeStatus=if(version>=3)"history_enabled" else "history_not_supported",historyBytes=if(version>=3)available else null))
         var continuationCount = 0
         var visible = false
-        val statementIdentities = CherryCustomerStatement.Identities()
-        var statementStatus: String? = null
-        var statementEmpty: Boolean? = null
+        val statementIdentities = CherryCustomerStatement.Identities(refresh = version >= 16)
+        var expectedReceipt: CherryReadReceipt? = null
         var expectedNativeScope:String?=null
         var expectedCompoundCounts:List<Int>?=null
         var expectedDraftState:String?=null
@@ -396,11 +406,8 @@ internal class CherryAiClient {
                                 val outcome=e.optString("status")
                                 if(!continued||scope!=expectedNativeScope||scope !in nativeScopes||outcome !in setOf("ok","unavailable")||(version>=7&&receiptAccepted))
                                     throw CherryFailure("invalid_stream")
-                                if (scope == CherryCustomerStatement.scope &&
-                                    (outcome != statementStatus || !e.has("readEmpty") ||
-                                        e.opt("readEmpty") != (statementEmpty ?: JSONObject.NULL))) {
-                                    throw CherryFailure("invalid_stream")
-                                }
+                                if ((version >= 16 || scope == CherryCustomerStatement.scope) &&
+                                    expectedReceipt?.accepts(scope, e) != true) throw CherryFailure("invalid_stream")
                                 receiptAccepted=true
                                 val sources=if(scope=="history"){
                                     val a=e.optJSONArray("sources")?:throw CherryFailure("invalid_stream")
@@ -470,11 +477,8 @@ internal class CherryAiClient {
                 else if(scope in setOf(CherryCompoundRead.scope,CherryEntryDraft.scope,CherryEntryBatch.scope,CherryEntryMutation.scope,CherryEntryMutation.readScope,CherryDirectoryProfile.scope))null
                 else if(scope == CherryCustomerStatement.scope || scope in CherryNativeRead.typedScopes)CherryNativeRead.typedReadEmpty(scope,result)
                 else listOf("agents","customers").filter{result.has(it)}.takeIf{it.isNotEmpty()}?.all{result.optLong(it,-1)==0L}
-            if (version >= 15) statementIdentities.observe(result)
-            if (scope == CherryCustomerStatement.scope) {
-                statementStatus = outcome
-                statementEmpty = empty
-            }
+            if (version >= 15) statementIdentities.observe(result, typedAction)
+            expectedReceipt = CherryReadReceipt(outcome, empty, CherryScopedLedgerRead.resolution(result))
             expectedCompoundCounts=CherryCompoundRead.counts(result)
             expectedDraftState=if(scope==CherryDirectoryProfile.scope&&outcome=="ok")result.getString("state") else CherryEntryDraft.state(result)
             onEvent(CherryEvent("local_read_finished",draftState=expectedDraftState,compoundCounts=expectedCompoundCounts,segment=segment,nativeScope=scope,nativeStatus=outcome,readEmpty=empty,
