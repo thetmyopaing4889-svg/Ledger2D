@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify exact Preview 35 Room comparison, prior test coverage, lint and artifacts. Evaluate a bounded single-agent read only after the comparison passes. Keep Smart Import deferred.
+**Next step** — Wait for Android results at ef8dd4d1 and compare checks and APK artifacts with Preview 34. Scope an extension only after verifying the native comparisons. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 34](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50254986526) at `35a2ef061cc3ca911e81f4b5d0c7ce843c7e0678`, protocol v16 offline. [Read outcomes](CHERRY_READ_OUTCOMES_MM.md) · [Date and identity clarification](CHERRY_READ_CLARIFICATION_MM.md) · [Active-chat corrections](CHERRY_READ_CORRECTIONS_MM.md) · [Answer checks](CHERRY_ANSWER_REVIEW_MM.md). Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -318,3 +318,8 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Implemented [step 42](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/a6acefe0533d74df07e0e2eb4e8190842d883459). Added CherryAgentCommissionTest.kt for isolated Room comparisons. Real app DAOs, rebate repository with a simulated export callback, report and net calculators, user directions and Cherry session reader. No real account, JPEG, device or deployment. Android execution pending CI.
 - Gateway lite/read-outcome.mjs and chat.test.mjs now identify saved session commission as pre-rebate in v16 guidance, including compound input. No rate-based reconstruction, assumption of payment or change to earlier protocols. Direct and compound mocked provider calls preserve the original result. Unavailable or empty evidence does not assert commission.
 - Local Gateway 425/425 with the pinned knowledge index verified. Pending exact CI and archive checks. No new read scope at this checkpoint.
+
+## 2026-12-18 · 44 · Commission workflow and independent query replay
+
+- [Burmese comparison and SQL reproduction](CHERRY_AGENT_COMMISSION_MM.md) at [Preview 35](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50258418294). The report and rebate SQL on in-memory SQLite returned equal stored commission of 15,000 for the two agents, different rebates of 5,000 and 8,000 and corresponding net of 10,000 and 7,000. The two separate due directions are user receives 75,000 and user pays 85,000. Dropping the permitted rate below the saved rebate rate exposed the conflict. Removing the source left the saved allocation in the rebate query. This query check does not exercise Room or Compose.
+- [Gateway](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50258418294/job/155010709035) 425 passed and dry run successful. [B0](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50258417127) 306 plus 32 probe tests passed. [Hybrid](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50258417006) 425 passed. Android app still running. Earlier retrieval, conversation, date and outcome replays matched, including the 72 passages per mocked adapter, six financial handoffs and 4,096-case recovery matrix.
