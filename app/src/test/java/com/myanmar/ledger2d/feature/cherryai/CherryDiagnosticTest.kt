@@ -248,4 +248,14 @@ class CherryDiagnosticTest {
         assertFalse(report.contains("empty or zero"))
         assertFalse(report.contains("unavailable / no entries"))
     }
+    @Test fun agentReportCapabilityOnlyAppearsWhenNegotiated() {
+        for (v in listOf(16,17)) {
+            val d=CherryDiagnostic(0,"auto",false)
+            d.observe(CherryEvent("status_ready",protocol=v),1)
+            val report=d.receipt("complete",2)
+            val expected=if(v==17)"available" else "not negotiated"
+            assertTrue(report.contains("Agent report / commission review: $expected"))
+            assertTrue(report.contains("Older chat batch limit: 6"))
+        }
+    }
 }

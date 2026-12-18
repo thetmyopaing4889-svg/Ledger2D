@@ -29,6 +29,7 @@ internal class CherryNativeRead(private val container: AppContainer) {
         fun validTypedAction(scope:String,action:JSONObject):Boolean {
             val keys=action.keys().asSequence().toSet()
             return when(scope){
+                CherryAgentReport.scope -> CherryAgentReport.validAction(action)
                 CherryCustomerStatement.scope -> CherryCustomerStatement.validAction(action)
                 "working_context"->keys.isEmpty()
                 "draw_result"->keys==setOf("date","session")&&strictDate(action.opt("date"))!=null&&
@@ -37,6 +38,7 @@ internal class CherryNativeRead(private val container: AppContainer) {
             }
         }
         fun typedReadEmpty(scope:String,result:JSONObject):Boolean? {
+            if (scope == CherryAgentReport.scope) return CherryAgentReport.empty(result)
             if (scope == CherryCustomerStatement.scope) {
                 return if (result.optString("status") == "ok") result.getInt("draws") == 0 else null
             }
@@ -53,7 +55,9 @@ internal class CherryNativeRead(private val container: AppContainer) {
         fun unavailable()=JSONObject().put("scope",scope).put("status","unavailable")
         return try{
             withTimeout(5000){
-                if (scope == CherryCustomerStatement.scope) withContext(Dispatchers.IO) {
+                if (scope == CherryAgentReport.scope) withContext(Dispatchers.IO) {
+                    CherryAgentReport.read(container,action)
+                } else if (scope == CherryCustomerStatement.scope) withContext(Dispatchers.IO) {
                     CherryCustomerStatement.read(container, action)
                 } else if(scope==CherryDirectoryProfile.scope)withContext(Dispatchers.IO){
                     CherryDirectoryProfile.prepare(container,action)

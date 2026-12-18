@@ -38,11 +38,7 @@ data class CustomerCommissionRebateEntity(
     }
 }
 
-@Dao
-interface CustomerCommissionRebateDao {
-    // One SQLite read: no combine() window with mismatched gross and rebate revisions.
-    // Aggregate each entry's lines separately, so gross is never multiplied by bet-line count.
-    @Query("""SELECT g.agentId, g.agentName, g.customerId, g.customerName, g.date, g.session,
+private const val NET_COMMISSION_ROWS = """SELECT g.agentId, g.agentName, g.customerId, g.customerName, g.date, g.session,
         g.grossAmount, g.currentStake, g.currentMaxRate,
         r.rebateAmount AS savedRebate, r.earnedCommission AS snapshotGross,
         r.stake AS snapshotStake, r.rateBasisPoints AS savedRate, r.updatedAt AS rebateUpdatedAt
@@ -68,8 +64,18 @@ interface CustomerCommissionRebateDao {
             INNER JOIN customers c ON c.id = be.customerId
             WHERE be.agentId = r.agentId AND be.customerId = r.customerId
             AND be.drawDate = r.drawDate AND be.drawSession = r.drawSession)
-        ORDER BY date DESC, session DESC, agentName, customerName""")
+        ORDER BY date DESC, session DESC, agentName, customerName"""
+
+@Dao
+interface CustomerCommissionRebateDao {
+    // One SQLite read: no combine() window with mismatched gross and rebate revisions.
+    // Aggregate each entry's lines separately, so gross is never multiplied by bet-line count.
+    @Query(NET_COMMISSION_ROWS)
     fun observeNetCommissionLedger(through: LocalDate): Flow<List<NetCommissionLine>>
+
+    // Keep the app's union and orphan rules. Only return the requested agent and period.
+    @Query("SELECT * FROM (" + NET_COMMISSION_ROWS + ") AS ledger WHERE ledger.agentId = :agentId AND ledger.date >= :start")
+    suspend fun agentCommissionRows(agentId: Long, start: LocalDate, through: LocalDate): List<NetCommissionLine>
 
     @Query("SELECT * FROM customer_commission_rebates WHERE drawDate <= :through ORDER BY drawDate, drawSession, agentId, customerId")
     fun observeThrough(through: LocalDate): Flow<List<CustomerCommissionRebateEntity>>

@@ -123,7 +123,7 @@ internal object CherryConversation {
     }
 
     fun attachReadDays(payload: JSONObject, messages: List<CherryMessage>, day: String?) {
-        if (payload.getInt("version") != 16) return
+        if (payload.getInt("version") < 16) return
         val days = JSONArray()
         messages.filter { it.role == "user" }.forEach { days.put(it.calendarDay ?: JSONObject.NULL) }
         days.put(day ?: JSONObject.NULL)
@@ -208,7 +208,7 @@ internal class CherryAiClient {
         suspend fun verify(token: String, onRetry:suspend ()->Unit={}, onHttp: suspend (Int)->Unit = {}): Int = withContext(Dispatchers.IO) {
             require(tokenPattern.matches(token))
             retryStatusRead(onRetry){
-            val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1").openConnection() as HttpsURLConnection
+            val c=URL(CHERRY_ORIGIN+"/v1/lite/status?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1").openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects=false
                 c.connectTimeout=10000
@@ -220,7 +220,7 @@ internal class CherryAiClient {
                     200->{
                         val reply=c.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readLine() }
                         if(reply==null||reply.length>1000||JSONObject(reply).optString("status")!="ready")throw CherryFailure("invalid_status")
-                        JSONObject(reply).optInt("version",1).takeIf { it in 1..16 } ?: throw CherryFailure("invalid_status")
+                        JSONObject(reply).optInt("version",1).takeIf { it in 1..17 } ?: throw CherryFailure("invalid_status")
                     }
                     401->throw CherryFailure("unauthorized")
                     404,503->throw CherryFailure("disabled")
@@ -272,7 +272,8 @@ internal class CherryAiClient {
             (if(version>=11)setOf(CherryEntryBatch.scope) else emptySet())+
             (if(version>=12)setOf(CherryEntryMutation.scope,CherryEntryMutation.readScope) else emptySet())+
             (if(version>=13)setOf(CherryDirectoryProfile.scope) else emptySet())+
-            (if(version>=15)setOf(CherryCustomerStatement.scope) else emptySet())
+            (if(version>=15)setOf(CherryCustomerStatement.scope) else emptySet())+
+            (if(version>=17)setOf(CherryAgentReport.scope) else emptySet())
         while (true) {
         val body = payload.toString().toByteArray(StandardCharsets.UTF_8)
         val continued=continuationCount>0
@@ -389,6 +390,10 @@ internal class CherryAiClient {
                                     val action=e.optJSONObject("action")?:throw CherryFailure("invalid_stream")
                                     if(!CherryEntryMutation.validRead(action))throw CherryFailure("invalid_stream")
                                     typedAction=action
+                                }else if(scope == CherryAgentReport.scope){
+                                    val action=e.optJSONObject("action")?:throw CherryFailure("invalid_stream")
+                                    if(!statementIdentities.permitsReport(action))throw CherryFailure("invalid_stream")
+                                    typedAction=action
                                 }else if(scope == CherryCustomerStatement.scope){
                                     val action=e.optJSONObject("action")?:throw CherryFailure("invalid_stream")
                                     if(!statementIdentities.permits(action))throw CherryFailure("invalid_stream")
@@ -468,14 +473,14 @@ internal class CherryAiClient {
                     if(type in setOf("agents","customers","both"))nativeRead(type) else typedRead(type,args)
                 }
                 CherryEntryDraft.scope,CherryEntryBatch.scope,CherryEntryMutation.scope,CherryEntryMutation.readScope,CherryDirectoryProfile.scope->typedRead(scope,typedAction?:throw CherryFailure("invalid_stream"))
-                CherryCustomerStatement.scope,
+                CherryAgentReport.scope, CherryCustomerStatement.scope,
                 in CherryNativeRead.typedScopes->typedRead(scope,typedAction?:throw CherryFailure("invalid_stream"))
                 else->nativeRead(scope)
             }
             val outcome=result.optString("status").takeIf{it in setOf("ok","unavailable")}.orEmpty()
             val empty=if(outcome!="ok")null else if(scope=="history")result.optJSONArray("hits")?.let{it.length()==0}
                 else if(scope in setOf(CherryCompoundRead.scope,CherryEntryDraft.scope,CherryEntryBatch.scope,CherryEntryMutation.scope,CherryEntryMutation.readScope,CherryDirectoryProfile.scope))null
-                else if(scope == CherryCustomerStatement.scope || scope in CherryNativeRead.typedScopes)CherryNativeRead.typedReadEmpty(scope,result)
+                else if(scope == CherryAgentReport.scope || scope == CherryCustomerStatement.scope || scope in CherryNativeRead.typedScopes)CherryNativeRead.typedReadEmpty(scope,result)
                 else listOf("agents","customers").filter{result.has(it)}.takeIf{it.isNotEmpty()}?.all{result.optLong(it,-1)==0L}
             if (version >= 15) statementIdentities.observe(result, typedAction)
             expectedReceipt = CherryReadReceipt(outcome, empty, CherryScopedLedgerRead.resolution(result))

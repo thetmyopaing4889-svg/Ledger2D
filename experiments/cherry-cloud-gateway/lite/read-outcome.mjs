@@ -21,6 +21,8 @@ export function currentMatches(steps){
    if(r.status!=="ok"){
     for(const s of action.steps)if(lookupTools.has(s.tool))byRole[s.args.kind].clear();
    }else r.steps.forEach((s,i)=>observe(s.result,action?.steps[i]?.args));
+  }else if(r?.scope==="agent_report"&&r.status==="unavailable"){
+   byRole.agent.delete(action.agentId);
   }else if(r?.scope==="customer_statement"&&r.status==="unavailable"){
    byRole.agent.delete(action.agentId);
    byRole.customer.delete(action.customerId);
@@ -39,6 +41,15 @@ function state(r){
   if(match!=="matched"||r.scope==="directory_identity")return match;
   return r.summary.entryCount===0?"no_entries":payment(r.summary);
  }
+ if(r.scope==="agent_report"){
+  if(r.action.view==="COMMISSION"){
+   if(!r.rows)return "no_commission_rows";
+   if(r.conflicts)return "reconcile";
+   return (r.confirmed===0?"no_confirmation":r.confirmed<r.rows?"some_confirmed":"all_confirmed")+
+    (r.orphans?"+orphan":"")+(r.rebate==="0"?"+rebate_zero":"")+(r.net==="0"?"+net_zero":"");
+  }
+  return !r.draws?"no_entries":!r.completed?"all_pending":(r.pending?"agent_partial":"agent_complete")+"+"+payment(r);
+ }
  if(r.scope==="customer_statement"){
   if(!r.draws)return "no_entries";
   if(!r.completed)return "all_pending";
@@ -55,7 +66,7 @@ export function readGuidance(steps){
  const outcomes=[];
  let hasCommission=false;
  for(const [i,{result:r}] of steps.entries()){
-  if(!r||!["directory_identity","session_summary","customer_statement","compound_read","draw_result","agents","customers","both"].includes(r.scope))continue;
+  if(!r||!["directory_identity","session_summary","customer_statement","agent_report","compound_read","draw_result","agents","customers","both"].includes(r.scope))continue;
   const observations=r.scope==="compound_read"&&r.status==="ok"?r.steps.map(s=>s.result):[r];
   if(observations.some(x=>x?.scope==="session_summary"&&x.status==="ok"&&x.matchCount===1&&x.summary.entryCount>0))
    hasCommission=true;
@@ -72,7 +83,11 @@ export function readGuidance(steps){
  if(hasCommission)notes.push("Session commission is saved ကော်မရှင် before customer rebates. This also applies to sums of that field. It cannot establish ပြန်ပေးကော်မရှင် or အသားတင်ကော်မရှင်. Do not infer either from a current rate, memory or zero payout. Ask which figure is meant if unclear. Use the separate commission review for rebate-adjusted net. A stored allocation does not prove payment.");
  if(summary.includes("no_entries"))notes.push("no_entries means the person was verified but this period has no entries. Do not report a settled zero.");
  if(/all_pending|payout_unknown|no_saved_winner|conflict/.test(summary))notes.push("Do not infer an outcome for a pending or conflicting draw. A missing saved result or null payout is unknown, never zero or a loss.");
- if(summary.includes("partial"))notes.push("Separate completed and pending draws. Payout and customer balance cover completed draws only, never a final balance.");
+ if(summary.includes("agent_report=")){
+  notes.push("For the requested agent only, state date range and session. REPORT commission is saved before customer rebates. Completed commission, payout, မိမိရရန် (userReceives) and မိမိပေးရန် (userPays) exclude pending draws. Never claim payment or final settlement while pending.");
+  if(/no_commission_rows|reconcile|confirmed|no_confirmation/.test(summary))notes.push("COMMISSION gross is ရရှိကော်မရှင်. rebate is the recorded ပြန်ပေးကော်မရှင်, net is အသားတင်ကော်မရှင်. No rows means no records. If confirmed is less than rows, disclose missing confirmations. Missing rebate is not a confirmed zero. Net reflects only recorded allocations. If conflicts exist say ပြန်စစ်ရန်, never compute a missing net or treat an orphan as current. No proof of payment.");
+ }
+ if(/customer_statement=partial/.test(summary))notes.push("Separate completed and pending draws. Payout and customer balance cover completed draws only, never a final balance.");
  if(summary.includes("_zero"))notes.push("Report each confirmed zero for that field alone. Zero payout does not imply zero win/loss. A saved digit 00 is a result.");
  return notes.join(" ");
 }

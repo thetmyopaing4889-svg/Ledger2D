@@ -57,6 +57,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         return when (event.nativeScope) {
             "history" -> if (event.readEmpty) " / no hits" else " / hits"
             "directory_identity" -> ""
+            "agent_report" -> if (event.readEmpty) " / no report rows" else " / report rows present"
             "customer_statement", "session_summary" -> if (event.readEmpty) " / no entries" else " / entries present"
             "agents", "customers", "both" -> if (event.readEmpty) " / zero count" else " / nonzero count"
             "draw_result" -> if (event.readEmpty) " / no draw evidence" else " / draw evidence present"
@@ -192,9 +193,10 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Local owner confirmation: ${protocol?.let{if(it>=10)"available (phone only)" else "not negotiated"}?:"unknown"}")
         appendLine("Native entry draft preview: ${protocol?.let{if(it>=9)"available (not saved)" else "not supported"}?:"unknown"}")
         appendLine("Directory read capability: ${protocol?.let{if(it>=2)"available" else "not supported"}?:"unknown"}")
+        appendLine("Agent report / commission review: ${protocol?.let{if(it>=17)"available" else "not negotiated"}?:"unknown"}")
         appendLine("Customer statement read: ${protocol?.let{if(it>=15)"available" else "not negotiated"}?:"unknown"}")
         appendLine("Relative read days: ${protocol?.let{if(it>=16)"available" else "not negotiated"}?:"unknown"}")
-        appendLine("Older chat batch limit: ${protocol?.let{when(it){in 4..16->"6";3->"2";else->"not supported"}}?:"unknown"}")
+        appendLine("Older chat batch limit: ${protocol?.let{when(it){in 4..17->"6";3->"2";else->"not supported"}}?:"unknown"}")
         appendLine("Older chat capability: ${protocol?.let{if(it>=3)"available" else "not supported"}?:"unknown"}")
         appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
         appendLine("Model: ${model.ifBlank{"unknown"}}")

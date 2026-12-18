@@ -60,6 +60,9 @@ internal object CherryCustomerStatement {
                         step.optJSONObject("result")?.let { record(it, args) }
                     }
                 }
+                CherryAgentReport.scope -> if (refresh && !ok && action != null) {
+                    resolved.remove("agent" to action.getString("agentId"))
+                }
                 CherryCustomerStatement.scope -> if (refresh && !ok && action != null) {
                     resolved.remove("agent" to action.getString("agentId"))
                     resolved.remove("customer" to action.getString("customerId"))
@@ -82,6 +85,9 @@ internal object CherryCustomerStatement {
             val item = r.getJSONArray("matches").getJSONObject(0)
             resolved.add(kind to item.getString("id"))
         }
+
+        fun permitsReport(action: JSONObject) = CherryAgentReport.validAction(action) &&
+            ("agent" to action.getString("agentId")) in resolved
 
         fun permits(action: JSONObject) = validAction(action) &&
             ("agent" to action.getString("agentId")) in resolved &&

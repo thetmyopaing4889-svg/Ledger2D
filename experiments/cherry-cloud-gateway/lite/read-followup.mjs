@@ -118,7 +118,7 @@ function person(text,kind){
  return matches[0][1]?{name:matches[0][1]}:{id:digits(matches[0][2])};
 }
 
-export function readFollowup(messages,readDays){
+export function readFollowup(messages,readDays,reportEnabled=false){
  const enhanced=!!readDays;
  const users=messages.filter(m=>m.role==="user").map(m=>m.content);
  const changes=[];
@@ -141,11 +141,18 @@ export function readFollowup(messages,readDays){
  const changed={};
  const facts=base.replace(/[“"][^”"\n]+[”"]/gu,"");
  const statement=/ရှင်းတမ်း|statement/iu.test(facts);
+ // Only constrain a proposed read. Never infer an agent from a customer,
+ // supply a missing range or silently expand a request to all agents.
+ const compact=clean(facts);
+ const single=reportEnabled&&(selectors.agent||changes.some(d=>d.field==="agent"))&&facts.includes("ဒိုင်")&&!/ထိုးသား|ဒိုင်အားလုံး|ဒိုင်အကုန်|ဒိုင်တိုင်း|မဖတ်|မပြနဲ့|မကြည့်|မစစ်|မလို|မဟုတ်|အစား|မပို့|export|jpeg|မထုတ်/iu.test(compact);
+ const review=single&&/အသားတင်ကော်မရှင်|ပြန်ပေးကော်မရှင်|ကော်မရှင်ပြန်ပေး|netcommission|rebate/iu.test(compact);
+ const report=single&&/အစီရင်ခံစာ|ရှင်းတမ်း|report|statement/iu.test(compact);
+ const view=review?"COMMISSION":report?"REPORT":null;
  // Only constrain explicit read topics. Let the model handle unrelated dialogue.
  const explicitStatement=statement&&(selectors.agent||selectors.customer||/[0-9၀-၉]/u.test(facts));
- if(!changes.length&&(!anchor||!(explicitStatement||clean(facts).match(relativeTokens))||
+ if(!changes.length&&(!anchor||!(view||explicitStatement||clean(facts).match(relativeTokens))||
     /ပြင်|ပယ်ဖျက်|ပို့|ထုတ်နည်း|ဆိုတာ|ဖွင့်|ပိတ်|သတ်မှတ်|ထည့်|ပြောင်း|အသစ်|ရေးပေး|မလုပ်|မပြပါ|မစစ်|မကြည့်/u.test(facts)))return null;
- let range=enhanced?relativePeriod(facts,readDays[i],statement):period(facts);
+ let range=enhanced?relativePeriod(facts,readDays[i],statement||view):period(facts);
  let unlabelled=false;
  const initial=clean(facts).match(sessionTokens)??[];
  let session=initial.length===1?sessionOf(initial[0]):null;
@@ -161,7 +168,7 @@ export function readFollowup(messages,readDays){
    changed[delta.field]=delta.at;
   }
   if(delta.iso)range=period(delta.iso);
-  if(delta.relative)range=delta.iso||delta.day?null:relativePeriod(delta.relative,readDays[delta.at-1],statement);
+  if(delta.relative)range=delta.iso||delta.day?null:relativePeriod(delta.relative,readDays[delta.at-1],statement||view);
   if(delta.day){
    const month=range?.start.slice(0,7);
    const day=month+"-"+pad(delta.day);
@@ -169,7 +176,7 @@ export function readFollowup(messages,readDays){
   }
   if(delta.session)session=delta.session;
  }
- return {turn:anchor?i+1:null,range,session,...selectors,changed,unlabelled,statement:enhanced&&statement,enhanced,
+ return {turn:anchor?i+1:null,range,session,...selectors,changed,unlabelled,view,statement:enhanced&&statement&&!view,enhanced,
   hasAgent:!!changed.agent||base.includes("ဒိုင်"),hasCustomer:!!changed.customer||base.includes("ထိုးသား")};
 }
 
@@ -185,7 +192,8 @@ export function followupAdvice(f){
  const replacements=Object.entries(f.changed).map(([kind,n])=>" Replace "+kind+" from user turn "+n+".").join("");
  const selection=f.enhanced?" State concrete dates. For duplicates ask for the role and ID (ဒိုင် #… or ထိုးသား #…). Check the selected ID against the original name. Never use list order. If dates are unclear ask for YYYY-MM-DD.":"";
  const blocked=f.unlabelled?" The selection has no role. Ask for a labelled ID before any read.":"";
- return clarify+selection+blocked+replacements+" Active chat read clarification ("+origin+", "+date+", "+(f.session??"session unspecified")+"). Use only the linked user request and its corrections. Change only what the user changed. Recheck the exact people in this request. Never use an assistant guess, memory or the current parent as a substitute. Ask briefly in Burmese for unresolved scope before reading. No new permission or write.";
+ const agentHint=f.view?" User requested the single agent view "+f.view+". Do not ask for a customer.":"";
+ return clarify+selection+blocked+replacements+agentHint+" Active chat read clarification ("+origin+", "+date+", "+(f.session??"session unspecified")+"). Use only the linked user request and its corrections. Change only what the user changed. Recheck the exact people in this request. Never use an assistant guess, memory or the current parent as a substitute. Ask briefly in Burmese for unresolved scope before reading. No new permission or write.";
 }
 
 function confirmed(steps,kind,selector){
@@ -213,6 +221,13 @@ function personMatches(f,kind,target,steps){
 
 const identityError="read_identity_unclear",timeError="read_draw_unclear";
 function checkRead(f,scope,a,steps){
+ if(scope==="agent_report"){
+  if(!f.turn||!f.view||f.view!==a.view||f.hasCustomer||f.unlabelled||!f.agent||!f.range||
+     a.start!==f.range.start||a.end!==f.range.end||(a.session??"BOTH")!==(f.session??"BOTH")||
+     confirmed(steps,"agent",f.agent)!==a.agentId)return "agent_report_unclear";
+  return null;
+ }
+ if(f.view&&["session_summary","customer_statement"].includes(scope))return "agent_report_unclear";
  if(f.unlabelled&&["directory_identity","customer_statement","draw_result","session_summary"].includes(scope))return identityError;
  if(scope==="directory_identity"){
   if(!f.range||f.session==="UNCLEAR")return timeError;
@@ -244,7 +259,7 @@ function checkRead(f,scope,a,steps){
 // This gate can veto a conflicting read. It never supplies tool arguments,
 // resolves an ID, dispatches a tool or overrides normal grant verification.
 export function followupConflict(f,scope,action,steps=[]){
- if(!f)return null;
+ if(!f)return scope==="agent_report"?"agent_report_unclear":null;
  if(["directory_profile","entry_mutation","entry_draft","entry_batch","entry_candidates"].includes(scope))return "read_context_only";
  if(scope==="compound_read"){
   const scopes={read_saved_draw:"draw_result",read_directory_identity:"directory_identity",read_session_summary:"session_summary"};

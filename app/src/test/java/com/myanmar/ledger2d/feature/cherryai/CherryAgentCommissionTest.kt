@@ -165,4 +165,109 @@ class CherryAgentCommissionTest {
         assertEquals(85000L,report(db,a.agent,am).totals.settlementAmount)
         assertTrue(rows(db,a.agent,pm).isEmpty())
     }
+    private fun action(who:Account, view:String, session:DrawSession?=null) = JSONObject()
+        .put("agentId",who.agent.toString()).put("start",day.toString()).put("end",day.toString())
+        .put("view",view).apply { if (session != null) put("session",session.name) }
+
+    @Test fun reportScopeNeedsARealAgentAndNeverAParentOrExpiredIdentity() {
+        val a = Account(7L,12L)
+        val request = action(a,"REPORT")
+        val ids = CherryCustomerStatement.Identities(refresh=true)
+        fun found(kind:String,id:String) = JSONObject().put("scope","directory_identity").put("status","ok")
+            .put("kind",kind).put("matchCount",1).put("matches",org.json.JSONArray()
+                .put(JSONObject().put("id",id).put("agentId","7")))
+        ids.observe(found("customer","12"))
+        assertFalse(ids.permitsReport(request))
+        ids.observe(found("agent","7"))
+        assertTrue(ids.permitsReport(request))
+        assertTrue(ids.permitsReport(action(a,"COMMISSION",am)))
+        for ((k,v) in listOf("agentId" to "-1","agentId" to "07","view" to "ALL","session" to "BOTH",
+            "start" to "2026-02-29","end" to "2027-01-01","end" to "2026-11-30","customerId" to "12")) {
+            assertFalse(CherryAgentReport.validAction(action(a,"REPORT").put(k,v)))
+        }
+        ids.observe(JSONObject().put("scope","agent_report").put("status","unavailable"),request)
+        assertFalse(ids.permitsReport(request))
+        assertFalse(CherryNativeRead.typedScopes.contains(CherryAgentReport.scope))
+    }
+
+    @Test fun reportToolMatchesNativeSourcesAndKeepsTheTwoViewsSeparate() = inDb { db ->
+        val a = account(db,"Private A")
+        val b = account(db,"Private B")
+        stake(db,a,am,true)
+        stake(db,b,am)
+        stake(db,a,pm)
+        winner(db)
+        confirm(db,a,500)
+        confirm(db,b,800)
+        val reader = CherryNativeRead(AppContainer(db))
+        val before = db.customerCommissionRebateDao().observeThrough(day).first()
+        suspend fun read(who:Account, view:String, session:DrawSession?):JSONObject {
+            val result = reader.typedRead(CherryAgentReport.scope,action(who,view,session))
+            assertEquals("ok",result.getString("status"))
+            assertFalse(result.toString().contains("Private"))
+            assertFalse(result.toString().contains("Same display name"))
+            assertFalse(result.has("customerId") || result.has("entries"))
+            return result
+        }
+        for (who in listOf(a,b)) {
+            val reportResult = read(who,"REPORT",am)
+            val reference = report(db,who.agent,am)
+            val (receive,pay) = AgentLedgerFrame.userDirections(reference.draws)
+            assertEquals(receive.toString(),reportResult.getString("userReceives"))
+            assertEquals(pay.toString(),reportResult.getString("userPays"))
+            assertEquals("15000",reportResult.getString("commission"))
+            assertFalse(reportResult.has("net") || reportResult.has("rebate"))
+            val review = read(who,"COMMISSION",am)
+            val ledger = NetCommissionLedger.totals(rows(db,who.agent,am))
+            assertEquals(ledger.gross.toString(),review.getString("gross"))
+            assertEquals(ledger.rebate.toString(),review.getString("rebate"))
+            assertEquals(ledger.net.toString(),review.getString("net"))
+            assertEquals(1,review.getInt("confirmed"))
+            assertFalse(review.has("userPays") || review.has("stake"))
+        }
+        val both = read(a,"REPORT",null)
+        assertEquals("30000",both.getString("commission"))
+        assertEquals("15000",both.getString("completedCommission"))
+        assertEquals("75000",both.getString("userReceives"))
+        assertEquals(1,both.getInt("pending"))
+        val pending = read(a,"REPORT",pm)
+        assertTrue(pending.isNull("userPays") && pending.isNull("userReceives") && pending.isNull("payout"))
+        val partial = read(a,"COMMISSION",null)
+        assertEquals(2,partial.getInt("rows"))
+        assertEquals(1,partial.getInt("confirmed"))
+        assertEquals("25000",partial.getString("net"))
+        val unconfirmed = read(a,"COMMISSION",pm)
+        assertTrue(unconfirmed.isNull("rebate"))
+        assertEquals("15000",unconfirmed.getString("net"))
+        assertEquals(true,CherryAgentReport.empty(read(b,"COMMISSION",pm)))
+        assertEquals(true,CherryAgentReport.empty(read(b,"REPORT",pm)))
+        val gone = reader.typedRead(CherryAgentReport.scope,action(Account(9999,1),"REPORT"))
+        assertEquals("unavailable",gone.getString("status"))
+        assertNull(CherryAgentReport.empty(gone))
+        assertEquals(before,db.customerCommissionRebateDao().observeThrough(day).first())
+    }
+
+    @Test fun reportToolRetainsConfirmedZeroAndStaleOrOrphanRowsWithoutGuessingNet() = inDb { db ->
+        val a = account(db,"Private")
+        stake(db,a,am)
+        winner(db)
+        val reader = CherryNativeRead(AppContainer(db))
+        suspend fun read() = reader.typedRead(CherryAgentReport.scope,action(a,"COMMISSION",am))
+        confirm(db,a,0)
+        assertEquals("0",read().getString("rebate"))
+        confirm(db,a,1500)
+        assertEquals("0",read().getString("net"))
+        val bets = db.betDao()
+        val e = bets.getEntriesForCustomerDraw(a.customer,day,am).single().entry
+        bets.updateEntry(e.copy(commissionRateBasisPoints=400))
+        val stale = read()
+        assertEquals(1,stale.getInt("conflicts"))
+        assertTrue(stale.isNull("net"))
+        bets.deleteEntry(e)
+        val orphan = read()
+        assertEquals(1,orphan.getInt("orphans"))
+        assertEquals("15000",orphan.getString("rebate"))
+        assertTrue(orphan.isNull("net"))
+        assertEquals(false,CherryAgentReport.empty(orphan))
+    }
 }

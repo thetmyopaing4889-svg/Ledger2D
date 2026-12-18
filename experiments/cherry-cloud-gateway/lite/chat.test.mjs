@@ -1021,7 +1021,7 @@ test("v16 validates the user-day vector before inference and binds it to every c
  }
  assert.equal((await c.request({...v16,messages:[{role:"user",content:"hello"}]})).status,400);
  assert.equal((await c.request({...v16,version:15})).status,400);
- assert.equal((await c.request({...v16,version:17})).status,400);
+ assert.equal((await c.request({...v16,version:18})).status,400);
  assert.equal(c.calls.length,0);
  const first=(await events(await c.request(v16))).at(-1);
  assert.equal(first.scope,"directory_identity");
@@ -1258,5 +1258,65 @@ test("v16 no entries or unavailable session never asserts a commission observati
   const text=c.calls.at(-1).p.messages[0].content;
   assert.doesNotMatch(text,/ကော်မရှင် before customer rebates/);
   assert.ok(text.includes(result.status==="ok"?"session_summary=no_entries":"session_summary=unavailable"));
+ }
+});
+
+const report17={agentId:"7",view:"REPORT",start:"2024-02-29",end:"2024-02-29",session:"MORNING"};
+const net17={...report17,view:"COMMISSION"};
+const v17=(preference,a)=>({...v16,version:17,preference,messages:[{role:"user",
+ content:"မနေ့က ဒိုင် “Previous agent” ရဲ့ မနက်ပွဲ "+(a.view==="REPORT"?"အစီရင်ခံစာ":"အသားတင်ကော်မရှင်")+" ပြပါ"}]});
+const reportCall=a=>agentCall("rep","read_agent_report",a);
+
+test("v17 requires explicit negotiation, v16 keeps its original tools and read days",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1";
+ const c=client([stop,stop]);
+ for(const [suffix,version] of [["&agentReport=1",15],["&readDays=1",16],["&readDays=1&agentReport=1",17]])
+  assert.equal((await (await c.status(secret,params+suffix)).json()).version,version);
+ for(const version of [16,17]){
+  const e=await events(await c.request({...v16,version}));
+  assert.equal(e.at(-1).status,"complete");
+  assert.equal(c.calls.at(-1).p.tools.some(t=>t.function.name==="read_agent_report"),version===17);
+ }
+ assert.equal((await c.request({...v16,version:17,readDays:[]})).status,400);
+});
+
+test("v17 agent views bind native receipts, identities and grants on both adapters",async()=>{
+ const base={scope:"agent_report",status:"ok",observedAt:123};
+ for(const preference of ["gemma","groq"])for(const [action,result,empty,label] of [
+  [report17,{...base,action:report17,draws:1,completed:1,pending:0,stake:"100000",commission:"15000",completedStake:"100000",completedCommission:"15000",payout:"160000",userReceives:"75000",userPays:"0"},false,"agent_complete"],
+  [net17,{...base,action:net17,rows:1,confirmed:1,orphans:0,conflicts:0,gross:"15000",rebate:"5000",net:"10000"},false,"all_confirmed"],
+  [net17,{...base,action:net17,rows:0,confirmed:0,orphans:0,conflicts:0,gross:"0",rebate:null,net:null},true,"no_commission_rows"],
+  [net17,unreachable("agent_report"),null,"unavailable"]
+ ]){
+  const b=v17(preference,action);
+  const c=client([requestAgent,reportCall(action),stop]);
+  const find=(await events(await c.request(b))).at(-1);
+  assert.equal(find.scope,"directory_identity");
+  const report=(await events(await c.request(nextSegment(b,find,recordedAgent)))).at(-1);
+  assert.equal(report.scope,"agent_report");
+  assert.deepEqual(report.action,action);
+  assert.equal((await c.request(nextSegment({...b,version:16},report,result))).status,400);
+  assert.equal((await c.request(nextSegment(b,report,{...result,customer:"private"}))).status,400);
+  const done=await events(await c.request(nextSegment(b,report,result)));
+  assert.equal(done.at(-1).status,"complete");
+  assert.equal(done.find(e=>e.type==="native_result").readEmpty,empty);
+  assert.ok(c.calls.at(-1).p.messages[0].content.includes("agent_report="+label));
+  assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.at(-1).content),result);
+  assert.equal(c.calls.length,3);
+  assert.ok(c.calls.every(x=>x.provider===(preference==="gemma"?"cloudflare":"groq")));
+ }
+});
+
+test("v17 no report from a guessed ID, duplicate, stale session, or wrong view",async()=>{
+ const b=v17("gemma",report17);
+ const unknown=client([reportCall(report17)]);
+ assert.equal((await events(await unknown.request(b))).at(-1).code,"agent_report_unclear");
+ const many={...recordedAgent,matchCount:2,matches:[...recordedAgent.matches,{id:"8",name:"Previous agent"}]};
+ for(const [evidence,action] of [[many,report17],[recordedAgent,{...report17,session:"EVENING"}],[recordedAgent,net17],[recordedAgent,{...report17,agentId:"8"}]]){
+  const c=client([requestAgent,reportCall(action)]);
+  const find=(await events(await c.request(b))).at(-1);
+  const last=await events(await c.request(nextSegment(b,find,evidence)));
+  assert.equal(last.at(-1).code,"agent_report_unclear");
+  assert.ok(!last.some(x=>x.type==="native_read"));
  }
 });
