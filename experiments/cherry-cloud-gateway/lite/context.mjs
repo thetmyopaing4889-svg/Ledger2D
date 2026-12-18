@@ -10,7 +10,12 @@ export function contextPlan(messages){
  // user turn. Never copy old free text or treat an assistant guess as evidence.
  const previous=refers?messages.slice(0,-1).findLast(m=>m.role==="user"):null;
  const prior=previous&&subject(previous.content);
- const related=(prior==="statement"||prior==="statement export")&&current==="commission";
+ const related=(prior==="statement"||prior==="statement export"||prior==="customer report")&&current==="commission";
+ // "ဒါဆို" can start a new request. Require a reference, workflow detail,
+ // or a short elliptical question before borrowing a topic.
+ const continues=/^(?:ဒါက|ဒါကို|အဲ့(?:ဒီ|ထဲ|မှာ)|အဲဒီ|နောက်တစ်|နောက်ထပ်|သုံးရက်|နှစ်ရက်)/u.test(q)
+   ||/(?:ပွဲ|မနက်|ညနေ|နာရီ|တိတိ|အကြိမ်|ရက်|ထိုးငွေ|ထိုးကြေး|အသားတင်|ဒိုင်|ထိုးသား|ပမာဏ|ဓာတ်ပုံ|ပုံရပြီး|ခလုတ်|သိမ်း|ဖျက်|ရွေး|ပွတ်|စာရင်း|ပြန်စစ်|အတည်ပြု|မဝင်|ပျက်|နှိပ်|ရလဒ်|save|delete|edit|button|session|date)/u.test(q)
+   ||/^(?:ဒါဆို|အဲ့ဒါ|အဲဒါ)(?:ကော|ရော|ဘာလဲ|ဘာလုပ်ရမလဲ|ဘယ်လိုလဲ|ဘယ်မှာလဲ)[။?]*$/u.test(q);
  const location=/(?:ဘယ်နား|ဘယ်မှာ|ဘယ်နေရာ|ဘယ်လို|where|howdo)/u.test(q);
  const count=/(?:ဘယ်(?:နှ|န)(?:စ်)?(?:ယောက်|ဦး|ဦး|ခု|လောက်)|အရေအတွက်|howmany|numberof)/u.test(q)
   ||/\bcount\b/iu.test(question)||/စုစုပေါင်း.*(?:ရှိလဲ|ရှိသလဲ)/u.test(q);
@@ -18,7 +23,7 @@ export function contextPlan(messages){
  const agents=/(?:ဒိုင်|agent)/u.test(q),customers=/(?:ထိုးသား|customer)/u.test(q);
  const shift=/(?:ထားလိုက်|မဟုတ်|အကြောင်းပြောင်း|မဆိုင်|မေ့လိုက်|instead|forgetthat)/u.test(q)
   ||previousChatRequest(question)||(location&&/(?:ထိုးသား|ဒိုင်)စာရင်း/u.test(q))||/(?:မှတ်မိ|မှတ်ထား|မိသားစု|နာမည်|စားမလဲ|နေကောင်း)/u.test(q);
- const inherited=!shift&&!count&&(!current||related)?prior:null;
+ const inherited=!shift&&!count&&((!current&&continues)||related)?prior:null;
  const topic=current??inherited??undefined;
  // Automatic legacy handoff is for an unambiguous whole directory count only.
  const excluded=/(?:မစစ်|မရှာ|မဖတ်|မပြော|မလုပ်|မလို|မပြနဲ့|donot|don[’']t|ပေါက်|ထိုးကြေး|ထိုးငွေ|တစ်စောင်|စောင်|ကျန်ငွေ|ကျပ်|ပမာဏ|အကြွေး|ပြေစာ|ငွေစာရင်း|မှတ်တမ်း|အောက်က|ဒီနေ့|မနေ့|အမြတ်|အရှုံး|ဘယ်ဒိုင်|ဒိုင်တစ်|အောက်မှာ|under|today|yesterday|profit|stake)/u.test(q);

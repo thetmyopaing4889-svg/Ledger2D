@@ -66,3 +66,15 @@ test("UI navigation and draft controls preserve scope",()=>{
  evidence(["Quick Entry","OK","ဒါဆို အားလုံးဖျက်လိုက်ရင်ကော"],["workflow-entry-import",20]);
  evidence(["2D Analysis ရက်ရွေးပြီး Research ကိုသွားရင်ကော"],["workflow-analysis-research-better-data",15]);
 });
+
+test("customer report selectors do not inherit the agent statement's commission field",()=>{
+ evidence(["ထိုးသားအစီရင်ခံစာမှာ ဒိုင်ရွေးတာ ပြောင်းရင် ထိုးသားကို ထပ်ရွေးဖို့လိုလား"],["app-workflows",65]);
+ evidence(["ထိုးသားရဲ့ အစီရင်ခံစာ","OK","အဲ့ထဲက ကော်မရှင်ကို ဘယ်မှာ ကြည့်လို့ရလဲ"],["statement-dashboard",12]);
+});
+
+test("a conversational transition alone cannot carry an earlier app topic",()=>{
+ for(const q of ["ဒါဆို သီချင်းလေးဆိုပြပါလား","ဒါဆို ဟာသလေး ပြောပါဦး","ဒါဆို ကဗျာတစ်ပုဒ်ရေးပါ"]){
+  assert.equal(plan("အရန်ဖိုင်က ဘာလဲ","OK",q).query,null);
+ }
+ evidence(["အရန်ဖိုင်","OK","ဒါဆို ပြန်သိမ်းရင်ကော"],["backup-restore",7]);
+});

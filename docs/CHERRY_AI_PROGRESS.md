@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Verify the exact candidate for step 19 in Actions, then check independent Burmese wording and false triggers before assessing answer quality. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Verify both candidate runs and rerun all three question sets against the exact final source. Record the APK digest, offline tests and remaining answer-quality checks. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`, protocol v15 offline. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -171,3 +171,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - evidence.mjs expands workflow terms to existing excerpt references. search.mjs boosts each matching chunk at most once. Explicit document/line behavior, provenance penalty, optional candidate limits, four-excerpt/3600-character budget, shared instruction, provider selection and tool permissions stay intact. Added evidence.test.mjs and mock v3/v15 conversations in chat.test.mjs on both model routes.
 - Early checks missed the partial JPEG export follow-up and older used dates. A broad repair cue then crowded out a historical Analysis question. Kept export context for the related rebate and narrowed the repair wording. Local Node tests passed 391/391. The existing [standalone set](CHERRY_RETRIEVAL_CHECK_26.md) reached 32/32 selected lines (was 9). The [second set](CHERRY_WORKFLOW_EVIDENCE_26.md) reached 24/24 (was 2) and the ten controls behaved as expected. These are development checks, not unseen accuracy or final-answer scores.
 - Reproduce both embedded scripts against this candidate, then run the [workflow](../.github/workflows/cherry-ai-lite-app.yml) test command. CI pending at commit time. No rollout, device trial, model traffic, pin update or Android source change. An APK alone cannot activate this Worker change.
+
+## 2026-12-18 · 20 · Separate customer reports and conversational transitions
+
+- First candidate `7f0d1fe88614f2f406e75bcdc39ad0ebac612b71` passed [Gateway 391/391 and dry run](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50198976025/job/154815174462), [B0 306/306](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50198976021) and [Hybrid 425/425](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50198976057). Full Android job pending at this checkpoint.
+- [Fresh probes and reproduction](CHERRY_RETRIEVAL_FOLLOWUPS_27.md) first showed 15/16 relevant lines and 7/8 controls. context.mjs now requires a reference or related detail for a transition like ဒါဆို. evidence.mjs adds customer report selection and keeps the customer-facing commission exclusion separate from the agent's saved field. A new test initially failed because general commission excerpts crowded out statement-dashboard L12. Elevated that specific field for customer reports.
+- Local Gateway 393/393 including two additional evidence.test.mjs cases. Replayed 32 + 24 + 16 targets and 10 + 8 controls. Changes stay within step 18. Matching CI pending. Keep the first-run misses in the record. No final-answer or device claims.

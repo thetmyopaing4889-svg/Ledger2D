@@ -15,6 +15,7 @@ const topics=[
  ["Better Data",/betterdata|formulaအသစ်ရှာ|လက်ရှိမူ|မွေးမူ|သင်္ချာနည်း|အောင်ချက်/u,[["better-data",7,16],[lab,30]]],
  ["calendar",/calendar|ပိတ်ရက်သတ်မှတ်/u,[["workflow-live-result-calendar",17,18,19]]],
  ["statement export",/statementexport|jpeg|(?:ရှင်းတမ်း|ထိုးသား|ဒိုင်|ဘောက်ချာ).*ပုံထုတ်|ရှင်းတမ်းထုတ်/u,[["workflow-profile-export",29,31],[flows,24]]],
+ ["customer report",/customerreport|ထိုးသား(?:ရဲ့|ဘက်က)?(?:အစီရင်ခံစာ|ရှင်းတမ်း|စာရင်းရှင်းတမ်း)/u,[[flows,65],[report,8,12]]],
  ["statement",/ရှင်းတမ်း|statement|voucher|အစီရင်ခံစာ|ဘောက်ချာ/u,[[report,7,8,12],[flows,21]]],
  ["draw rates",/drawrates|နှုန်းပြင်|နှုန်းထား|နှုန်းပြောင်း|ပေါက်ကြေးနှုန်း|ကော်မရှင်နှုန်း/u,[[times,52,47]]],
  ["commission",/commission|ကော်မရှင်|အသားတင်ရငွေ|ပြန်ပေးငွေ/u,[[home,27],[finance,19],[flows,70]]],
@@ -37,14 +38,15 @@ export function evidenceHints(query){
  const q=compact(query), found=matches(q);
  const refs=found.flatMap(([, ,groups])=>groups);
  const has=label=>found.some(([name])=>name===label);
- if(has("statement")&&has("commission"))refs.unshift([report,14],[finance,19]);
+ if(has("customer report"))refs.unshift([report,has("commission")?12:8],[flows,65]);
+ else if(has("statement")&&has("commission"))refs.unshift([report,14],[finance,19]);
  if(has("statement export"))refs.unshift(["workflow-profile-export",31,29]);
  if(has("input box")||has("Quick Entry")&&/အားလုံးဖျက်|ဖယ်ရှား/u.test(q))refs.unshift(["workflow-entry-import",20]);
  if((has("working draw")||has("Quick Entry"))&&/(?:၁၂|12|နာရီ|တိတိ|ပိတ်ချိန်)/u.test(q))refs.unshift([times,46,45]);
  if(has("draw rates")&&/လက်ရှိ|နာရီ|ဘယ်အချိန်/u.test(q))refs.unshift([times,47,52]);
  if(has("Research"))refs.unshift([lab,15],[analysis,30]);
  if(has("weekly results"))refs.unshift([home,13]);
- if(has("commission")&&!has("statement"))refs.unshift([finance,19],[home,27]);
+ if(has("commission")&&!has("statement")&&!has("customer report"))refs.unshift([finance,19],[home,27]);
  if(has("SET morning"))refs.unshift(["live-result",17]);
  if(has("backup restore")&&/restore|ပြန်|ပိတ်/u.test(q))refs.unshift(["backup-restore",18,19]);
  if(has("Better Data")&&/အောင်ချက်|မှတ်|သိမ်း/u.test(q))refs.unshift(["better-data",16],[lab,33]);
