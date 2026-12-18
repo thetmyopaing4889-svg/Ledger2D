@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Implement and compare the offline answer checks in step 23 with Preview 28. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Verify CI on the new Lite candidate and add the Burmese review examples and measured limitations to the [answer review](CHERRY_ANSWER_REVIEW.md). Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 28](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50199356832) at `db62d311df898e4c344b9188eeff221d73e988bb`, protocol v15 offline. Gateway evidence selection changed. Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -196,3 +196,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - Owner requested the next step after Preview 28. Start from `ec4143a2ce5526ee1a8bbfcc3e91680fe647eb67`. Check the source for Quick Entry build variants, Home result labels, commission, customer periods and exported sessions before changing guidance. Keep the fixed shared instruction and 2205 pins intact. Distinguish conditional branch UI details from a claim about the installed package.
 - Limit changes to the Lite gateway, synthetic tests and handover. Give both providers only relevant, verified context. Test whether low-relevance initial excerpts can be removed while preserving dependencies, full explicit searches, current limits and model-led decisions. Keep the existing services, permissions and free-only operation.
 - Recheck the original questions and controls, add multi-fact and ambiguity checks with natural Burmese answer examples, measure serialized size including extra guidance and verify the exact pushed revision in Actions. A mock provider only verifies requests and handling. No live inference, deployment, phone test, signing change or Smart Import work.
+
+## 2026-12-18 · 24 · Evidence for complete answers
+
+- After the plan at `c3eef3b349942eba0c16db83b12c4ef29e4f8fac`, added answer-context.mjs and integrated it into chat.mjs. Conditional branch guidance covers entry variants, Home labels, commission and report/JPEG defaults. It is separate from version 2205 knowledge. Only initial evidence is pruned. The fixed instruction, model-selected reads, explicit searches, permissions and knowledge pins are retained.
+- Early checks found the generic Quick Entry evidence crowding out both levels of limits. Export follow-ups could receive the agent report field. Updated evidence.mjs to prioritize the requested workflow and related facts. Added answer-context.test.mjs and chat.test.mjs checks for multi-source answers, unknown-topic fallback, labels and truthful byte diagnostics.
+- Local Gateway 399/399, 18 controls, 72 prompts × four mock combinations with all chosen lines present. [Source links, measurement and reproduction](CHERRY_ANSWER_REVIEW.md). Mean evidence bytes including the UI notes fell about 20%. Some targets moved later. No claim of reduced provider cost or final-answer accuracy. Actions pending at commit time. No deployment or device test.

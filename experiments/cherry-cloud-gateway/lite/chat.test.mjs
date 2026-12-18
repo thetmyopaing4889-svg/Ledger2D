@@ -911,3 +911,33 @@ test("navigation uses reviewed evidence on both routes without an automatic coun
   assert.equal(result.at(-1).status,"complete");
  }
 });
+
+test("both routes retain shared instructions and conditional UI details with measured bytes",async()=>{
+ const {cherryInstruction,contextPlan}=await import("./context.mjs");
+ const {answerContext}=await import("./answer-context.mjs");
+ for(const preference of ["gemma","groq"])for(const version of [v3,v15]){
+  for(const [content,expected] of [
+   ["Cherry AI Preview မှာ အမြန်စာရင်း Input Box ပျောက်နေလား",/\.cherryailite opens the single-entry form/],
+   ["ပေါက်ဂဏန်းထည့်ချင်ရင် Home မှာ ဘယ်ခလုတ်နှိပ်ရမလဲ",/ရလဒ် opens the page titled ထီပေါက်စဉ်/],
+   ["ထိုးသားအစီရင်ခံစာနဲ့ JPEG ဘာလို့လွဲတာလဲ",/DAY for the report and WEEK for JPEG, both sessions/]
+  ]){
+   const messages=[{role:"user",content}],c=client([stop]);
+   const e=await events(await c.request({...version,preference,messages}));
+   assert.equal(c.calls.length,1);
+   const {query}=contextPlan(messages);
+   const {guidance,json,evidence}=answerContext(query,search({query}));
+   const system=c.calls[0].p.messages[0].content;
+   assert.ok(system.startsWith(cherryInstruction));
+   assert.match(guidance,expected);
+   assert.ok(system.includes(guidance)&&system.endsWith(json));
+   assert.ok(!e.some(x=>x.type==="native_read"));
+   assert.equal(e.at(-1).status,"complete");
+   if(version.version===15){
+    const bytes=e.find(x=>x.type==="route"&&x.phase==="attempt").componentBytes;
+    assert.equal(bytes.knowledge,new TextEncoder().encode(guidance+json).length);
+    const trace=e.find(x=>x.type==="search"&&x.round===0);
+    assert.deepEqual(trace.sources,evidence.map(h=>({doc:h.doc,start:h.lines[0],end:h.lines[1]})));
+   }
+  }
+ }
+});
