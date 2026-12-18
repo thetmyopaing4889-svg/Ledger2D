@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Complete Preview 32 verification, fix the diagnostic capability display below, and check the final candidate. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Confirm the final Android build and captured diagnostics tests, then compare archives, lint and regressions with Preview 31. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 31](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50241171116) at `8eeb97626cc9202838e55ed250acf2abe22ad2cb`, protocol v15 offline. [Active-chat corrections](CHERRY_READ_CORRECTIONS_MM.md) · [Answer checks](CHERRY_ANSWER_REVIEW_MM.md). Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -264,3 +264,8 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 - [Preview 32](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50245392560) at `9c9a384d1f12964f05c6b7b86442d14d7c699b19` passed the 415 Gateway tests and Worker dry run. [B0](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50245392609) passed 306 contract and 32 probe tests. [Hybrid](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50245392598) passed 425. Full app still running.
 - Cross-checked 4,018 phone days from 2020 through 2030 against Python calendar arithmetic. The helper allowed 12,054 expected requests and blocked 48,216 mismatched date, session or identity variants after a synthetic labelled selection. Replay to follow in the review.
 - Found a stale explicit protocol list in CherryDiagnostic.kt. v16 still has six older-chat hits but its receipt would incorrectly say unsupported. Correct the display and add a capability-only relative-day indicator with a CherryDiagnosticTest regression. Do not expose calendar values in receipts. No change to the history allowance or permissions. Verify the final APK, tests and lint against Preview 31.
+
+## 2026-12-18 · 35 · Diagnostic capability correction
+
+- Implemented [step 34](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/2864b9e2aa0ea1862f9832686b151479c3f06a00). CherryDiagnostic.kt reports the supported six-hit limit from v4 to v16 and shows whether relative read days were negotiated. The diagnostic gets no day values. CherryDiagnosticTest.kt covers v3, v15 and v16.
+- This update changes only the diagnostic receipt, its unit test and this log. No change to reads, activation, app data or Gateway code. Verify the exact combined candidate and note Preview 32's final state. Android CI pending.

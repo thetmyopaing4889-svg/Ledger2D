@@ -213,4 +213,17 @@ class CherryDiagnosticTest {
         assertTrue(r.contains("Gateway accepted read: compound_read / ok / returned 2, unavailable 1, blocked 1"))
         assertFalse(r.contains("compound_read / ok / empty or zero"))
     }
+    @Test fun calendarCapabilityPreservesTheHistoryLimitWithoutReportingDates() {
+        for (version in listOf(3, 15, 16)) {
+            val d = CherryDiagnostic(0,"auto",false)
+            d.observe(CherryEvent("status_ready",protocol=version),1)
+            val report = d.receipt("complete",2)
+            val days = if (version == 16) "available" else "not negotiated"
+            val hits = if (version == 3) 2 else 6
+            assertTrue(report.contains("Relative read days: $days"))
+            assertTrue(report.contains("Older chat batch limit: $hits"))
+            assertFalse(report.contains("calendarDay"))
+            assertFalse(report.contains("readDays"))
+        }
+    }
 }
