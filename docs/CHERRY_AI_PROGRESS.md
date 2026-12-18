@@ -2,7 +2,7 @@
 
 Branch `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Confirm the final Android build and captured diagnostics tests, then compare archives, lint and regressions with Preview 31. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
+**Next step** — Check both Android job outcomes and artifact hashes. Compare the XML and lint for the latest candidate to Preview 31, then record the release boundaries. Preserve the proposed agent report and integrated checks in steps 07, 09 and 11. Keep Smart Import deferred.
 
 **Latest verified candidate** — [Preview 31](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50241171116) at `8eeb97626cc9202838e55ed250acf2abe22ad2cb`, protocol v15 offline. [Active-chat corrections](CHERRY_READ_CORRECTIONS_MM.md) · [Answer checks](CHERRY_ANSWER_REVIEW_MM.md). Preserve existing installations. No Dev rollout or owner phone acceptance yet.
 
@@ -269,3 +269,9 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 
 - Implemented [step 34](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/2864b9e2aa0ea1862f9832686b151479c3f06a00). CherryDiagnostic.kt reports the supported six-hit limit from v4 to v16 and shows whether relative read days were negotiated. The diagnostic gets no day values. CherryDiagnosticTest.kt covers v3, v15 and v16.
 - This update changes only the diagnostic receipt, its unit test and this log. No change to reads, activation, app data or Gateway code. Verify the exact combined candidate and note Preview 32's final state. Android CI pending.
+
+## 2026-12-18 · 36 · Offline clarification replay
+
+- [Preview 33](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50245759586) at `626c068ac81c11adf05fd8724002a154fedc3f18` passed Gateway 415/415 and Worker dry run. Android jobs for 32 and 33 pending. Only the full-app workflow triggered for the receipt-only change. B0 and Hybrid evidence in step 34 applies to its parent code.
+- Added [Burmese examples and reproducible tests](CHERRY_READ_CLARIFICATION_MM.md). Ran the embedded scripts from the candidate root. 73 focused tests passed. The Python comparison reproduced step 34. Crossing labelled reply order, missing fields, original selector form and direct/compound evidence produced 64 compatible and 256 blocked guard decisions. These are synthetic helper cases. They do not prove that the model will ask well, that a physical phone will preserve state or that free-form answers will be accurate.
+- Keep Smart Import, phone acceptance, live model checks and rollout separate. Record test outcomes at the exact commits above.
