@@ -41,7 +41,7 @@ class SettlementAndGalleryHomeChromeContractTest {
         assertTrue(preview.contains("contentScale = ContentScale.Fit"))
         assertTrue(preview.contains("image.recycle()"))
         assertFalse(preview.contains("ContentScale.Crop"))
-        assertTrue(preview.contains("enabled = !exporting && renderer != null && !invalidPercent && !permissionPending"))
+        assertTrue(preview.contains("enabled = !exporting && !reviewedFinished && renderer != null && !invalidPercent && !permissionPending"))
     }
 
     @Test fun allGalleryPreviewsGuardPermissionAndShowLocalizedFeedback() {
@@ -50,14 +50,18 @@ class SettlementAndGalleryHomeChromeContractTest {
             assertTrue(s.contains("var permissionPending by remember"))
             assertTrue(s.contains("permissionPending = true"))
             assertTrue(s.contains("permissionPending = false"))
-            val exportAction = s.substringBefore("if (exporting || permissionPending) return@Cherry3DActionButton")
+            val exportAction = s.substringBefore("if (exporting || permissionPending || reviewedFinished) return@Cherry3DActionButton")
                 .substringAfterLast("Cherry3DActionButton(")
-            assertTrue(name, s.contains("if (exporting || permissionPending) return@Cherry3DActionButton"))
+            assertTrue(name, s.contains("if (exporting || permissionPending || reviewedFinished) return@Cherry3DActionButton"))
             assertTrue(name, exportAction.contains("onClick = {"))
             assertTrue(name, exportAction.contains("enabled = !exporting &&"))
             assertTrue(name, exportAction.contains("!permissionPending"))
-            assertTrue(name, s.indexOf("if (exporting || permissionPending) return@Cherry3DActionButton") <
-                s.indexOf("permissionPending = true", s.indexOf("if (exporting || permissionPending) return@Cherry3DActionButton")))
+            assertTrue(name, exportAction.contains("!reviewedFinished"))
+            val reviewed = s.substringAfter("if(reviewedExport!=null){").substringBefore("return@launch")
+            assertTrue(name, reviewed.contains("reviewedFinished=true"))
+            assertTrue(name, reviewed.contains("onReceipt(receipt)"))
+            assertTrue(name, s.indexOf("if (exporting || permissionPending || reviewedFinished) return@Cherry3DActionButton") <
+                s.indexOf("permissionPending = true", s.indexOf("if (exporting || permissionPending || reviewedFinished) return@Cherry3DActionButton")))
             assertTrue(s.contains("BackHandler(enabled = exporting)"))
             assertTrue(s.contains("BackHandler(enabled = permissionPending)"))
             assertTrue(s.contains("if (!exporting && !permissionPending) onBack()"))

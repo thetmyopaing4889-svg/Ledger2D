@@ -45,7 +45,7 @@ class AgentSettlementPreviewHomeChromeContractTest {
 
     @Test fun exportStillRevalidatesMoneyAndBlocksDuplicateActions() {
         val s = source.substringAfter("private fun AgentSettlementJpegPreview(")
-        assertTrue(s.contains("if (!exporting && ready != null)"))
+        assertTrue(s.contains("if (!exporting && !reviewedFinished && ready != null)"))
         assertTrue(s.contains("agentId, currentAgentName, document.range, selectedSession"))
         assertTrue(s.contains("check(latest == document)"))
         assertTrue(s.contains("AgentSettlementJpegExporter.save(context.applicationContext, ready)"))

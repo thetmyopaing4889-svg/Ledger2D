@@ -30,7 +30,7 @@ class VoucherPreviewHomeChromeContractTest {
         assertTrue(s.contains("VoucherRenderer(document, sourceTypeface, headerPhoto, artwork)"))
         assertTrue(s.contains("loadVoucherArtwork(context.applicationContext)"))
         assertTrue(s.contains("VoucherGalleryExporter.save(context.applicationContext, renderer)"))
-        assertTrue(s.contains("if (!exporting)"))
+        assertTrue(s.contains("if (!exporting && !reviewedFinished)"))
         assertTrue(s.contains("BackHandler(enabled = exporting)"))
         assertTrue(s.contains("enabled = !exporting"))
         assertTrue(s.contains("legacyPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)"))

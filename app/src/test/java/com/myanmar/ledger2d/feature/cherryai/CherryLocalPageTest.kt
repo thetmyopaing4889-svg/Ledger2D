@@ -9,7 +9,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[28])
+// Pure pagination fixtures must not start LedgerApplication or its WorkManager jobs.
+@Config(sdk=[28], manifest=Config.NONE, application=android.app.Application::class)
 class CherryLocalPageTest {
     private val snapshot="a".repeat(64)
     private fun result(offset:Int=0,total:Int=12,agent:String="7",digest:String=snapshot):JSONObject {
