@@ -1203,3 +1203,14 @@ This overrides the immediate Import follow-up in §19.7.2 item 3, §19.6 schedul
 ### Record each completed step
 
 Update the [progress log](CHERRY_AI_PROGRESS.md) **after every completed step**, including decisions, implementation and verification. Keep one current next action at the top. Record what changed and why, affected files, branch or revision, checks and evidence, remaining risks, untested boundaries and the next reproducible action. Mark pending checks explicitly and append the outcome once available. Link superseding decisions here and in the register. Keep the prior evidence. Never include private chat content, family details, credentials or live ledger records.
+
+## 19.9 Cherry AI v53 integration · 2026-12-20
+
+Continue §19.8 on `feature/cherry-ai-v53-integration-20261220` from Preview 37 at `0cba0fb9f2b61df0d5666a7080efe4832f8fedf1`. The owner approved combining the reviewed source with the existing app. Keep the source branch, main, signing, Build 2205, existing installs and live ledgers unchanged.
+
+1. Verify the 43 ordered patches against the full checkout. Preserve the v17 negotiation path. Run all offline Gateway tests, then the Android unit tests, lint and isolated preview build. Record failures as well as fixes.
+2. Carry forward compound agent and session corrections with retained dates. Check ambiguity, refusal, stale scope, confirmation, receipt recovery, ownership and reporting. Recheck tool discovery, context and paging without assuming actual cost savings.
+3. Track the 46 task rows separately from the 24 tools. Resolve partial workflows against their original screens. Leave protected actions in the app. Verify Living UI and diagnostics before acceptance.
+4. Require separate matching Dev and device acceptance for provider behavior, real usage, Gallery and restart. Review signing continuity before any install. Keep Smart Import deferred.
+
+See the [progress log](CHERRY_AI_PROGRESS.md) for the evidence and current next step.

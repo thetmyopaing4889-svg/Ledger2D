@@ -1,5 +1,7 @@
 # Cherry AI — Current governing decisions and acceptance register
 
+**Integration · 2026-12-20** — [§19.9](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#199-cherry-ai-v53-integration--2026-12-20) continues the foundation on a separate branch. Live rollout and phone acceptance remain pending.
+
 **Current priority · 2026-12-17** — [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first) supersedes earlier sequencing. Follow the [progress log](CHERRY_AI_PROGRESS.md) for current work.
 
 **Previous amendment** — [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) applies with §§19.2–19.6. See the dated entries below for evidence.
