@@ -19,7 +19,7 @@ import java.math.BigDecimal
         onDismissRequest={if(!confirming)onDismiss()},
         title={Text(if(recovering)if(m==null)"စာရင်းသွင်းရလဒ် ပြန်စစ်ရန်" else "လုပ်ဆောင်ချက် ပြန်စစ်ရန်" else if(m?.operation=="edit")"စာရင်းပြင်ရန် အတည်ပြုပါ" else if(m?.operation=="delete")"စာရင်းဖျက်ရန် အတည်ပြုပါ" else if(review.drafts.size>1)"စာရင်း ${review.drafts.size} ခု အတည်ပြုပါ" else "စာရင်းသွင်းရန် အတည်ပြုပါ")},
         text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(if(recovering)"ယခင်အတည်ပြုချက်အတိုင်း ပြန်စစ်မည်။ ထပ်မံသိမ်းဆည်းပြီးသားဖြစ်လျှင် မူလရလဒ်ကိုသာ ပြန်ပြမည်။" else if(m==null)"အောက်ပါစာရင်းကို မသိမ်းရသေးပါ။ အတည်ပြုမှသာ သိမ်းပါမည်။" else "အတည်ပြုမှသာ App ထဲရှိ စာရင်းကို ပြောင်းလဲပါမည်။")
+            Text(if(recovering)"ယခင် အတည်ပြုမှုမှတ်တမ်းကိုသာ ဖတ်စစ်မည်။ မှတ်တမ်းမတွေ့လျှင် စာရင်းကို ထပ်မလုပ်ပါ။" else if(m==null)"အောက်ပါစာရင်းကို မသိမ်းရသေးပါ။ အတည်ပြုမှသာ သိမ်းပါမည်။" else "အတည်ပြုမှသာ App ထဲရှိ စာရင်းကို ပြောင်းလဲပါမည်။")
             Text("ဒိုင် • ${t.agentName} (#${s.agentId})")
             Text("ထိုးသား • ${t.customerName} (#${s.customerId})")
             Text("ရက်စွဲ • ${s.date} · ${s.session.label}")

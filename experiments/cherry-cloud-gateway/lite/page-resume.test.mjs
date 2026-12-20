@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {openPageTicket,pageTickets,resumeMatches,resumeResultMatches,resumeSummaryMatches} from "./page-resume.mjs";
+const secret="a".repeat(64),chat="fixture-chat",snapshot="b".repeat(64);
+test("page tickets expire without extension and reject wrong keys and incomplete write turns",async(t)=>{
+ const now=Date.now();t.mock.method(Date,"now",()=>now);
+ const a={view:"AGENT_ENTRY_HISTORY",agentId:"7",date:"2024-02-29",session:"MORNING"};
+ const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:1,entryCount:12,totalStake:"1200",customerCount:1,rows:[{entryId:"5"}],snapshot,nextOffset:5};
+ const steps=[{scope:r.scope,action:a,result:r}];
+ const [t1]=await pageTickets(secret,chat,steps);
+ const opened=await openPageTicket(secret,t1.token,chat);assert.ok(opened);
+ assert.equal(await openPageTicket("c".repeat(64),t1.token,chat),null);
+ assert.deepEqual(await pageTickets(secret,chat,[...steps,{scope:"entry_draft"}]),[]);
+ assert.deepEqual(await pageTickets(secret,chat,[...steps,{scope:"dashboard_detail",action:{view:"SCREEN_HANDOFF"}}]),[]);
+ const r2={...r,action:t1.action,rows:[{entryId:"10"}],nextOffset:10,observedAt:2};
+ assert.ok(resumeMatches(opened,{action:t1.action,scope:"dashboard_detail"}));
+ assert.ok(resumeResultMatches(opened,r2));assert.ok(await resumeSummaryMatches(opened,r2));
+ assert.equal(await resumeSummaryMatches(opened,{...r2,totalStake:"1201"}),false);
+ const [t2]=await pageTickets(secret,chat,[{scope:r2.scope,action:r2.action,result:r2}],opened);
+ assert.equal((await openPageTicket(secret,t2.token,chat)).expires,opened.expires);
+ t.mock.restoreAll();t.mock.method(Date,"now",()=>now+15*60*1000+1);
+ assert.equal(await openPageTicket(secret,t1.token,chat),null);
+ assert.equal(await openPageTicket(secret,t2.token,chat),null);
+});

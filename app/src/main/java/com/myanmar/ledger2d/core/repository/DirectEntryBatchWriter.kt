@@ -154,6 +154,22 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
             individualBets=review.individualBets.map{it.toList()}))
     }
 
+    /** Historical receipt lookup only. Never calls prepare, confirm or another writer. */
+    suspend fun readReviewedReceipt(requestId:String,scope:DirectEntryScope,drafts:List<DirectEntryDraft>,review:DirectEntryReview):DirectBatchReceipt? {
+        require(!scope.backdated&&drafts.all{it.origin=="cherry_ai"}&&
+            (drafts.size==1&&review.individualBets.isEmpty()||drafts.size in 2..6&&review.individualBets.size==drafts.size))
+        require(requestId.matches(Regex("[A-Za-z0-9_-]{1,100}"))&&validDrafts(drafts))
+        return findReceipt("CREATE:$requestId",fingerprint(scope,drafts,review),drafts.size)
+    }
+    private suspend fun findReceipt(action:String,digest:String,count:Int):DirectBatchReceipt? {
+        val prior=db.auditDao().directBatchReceipt(action)?:return null
+        val parts=prior.detail.split("|",limit=2)
+        require(parts.size==2&&parts[0]==digest){"စာရင်းအတည်ပြုချက် မတူပါ။"}
+        val ids=parts[1].split(",").map{it.toLong()}
+        require(ids.size==count&&ids.distinct().size==count&&ids.all{it>0}&&prior.entityId==ids.first()&&prior.action==action)
+        return DirectBatchReceipt(ids)
+    }
+
     private suspend fun confirmInternal(requestId:String,scope:DirectEntryScope,drafts:List<DirectEntryDraft>,review:DirectEntryReview?):DirectBatchReceipt {
         require(requestId.matches(Regex("[A-Za-z0-9_-]{1,100}")))
         require(validDrafts(drafts))
@@ -161,13 +177,7 @@ class DirectEntryBatchWriter(private val container:AppContainer) {
         val digest=fingerprint(scope,frozen,review)
         val action="CREATE:$requestId"
         return db.withTransaction {
-            db.auditDao().directBatchReceipt(action)?.let{prior->
-                val parts=prior.detail.split("|",limit=2)
-                require(parts.size==2&&parts[0]==digest){"စာရင်းအတည်ပြုချက် မတူပါ။"}
-                val ids=parts[1].split(",").map{it.toLong()}
-                require(ids.size==frozen.size&&ids.all{it>0})
-                return@withTransaction DirectBatchReceipt(ids)
-            }
+            findReceipt(action,digest,frozen.size)?.let{return@withTransaction it}
             val prepared=prepare(scope,frozen)
             if(review!=null){
                 val agent=container.agents.get(scope.agentId)

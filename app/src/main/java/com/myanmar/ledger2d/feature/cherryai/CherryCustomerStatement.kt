@@ -21,7 +21,7 @@ internal object CherryCustomerStatement {
         return runCatching { LocalDate.parse(value) }.getOrNull()
     }
 
-    fun validAction(a: JSONObject): Boolean {
+    fun validAction(a: JSONObject,maxDays:Long=31L): Boolean {
         val keys = a.keys().asSequence().toSet()
         if (keys != required && keys != required + "session") return false
         if (a.has("session") && a.opt("session") !in setOf("MORNING", "EVENING")) return false
@@ -31,7 +31,7 @@ internal object CherryCustomerStatement {
         }
         val start = date(a.opt("start")) ?: return false
         val end = date(a.opt("end")) ?: return false
-        return end.toEpochDay() - start.toEpochDay() in 0L..30L
+        return end.toEpochDay() - start.toEpochDay() in 0L until maxDays
     }
 
     /** Per request only. Current parent membership is never evidence of the requested agent. */
@@ -86,10 +86,12 @@ internal object CherryCustomerStatement {
             resolved.add(kind to item.getString("id"))
         }
 
+        fun permitsAgent(id:String)=("agent" to id) in resolved
+
         fun permitsReport(action: JSONObject) = CherryAgentReport.validAction(action) &&
             ("agent" to action.getString("agentId")) in resolved
 
-        fun permits(action: JSONObject) = validAction(action) &&
+        fun permits(action: JSONObject,maxDays:Long=31L) = validAction(action,maxDays) &&
             ("agent" to action.getString("agentId")) in resolved &&
             ("customer" to action.getString("customerId")) in resolved
     }

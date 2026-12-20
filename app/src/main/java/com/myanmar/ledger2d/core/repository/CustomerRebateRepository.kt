@@ -173,7 +173,7 @@ internal class CustomerRebateRepository(private val db: LedgerDatabase) {
     }.toString()
 
     internal suspend fun stageExportOperation(snapshot: RebateStatementSnapshot, rate: Int,
-        amount: Long, pages: Int): CustomerRebateExportOperationEntity {
+        amount: Long, pages: Int, rejectPending:Boolean=false): CustomerRebateExportOperationEntity {
         require(pages > 0)
         val time = maxOf(System.currentTimeMillis(),Math.addExact(snapshot.previous.maxOfOrNull { it.updatedAt } ?: 0L,1L))
         val planned = rows(snapshot,rate,amount,time)
@@ -181,7 +181,12 @@ internal class CustomerRebateRepository(private val db: LedgerDatabase) {
         val base = "Cherry2D_CustomerStatement_${snapshot.range.start}_${snapshot.range.end}_${id.replace("-","")}"
         val operation = CustomerRebateExportOperationEntity(id,snapshot.customerId,snapshot.range.start,snapshot.range.end,
             snapshot.session?.name,rate,amount,pages,base,fingerprint(snapshot),payload(planned),"PREPARED",time,time,null)
-        db.withTransaction { validateCurrent(snapshot); journal.upsert(operation) }
+        db.withTransaction {
+            if(rejectPending)check(journal.pending().none{it.customerId==snapshot.customerId}) {
+                "Previous customer JPEG export requires review"
+            }
+            validateCurrent(snapshot); journal.upsert(operation)
+        }
         return operation
     }
 
@@ -206,8 +211,17 @@ internal class CustomerRebateRepository(private val db: LedgerDatabase) {
 
     suspend fun exportAndCommit(snapshot: RebateStatementSnapshot, rateBasisPoints: Int,
         renderedAmount: Long, expectedPageCount: Int, export: suspend (String) -> Int): Int {
+        return exportAndCommitInternal(snapshot,rateBasisPoints,renderedAmount,expectedPageCount,false,export)
+    }
+
+    suspend fun exportAndCommitReviewed(snapshot:RebateStatementSnapshot,rateBasisPoints:Int,
+        renderedAmount:Long,expectedPageCount:Int,export:suspend (String)->Int):Int =
+        exportAndCommitInternal(snapshot,rateBasisPoints,renderedAmount,expectedPageCount,true,export)
+
+    private suspend fun exportAndCommitInternal(snapshot:RebateStatementSnapshot,rateBasisPoints:Int,
+        renderedAmount:Long,expectedPageCount:Int,rejectPending:Boolean,export:suspend (String)->Int):Int {
         val operation = gate.withLock {
-            stageExportOperation(snapshot,rateBasisPoints,renderedAmount,expectedPageCount)
+            stageExportOperation(snapshot,rateBasisPoints,renderedAmount,expectedPageCount,rejectPending)
                 .also { active.add(it.operationId) }
         }
         try {

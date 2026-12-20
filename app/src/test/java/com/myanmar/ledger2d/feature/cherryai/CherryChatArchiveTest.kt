@@ -331,4 +331,32 @@ class CherryChatArchiveTest {
         }
         assertNull(CherryConversation.calendarDay("၂၀၂၆-၁၂-၁၈ ညနေပွဲ"))
     }
+    @Test fun approvedRolloverKeepsExactRecentPairsAndOriginalSource(){
+        val root=folder.newFolder();val a=CherryChatArchive(root)
+        val original=a.load().active.id
+        a.saveMemory(null,"Owner confirmed")
+        repeat(7){i->a.append(original,"question $i","answer $i","2024-02-29")}
+        val previous=a.load().active.messages
+        val next=a.continueChat(original,"follow-up")
+        assertEquals(original,next.active.previous)
+        assertNotEquals(original,next.active.id)
+        assertEquals(previous.takeLast(6),next.active.messages)
+        assertEquals(previous,a.chats().first{it.id==original}.messages)
+        assertEquals("Owner confirmed",next.enabledNotes.single().text)
+        assertEquals(next.active.messages,CherryChatArchive(root).load().active.messages)
+        assertThrows(IllegalStateException::class.java){a.continueChat(original,"stale")}
+        val older=CherryHistoryRead.read(a,next.active.id,JSONObject().put("query","question 0").put("chatId",original),1800,6)
+        assertEquals("ok",older.getString("status"))
+        assertTrue(older.getJSONArray("hits").length()>0)
+    }
+    @Test fun rolloverNeverCutsLargePairOrSkipsPastIt(){
+        val a=CherryChatArchive(folder.newFolder());val id=a.load().active.id
+        a.configure(3000,true)
+        a.append(id,"small question","small answer")
+        a.append(id,"large question","z".repeat(9000))
+        val old=a.load().active.messages
+        val next=a.continueChat(id,"next")
+        assertTrue(next.active.messages.isEmpty())
+        assertEquals(old,a.chats().first{it.id==id}.messages)
+    }
 }

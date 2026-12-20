@@ -2,6 +2,10 @@ package com.myanmar.ledger2d.feature.cherryai
 
 import android.os.SystemClock
 import com.myanmar.ledger2d.BuildConfig
+import com.myanmar.ledger2d.feature.main.LedgerViewModel
+import com.myanmar.ledger2d.feature.main.VoucherPreviewScreen
+import com.myanmar.ledger2d.feature.main.AgentSettlementJpegPreview
+import com.myanmar.ledger2d.feature.main.CustomerSettlementJpegPreview
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,12 +31,20 @@ import com.myanmar.ledger2d.core.repository.DirectEntryReviewChangedException
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Prevent concurrent screen instances from checking/clearing an in-flight entry/profile approval. */
+private object CherryEntryProfileExecution {
+    private var active=false
+    @Synchronized fun enter():Boolean {if(active)return false;active=true;return true}
+    @Synchronized fun leave(){active=false}
+}
 
 internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 
@@ -44,7 +56,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, onBack:()->Unit) {
+@Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, voucherVm: LedgerViewModel, onHandoff:(CherryScreenDestination)->Unit, onBack:()->Unit) {
     val context=LocalContext.current
     val access=remember(context){CherryAccess(context)}
     val scope=rememberCoroutineScope()
@@ -60,12 +72,41 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var loaded by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf(false) }
     val journal=remember(context){CherryEntryJournal(context)}
+    var reportReadReview by remember { mutableStateOf<Pair<String,CompletableDeferred<Boolean>>?>(null) }
+    var reviewIsHandoff by remember { mutableStateOf(false) }
+    var pendingRule by remember { mutableStateOf<CherryRuleReview?>(null) }
+    var pendingPayout by remember { mutableStateOf<CherryPayoutReview?>(null) }
+    var pendingCommission by remember { mutableStateOf<CherryCommissionReview?>(null) }
+    val settingJournal=remember(context){CherrySettingJournal(context)}
+    var settingApproval by remember { mutableStateOf<CherrySettingApproval?>(null) }
+    var settingReceiptId by remember { mutableStateOf<Long?>(null) }
+    var settingJournalError by remember { mutableStateOf(false) }
+    var settingAcknowledgeDialog by remember { mutableStateOf(false) }
+    var pendingHandoff by remember { mutableStateOf<CherryScreenDestination?>(null) }
+    var localPages by remember { mutableStateOf<List<CherryLocalPage>>(emptyList()) }
+    var openLocalPage by remember { mutableStateOf<CherryLocalPage?>(null) }
+    var localPageBusy by remember { mutableStateOf(false) }
+    var localPageError by remember { mutableStateOf(false) }
+    val voucherJournal=remember(context){CherryVoucherJournal(context)}
+    var voucherReceipt by remember { mutableStateOf(voucherJournal.receipt()) }
+    val agentSettlementJournal=remember(context){CherrySettlementJournal(context,"agent")}
+    val customerSettlementJournal=remember(context){CherrySettlementJournal(context,"customer")}
+    var agentSettlementReceipt by remember { mutableStateOf(agentSettlementJournal.receipt()) }
+    var customerSettlementReceipt by remember { mutableStateOf(customerSettlementJournal.receipt()) }
+    var pendingSettlement by remember { mutableStateOf<CherrySettlementReview?>(null) }
+    var completionPreview by remember { mutableStateOf(false) }
+    var settlementOpen by remember { mutableStateOf(false) }
+    var pendingVoucher by remember { mutableStateOf<CherryVoucherReview?>(null) }
+    var voucherOpen by remember { mutableStateOf(false) }
     var pendingReview by remember { mutableStateOf<CherryEntryReview?>(null) }
     var actionAttempt by remember { mutableStateOf<CherryEntryAttempt?>(null) }
     val profileJournal=remember(context){CherryProfileJournal(context)}
     var pendingProfile by remember { mutableStateOf<CherryProfileReview?>(null) }
     var profileAttempt by remember { mutableStateOf<CherryProfileAttempt?>(null) }
     var profileReviewOpen by remember { mutableStateOf(false) }
+    var entryMissing by remember { mutableStateOf(false) }
+    var profileMissing by remember { mutableStateOf(false) }
+    var missingReceiptDialog by remember { mutableStateOf<String?>(null) }
     var journalError by remember { mutableStateOf(false) }
     var reviewOpen by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
@@ -77,9 +118,14 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         try{archiveState=withContext(Dispatchers.IO){archive.load()}}
         catch(e:CancellationException){throw e}
         catch(_:Exception){archiveError=true}
-        try{withContext(Dispatchers.IO){journal.load() to profileJournal.load()}.let{(entry,profile)->actionAttempt=entry;profileAttempt=profile;check(entry==null||profile==null)}}
+        try{withContext(Dispatchers.IO){journal.load() to profileJournal.load()}.let{(entry,profile)->actionAttempt=entry?.copy(savedId=null,additionalSavedIds=emptyList());profileAttempt=profile?.copy(savedId=null);check(entry==null||profile==null)}}
         catch(e:CancellationException){throw e}
         catch(_:Exception){journalError=true}
+        try{
+            settingApproval=withContext(Dispatchers.IO){settingJournal.load()}
+            settingReceiptId=settingApproval?.let{nativeRead.readSettingReceipt(it)}
+        }catch(e:CancellationException){throw e}
+        catch(_:Exception){settingJournalError=true}
         loaded=true
     }
     var prompt by remember { mutableStateOf("") }
@@ -151,17 +197,24 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         lastReceipt=base+"\n\nLOCAL ENTRY ACTION\n"+value
     }
     fun confirmReview(review:CherryEntryReview){
-        if(confirming||journalError||busy||archiveWorking||profileAttempt!=null||actionAttempt?.savedId!=null)return
+        if(confirming||journalError||settingJournalError||settingApproval!=null||busy||archiveWorking||profileAttempt!=null||actionAttempt?.savedId!=null)return
         if((actionAttempt?.review?:pendingReview)!=review)return
-        confirming=true;reviewError=""
+        confirming=true;reviewError="";entryMissing=false
         scope.launch {
-            // Explicit phone button only. Keep the same request token across retries
-            // and record it before Room is allowed to write.
+            // Fresh approval only writes. A persisted attempt only reads its audit receipt.
             withContext(NonCancellable){
+                if(!CherryEntryProfileExecution.enter()){confirming=false;return@withContext}
                 try{
-                    val attempt=withContext(Dispatchers.IO){journal.begin(review)}
-                    actionAttempt=attempt;pendingReview=null
-                    val savedIds=attempt.savedIds.ifEmpty{nativeRead.confirmEntryReview(review).ids}
+                    val prior=withContext(Dispatchers.IO){journal.load()}
+                    val recovering=actionAttempt!=null||prior!=null
+                    val attempt=if(recovering)checkNotNull(prior).also{check(it.review==review)}else withContext(Dispatchers.IO){journal.begin(review)}
+                    actionAttempt=attempt.copy(savedId=null,additionalSavedIds=emptyList());pendingReview=null
+                    val savedIds=if(recovering){
+                        val receipt=nativeRead.readEntryReceipt(review)
+                        if(receipt==null){entryMissing=true;reviewError="ပြီးစီးမှုမှတ်တမ်း မတွေ့ပါ။ ထပ်မလုပ်ပါ။ မူရင်းစာရင်းကို စစ်ပါ။";reviewOpen=false;return@withContext}
+                        check(attempt.savedIds.isEmpty()||attempt.savedIds==receipt.ids)
+                        receipt.ids
+                    }else nativeRead.confirmEntryReview(review).ids
                     check(savedIds.size==review.drafts.size&&savedIds.distinct().size==savedIds.size&&savedIds.all{it>0}&&(review.mutation==null||savedIds.single()==review.mutation.entryId))
                     actionAttempt=CherryEntryAttempt(review,savedIds.first(),savedIds.drop(1))
                     try{withContext(Dispatchers.IO){journal.saved(review,savedIds)}}
@@ -171,18 +224,18 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }catch(_:DirectEntryReviewChangedException){
                     try{
                         withContext(Dispatchers.IO){journal.clear(review)}
-                        actionAttempt=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false
+                        actionAttempt=null;pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
                         status="အကြိုစစ်ဆေးထားတဲ့ အချက်အလက် ပြောင်းလဲသွားပါပြီ။ စာရင်း မပြောင်းလဲခဲ့ပါ။ အသစ်ပြန်စစ်ပေးပါ။"
                     }catch(_:Exception){reviewError="အချက်အလက် ပြောင်းလဲသွားပါပြီ။ မှတ်တမ်း ရှင်း၍မရသေးပါ။ ပြန်စစ်ပေးပါ။"}
                     actionDiagnostic("Native revalidation rejected; no ledger change")
                 }catch(_:Exception){
                     // A journal write may have completed just before an error;
                     // re-open the durable attempt rather than creating a new token.
-                    try{withContext(Dispatchers.IO){journal.load()}?.let{actionAttempt=it;pendingReview=null}}
+                    try{withContext(Dispatchers.IO){journal.load()}?.let{actionAttempt=it.copy(savedId=null,additionalSavedIds=emptyList());pendingReview=null}}
                     catch(_:Exception){journalError=true}
                     reviewError="သိမ်းဆည်းမှုရလဒ်ကို အတည်မပြုနိုင်သေးပါ။ ဒီအတည်ပြုချက်အတိုင်း ပြန်စစ်ပေးပါ။"
-                    actionDiagnostic("Local confirmation outcome unverified; same request retry only")
-                }finally{confirming=false}
+                    actionDiagnostic("Local confirmation outcome unverified; read receipt only")
+                }finally{CherryEntryProfileExecution.leave();confirming=false}
             }
         }
     }
@@ -201,15 +254,23 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         lastReceipt=lastReceipt.substringBefore("\n\nLOCAL DIRECTORY ACTION")+"\n\nLOCAL DIRECTORY ACTION\n"+value
     }
     fun confirmProfile(review:CherryProfileReview){
-        if(confirming||journalError||busy||archiveWorking||actionAttempt!=null||profileAttempt?.savedId!=null)return
+        if(confirming||journalError||settingJournalError||settingApproval!=null||busy||archiveWorking||actionAttempt!=null||profileAttempt?.savedId!=null)return
         if((profileAttempt?.review?:pendingProfile)!=review)return
-        confirming=true;reviewError=""
+        confirming=true;reviewError="";profileMissing=false
         scope.launch{
             withContext(NonCancellable){
+                if(!CherryEntryProfileExecution.enter()){confirming=false;return@withContext}
                 try{
-                    val attempt=withContext(Dispatchers.IO){profileJournal.begin(review)}
-                    profileAttempt=attempt;pendingProfile=null
-                    val id=attempt.savedId?:nativeRead.confirmProfileReview(review)
+                    val prior=withContext(Dispatchers.IO){profileJournal.load()}
+                    val recovering=profileAttempt!=null||prior!=null
+                    val attempt=if(recovering)checkNotNull(prior).also{check(it.review==review)}else withContext(Dispatchers.IO){profileJournal.begin(review)}
+                    profileAttempt=attempt.copy(savedId=null);pendingProfile=null
+                    val id=if(recovering){
+                        val receipt=nativeRead.readProfileReceipt(review)
+                        if(receipt==null){profileMissing=true;reviewError="ပြီးစီးမှုမှတ်တမ်း မတွေ့ပါ။ ထပ်မလုပ်ပါ။ မူရင်းစာရင်းကို စစ်ပါ။";profileReviewOpen=false;return@withContext}
+                        check(attempt.savedId==null||attempt.savedId==receipt)
+                        receipt
+                    }else nativeRead.confirmProfileReview(review)
                     check(id>0&&(review.targetId==null||id==review.targetId))
                     profileAttempt=CherryProfileAttempt(review,id)
                     try{withContext(Dispatchers.IO){profileJournal.saved(review,id)}}
@@ -224,11 +285,11 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     }catch(_:Exception){reviewError="အတည်ပြုမှုမှတ်တမ်း ရှင်း၍မရသေးပါ။"}
                     profileDiagnostic("Native revalidation rejected; no directory change")
                 }catch(_:Exception){
-                    try{withContext(Dispatchers.IO){profileJournal.load()}?.let{profileAttempt=it;pendingProfile=null}}
+                    try{withContext(Dispatchers.IO){profileJournal.load()}?.let{profileAttempt=it.copy(savedId=null);pendingProfile=null}}
                     catch(_:Exception){journalError=true}
                     reviewError="သိမ်းဆည်းမှုရလဒ် မသေချာသေးပါ။ ဒီအတည်ပြုချက်အတိုင်း ပြန်စစ်ပေးပါ။"
-                    profileDiagnostic("Local directory outcome unverified; same request retry only")
-                }finally{confirming=false}
+                    profileDiagnostic("Local directory outcome unverified; read receipt only")
+                }finally{CherryEntryProfileExecution.leave();confirming=false}
             }
         }
     }
@@ -243,11 +304,96 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             finally{confirming=false}
         }
     }
+    // Owner may abandon an unresolved attempt after checking the original app.
+    // Recheck absence before clearing; never run a writer on this path.
+    fun dismissMissingReceipt(kind:String){
+        if(confirming||journalError)return
+        confirming=true
+        scope.launch{
+            if(!CherryEntryProfileExecution.enter()){confirming=false;return@launch}
+            try{
+                if(kind=="entry"&&entryMissing){
+                    val attempt=checkNotNull(actionAttempt)
+                    if(nativeRead.readEntryReceipt(attempt.review)==null){
+                        withContext(Dispatchers.IO){journal.clear(attempt.review)}
+                        actionAttempt=null;entryMissing=false;reviewOpen=false;reviewError=""
+                    }else{entryMissing=false;reviewError="မှတ်တမ်းတွေ့ပါပြီ။ ရလဒ် ပြန်စစ်ပါ။"}
+                }else if(kind=="profile"&&profileMissing){
+                    val attempt=checkNotNull(profileAttempt)
+                    if(nativeRead.readProfileReceipt(attempt.review)==null){
+                        withContext(Dispatchers.IO){profileJournal.clear(attempt.review)}
+                        profileAttempt=null;profileMissing=false;profileReviewOpen=false;reviewError=""
+                    }else{profileMissing=false;reviewError="မှတ်တမ်းတွေ့ပါပြီ။ ရလဒ် ပြန်စစ်ပါ။"}
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){reviewError="မှတ်တမ်း မစစ်နိုင်သေးပါ။ မပိတ်ခဲ့ပါ။"}
+            finally{CherryEntryProfileExecution.leave();confirming=false}
+        }
+    }
+    fun checkSettingReceipt(){
+        if(confirming)return
+        confirming=true
+        scope.launch{
+            try{
+                settingApproval=withContext(Dispatchers.IO){settingJournal.load()}
+                settingReceiptId=settingApproval?.let{nativeRead.readSettingReceipt(it)}
+                settingJournalError=false
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){settingJournalError=true;settingReceiptId=null}
+            finally{confirming=false}
+        }
+    }
+    fun acknowledgeSettingReceipt(){
+        val approval=settingApproval?:return
+        if(confirming||settingJournalError)return
+        confirming=true
+        scope.launch{
+            try{
+                check(withContext(Dispatchers.IO){settingJournal.clear(approval)})
+                settingApproval=null;settingReceiptId=null
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){status="မှတ်တမ်း မပိတ်နိုင်သေးပါ။ ပြန်စစ်ပါ။"}
+            finally{confirming=false}
+        }
+    }
+    // Called only by a fresh native confirm button. Recovery never invokes this writer.
+    fun confirmSetting(approval:CherrySettingApproval,write:suspend ()->Long,discard:()->Unit){
+        if(confirming||journalError||settingJournalError||settingApproval!=null||busy||archiveWorking||actionAttempt!=null||profileAttempt!=null)return
+        confirming=true;settingReceiptId=null
+        scope.launch{
+            withContext(NonCancellable){
+                var began=false
+                try{
+                    began=withContext(Dispatchers.IO){settingJournal.begin(approval)}
+                    check(began)
+                    settingApproval=approval
+                    val id=write()
+                    val verified=nativeRead.readSettingReceipt(approval)
+                    check(id>0&&id==verified)
+                    settingReceiptId=verified
+                    voucherVm.notifyCherryCommissionChanged()
+                    status="အတည်ပြုထားသော ပြောင်းလဲမှု ပြီးပါပြီ။"
+                }catch(_:CherryCommissionChanged){
+                    status="အချက်အလက် ပြောင်းသွားပါပြီ။ မပြောင်းခဲ့ပါ။ အသစ်ပြန်စစ်ရန် မှတ်တမ်းကို အရင်စစ်ပါ။"
+                }catch(_:Exception){
+                    status="ရလဒ် အတည်မပြုနိုင်သေးပါ။ မူရင်းစာရင်းကို ပြန်စစ်ပါ။ အလိုအလျောက် ထပ်မလုပ်ပါ။"
+                }finally{
+                    if(began)settingJournal.release(approval)
+                    try{
+                        settingApproval=withContext(Dispatchers.IO){settingJournal.load()}
+                        settingReceiptId=settingApproval?.let{nativeRead.readSettingReceipt(it)}
+                        settingJournalError=false
+                    }catch(_:Exception){settingJournalError=true;settingReceiptId=null}
+                    discard();confirming=false
+                }
+            }
+        }
+    }
     fun stop(){client?.cancel();job?.cancel()}
     DisposableEffect(Unit){onDispose {client?.cancel();job?.cancel()}}
     fun changeArchive(action:()->CherryChatState, failed:()->Unit={}, done:()->Unit={}){
-        if(archiveWorking||busy||archiveError||confirming||actionAttempt!=null||profileAttempt!=null){failed();return}
-        pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false
+        if(archiveWorking||busy||archiveError||confirming||settingJournalError||settingApproval!=null||actionAttempt!=null||profileAttempt!=null){failed();return}
+        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
         archiveWorking=true
         scope.launch {
             try{archiveState=withContext(Dispatchers.IO){action()};done()}
@@ -256,12 +402,12 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             finally{archiveWorking=false}
         }
     }
-    fun start(){
+    fun start(resumedPage:CherryLocalPage?=null){
         val key=token ?: return
-        val q=prompt.trim()
+        if(resumedPage!=null&&(resumedPage.ticket==null||localPages.none{it===resumedPage}))return
+        val q=if(resumedPage==null)prompt.trim() else prompt.trim().ifBlank{"အရင်ဖတ်ထားတဲ့ စာရင်းရဲ့ နောက်စာမျက်နှာကို ပြပေးပါ။"}
         val state=archiveState?:return
-        if(busy||archiveWorking||archiveError||confirming||actionAttempt!=null||profileAttempt!=null||q.isBlank())return
-        pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;reviewError=""
+        if(busy||archiveWorking||archiveError||confirming||settingJournalError||settingApproval!=null||actionAttempt!=null||profileAttempt!=null||q.isBlank())return
         val memories=state.enabledNotes
         val assessment=CherryContextBudget.assess(history,q,memories,state.budget)
         val trace=CherryDiagnostic(diagnosticNow(),preference,deep,assessment.estimated,assessment.limit,
@@ -280,7 +426,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             else newChatDialog=true
             return
         }
-        val questionDay = CherryConversation.calendarDay(q)
+        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false;reviewError=""
+        val questionDay = CherryConversation.captureCalendarDay()
         val session=CherryAiClient();client=session;busy=true;prompt="";runningQuestion=q;answer="";status="Cherry စဉ်းစားနေပါတယ်…"
         var terminal="failed"
         var diagnosticError=""
@@ -288,6 +435,17 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         var negotiated=0
         var localReview:CherryEntryReview?=null
         var localProfile:CherryProfileReview?=null
+        var localVoucher:CherryVoucherReview?=null
+        var localSettlement:CherrySettlementReview?=null
+        var localCommission:CherryCommissionReview?=null
+        var localPayout:CherryPayoutReview?=null
+        var localRule:CherryRuleReview?=null
+        var localHandoff:CherryScreenDestination?=null
+        var handoffCalls=0
+        val reviewedPages=linkedMapOf<String,CherryLocalPage>()
+        var receivedPageTickets=emptyList<CherryPageTicket>()
+        val voucherEvidence=mutableMapOf<Long,String>()
+        val candidateSnapshotKey=java.util.UUID.randomUUID().toString()
         job=scope.launch {
             try {
                 session.ask(key,history.toList(),q,preference,deep,nativeRead::directoryCount,{type,args->
@@ -296,16 +454,65 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                         val prepared=nativeRead.prepareEntryReview(args,type)
                         localReview=prepared.review
                         prepared.response
+                    }else if(type==CherrySessionRule.scope){
+                        draftCalls++
+                        val prepared=nativeRead.prepareSessionRuleReview(args)
+                        localRule=prepared.review
+                        prepared.response
+                    }else if(type==CherryPayoutChange.scope){
+                        draftCalls++
+                        val prepared=nativeRead.preparePayoutReview(args)
+                        localPayout=prepared.review
+                        prepared.response
+                    }else if(type==CherryCommissionChange.scope){
+                        draftCalls++
+                        val prepared=nativeRead.prepareCommissionReview(args)
+                        localCommission=prepared.review
+                        prepared.response
+                    }else if(type in CherrySettlementPreview.scopes){
+                        draftCalls++
+                        val prepared=CherrySettlementPreview.prepare(voucherVm,type,args,proposal=negotiated>=36,optionalRate=negotiated>=41)
+                        localSettlement=prepared.review
+                        prepared.response
+                    }else if(type==CherryVoucherPreview.scope){
+                        draftCalls++
+                        val prepared=nativeRead.prepareVoucher(args,voucherEvidence,bound=negotiated>=39,snapshotKey=candidateSnapshotKey)
+                        localVoucher=prepared.review
+                        prepared.response
                     }else if(type==CherryDirectoryProfile.scope){
                         draftCalls++
                         if(negotiated>=14){
                             val prepared=nativeRead.prepareProfileReview(args)
                             localProfile=prepared.review
                             prepared.response
-                        }else nativeRead.typedRead(type,args)
-                    }else nativeRead.typedRead(type,args)
+                        }else nativeRead.typedRead(type,args,voucherEvidence)
+                    }else nativeRead.typedRead(type,args,voucherEvidence)
                 },state,
-                    {action,bytes,maxHits->CherryHistoryRead.read(archive,state.active.id,action,bytes,maxHits)}, questionDay){ event ->
+                    {action,bytes,maxHits->CherryHistoryRead.read(archive,state.active.id,action,bytes,maxHits)}, questionDay, reviewedRead={ scope,args ->
+                    val destination=if(scope==CherryDashboardRead.scope)CherryScreenDestination.fromAction(args) else null
+                    if(destination!=null)handoffCalls++
+                    val description=nativeRead.describeReview(scope,args,recorded=negotiated>=38,latestExtended=negotiated>=39)
+                    val unavailable=org.json.JSONObject().put("scope",scope).put("status","unavailable")
+                    if(description==null)unavailable else {
+                        val decision=CompletableDeferred<Boolean>()
+                        try{
+                            withContext(Dispatchers.Main.immediate){reviewIsHandoff=destination!=null;reportReadReview=description to decision}
+                            if(kotlinx.coroutines.withTimeoutOrNull(85000){decision.await()}==true){
+                                val result=if(resumedPage!=null)resumedPage.readForAi(nativeRead,args,description) else nativeRead.readReviewed(scope,args,description,voucherEvidence,recorded=negotiated>=38,snapshotKey=candidateSnapshotKey,latestExtended=negotiated>=39)
+                                if(negotiated>=44)(if(resumedPage!=null)resumedPage.acceptNext(result,description) else CherryLocalPage.from(result,candidateSnapshotKey,description))?.let{page->
+                                    reviewedPages[page.scopeKey]=page
+                                }
+                                if(destination!=null&&result.optString("status")=="ok"&&result.optString("handoff")==destination.name)localHandoff=destination
+                                result
+                            }
+                            else throw CherryFailure("canceled")
+                        }finally{
+                            withContext(NonCancellable+Dispatchers.Main.immediate){
+                                if(reportReadReview?.second===decision){reportReadReview=null;reviewIsHandoff=false}
+                            }
+                        }
+                    }
+                },pageResume=resumedPage?.ticket,onPageTickets={receivedPageTickets=it}){ event ->
                     withContext(Dispatchers.Main.immediate){
                         trace.observe(event,SystemClock.elapsedRealtime())
                         when(event.type){
@@ -323,7 +530,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 trace.observe(CherryEvent("archive_start"),diagnosticNow())
                 // A completed response is persisted even if navigation cancels the screen.
                 try {
-                    val completedAnswer=answer
+                    val completedAnswer=answer+reviewedPages.values.joinToString("\n\n",prefix=if(reviewedPages.isEmpty())"" else "\n\nဖုန်းမှ စစ်ဆေးထားသော စာမျက်နှာ အခြေအနေ\n"){if(resumedPage!=null)it.turnCoverage else it.coverage}
                     withContext(NonCancellable){
                         archiveState=withContext(Dispatchers.IO){archive.append(state.active.id,q,completedAnswer,questionDay)}
                     }
@@ -334,13 +541,27 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     throw CherryFailure("archive_save_failed")
                 }
                 runningQuestion="";answer="";status="";terminal="complete"
+                if(negotiated>=44&&draftCalls==0&&handoffCalls==0)localPages=reviewedPages.values.filter{it.next!=null}.map{it.withTicket(receivedPageTickets)}
                 // ask() has verified the native-result receipt and terminal answer.
                 // A partial/canceled/failed or multi-draft turn cannot expose Save.
-                if(negotiated>=10&&draftCalls==1&&!journalError){
+                if(negotiated>=30&&handoffCalls==1&&draftCalls==0&&!journalError)pendingHandoff=localHandoff
+                if(negotiated>=10&&draftCalls==1&&handoffCalls==0&&!journalError){
                     pendingReview=localReview
-                    if(negotiated>=14)pendingProfile=localProfile
+                    if(negotiated>=14){pendingProfile=localProfile;profileReviewOpen=localProfile!=null}
+                    if(negotiated>=31)pendingCommission=localCommission
+                    if(negotiated>=34)pendingPayout=localPayout
+                    if(negotiated>=35)pendingRule=localRule
+                    if(negotiated>=19)pendingVoucher=localVoucher
+                    if(negotiated>=20)pendingSettlement=localSettlement
+                    completionPreview=negotiated>=36
+                    if(completionPreview){
+                        reviewOpen=localReview!=null
+                        voucherOpen=localVoucher!=null&&voucherJournal.receipt()?.state!="uncertain"
+                        val settlementReceipt=if(localSettlement is CherrySettlementReview.Agent)agentSettlementJournal.receipt() else customerSettlementJournal.receipt()
+                        settlementOpen=localSettlement!=null&&settlementReceipt?.state !in setOf("uncertain","rebate_pending")
+                    }
                 }
-                else if(negotiated>=10&&draftCalls>1)status=if(negotiated>=13)"လုပ်ဆောင်ချက် အကြိုစစ်ဆေးမှု တစ်ခုထက်ပိုနေပါတယ်။ တစ်ခုချင်း ပြန်မေးပေးပါ။" else "စာရင်းအကြိုစစ်ဆေးချက် တစ်ခုထက်ပိုနေပါတယ်။ ဒိုင်၊ ထိုးသား၊ ရက်နှင့် အချိန်တူသော စာရင်းများကို တစ်စုတည်း ပြန်မေးပေးပါ။"
+                else if(negotiated>=10&&(draftCalls>1||handoffCalls>1||draftCalls>0&&handoffCalls>0))status=if(negotiated>=13)"လုပ်ဆောင်ချက် အကြိုစစ်ဆေးမှု တစ်ခုထက်ပိုနေပါတယ်။ တစ်ခုချင်း ပြန်မေးပေးပါ။" else "စာရင်းအကြိုစစ်ဆေးချက် တစ်ခုထက်ပိုနေပါတယ်။ ဒိုင်၊ ထိုးသား၊ ရက်နှင့် အချိန်တူသော စာရင်းများကို တစ်စုတည်း ပြန်မေးပေးပါ။"
             }catch(e:CancellationException){
                 terminal="canceled";diagnosticError="client_canceled"
                 status="ရပ်ထားပါတယ်။ ထပ်မေးနိုင်ပါတယ်။";prompt=q
@@ -361,6 +582,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     "repeat_tool"->"လုပ်ဆောင်ချက် ထပ်နေတဲ့အတွက် ရပ်ထားပါတယ်။ မေးခွန်းကို ပြန်မေးနိုင်ပါတယ်နော်။"
                     "agent_transport_limit"->"လုပ်ဆောင်ချက်ရဲ့ သတ်မှတ်ချက် ပြည့်သွားပါတယ်။ မပြီးသေးတဲ့အပိုင်းကို သီးသန့်မေးနိုင်ပါတယ်နော်။"
                     "canceled"->"ရပ်ထားပါတယ်။"
+                    "page_resume_unsupported"->"ဒီ Gateway မှာ AI နောက်စာမျက်နှာ ဖတ်ခြင်း မရသေးပါ။ အသစ်ပြန်မေးပါ။"
                     "archive_save_failed"->"အဖြေ သိမ်းဆည်း၍ မရပါ။ ဒီအဖြေကို မပိတ်ခင် ကူးယူထားပါ။"
                     else->"ဆက်သွယ်မှု အဆင်မပြေသေးပါ။ ထပ်မေးကြည့်ပါနော်။"
                 }
@@ -375,18 +597,65 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         val last=list.layoutInfo.totalItemsCount-1
         if(last>=0)list.scrollToItem(last)
     }
+    val visibleSettlement=pendingSettlement
+    if(settlementOpen&&visibleSettlement!=null){
+        when(visibleSettlement){
+            is CherrySettlementReview.Agent->AgentSettlementJpegPreview(voucherVm,visibleSettlement.agentId,
+                visibleSettlement.session,visibleSettlement.document,
+                reviewedExport={renderer->exportReviewedAgentSettlement(context,voucherVm,visibleSettlement,renderer)},
+                onReceipt={receipt->agentSettlementReceipt=receipt;status=receipt.message();if(completionPreview){settlementOpen=false;pendingSettlement=null}},
+                reviewedScopeText=visibleSettlement.label(),
+                onBack={settlementOpen=false;pendingSettlement=null;agentSettlementReceipt=agentSettlementJournal.receipt()?:agentSettlementReceipt})
+            is CherrySettlementReview.Customer->CustomerSettlementJpegPreview(voucherVm,visibleSettlement.customerId,visibleSettlement.source,
+                reviewedExport={renderer,rate,bp->exportReviewedCustomerSettlement(context,voucherVm,visibleSettlement,renderer,rate,bp)},
+                onReceipt={receipt->customerSettlementReceipt=receipt;status=receipt.message();if(completionPreview){settlementOpen=false;pendingSettlement=null}},
+                reviewedScopeText=visibleSettlement.label()+" • ထိုးသား #"+visibleSettlement.customerId,
+                proposedRebateBasisPoints=visibleSettlement.proposedRebateBasisPoints,
+                onBack={settlementOpen=false;pendingSettlement=null;customerSettlementReceipt=customerSettlementJournal.receipt()?:customerSettlementReceipt})
+        }
+        return
+    }
+    val visibleVoucher=pendingVoucher
+    if(voucherOpen&&visibleVoucher!=null){
+        VoucherPreviewScreen(voucherVm,visibleVoucher.customerId,visibleVoucher.date,visibleVoucher.session,visibleVoucher.entryIds,
+            reviewed=visibleVoucher,
+            reviewedExport={renderer->exportReviewedVoucher(context,nativeRead,visibleVoucher,renderer)},
+            onReceipt={receipt->voucherReceipt=receipt;status=receipt.message();if(completionPreview){voucherOpen=false;pendingVoucher=null}},
+            onBack={voucherOpen=false;pendingVoucher=null;voucherReceipt=voucherJournal.receipt()?:voucherReceipt})
+        return
+    }
     Scaffold(
         topBar={TopAppBar(title={Row(verticalAlignment=Alignment.CenterVertically){
             Image(painterResource(com.myanmar.ledger2d.R.drawable.btn_cherry_orb),contentDescription=null,modifier=Modifier.size(32.dp))
             Spacer(Modifier.width(8.dp));Text("Cherry AI")
         }},navigationIcon={
             TextButton({stop();onBack()},enabled=!confirming){Text("နောက်သို့")}
-        },actions={TextButton({settings=true},enabled=!busy&&!archiveWorking&&!confirming&&actionAttempt==null&&profileAttempt==null&&token!=null){Text("ဆက်တင်")}})},
+        },actions={TextButton({settings=true},enabled=!busy&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null&&token!=null){Text("ဆက်တင်")}})},
         containerColor=MaterialTheme.colorScheme.background
     ){ padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal=16.dp)) {
             if(!loaded){CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally));return@Column}
             if(journalError)Text("အတည်ပြုချက်မှတ်တမ်း မဖတ်နိုင်သေးပါ။ သိမ်းဆည်းခွင့်ကို ယာယီပိတ်ထားပါသည်။",color=MaterialTheme.colorScheme.error)
+            if(settingJournalError)Column{
+                Text("ပြောင်းလဲမှု မှတ်တမ်း မစစ်နိုင်သေးပါ။ အတည်ပြုမှုကို ယာယီပိတ်ထားပါသည်။",color=MaterialTheme.colorScheme.error)
+                TextButton({checkSettingReceipt()},enabled=!confirming){Text("မှတ်တမ်း ပြန်စစ်မည်")}
+            }
+            settingApproval?.let{approval->
+                val label=when(approval.kind){"commission"->"ကော်မရှင်";"payout"->"လျော်ကြေးနှုန်း";else->"သတ်မှတ်ချက်"}
+                Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.fillMaxWidth().padding(vertical=6.dp)){
+                    Column(Modifier.padding(12.dp)){
+                        if(settingReceiptId!=null&&!settingJournalError){
+                            Text("$label ပြောင်းလဲမှု မှတ်တမ်း #$settingReceiptId အတည်ပြုပြီးပါပြီ။")
+                            Text("ယခင်လုပ်ဆောင်ချက်၏ မှတ်တမ်းဖြစ်သည်။ လက်ရှိနှုန်းအတည်ပြုချက် မဟုတ်ပါ။",style=MaterialTheme.typography.bodySmall)
+                            TextButton({acknowledgeSettingReceipt()},enabled=!confirming){Text("ပြီးပါပြီ")}
+                        }else{
+                            Text("$label ပြောင်းလဲမှု ရလဒ် မအတည်ပြုနိုင်သေးပါ။ ထပ်မလုပ်ပါ။")
+                            TextButton({checkSettingReceipt()},enabled=!confirming){Text("ရလဒ်သာ ပြန်စစ်မည်")}
+                            TextButton({settingAcknowledgeDialog=true},enabled=!confirming&&!settingJournalError){Text("မူရင်းစာရင်းတွင် စစ်ပြီးပြီ")}
+                        }
+                    }
+                }
+            }
             actionAttempt?.let{attempt->
                 Surface(shape=RoundedCornerShape(12.dp),color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.fillMaxWidth().padding(vertical=6.dp)){
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -398,8 +667,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                             if(reviewError.isNotBlank())Text(reviewError)
                             TextButton({acknowledgeSaved()},enabled=!confirming){Text("ပြီးပါပြီ")}
                         }else{
-                            Text("ယခင်အတည်ပြုထားသော လုပ်ဆောင်ချက်ကို ပြန်စစ်ရန် လိုအပ်ပါသည်။")
-                            TextButton({reviewOpen=true},enabled=!confirming){Text("ရလဒ် ပြန်စစ်မည်")}
+                            Text("ယခင်အတည်ပြုထားသော လုပ်ဆောင်ချက်၏ ပြီးစီးမှုမှတ်တမ်းကိုသာ ပြန်စစ်မည်။ ထပ်မလုပ်ပါ။")
+                            if(reviewError.isNotBlank())Text(reviewError)
+                            TextButton({reviewOpen=true},enabled=!confirming){Text("ရလဒ်သာ ပြန်စစ်မည်")}
+                            if(entryMissing)TextButton({missingReceiptDialog="entry"},enabled=!confirming){Text("မူရင်းစာရင်းတွင် စစ်ပြီးပြီ")}
                         }
                     }
                 }
@@ -413,8 +684,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                             if(reviewError.isNotBlank())Text(reviewError)
                             TextButton({acknowledgeProfile()},enabled=!confirming&&!journalError){Text("ပြီးပါပြီ")}
                         }else{
-                            Text("ယခင် အတည်ပြုထားသော ဒိုင်၊ ထိုးသားစာရင်းကို ပြန်စစ်ရန် လိုအပ်ပါသည်။")
-                            TextButton({profileReviewOpen=true},enabled=!confirming&&!journalError){Text("ရလဒ် ပြန်စစ်မည်")}
+                            Text("ယခင် ဒိုင်၊ ထိုးသားလုပ်ဆောင်ချက်၏ ပြီးစီးမှုမှတ်တမ်းကိုသာ ပြန်စစ်မည်။ ထပ်မလုပ်ပါ။")
+                            if(reviewError.isNotBlank())Text(reviewError)
+                            TextButton({profileReviewOpen=true},enabled=!confirming&&!journalError){Text("ရလဒ်သာ ပြန်စစ်မည်")}
+                            if(profileMissing)TextButton({missingReceiptDialog="profile"},enabled=!confirming&&!journalError){Text("မူရင်းစာရင်းတွင် စစ်ပြီးပြီ")}
                         }
                     }
                 }
@@ -452,27 +725,221 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     val a=CherryContextBudget.assess(history,prompt.ifBlank{"?"},state.enabledNotes,state.budget)
                     if(a.warning||a.transportLimit)Row(verticalAlignment=Alignment.CenterVertically){
                         Text(if(a.blocked)"စကားဝိုင်းအသစ် စဖို့ လိုပါပြီ။" else "စကားဝိုင်းအရှည် သတ်မှတ်ချက် နီးလာပါပြီ။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
-                        TextButton({newChatDialog=true},enabled=!busy&&!archiveWorking&&!confirming&&actionAttempt==null&&profileAttempt==null){Text("အသစ်")}
+                        TextButton({newChatDialog=true},enabled=!busy&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null){Text("အသစ်")}
                     }
+                }
+                for(receipt in listOfNotNull(agentSettlementReceipt,customerSettlementReceipt)){
+                    if(receipt.state in setOf("uncertain","rebate_pending"))Column(Modifier.fillMaxWidth()){
+                        Text(receipt.message(),style=MaterialTheme.typography.bodySmall)
+                        TextButton({scope.launch {
+                            val ok=withContext(Dispatchers.IO){
+                                if(receipt.kind=="agent")agentSettlementJournal.acknowledgeUncertain(true)
+                                else customerSettlementJournal.acknowledgeUncertain(!runCatching{voucherVm.pendingCustomerRebateExports()}.getOrDefault(true))
+                            }
+                            if(ok){if(receipt.kind=="agent")agentSettlementReceipt=null else customerSettlementReceipt=null}
+                            else status="မူရင်း ထိုးသားစာရင်းရှင်းတမ်းတွင် ယခင်ကော်မရှင်မှတ်တမ်းကို ပြန်စစ်ရန် လိုပါသည်။"
+                        }}){Text("Gallery နှင့် စာရင်းကို စစ်ပြီးပါပြီ")}
+                    }else if(receipt.state=="saved")Text(receipt.message(),style=MaterialTheme.typography.bodySmall)
+                }
+                if(!busy&&!archiveWorking&&!confirming&&localPages.isNotEmpty()){
+                    localPages.forEach{page->
+                        TextButton({openLocalPage=page;localPageError=false}){
+                            Text("ဖုန်းထဲတွင် ဆက်ကြည့်မည် · ${page.shown}/${page.total}\n${page.description.lineSequence().first()}")
+                        }
+                        if(page.ticket!=null)TextButton({start(page)},enabled=!archiveError&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null){
+                            Text("AI ဖြင့် နောက်စာမျက်နှာဖတ်မည် · ${page.shown+1} / ${page.total}")
+                        }
+                    }
+                }
+                pendingHandoff?.takeIf{!busy&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null}?.let { destination ->
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text(destination.label+" · ဖွင့်ရန် အသင့်ရှိပါသည်။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                        TextButton({if(pendingHandoff==destination){pendingHandoff=null;onHandoff(destination)}}){Text("ဖွင့်မည်")}
+                        TextButton({pendingHandoff=null}){Text("ပယ်မည်")}
+                    }
+                }
+                if(pendingSettlement!=null&&!busy&&actionAttempt==null&&profileAttempt==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("စာရင်းရှင်းတမ်း အကြိုကြည့်နိုင်ပါပြီ။ JPEG မသိမ်းရသေးပါ။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                    val receipt=if(pendingSettlement is CherrySettlementReview.Agent)agentSettlementReceipt else customerSettlementReceipt
+                    TextButton({settlementOpen=true},enabled=receipt?.state !in setOf("uncertain","rebate_pending")){Text("ကြည့်မည်")}
+                    TextButton({pendingSettlement=null;settlementOpen=false;status="JPEG အကြိုပြင်ဆင်မှု ပယ်ဖျက်ပြီးပါပြီ။ မသိမ်းပါ။"}){Text("ပယ်မည်")}
+                }
+                if(voucherReceipt?.state=="uncertain")Column(Modifier.fillMaxWidth()){
+                    Text(checkNotNull(voucherReceipt).message(),style=MaterialTheme.typography.bodySmall)
+                    TextButton({scope.launch {
+                        if(withContext(Dispatchers.IO){voucherJournal.acknowledgeUncertain()})voucherReceipt=null
+                    }}){Text("Gallery ကို စစ်ပြီးပါပြီ")}
+                }else if(voucherReceipt?.state=="saved"){
+                    Text(checkNotNull(voucherReceipt).message(),style=MaterialTheme.typography.bodySmall)
+                }
+                if(pendingVoucher!=null&&!busy&&actionAttempt==null&&profileAttempt==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text("ဘောင်ချာ အကြိုကြည့်နိုင်ပါပြီ။ JPEG မသိမ်းရသေးပါ။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                    TextButton({voucherOpen=true},enabled=voucherReceipt?.state!="uncertain"){Text("ကြည့်မည်")}
+                    TextButton({pendingVoucher=null;voucherOpen=false;status="JPEG အကြိုပြင်ဆင်မှု ပယ်ဖျက်ပြီးပါပြီ။ မသိမ်းပါ။"}){Text("ပယ်မည်")}
                 }
                 if(pendingReview!=null&&!busy&&actionAttempt==null&&profileAttempt==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text(if(pendingReview?.mutation==null)"စာရင်းအကြိုစစ်ဆေးပြီးပါပြီ။ မသိမ်းရသေးပါ။" else "စာရင်းအကြိုစစ်ဆေးပြီးပါပြီ။ မပြောင်းလဲရသေးပါ။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                     TextButton({reviewOpen=true}){Text("ကြည့်ရန်")}
-                    TextButton({pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false}){Text("ပယ်မည်")}
+                    TextButton({pendingReview=null;reviewOpen=false;status="စာရင်း အကြိုပြင်ဆင်မှု ပယ်ဖျက်ပြီးပါပြီ။ မသိမ်းပါ။"}){Text("ပယ်မည်")}
                 }
                 if(pendingProfile!=null&&!busy&&actionAttempt==null&&profileAttempt==null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text("ဒိုင်၊ ထိုးသားစာရင်း အကြိုစစ်ဆေးပြီးပါပြီ။ မသိမ်းရသေးပါ။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                     TextButton({profileReviewOpen=true}){Text("ကြည့်ရန်")}
-                    TextButton({pendingProfile=null;profileReviewOpen=false}){Text("ပယ်မည်")}
+                    TextButton({pendingProfile=null;profileReviewOpen=false;status="ဒိုင်၊ ထိုးသား အကြိုပြင်ဆင်မှု ပယ်ဖျက်ပြီးပါပြီ။ မသိမ်းပါ။"}){Text("ပယ်မည်")}
                 }
                 if(status.isNotBlank())Text(status,style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=6.dp))
                 Row(Modifier.fillMaxWidth().padding(bottom=10.dp),verticalAlignment=Alignment.CenterVertically){
-                    OutlinedTextField(prompt,{prompt=it},placeholder={Text("Cherry ကို မေးပါ…")},modifier=Modifier.weight(1f),maxLines=4,enabled=!busy&&!archiveError&&!archiveWorking&&!confirming&&actionAttempt==null&&profileAttempt==null)
+                    OutlinedTextField(prompt,{prompt=it},placeholder={Text("Cherry ကို မေးပါ…")},modifier=Modifier.weight(1f),maxLines=4,enabled=!busy&&!archiveError&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null)
                     Spacer(Modifier.width(8.dp))
-                    Button(if(busy)({stop()})else({start()}),enabled=busy||(!archiveError&&!archiveWorking&&!confirming&&actionAttempt==null&&profileAttempt==null&&prompt.isNotBlank())){Text(if(busy)"ရပ်မယ်" else "ပို့မယ်")}
+                    Button(if(busy)({stop()})else({start()}),enabled=busy||(!archiveError&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null&&prompt.isNotBlank())){Text(if(busy)"ရပ်မယ်" else "ပို့မယ်")}
                 }
             }
         }
+    }
+    missingReceiptDialog?.let{kind->AlertDialog(onDismissRequest={missingReceiptDialog=null},
+        title={Text("မသေချာသော မှတ်တမ်း ပိတ်ရန်")},
+        text={Text("ပြီးစီးမှုမှတ်တမ်း မတွေ့ပါ။ မူရင်းစာရင်းကို ကိုယ်တိုင်စစ်ပြီးမှ ပိတ်ပါ။ ပိတ်ခြင်းသည် အောင်မြင်ကြောင်း အတည်ပြုခြင်း မဟုတ်ပါ။ ထပ်မလုပ်ပါ။")},
+        confirmButton={TextButton({missingReceiptDialog=null;dismissMissingReceipt(kind)}){Text("စစ်ပြီး ပိတ်မည်")}},
+        dismissButton={TextButton({missingReceiptDialog=null}){Text("မပိတ်သေးပါ")}})}
+    if(settingAcknowledgeDialog)AlertDialog(onDismissRequest={settingAcknowledgeDialog=false},
+        title={Text("မသေချာသော မှတ်တမ်း ပိတ်ရန်")},
+        text={Text("မူရင်းစာရင်းကို ကိုယ်တိုင်စစ်ပြီးမှ ပိတ်ပါ။ ပိတ်ခြင်းသည် ပြောင်းလဲမှုအောင်မြင်ကြောင်း မဆိုလိုပါ။ ယခင်လုပ်ဆောင်ချက်ကို ပြန်မလုပ်ပါ။")},
+        confirmButton={TextButton({settingAcknowledgeDialog=false;acknowledgeSettingReceipt()}){Text("စစ်ပြီး ပိတ်မည်")}},
+        dismissButton={TextButton({settingAcknowledgeDialog=false}){Text("မပိတ်သေးပါ")}})
+    pendingRule?.takeIf{!busy}?.let { review ->
+        val a=org.json.JSONObject(review.action);val op=a.getString("operation")
+        val all=op in setOf("SET_ALL_LIMIT","CLEAR_ALL_LIMIT")
+        val closed=op in setOf("CLOSE_DIGITS","OPEN_DIGITS")
+        fun limit(v:Long?)=v?.let{"$it ကျပ်"}?:"မသတ်မှတ်"
+        fun closure(v:Boolean)=if(v)"ပိတ်" else "ဖွင့်"
+        val label=when(op){
+            "SET_ALL_LIMIT"->"ပုံမှန် Limit သတ်မှတ်ရန်"
+            "CLEAR_ALL_LIMIT"->"ပုံမှန် Limit ဖယ်ရှားရန်"
+            "SET_SPECIAL_LIMIT"->"ဂဏန်းသီးသန့် Limit သတ်မှတ်ရန်"
+            "CLEAR_SPECIAL_LIMIT"->"ဂဏန်းသီးသန့် Limit ဖယ်ရှားရန်"
+            "CLOSE_DIGITS"->"ဂဏန်းပိတ်ရန်"
+            else->"ပိတ်ဂဏန်း ဖွင့်ရန်"
+        }
+        AlertDialog(onDismissRequest={if(!confirming){pendingRule=null;status="အတည်မပြုဘဲ ပယ်ဖျက်လိုက်ပါပြီ။ မပြောင်းခဲ့ပါ။"}},title={Text(label)},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text("ဒိုင်: ${review.agentName} (#${a.getString("agentId")})")
+                review.customerName?.let{Text("ထိုးသား: $it (#${a.getString("customerId")})")}
+                Text(a.getString("date")+" · "+a.getString("session"))
+                if(all){
+                    Text("ပုံမှန် Limit: "+limit(review.old.all)+" → "+limit(review.proposed.all))
+                    Text("ရှိပြီးသား သီးသန့် Limit များ မပြောင်းပါ: "+(if(review.old.special.isEmpty())"မရှိ" else review.old.special.entries.joinToString(", "){"${it.key}: ${it.value}"}))
+                    Text("သက်ရောက်မည့်ဂဏန်း ${review.rows.size} လုံး")
+                }
+                review.parent?.let{parent->
+                    Text("ဒိုင် Limit နှင့် ပိတ်ဂဏန်းများ ဆက်လက်သက်ရောက်သည်။ ပုံမှန်: "+limit(parent.all))
+                    if(parent.special.isNotEmpty())Text("ဒိုင်သီးသန့်: "+parent.special.entries.joinToString(", "){"${it.key}: ${it.value}"})
+                }
+                for(row in review.rows.filter{!all||it.stake>0}){
+                    if(closed)Text("${row.digit}: "+closure(row.wasClosed)+" → "+closure(row.isClosed)+" · ရှိပြီးသား ${row.stake} ကျပ်")
+                    else {
+                        if(!all)Text("${row.digit} သီးသန့်: "+limit(review.old.special[row.digit])+" → "+limit(review.proposed.special[row.digit]))
+                        Text("${row.digit}: "+limit(row.before)+" → "+limit(row.after)+" · ရှိပြီးသား ${row.stake} ကျပ်")
+                    }
+                }
+                if(review.rows.any{it.after!=null&&it.stake>it.after})Text("ရှိပြီးသား ထိုးကြေးက Limit ထက်များနေသော ဂဏန်း ရှိသည်။")
+                if(review.rows.any{it.isClosed&&it.stake>0})Text("ပိတ်ထားမည့် ဂဏန်းတွင် ရှိပြီးသားစာရင်း ရှိသည်။")
+                Text("သတ်မှတ်ချက်ကိုသာ ပြောင်းမည်။ သွင်းပြီးသားစာရင်းများ မပြင်၊ မဖျက်ပါ။")
+            }},
+            confirmButton={Button({
+                if(pendingRule==review)confirmSetting(CherrySettingApproval.rule(review),
+                    write={nativeRead.confirmSessionRuleReview(review)},discard={pendingRule=null})
+            },enabled=!confirming){Text("အတည်ပြုမည်")}},
+            dismissButton={TextButton({pendingRule=null;status="အတည်မပြုဘဲ ပယ်ဖျက်လိုက်ပါပြီ။ မပြောင်းခဲ့ပါ။"},enabled=!confirming){Text("ပယ်မည်")}})
+    }
+    pendingPayout?.takeIf{!busy}?.let { review ->
+        val a=org.json.JSONObject(review.action);val only=a.getString("mode")=="DRAW"
+        AlertDialog(onDismissRequest={if(!confirming){pendingPayout=null;status="အတည်မပြုဘဲ ပယ်ဖျက်လိုက်ပါပြီ။ မပြောင်းခဲ့ပါ။"}},
+            title={Text(if(only)"ဒီပွဲ လျော်ကြေးနှုန်း ပြောင်းရန်" else "ပုံမှန် လျော်ကြေးနှုန်း ပြောင်းရန်")},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text("ဒိုင်: ${review.agentName} (#${a.getString("agentId")})")
+                Text(a.getString("date")+" · "+a.getString("session"))
+                Text("ထိရောက်နှုန်း: ${review.oldRate} → ${a.getString("rate")}")
+                Text("ပုံမှန်နှုန်း: ${review.profileRate} → "+(if(only)review.profileRate.toString() else a.getString("rate")))
+                Text("စစ်ဆေးထားသောစာရင်း ${review.entries.size} စောင် · ထိုးကြေး ${review.stake} ကျပ်")
+                Text("နှုန်းပြောင်းမည့်စာရင်း ${review.entries.count{it.oldRate!=it.newRate}} စောင်")
+                if(only)Text("နောက်ပွဲနှုန်း ${review.followingRate} မပြောင်းပါ။") else Text("နောက်သတ်မှတ်နှုန်း: "+(review.nextChange?:"မရှိသေးပါ"))
+                Text(if(only)"ဒီပွဲအတွက်သာ ပြောင်းမည်။" else "ဤပွဲမှစ၍ ပြောင်းမည်။ နောက်သတ်မှတ်ထားသော နှုန်းများနှင့် အတိတ်ပွဲများ မပြောင်းပါ။")
+                Text("ကော်မရှင်နှင့် ငွေပေးချေမှု မပြောင်းပါ။")
+            }},
+            confirmButton={Button({
+                if(pendingPayout==review)confirmSetting(CherrySettingApproval.payout(review),
+                    write={nativeRead.confirmPayoutReview(review)},discard={pendingPayout=null})
+            },enabled=!confirming){Text("အတည်ပြုမည်")}},
+            dismissButton={TextButton({pendingPayout=null;status="အတည်မပြုဘဲ ပယ်ဖျက်လိုက်ပါပြီ။ မပြောင်းခဲ့ပါ။"},enabled=!confirming){Text("ပယ်မည်")}})
+    }
+    pendingCommission?.takeIf{!busy}?.let { review ->
+        val a=org.json.JSONObject(review.action)
+        fun percent(bp:Int)=java.math.BigDecimal.valueOf(bp.toLong(),2).stripTrailingZeros().toPlainString()+"%"
+        AlertDialog(onDismissRequest={if(!confirming){pendingCommission=null;status="အတည်မပြုဘဲ ပယ်ဖျက်လိုက်ပါပြီ။ မပြောင်းခဲ့ပါ။"}},
+            title={Text(if(CherryCommissionChange.forward(a))"ပုံမှန်ကော်မရှင်နှုန်း ပြောင်းရန်" else "ဒီပွဲ၏ ကော်မရှင်ပြောင်းရန်")},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Text("ဒိုင်: ${review.agentName} (#${a.getString("agentId")})")
+                Text(if(CherryCommissionChange.bulk(a))review.customerName else "ထိုးသား: ${review.customerName} (#${a.getString("customerId")})")
+                Text(a.getString("date")+" · "+a.getString("session"))
+                if(CherryCommissionChange.bulk(a)){
+                    Text("အောက်ပါ ထိုးသားအားလုံး · နှုန်းအသစ် "+percent(a.getInt("rateBasisPoints")))
+                    for(member in review.members){
+                        val memberAction=org.json.JSONObject(member.action)
+                        Text("${member.customerName} (#${memberAction.getString("customerId")}) · "+percent(member.oldRate)+" → "+percent(a.getInt("rateBasisPoints"))+
+                            " · ${member.oldCommission} → ${member.newCommission} ကျပ် · ${member.entries} စောင်")
+                        if(CherryCommissionChange.forward(a))Text("ပုံမှန်နှုန်း: "+percent(checkNotNull(member.profileRate))+" · နောက်သတ်မှတ်နှုန်း: "+(member.nextChange?:"မရှိသေးပါ"))
+                    }
+                }else Text("လက်ရှိထိရောက်နှုန်း: "+percent(review.oldRate)+" → "+percent(a.getInt("rateBasisPoints")))
+                Text("စစ်ဆေးထားသောစာရင်း ${review.entries} စောင် · ထိုးကြေး ${review.stake} ကျပ်")
+                if(CherryCommissionChange.forward(a)){
+                    if(!CherryCommissionChange.bulk(a))Text("ပုံမှန်နှုန်း: "+percent(checkNotNull(review.profileRate))+" → "+percent(a.getInt("rateBasisPoints")))
+                    Text("ပြန်တွက်မည့်စာရင်း ${review.changedEntries} စောင်")
+                    if(!CherryCommissionChange.bulk(a))Text("နောက်ထပ် သတ်မှတ်နှုန်း: "+(review.nextChange?:"မရှိသေးပါ"))
+                }
+                Text("မှတ်တမ်းပါ ကော်မရှင် ${review.oldCommission} → ${review.newCommission} ကျပ်")
+                Text(if(CherryCommissionChange.forward(a))"ဤပွဲမှစ၍ နှုန်းအသစ်သုံးမည်။ စတင်ပွဲ၏ သီးသန့်နှုန်းပါ ပြောင်းမည်။ နောက်ပိုင်း သတ်မှတ်နှုန်းများနှင့် အခြားပွဲသီးသန့်နှုန်းများကို မဖျက်ပါ။ အတိတ်ပွဲ မပြောင်းပါ။" else "ဤပွဲအတွက်သာ ပြန်တွက်မည်။ တခြားပွဲနှင့် ပုံမှန်နှုန်း မပြောင်းပါ။")
+                if(CherryCommissionChange.bulk(a))Text("ထိုးသားအားလုံးကို တစ်ကြိမ်တည်း ပြောင်းမည်။ တစ်ယောက်ယောက်၏ အချက်အလက် ကွဲလွဲပါက အားလုံး မပြောင်းပါ။")
+            }},
+            confirmButton={Button({
+                if(pendingCommission==review)confirmSetting(CherrySettingApproval.commission(review),
+                    write={nativeRead.confirmCommissionReview(review)},discard={pendingCommission=null})
+            },enabled=!confirming){Text("အတည်ပြုမည်")}},
+            dismissButton={TextButton({pendingCommission=null;status="အတည်မပြုဘဲ ပယ်ဖျက်လိုက်ပါပြီ။ မပြောင်းခဲ့ပါ။"},enabled=!confirming){Text("ပယ်မည်")}})
+    }
+    openLocalPage?.let{page->
+        AlertDialog(onDismissRequest={if(!localPageBusy)openLocalPage=null},
+            title={Text("ဖုန်းထဲမှ စာရင်း · ${page.offset+1}–${page.shown}/${page.total}")},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(page.description)
+                Text("AI ဆီ ထပ်မပို့ပါ။ ဖုန်းထဲမှ ဖတ်ရန်သာ ဖြစ်ပါသည်။")
+                val rows=page.rows
+                for(i in 0 until rows.length()){
+                    Text(cherryLocalRowText(rows.getJSONObject(i)),style=MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                }
+                if(localPageError)Text("စာရင်းပြောင်းသွားခြင်း သို့မဟုတ် ဖတ်၍မရခြင်း ဖြစ်နိုင်သည်။ အသစ်ပြန်မေးပါ။",color=MaterialTheme.colorScheme.error)
+            }},
+            confirmButton={TextButton({
+                localPageBusy=true
+                scope.launch {
+                    try{
+                        val next=page.advance(nativeRead)
+                        if(openLocalPage===page){
+                            if(next==null)localPageError=true else openLocalPage=next
+                        }
+                    }catch(e:CancellationException){throw e}
+                    catch(_:Exception){if(openLocalPage===page)localPageError=true}
+                    finally{localPageBusy=false}
+                }
+            },enabled=page.next!=null&&!localPageBusy&&!localPageError){Text(if(localPageBusy)"ဖတ်နေသည်…" else "နောက်စာမျက်နှာ")}},
+            dismissButton={TextButton({openLocalPage=null},enabled=!localPageBusy){Text("ပိတ်မည်")}})
+    }
+    reportReadReview?.let { (description,decision) ->
+        AlertDialog(onDismissRequest={decision.complete(false)},
+            title={Text(if(reviewIsHandoff)"စာမျက်နှာ ဖွင့်ရန် ပြင်ဆင်မည်" else "ဖတ်မည့်စာရင်း အတည်ပြုရန်")},
+            text={Text(description+if(reviewIsHandoff)"\nဖွင့်ရန် ခလုတ် ပြင်ဆင်မလား။" else "\nဤစာရင်းကို Cherry ဖတ်ပြီး AI ဆီ ပြန်ပေးရန် ခွင့်ပြုမလား။")},
+            confirmButton={Button({decision.complete(true)},enabled=!decision.isCompleted){Text(if(reviewIsHandoff)"ပြင်ဆင်မည်" else "ဖတ်မည်")}},
+            dismissButton={TextButton({decision.complete(false)}){Text(if(reviewIsHandoff)"ပယ်မည်" else "မဖတ်တော့ပါ")}})
     }
     val displayedReview=actionAttempt?.takeIf{it.savedId==null}?.review?:pendingReview
     if(reviewOpen&&displayedReview!=null&&!journalError)CherryEntryConfirmation(displayedReview,confirming,actionAttempt!=null,reviewError,
@@ -489,11 +956,11 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             Text("နာမည် — "+displayedProfile.name)
             displayedProfile.rate?.let{Text("ပေါက်ကြေးနှုန်း — "+it)}
             displayedProfile.commissionBasisPoints?.let{Text("ကော်မရှင် — "+java.math.BigDecimal.valueOf(it.toLong(),2).stripTrailingZeros().toPlainString()+"%")}
-            Text(if(profileAttempt!=null)"ယခင် အတည်ပြုချက်အတိုင်း ပြန်စစ်ပါ။" else "အချက်အလက်မှန်ကန်မှ အတည်ပြုပေးပါ။")
+            Text(if(profileAttempt!=null)"ယခင် အတည်ပြုမှုမှတ်တမ်းကိုသာ ဖတ်စစ်မည်။ ထပ်မလုပ်ပါ။" else "အချက်အလက်မှန်ကန်မှ အတည်ပြုပေးပါ။")
             if(reviewError.isNotBlank())Text(reviewError,color=MaterialTheme.colorScheme.error)
         }},
         confirmButton={Button({confirmProfile(displayedProfile)},enabled=!confirming){
-            Text(if(confirming)"စစ်ဆေးနေပါတယ်…" else if(profileAttempt!=null)"ရလဒ် ပြန်စစ်မည်" else "အတည်ပြု သိမ်းမည်")
+            Text(if(confirming)"စစ်ဆေးနေပါတယ်…" else if(profileAttempt!=null)"ရလဒ်သာ ပြန်စစ်မည်" else "အတည်ပြု သိမ်းမည်")
         }},
         dismissButton={TextButton({profileReviewOpen=false},enabled=!confirming){Text("ပိတ်မည်")}})
     if(settings)AlertDialog(onDismissRequest={settings=false},title={Text("Cherry AI ဆက်တင်")},text={
@@ -510,21 +977,36 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             }
             TextButton({settings=false;memoryDialog=true},enabled=!archiveError){Text("AI မှတ်ဉာဏ် / စကားဝိုင်း Limit")}
             TextButton({scope.launch{
-                try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false}
+                try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
                 catch(_:Exception){status="ချိတ်ဆက်မှု ရှင်း၍မရပါ။"}
                 settings=false
             }}){Text("ချိတ်ဆက်မှု ဖြုတ်မည်")}
         }
     },confirmButton={TextButton({settings=false}){Text("ပြီးပြီ")}})
     if(newChatDialog)AlertDialog(onDismissRequest={newChatDialog=false},
-        title={Text("စကားဝိုင်းအသစ် စမလား?")},
-        text={Text("အဟောင်းကို မှတ်တမ်းထဲ သိမ်းထားမယ်။ မေးခွန်း အသစ်က အဟောင်းကို အကုန်ပြန်မပို့တော့ပါ။ မပို့ရသေးတဲ့ မေးခွန်းကို ဆက်ရေးနိုင်ပါတယ်။")},
+        title={Text("စကားဝိုင်း အပိုင်းသစ် စမလား?")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("အဟောင်းကို မဖျက်ဘဲ မှတ်တမ်းထဲ သိမ်းထားမယ်။ မပို့ရသေးတဲ့ မေးခွန်းကို ဆက်ရေးနိုင်ပါတယ်။")
+            Text("ဆက်စကားဝိုင်းရွေးရင် နောက်ဆုံး မေးဖြေ ၃ စုံအထိ မူရင်းအတိုင်း ထည့်မယ်။ Limit မဆံ့ရင် ထို့ထက်နည်းနိုင်တယ်။ အဟောင်းကို လိုအပ်မှ ပြန်ရှာနိုင်ပြီး အားလုံးမှတ်မိမယ်လို့ မဆိုလိုပါ။")
+            TextButton({
+                val active=archiveState?.active?.id
+                if(active!=null){
+                    val question=prompt.trim()
+                    newChatDialog=false
+                    changeArchive({archive.continueChat(active,question)}){
+                        runningQuestion="";answer=""
+                        val carried=(archiveState?.active?.messages?.size?:0)/2
+                        status="မူရင်း မေးဖြေ $carried စုံဖြင့် ဆက်စကားဝိုင်း စထားပါတယ်။ မေးခွန်းကို ပို့နိုင်ပါတယ်။"
+                    }
+                }
+            },enabled=!busy&&!archiveWorking&&history.isNotEmpty()&&prompt.trim().toByteArray().size<=8000){Text("နောက်ဆုံးစကားများနှင့် ဆက်မယ်")}
+        }},
         confirmButton={TextButton({newChatDialog=false;changeArchive({archive.newChat()}){
             runningQuestion="";answer="";status=""
         }},enabled=!busy&&!archiveWorking){Text("အသစ်စမယ်")}},
         dismissButton={TextButton({newChatDialog=false}){Text("မစသေးပါ")}})
     if(checkpointsOpen) CherryCheckpointDialog(archive,prompt,{checkpointsOpen=false}) { draft ->
-        if(prompt.isBlank()&&!busy&&!archiveWorking&&!confirming&&actionAttempt==null&&profileAttempt==null){
+        if(prompt.isBlank()&&!busy&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null){
             prompt=draft
             checkpointsOpen=false
         }

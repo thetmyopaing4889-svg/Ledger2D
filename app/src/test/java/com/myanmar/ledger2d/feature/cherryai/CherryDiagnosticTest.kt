@@ -258,4 +258,29 @@ class CherryDiagnosticTest {
             assertTrue(report.contains("Older chat batch limit: 6"))
         }
     }
+    @Test fun cacheReportingDistinguishesProviderCountZeroAndUnknown(){
+        val d=CherryDiagnostic(0,"groq",false)
+        d.observe(CherryEvent("status_ready",protocol=44),1)
+        for(i in 1..3){
+            d.observe(CherryEvent("route",provider="groq",attempt=i,segment=1,routePhase="attempt",
+                inferenceBytes=listOf(30000,10000,23000,3000),stablePrefixBytes=20976),i.toLong()+2)
+            d.observe(CherryEvent("usage",provider="groq",attempt=i,segment=1,usageStatus="actual",
+                inputTokens=100,outputTokens=5,cachedInputTokens=when(i){1->80L;2->0L;else->null}),i.toLong()+5)
+        }
+        val r=d.receipt("complete",20)
+        assertTrue(r.contains("stable system prefix 20976 bytes (not cache hits)"))
+        assertTrue(r.contains("cached input 80"))
+        assertTrue(r.contains("cached input 0"))
+        assertTrue(r.contains("cached input unknown"))
+        assertTrue(r.contains("Quota charge: not exposed"))
+    }
+    @Test fun contextCompactionReceiptReportsBytesNotTokens(){
+        val d=CherryDiagnostic(0,"groq",false)
+        d.observe(CherryEvent("status_ready",protocol=44),1)
+        d.observe(CherryEvent("route",provider="groq",segment=1,attempt=1,routePhase="attempt",
+            inferenceBytes=listOf(25000,10000,20000,3000),contextCompaction=listOf(2,1500)),2)
+        val r=d.receipt("complete",10)
+        assertTrue(r.contains("exact repeated excerpts 2 / net compacted 1500 bytes"))
+        assertTrue(r.contains("Quota charge: not exposed"))
+    }
 }

@@ -1021,7 +1021,7 @@ test("v16 validates the user-day vector before inference and binds it to every c
  }
  assert.equal((await c.request({...v16,messages:[{role:"user",content:"hello"}]})).status,400);
  assert.equal((await c.request({...v16,version:15})).status,400);
- assert.equal((await c.request({...v16,version:18})).status,400);
+ assert.equal((await c.request({...v16,version:999})).status,400);
  assert.equal(c.calls.length,0);
  const first=(await events(await c.request(v16))).at(-1);
  assert.equal(first.scope,"directory_identity");
@@ -1402,4 +1402,1936 @@ test("v17 blocks premature, ambiguous or unrelated comparison reads before nativ
   const next=await last17(c,body);
   assert.match(next.code,/read_(identity|draw)_unclear/);
  }
+});
+
+test("v18 natural commission paraphrases use validated report or local scope approval",async()=>{
+ const {session,...whole}=net17;
+ const result={scope:"agent_report",status:"ok",observedAt:123,action:whole,rows:1,confirmed:1,orphans:0,conflicts:0,gross:"15000",rebate:"5000",net:"10000"};
+ for(const preference of ["gemma","groq"])for(const phrase of [
+  "အသားတင်ကော်မရှင်ကော","အသားတင်ကော်မရှင် ဘယ်လောက်ရလဲ",
+  "အသားတင်ကော်မရှင်ကိုလည်း ပြပေးပါဦး","အသားတင်ကော်မရှင်ရော ဘယ်လောက်လဲ"]){
+  const b={...conversation17(preference,[chain17[0],phrase]),version:18};
+  const c=client([find17(left17),reportCall(whole),stop]);
+  const first=await last17(c,b);
+  assert.equal(first.scope,"directory_identity");
+  const handoff=await last17(c,nextSegment(b,first,left17));
+  assert.equal(handoff.scope,"agent_report",phrase);
+  assert.deepEqual(handoff.action,whole);
+  if(phrase!=="အသားတင်ကော်မရှင်ကော")assert.equal(handoff.reviewScope,true,phrase);
+  assert.equal((await c.request(nextSegment({...b,version:17},handoff,result))).status,400);
+  assert.equal((await last17(c,nextSegment(b,handoff,result))).status,"complete");
+ }
+});
+test("v18 latest entry selection negotiates detail, requires two identities and local approval",async()=>{
+ const a={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING",latestCount:3};
+ const result={scope:"entry_candidates",status:"ok",agentId:a.agentId,customerId:a.customerId,date:a.date,session:a.session,
+  count:3,entries:["7","8","9"].map(entryId=>({entryId,total:"1000",rowCount:1,rows:[{digit:"00",amount:"1000"}]})),nextAfterId:null};
+ const call=agentCall("latest","read_entry_candidates",a);
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:18,readDays:[null],preference,messages:[{role:"user",content:"နောက်ဆုံးသွင်းထားတဲ့ သုံးစောင်ကို ပြပါ"}]};
+  const c=client([requestAgent,requestCustomer({name:person.name}),call,stop]);
+  let next=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture]){
+   assert.equal(next.scope,"directory_identity");
+   next=await last17(c,nextSegment(b,next,proof));
+  }
+  assert.equal(next.scope,"entry_candidates");assert.equal(next.reviewScope,true);
+  assert.deepEqual(next.action,a);
+  assert.equal((await c.request(nextSegment({...b,version:17},next,result))).status,400);
+  assert.equal((await c.request(nextSegment(b,next,{...result,entries:[...result.entries].reverse()}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,next,result))).status,"complete");
+  assert.equal((await last17(client([call]),b)).type,"error");
+  assert.equal((await last17(client([call]),{...b,version:17})).type,"error");
+ }
+});
+
+test("v18 scoped agent/customer dashboard totals and terms on both adapters",async()=>{
+ for(const preference of ["gemma","groq"])for(const customer of [false,true])for(const view of ["TOTALS","TERMS"]){
+  const action={agentId:"7",date:"2024-02-29",session:"MORNING",view,...(customer?{customerId:person.id}:{})};
+  const b={...conversation17(preference,["ဂဏန်းစာရင်းနဲ့ ဆက်တင်တွေ ပြပါ"]),version:18,readDays:[null]};
+  const call=agentCall("dashboard","read_dashboard_detail",action);
+  const base={scope:"dashboard_detail",status:"ok",action,observedAt:123};
+  const result=view==="TOTALS"?{...base,digits:[{digit:"00",amount:"1500"},{digit:"42",amount:"2000"}],stake:"3500"}:
+   {...base,payoutRate:"80",closed:["00"],agentLimits:{all:null,special:[{digit:"42",amount:"9000"}]},...(customer?{customerLimits:{all:"5000",special:[]},commissionBps:500}:{})};
+  const c=client([requestAgent,...(customer?[requestCustomer({name:person.name})]:[]),call,stop]);
+  let next=await last17(c,b);
+  for(const proof of customer?[recordedAgent,identityFixture]:[recordedAgent]){
+   assert.equal(next.scope,"directory_identity");
+   next=await last17(c,nextSegment(b,next,proof));
+  }
+  assert.equal(next.scope,"dashboard_detail");assert.equal(next.reviewScope,true);
+  assert.deepEqual(next.action,action);
+  assert.equal((await c.request(nextSegment(b,next,{...result,action:{...action,session:"EVENING"}}))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:17},next,result))).status,400);
+  assert.equal((await last17(c,nextSegment(b,next,result))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/dashboard_detail=/);
+  assert.equal((await last17(client([call]),b)).type,"error");
+ }
+});
+
+test("v18 status negotiation and help costs",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1";
+ const c=client([stop,stop]);
+ assert.equal((await(await c.status(secret,params)).json()).version,17);
+ assert.equal((await(await c.status(secret,params+"&reviewedReads=1")).json()).version,18);
+ const sizes=[];
+ for(const version of [17,18]){
+  const b={...conversation17("gemma",["App help"]),version,readDays:[null]};
+  assert.equal((await last17(c,b)).status,"complete");
+  const p=c.calls.at(-1).p;
+  const tool=p.tools.find(x=>x.function.name==="read_entry_candidates");
+  assert.equal(Object.hasOwn(tool.function.parameters.properties,"latestCount"),version===18);
+  sizes.push({version,tools:p.tools.length,schemaBytes:Buffer.byteLength(JSON.stringify(p.tools)),requestBytes:Buffer.byteLength(JSON.stringify(p))});
+ }
+ assert.equal(c.calls.length,2);
+ assert.equal(sizes[1].tools,sizes[0].tools+1);
+ console.log("synthetic help costs",JSON.stringify(sizes));
+});
+
+test("v19 voucher prepares selected saved entries, never claims to export",async()=>{
+ const action={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING",entryIds:["7","9"]};
+ const {entryIds,...s}=action;
+ const candidate=agentCall("candidate","read_entry_candidates",{...s,latestCount:3});
+ const result={scope:"entry_candidates",status:"ok",...s,count:3,entries:["7","8","9"].map(entryId=>({entryId,total:"1000",rowCount:1,rows:[{digit:"00",amount:"1000"}]})),nextAfterId:null};
+ const preview=agentCall("voucher","prepare_voucher",action);
+ const ready={scope:"voucher_preview",status:"ok",action,state:"ready",entryCount:2,stake:"2000"};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:19,readDays:[null],preference,messages:[{role:"user",content:"နောက်ဆုံးစာရင်းထဲက ဘောင်ချာ ပြင်ပေး"}]};
+  const c=client([requestAgent,requestCustomer({name:person.name}),candidate,preview,stop]);
+  let n=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture,result])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.scope,"voucher_preview");
+  assert.equal((await c.request(nextSegment(b,n,{...ready,stake:"3000"}))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...ready,saved:true}))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:18},n,ready))).status,400);
+  const e=await events(await c.request(nextSegment(b,n,ready)));
+  assert.equal(e.at(-1).status,"complete");
+  assert.equal(e.find(x=>x.type==="native_result").draftState,"ready");
+  assert.equal((await last17(client([preview]),b)).type,"error");
+  assert.equal((await last17(client([preview]),{...b,version:18})).type,"error");
+ }
+});
+
+test("v19 voucher selection spans candidate pages; unknown ID and mixed scope cannot prepare",async()=>{
+ const s={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING"};
+ const b={...v16,version:19,readDays:[null],messages:[{role:"user",content:"စာရင်းနှစ်စောင် ဘောင်ချာပြင်ပေး"}]};
+ const row=entryId=>({entryId,total:"1000",rowCount:1,rows:[{digit:"00",amount:"1000"}]});
+ const p1={scope:"entry_candidates",status:"ok",...s,count:7,entries:["1","2","3","4","5"].map(row),nextAfterId:"5"};
+ const p2={scope:"entry_candidates",status:"ok",...s,count:2,entries:["6","7"].map(row),nextAfterId:null};
+ const a={...s,entryIds:["1","7"]};
+ for(const action of [a,{...a,entryIds:["1","8"]},{...a,session:"EVENING"}]){
+  const c=client([requestAgent,requestCustomer({name:person.name}),agentCall("page1","read_entry_candidates",s),
+   agentCall("page2","read_entry_candidates",{...s,afterId:"5"}),agentCall("voucher","prepare_voucher",action),stop]);
+  let n=await last17(c,b);
+  for(const result of [recordedAgent,identityFixture,p1,p2])n=await last17(c,nextSegment(b,n,result));
+  if(action===a){
+   assert.equal(n.scope,"voucher_preview");
+   const r={scope:"voucher_preview",status:"ok",action,state:"ready",entryCount:2,stake:"2000"};
+   assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  }else assert.equal(n.type,"error");
+ }
+});
+
+test("v20 settlement preview is distinct for agent and customer, owner-only export and verified identity",async()=>{
+ const base={agentId:"7",start:"2024-02-01",end:"2024-02-29"};
+ for(const preference of ["gemma","groq"])for(const customer of [false,true]){
+  const a=customer?{...base,customerId:person.id,session:"MORNING"}:base;
+  const kind=customer?"customer":"agent",scope=kind+"_settlement_preview";
+  const b={...v16,version:20,readDays:[null],preference,messages:[{role:"user",content:"ငွေစာရင်းရှင်းတမ်း JPEG ပြင်ပေး"}]};
+  const prepare=agentCall("settlement","prepare_"+kind+"_settlement",a);
+  const c=client([requestAgent,...(customer?[requestCustomer({name:person.name})]:[]),prepare,stop]);
+  let n=await last17(c,b);
+  for(const proof of customer?[recordedAgent,identityFixture]:[recordedAgent])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.scope,scope);
+  const ready={scope,status:"ok",action:a,state:"ready"};
+  assert.equal((await c.request(nextSegment(b,n,{...ready,saved:true}))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...ready,action:{...a,end:"2024-02-28"}}))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:19},n,ready))).status,400);
+  const e=await events(await c.request(nextSegment(b,n,ready)));
+  assert.equal(e.at(-1).status,"complete");
+  assert.equal(e.find(x=>x.type==="native_result").draftState,"ready");
+  assert.equal((await last17(client([prepare]),b)).type,"error");
+  assert.equal((await last17(client([prepare]),{...b,version:19})).type,"error");
+ }
+});
+test("v20 rejects model supplied rebate rate, mixed/unverified customer or excessive period",async()=>{
+ const b={...v16,version:20,readDays:[null],messages:[{role:"user",content:"စာရင်းရှင်းတမ်း ပြင်ပေး"}]};
+ const base={agentId:"7",customerId:person.id,start:"2024-02-01",end:"2024-02-29"};
+ for(const a of [{...base,rateBasisPoints:500},{...base,end:"2024-03-03"},{...base,customerId:"999"}]){
+  const c=client([requestAgent,requestCustomer({name:person.name}),agentCall("settlement","prepare_customer_settlement",a)]);
+  let n=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.type,"error");
+ }
+});
+
+test("v21 Quick Review is reviewed native scenario evidence on both providers; old peers cannot call it",async()=>{
+ const action={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING",view:"QUICK_REVIEW",lossBudget:"1000"};
+ const baseline={stake:"1000",covered:1,profitCount:99,lossCount:1,equalCount:0,best:"1000",worst:"-79000",worstLoss:"79000",riskDigits:["42"]};
+ const plan={id:"budget",upstreamTotal:"1000",keptCash:"0",hedgeCount:1,best:"0",worst:"0",worstLoss:"0",profitCount:0,lossCount:0,equalCount:100};
+ const result={scope:"dashboard_detail",status:"ok",action,observedAt:123,baseline,currentRate:"80",savedRates:["80"],missingRate:false,alreadyGuaranteed:false,plans:[],guaranteed:null,budgetPlan:plan};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:21,readDays:[null],preference,messages:[{role:"user",content:"မနက်ပွဲ အမြန်သုံးသပ်ချက် အရှုံး ၁၀၀၀ ကန့်သတ်ပါ"}]};
+  const call=agentCall("quick","read_dashboard_detail",action);
+  const c=client([requestAgent,requestCustomer({name:person.name}),call,stop]);
+  let n=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.scope,"dashboard_detail");assert.equal(n.reviewScope,true);assert.deepEqual(n.action,action);
+  for(const bad of [{...result,action:{...action,lossBudget:"999"}},{...result,baseline:{...baseline,lossCount:2}},
+   {...result,budgetPlan:{...plan,upstreamTotal:"999"}},{...result,baseline:{...baseline,worstLoss:"0"}}]){
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  }
+  assert.equal((await c.request(nextSegment({...b,version:20},n,result))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,result))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/risk_scenarios/);
+  for(const old of [20,21]){
+   const cc=client([requestAgent,requestCustomer({name:person.name}),call]);
+   let m=await last17(cc,{...b,version:old});
+   for(const proof of [recordedAgent,identityFixture])m=await last17(cc,nextSegment({...b,version:old},m,proof));
+   assert.equal(m.type,old===20?"error":"native_read");
+  }
+ }
+});
+test("v21 Quick Review rejects guessed scope, invalid budgets and supports aggregate or unavailable",async()=>{
+ const b={...v16,version:21,readDays:[null],messages:[{role:"user",content:"ဒိုင်အလိုက် အမြန်သုံးသပ်ချက်"}]};
+ const a={agentId:"7",date:"2024-02-29",session:"EVENING",view:"QUICK_REVIEW"};
+ for(const action of [{...a,agentId:"999"},{...a,lossBudget:"-1"},{...a,lossBudget:"9223372036854775808"},{...a,view:"TOTALS",lossBudget:"5"},a]){
+  const c=client([requestAgent,agentCall("risk","read_dashboard_detail",action),stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+  if(action!==a){assert.equal(n.type,"error");continue;}
+  assert.equal(n.scope,"dashboard_detail");
+  assert.equal((await last17(c,nextSegment(b,n,{scope:"dashboard_detail",status:"unavailable"}))).status,"complete");
+ }
+});
+test("v21 status negotiation keeps v20 dashboard schema unchanged and adds no extra tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1";
+ const c=client([stop,stop]);
+ assert.equal((await(await c.status(secret,params)).json()).version,20);
+ assert.equal((await(await c.status(secret,params+"&quickReview=1")).json()).version,21);
+ const sizes=[];
+ for(const version of [20,21]){
+  const b={...v16,version,readDays:[null]};
+  assert.equal((await last17(c,b)).status,"complete");
+  const p=c.calls.at(-1).p;
+  const tool=p.tools.find(x=>x.function.name==="read_dashboard_detail");
+  assert.equal(tool.function.parameters.properties.view.enum.includes("QUICK_REVIEW"),version===21);
+  assert.equal(Object.hasOwn(tool.function.parameters.properties,"lossBudget"),version===21);
+  sizes.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p))});
+ }
+ assert.equal(sizes[0].tools,sizes[1].tools);
+ console.log("Quick Review help costs",JSON.stringify(sizes));
+});
+test("v21 Quick Review distinguishes zero entries and missing current rate",async()=>{
+ const a={agentId:"7",date:"2024-02-29",session:"MORNING",view:"QUICK_REVIEW"};
+ const b={...v16,version:21,readDays:[null],messages:[{role:"user",content:"ဒိုင်အလိုက် အမြန်သုံးသပ်ချက်"}]};
+ const base={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,currentRate:"0",savedRates:[],missingRate:true,alreadyGuaranteed:false,plans:[],guaranteed:null,budgetPlan:null};
+ for(const empty of [true,false]){
+  const baseline=empty?{stake:"0",covered:0,profitCount:0,lossCount:0,equalCount:100,best:"0",worst:"0",worstLoss:"0",riskDigits:[]}:
+   {stake:"1000",covered:1,profitCount:99,lossCount:1,equalCount:0,best:"1000",worst:"-79000",worstLoss:"79000",riskDigits:["42"]};
+  const r={...base,baseline,savedRates:empty?[]:["80"]};
+  const c=client([requestAgent,agentCall("quick","read_dashboard_detail",a),stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+  assert.equal((await c.request(nextSegment(b,n,{...r,missingRate:false}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,empty?/risk_no_entries/:/risk_missing_rate/);
+ }
+});
+
+test("v22 reviewed directory pages are bounded, no contact fields, and do not prove identity",async()=>{
+ const a={view:"AGENT_LIST"},page={view:"AGENT_LIST",afterId:"10"};
+ const items=Array.from({length:10},(_,i)=>({id:String(i+1),name:"Fixture "+(i+1),profileRate:"80",customerCount:0}));
+ const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,totalCount:11,items,nextAfterId:"10"};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:22,readDays:[null],preference,messages:[{role:"user",content:"ဒိုင်စာရင်း ပြပါ"}]};
+  const c=client([agentCall("list","read_dashboard_detail",a),agentCall("page2","read_dashboard_detail",page),stop]);
+  let n=await last17(c,b);
+  assert.equal(n.scope,"dashboard_detail");assert.equal(n.reviewScope,true);
+  for(const invalid of [{...r,nextAfterId:null},{...r,items:[{...items[0],phone:"123"},...items.slice(1)]},{...r,items:[...items].reverse()}]){
+   assert.equal((await c.request(nextSegment(b,n,invalid))).status,400);
+  }
+  assert.equal((await c.request(nextSegment({...b,version:21},n,r))).status,400);
+  n=await last17(c,nextSegment(b,n,r));
+  assert.deepEqual(n.action,page);
+  const second={...r,action:page,items:[{id:"11",name:"Fixture 11",profileRate:"80",customerCount:0}],nextAfterId:null};
+  assert.equal((await last17(c,nextSegment(b,n,second))).status,"complete");
+  const old=client([agentCall("list","read_dashboard_detail",a)]);
+  assert.equal((await last17(old,{...b,version:21})).type,"error");
+  const bad=client([agentCall("list","read_dashboard_detail",a),agentCall("customers","read_dashboard_detail",{view:"CUSTOMER_LIST",agentId:"7"})]);
+  let m=await last17(bad,b);m=await last17(bad,nextSegment(b,m,r));
+  assert.equal(m.type,"error"); // directory page is not exact identity evidence
+ }
+});
+test("v22 customer list and selected or all-agent digit ledger preserve exact scope and native sums",async()=>{
+ const a={view:"CUSTOMER_LIST",agentId:"7"};
+ const ledger={view:"AGENT_DIGIT_LEDGER",agentId:"7",date:"2024-02-29",session:"MORNING"};
+ const all={view:"AGENT_DIGIT_LEDGER",date:ledger.date,session:ledger.session};
+ const b={...v16,version:22,readDays:[null],messages:[{role:"user",content:"ဒိုင်အလိုက် အကွက်စုစုပေါင်းနှင့် ထိုးသားစာရင်း ပြပါ"}]};
+ const c=client([requestAgent,agentCall("customers","read_dashboard_detail",a),agentCall("ledger","read_dashboard_detail",ledger),agentCall("all","read_dashboard_detail",all),stop]);
+ let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+ assert.deepEqual(n.action,a);assert.equal(n.reviewScope,true);
+ const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,totalCount:1,items:[{id:person.id,name:person.name}],nextAfterId:null};
+ n=await last17(c,nextSegment(b,n,r));assert.deepEqual(n.action,ledger);
+ const result={scope:"dashboard_detail",status:"ok",action:ledger,observedAt:123,
+ agents:[{id:"7",name:"Fixture Agent",stake:"1000",allocatedCommission:"100"}],digits:[{digit:"42",amount:"1000",allocatedCommission:"100"}],stake:"1000",allocatedCommission:"100"};
+ for(const bad of [{...result,allocatedCommission:"101"},{...result,agents:[{...result.agents[0],id:"8"}]},{...result,action:{...ledger,session:"EVENING"}}]){
+  assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+ }
+ n=await last17(c,nextSegment(b,n,result));assert.deepEqual(n.action,all);
+ const combined={...result,action:all,agents:[...result.agents,{id:"8",name:"Second",stake:"1000",allocatedCommission:"90"}],
+ digits:[{digit:"42",amount:"2000",allocatedCommission:"190"}],stake:"2000",allocatedCommission:"190"};
+ assert.equal((await last17(c,nextSegment(b,n,combined))).status,"complete");
+ assert.match(c.calls.at(-1).p.messages[0].content,/allocated_digit_ledger/);
+ assert.equal((await last17(client([agentCall("bad","read_dashboard_detail",ledger)]),b)).type,"error");
+});
+test("v22 protocol capability extends existing dashboard schema only",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1";
+ const c=client([stop,stop]);
+ assert.equal((await(await c.status(secret,params)).json()).version,21);
+ assert.equal((await(await c.status(secret,params+"&dashboardInventory=1")).json()).version,22);
+ const costs=[];
+ for(const version of [21,22]){
+  assert.equal((await last17(c,{...v16,version,readDays:[null]})).status,"complete");
+  const p=c.calls.at(-1).p;
+  assert.equal(p.tools.find(x=>x.function.name==="read_dashboard_detail").function.parameters.properties.view.enum.includes("AGENT_LIST"),version===22);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("dashboard inventory help costs",JSON.stringify(costs));
+});
+
+test("v23 native period account report preserves separate dues and pending draws on both adapters",async()=>{
+ const a={view:"AGENT_PERIOD",start:"2024-02-28",end:"2024-02-29",breakdown:"ACCOUNT"};
+ const totals=(drawRows,completed,pending,stake,completedStake,commission,completedCommission,winningStake,payout,userPays,userReceives)=>({
+  drawRows,completed,pending,slots:String(drawRows),stake,completedStake,commission,completedCommission,winningStake,payout,userPays,userReceives
+ });
+ const rows=[{id:"7",name:"Fixture A",totals:totals(2,1,1,"1500","1000","150","100","0","0","900","0")},
+  {id:"8",name:"Fixture B",totals:totals(1,1,0,"1000","1000","100","100","1000","80000","0","79100")}];
+ const result={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,summary:totals(3,2,1,"2500","2000","250","200","1000","80000","900","79100"),
+  jobs:2,completedJobs:1,accountCount:2,rowCount:2,rows,snapshot:"a".repeat(64),nextOffset:null};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:23,readDays:[null],preference,messages:[{role:"user",content:"ဒိုင်အားလုံး စာရင်းချုပ်ပြပါ"}]};
+  const call=agentCall("period","read_dashboard_detail",a);
+  const c=client([call,stop]);const n=await last17(c,b);
+  assert.equal(n.reviewScope,true);assert.deepEqual(n.action,a);
+  for(const bad of [{...result,summary:{...result.summary,userPays:"0",userReceives:"78200"}},
+   {...result,summary:{...result.summary,pending:0}},{...result,action:{...a,end:"2024-02-28"}}]){
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  }
+  assert.equal((await c.request(nextSegment({...b,version:22},n,result))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,result))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/period_pending/);
+  assert.equal((await last17(client([call]),{...b,version:22})).type,"error");
+ }
+});
+test("v23 customer period pagination requires verified agent, previous cursor and identical native snapshot",async()=>{
+ const a={view:"CUSTOMER_PERIOD",agentId:"7",start:"2024-02-29",end:"2024-02-29",session:"MORNING",breakdown:"DRAW"};
+ const snap="b".repeat(64),page={...a,offset:10,snapshot:snap};
+ const t=n=>({drawRows:n,completed:0,pending:n,slots:String(n),stake:String(n*100),completedStake:"0",winningStake:null,payout:null,customerWinLoss:null,userPays:null,userReceives:null});
+ const row=i=>({id:String(i),name:"Fixture "+i,date:a.start,session:a.session,winner:null,totals:t(1)});
+ const result={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,summary:t(11),jobs:1,completedJobs:0,accountCount:11,rowCount:11,rows:Array.from({length:10},(_,i)=>row(i+1)),snapshot:snap,nextOffset:10};
+ const b={...v16,version:23,readDays:[null],messages:[{role:"user",content:"ဒိုင်ရဲ့ ထိုးသားအားလုံး ပွဲအလိုက်ပြပါ"}]};
+ const c=client([requestAgent,agentCall("period","read_dashboard_detail",a),agentCall("page","read_dashboard_detail",page),stop]);
+ let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+ assert.deepEqual(n.action,a);
+ assert.equal((await c.request(nextSegment(b,n,{...result,summary:{...result.summary,commission:"0"}}))).status,400);
+ assert.equal((await c.request(nextSegment(b,n,{...result,rows:[{...result.rows[0],winner:"00"},...result.rows.slice(1)]}))).status,400);
+ n=await last17(c,nextSegment(b,n,result));assert.deepEqual(n.action,page);
+ const second={...result,action:page,rows:[row(11)],nextOffset:null};
+ assert.equal((await c.request(nextSegment(b,n,{...second,snapshot:"c".repeat(64)}))).status,400);
+ assert.equal((await c.request(nextSegment(b,n,{...second,rows:[row(10)]}))).status,400);
+ assert.equal((await c.request(nextSegment(b,n,{...second,summary:{...second.summary,stake:"1200"}}))).status,400);
+ assert.equal((await last17(c,nextSegment(b,n,second))).status,"complete");
+ const noPrior=client([requestAgent,agentCall("page","read_dashboard_detail",page)]);
+ let m=await last17(noPrior,b);m=await last17(noPrior,nextSegment(b,m,recordedAgent));assert.equal(m.type,"error");
+ const noProof=client([agentCall("period","read_dashboard_detail",a)]);assert.equal((await last17(noProof,b)).type,"error");
+});
+test("v23 negotiation adds period views without changing tool count",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1";
+ const c=client([stop,stop]);assert.equal((await(await c.status(secret,params)).json()).version,22);
+ assert.equal((await(await c.status(secret,params+"&periodBreakdown=1")).json()).version,23);
+ const costs=[];for(const version of [22,23]){
+  assert.equal((await last17(c,{...v16,version,readDays:[null]})).status,"complete");
+  const p=c.calls.at(-1).p;
+  assert.equal(p.tools.find(x=>x.function.name==="read_dashboard_detail").function.parameters.properties.view.enum.includes("AGENT_PERIOD"),version===23);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("period review help costs",JSON.stringify(costs));
+});
+
+test("v24 sends original Burmese corrections to both adapters without a phrase gate; scoped report still reviewed",async()=>{
+ const turns=[chain17[0],"အသားတင်ကော်မရှင်ကော။","ညနေပွဲချည်းဆိုရင်ကော။","ကိုအောင်မဟုတ်ဘူး၊ ကိုမောင်ရဲ့ မနက်ပွဲကို ပြောတာ၊ ရက်တော့ အရင်အတိုင်းပဲ"];
+ const a={...net17,agentId:"8"};
+ for(const preference of ["gemma","groq"]){
+  const b={...conversation17(preference,turns),version:24,readDays:["2024-03-01","2024-03-02","2024-03-02","2024-03-03"]};
+  const c=client([find17(right17),reportCall(a),stop]);
+  const first=await last17(c,b);
+  assert.equal(first.scope,"directory_identity");
+  const handoff=await last17(c,nextSegment(b,first,right17));
+  assert.equal(handoff.scope,"agent_report");assert.deepEqual(handoff.action,a);assert.equal(handoff.reviewScope,true);
+  const result={...price17("8","10000"),action:a};
+  assert.equal((await c.request(nextSegment({...b,readDays:["2024-03-02",...b.readDays.slice(1)]},handoff,result))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:23,readDays:["2024-03-01",null,null,null]},handoff,result))).status,400);
+  assert.equal((await last17(c,nextSegment(b,handoff,result))).status,"complete");
+  for(const {p} of c.calls){
+   assert.match(p.messages[0].content,/Calendar dates captured on the phone/);
+   assert.match(p.messages[0].content,/2024-03-01.*2024-03-03/);
+   assert.deepEqual(p.messages.filter(m=>m.role==="user").map(m=>m.content),turns);
+  }
+  const unknown=client([reportCall(a)]);
+  assert.equal((await last17(unknown,b)).code,"agent_report_unclear");
+ }
+});
+test("v24 permits normal entry candidate paging only with two verified identities and review",async()=>{
+ const b={...v16,version:24,readDays:["2024-03-01"],messages:[{role:"user",content:"သွင်းထားတာတွေ ပြပေးဦး"}]};
+ const a={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING"};
+ const call=agentCall("page","read_entry_candidates",a);
+ const c=client([requestAgent,requestCustomer({name:person.name}),call,stop]);
+ let n=await last17(c,b);
+ for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+ assert.equal(n.scope,"entry_candidates");assert.equal(n.reviewScope,true);
+ assert.deepEqual(n.action,a);
+ const result={scope:"entry_candidates",status:"ok",...a,count:0,entries:[],nextAfterId:null};
+ assert.equal((await last17(c,nextSegment(b,n,result))).status,"complete");
+ assert.equal((await last17(client([call]),b)).code,"statement_identity_required");
+ const legacy={...b,version:23,readDays:[null]};
+ const old=await last17(client([call]),legacy);
+ assert.equal(old.scope,"entry_candidates");assert.equal(old.reviewScope,undefined);
+});
+test("v24 customer statement and session summary always ask native review; date anchors validate without wording",async()=>{
+ const b={...v16,version:24,readDays:["2024-03-01"],messages:[{role:"user",content:"အဲဒီဟာ ပြန်ကြည့်ပါ"}]};
+ const c=client([requestAgent,requestCustomer({name:person.name}),agentCall("statement","read_customer_statement",selected)]);
+ let n=await last17(c,b);
+ for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+ assert.equal(n.scope,"customer_statement");assert.equal(n.reviewScope,true);
+ const a={kind:"customer",id:person.id,date:"2024-02-29",session:"MORNING"};
+ const read=agentCall("session","read_session_summary",a);
+ const s=client([read,stop]);n=await last17(s,b);
+ assert.equal(n.scope,"session_summary");assert.equal(n.reviewScope,true);assert.deepEqual(n.action,a);
+ for(const readDays of [["2024-02-30"],["0000-01-01"],[],[null,null]])assert.equal((await s.request({...b,readDays})).status,400);
+ assert.equal((await s.request({...b,version:23})).status,400);
+ const cancel={...b,messages:[{role:"user",content:"ထားလိုက်တော့ မလုပ်နဲ့"}]};
+ assert.equal((await last17(client([stop]),cancel)).status,"complete");
+});
+test("v24 negotiates only with all preceding capabilities and adds no tools",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1";
+ const c=client([stop,stop]);
+ assert.equal((await(await c.status(secret,params)).json()).version,23);
+ assert.equal((await(await c.status(secret,params+"&modelIntent=1")).json()).version,24);
+ for(const version of [23,24])assert.equal((await last17(c,{...v16,version,readDays:[null]})).status,"complete");
+ assert.deepEqual(c.calls[0].p.tools,c.calls[1].p.tools);
+});
+
+test("v25 calendar reads a complete ordered local snapshot on both providers, preserving 00 and OFF markers",async()=>{
+ const a={start:"2024-02-29",end:"2024-03-01"};
+ const none={...drawFixture,savedDigit:null,savedUpdatedAt:null,archiveRowPresent:false,archiveDigit:null,
+  liveRowPresent:false,liveDigit:null,liveSourceAt:null,manualLock:false,closedDay:false,conflict:false,
+  archiveOffMarker:false,liveOffMarker:false};
+ const rows=[
+  {...drawFixture,date:a.start,session:"MORNING",archiveOffMarker:false,liveOffMarker:false},
+  {...none,date:a.start,session:"EVENING",archiveRowPresent:true,liveRowPresent:true,archiveOffMarker:true},
+  {...none,date:a.end,session:"MORNING"},
+  {...none,date:a.end,session:"EVENING"}
+ ];
+ const result={scope:"draw_calendar",status:"ok",action:a,observedAt:123,rows};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:25,preference,readDays:["2024-03-02"],messages:[{role:"user",content:"အရင်နှစ်ရက်ရဲ့ ရလဒ်မှတ်တမ်းပြပါ"}]};
+  const call=agentCall("calendar","read_draw_calendar",a);
+  const c=client([call,stop]),n=await last17(c,b);
+  assert.equal(n.scope,"draw_calendar");assert.deepEqual(n.action,a);assert.equal(n.reviewScope,undefined);
+  for(const bad of [
+   {...result,rows:rows.slice(0,3)},
+   {...result,rows:[rows[1],rows[0],...rows.slice(2)]},
+   {...result,rows:[{...rows[0],archiveOffMarker:true},...rows.slice(1)]},
+   {...result,rows:[{...rows[0],savedDigit:"0"},...rows.slice(1)]},
+   {...result,rows:[rows[0],{...rows[1],closedDay:true},...rows.slice(2)]},
+   {...result,rows:[rows[0],{...rows[1],observedAt:124},...rows.slice(2)]},
+   {...result,action:{...a,session:"MORNING"}},
+   {...result,rows:[{...rows[0],privateText:"secret"},...rows.slice(1)]}
+  ])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:24},n,result))).status,400);
+  const done=await events(await c.request(nextSegment(b,n,result)));
+  assert.equal(done.at(-1).status,"complete");
+  assert.equal(done.find(x=>x.type==="native_result").readEmpty,false);
+  assert.match(c.calls.at(-1).p.messages[0].content,/Raw OFF marker is not a verified whole-day market closure/);
+  assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.at(-1).content),result);
+  assert.equal((await last17(client([call]),{...b,version:24})).type,"error");
+ }
+});
+test("v25 calendar bounds, unavailable, empty, explicit session and capability negotiation",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1";
+ const c=client([stop,stop]);
+ assert.equal((await(await c.status(secret,params)).json()).version,24);
+ assert.equal((await(await c.status(secret,params+"&operationsRead=1")).json()).version,25);
+ const costs=[];
+ for(const version of [24,25]){
+  const b={...v16,version,readDays:[null]};
+  assert.equal((await last17(c,b)).status,"complete");
+  const p=c.calls.at(-1).p;
+  assert.equal(p.tools.some(t=>t.function.name==="read_draw_calendar"),version===25);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[1].tools,costs[0].tools+1);console.log("calendar help costs",JSON.stringify(costs));
+ const a={start:"2024-02-29",end:"2024-02-29",session:"EVENING"};
+ const b={...v16,version:25,readDays:[null]};
+ for(const bad of [{...a,end:"2024-03-07"},{...a,start:"2024-03-01"},{...a,start:"2024-02-30"},{...a,session:"ALL"},{...a,refresh:true}]){
+  assert.equal((await last17(client([agentCall("bad","read_draw_calendar",bad)]),b)).type,"error");
+ }
+ const row={...drawFixture,date:a.start,session:a.session,savedDigit:null,savedUpdatedAt:null,archiveRowPresent:false,archiveDigit:null,
+  liveRowPresent:false,liveDigit:null,liveSourceAt:null,manualLock:false,closedDay:false,conflict:false,archiveOffMarker:false,liveOffMarker:false};
+ for(const [r,empty] of [[{scope:"draw_calendar",status:"ok",action:a,observedAt:123,rows:[row]},true],[{scope:"draw_calendar",status:"unavailable"},null]]){
+  const mock=client([agentCall("range","read_draw_calendar",a),stop]),n=await last17(mock,b);
+  const done=await events(await mock.request(nextSegment(b,n,r)));
+  assert.equal(done.at(-1).status,"complete");assert.equal(done.find(x=>x.type==="native_result").readEmpty,empty);
+ }
+});
+
+test("v25 reviewed Home commission uses native gross/net and leaves a conflict unknown, not a paid amount",async()=>{
+ const a={view:"HOME_COMMISSION",date:"2024-02-29"};
+ const base={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,
+  gross:{morning:"100",evening:"80",dayTotal:"180",throughTotal:"210"},
+  net:{morning:"80",evening:"80",dayTotal:"160",throughTotal:"190"},
+  rows:3,unconfirmed:2,conflicts:0,orphans:0,closedDate:false};
+ for(const preference of ["gemma","groq"])for(const conflict of [false,true]){
+  const b={...v16,version:25,preference,readDays:[null],messages:[{role:"user",content:"Home မှာ ဒိုင်အားလုံးရဲ့ ကော်မရှင် စုစုပေါင်း ကြည့်ပေးပါ"}]};
+  const call=agentCall("home","read_dashboard_detail",a),c=client([call,stop]);
+  const n=await last17(c,b);
+  assert.equal(n.scope,"dashboard_detail");assert.equal(n.reviewScope,true);assert.deepEqual(n.action,a);
+  const r=conflict?{...base,conflicts:1,net:{...base.net,morning:null,dayTotal:null,throughTotal:null}}:base;
+  for(const bad of [{...r,action:{...a,date:"2024-03-01"}},{...r,gross:{...r.gross,dayTotal:"181"}},
+   {...r,unconfirmed:4},{...r,net:{...r.net,throughTotal:"999"}},
+   {...r,net:{...r.net,morning:null,dayTotal:"160"}},{...r,privateRows:[]}]){
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  }
+  assert.equal((await c.request(nextSegment({...b,version:24},n,r))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/HOME_COMMISSION is the existing Home card/);
+  assert.equal((await last17(client([call]),{...b,version:24})).type,"error");
+  assert.equal((await last17(client([agentCall("bad","read_dashboard_detail",{...a,agentId:"7"})]),b)).type,"error");
+ }
+});
+
+test("v26 weekly Home reviewed native summary distinguishes saved and visible winner",async()=>{
+ const a={view:"HOME_WEEKLY_SUMMARY",date:"2024-02-29",session:"MORNING"};
+ const row={agentId:"7",agentName:"Fixture A",customerId:"2",customerName:"Fixture C",stake:"1000",grossCommission:"100",winningStake:"500",payout:"40000"};
+ const good={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,summary:{totalStake:"1000",resultKnown:true,visibleWinner:"00",savedWinner:"00",closed:false,agentCount:1,customerRows:1},rows:[row],rowCount:1,snapshot:"a".repeat(64),nextOffset:null};
+ for(const preference of ["gemma","groq"])for(const closed of [false,true]){
+  const b={...v16,version:26,preference,readDays:[null]};
+  const call=agentCall("weekly","read_dashboard_detail",a),c=client([call,stop]);
+  const n=await last17(c,b);assert.equal(n.reviewScope,true);assert.deepEqual(n.action,a);
+  const r=closed?{...good,summary:{...good.summary,closed:true,visibleWinner:null,resultKnown:false},rows:[{...row,winningStake:null,payout:null}]}:good;
+  for(const bad of [
+   {...r,summary:{...r.summary,visibleWinner:"01"}},
+   {...r,summary:{...r.summary,totalStake:"999"}},
+   {...r,rows:[{...r.rows[0],payout:closed?"0":null}]},
+   {...r,rows:[{...r.rows[0],privateText:"secret"}]},
+   {...r,summary:{...r.summary,agentCount:0}}
+  ])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:25},n,r))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/HOME_WEEKLY_SUMMARY is the Home cell/);
+  assert.equal((await last17(client([call]),{...b,version:25})).type,"error");
+ }
+ for(const bad of [{...a,date:"2024-03-02"},{...a,agentId:"7"},{...a,session:null}]){
+  assert.equal((await last17(client([agentCall("bad","read_dashboard_detail",bad)]),{...v16,version:26,readDays:[null]})).type,"error");
+ }
+});
+
+test("v26 Today Ledger paginates current customer rows and recorded agent headings without equating totals",async()=>{
+ const a={view:"TODAY_LEDGER",date:"2024-02-29",session:"EVENING"},snapshot="b".repeat(64),page={...a,offset:10,snapshot};
+ const h=(agentId,stake)=>({agentId,agentName:"Agent "+agentId,customerId:null,customerName:null,stake,entryCount:null,recordedHereStake:null});
+ const row=(agentId,i,here="50")=>({...h(agentId,"100"),customerId:String(i),customerName:"Customer "+i,entryCount:1,recordedHereStake:here});
+ const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:1,summary:{recordedAgentStake:"900",displayedCustomerStake:"1000",agentCount:2,customerRows:10},
+  rows:[h("7","500"),...Array.from({length:9},(_,i)=>row("7",i+1))],rowCount:12,snapshot,nextOffset:10};
+ const second={...r,action:page,rows:[h("8","400"),row("8",10,"100")],nextOffset:null};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:26,preference,readDays:[null]};
+  const c=client([agentCall("first","read_dashboard_detail",a),agentCall("next","read_dashboard_detail",page),stop]);
+  let n=await last17(c,b);assert.equal(n.reviewScope,true);
+  for(const bad of [
+   {...r,rows:[row("7",10),...r.rows.slice(1)]},
+   {...r,rows:[r.rows[0],{...r.rows[1],recordedHereStake:"101"},...r.rows.slice(2)]}
+  ])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  n=await last17(c,nextSegment(b,n,r));assert.deepEqual(n.action,page);assert.equal(n.reviewScope,true);
+  for(const bad of [
+   {...second,snapshot:"c".repeat(64)},
+   {...second,summary:{...second.summary,displayedCustomerStake:"1100"}},
+   {...second,rows:[h("7","400"),row("7",10)]},
+   {...second,rows:[h("8","400"),row("8",1)]},
+   {...second,rows:[h("8","300"),row("8",10)]}
+  ])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,second))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/Headings and rows are separate totals/);
+  assert.equal((await last17(client([agentCall("skip","read_dashboard_detail",page)]),b)).type,"error");
+ }
+});
+
+test("v26 draw overview requires all prior capabilities and does not increase tool count",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1";
+ const c=client([stop,stop]);
+ assert.equal((await(await c.status(secret,params)).json()).version,25);
+ assert.equal((await(await c.status(secret,params+"&drawOverview=1")).json()).version,26);
+ const costs=[];
+ for(const version of [25,26]){
+  assert.equal((await last17(c,{...v16,version,readDays:[null]})).status,"complete");
+  const p=c.calls.at(-1).p;
+  for(const view of ["HOME_WEEKLY_SUMMARY","TODAY_LEDGER"])assert.equal(p.tools.find(t=>t.function.name==="read_dashboard_detail").function.parameters.properties.view.enum.includes(view),version===26);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("draw overview help costs",JSON.stringify(costs));
+});
+
+test("v27 reviewed app settings distinguishes unset and stale and does not provide identity evidence",async()=>{
+ const a={view:"APP_SETTINGS"};
+ const selected={language:"my",agent:{id:"7",name:"Fixture A"},customer:{id:"2",name:"Fixture C"},agentSelection:"SELECTED",customerSelection:"SELECTED"};
+ const base={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,settings:selected};
+ for(const preference of ["gemma","groq"])for(const settings of [selected,{...selected,customer:null,customerSelection:"STALE"},{language:"en",agent:null,customer:null,agentSelection:"UNSET",customerSelection:"UNSET"}]){
+  const b={...v16,version:27,preference,readDays:[null]};
+  const call=agentCall("settings","read_dashboard_detail",a),c=client([call,stop]);
+  const n=await last17(c,b);assert.deepEqual(n.action,a);assert.equal(n.reviewScope,true);
+  const r={...base,settings};
+  for(const bad of [
+   {...r,settings:{...selected,language:"zh"}},
+   {...r,settings:{...selected,agent:null,agentSelection:"STALE"}},
+   {...r,settings:{...selected,customerSelection:"UNSET"}},
+   {...r,settings:{...selected,customer:{...selected.customer,phone:"secret"}}},
+   {...r,settings:{...selected,backupPath:"secret"}},
+   {...r,action:{view:"HISTORY_RECOVERY"}}
+  ])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:26},n,r))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/APP_SETTINGS describes the configured default selections/);
+  assert.equal((await last17(client([call]),{...b,version:26})).type,"error");
+ }
+ const b={...v16,version:27,readDays:[null]};
+ for(const bad of [{...a,agentId:"7"},{...a,language:"en"},{view:"RESTORE"}])assert.equal((await last17(client([agentCall("bad","read_dashboard_detail",bad)]),b)).type,"error");
+ const c=client([agentCall("settings","read_dashboard_detail",a),agentCall("report","read_dashboard_detail",{view:"TOTALS",agentId:"7",customerId:"2",date:"2024-02-29",session:"MORNING"})]);
+ const n=await last17(c,b);assert.equal((await last17(c,nextSegment(b,n,base))).type,"error");
+});
+
+test("v27 recovery reports current attempt only, including partial and failed status without raw errors",async()=>{
+ const a={view:"HISTORY_RECOVERY"};
+ const details={initial:false,from:"2024-02-29",through:"2024-03-01",history:2,daily:1,winners:1,pending:2,conflicts:1,sourceUnavailable:true};
+ const b={...v16,version:27,readDays:[null]};
+ for(const settings of [{state:"IDLE",result:null},{state:"WORKING",result:null},{state:"ERROR",result:null},{state:"FINISHED",result:details}]){
+  const c=client([agentCall("history","read_dashboard_detail",a),stop]),n=await last17(c,b);
+  assert.equal(n.reviewScope,true);
+  const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,settings};
+  for(const bad of [
+   {...r,settings:{state:"IDLE",result:details}},
+   {...r,settings:{state:"FINISHED",result:null}},
+   {...r,settings:{state:"ERROR",result:null,message:"private"}},
+   {...r,settings:{state:"FINISHED",result:{...details,conflicts:-1}}},
+   {...r,settings:{state:"FINISHED",result:{...details,from:"2024-02-30"}}},
+   {...r,settings:{state:"FINISHED",result:{...details,initial:true}}}
+  ])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/FINISHED means the attempt returned/);
+ }
+});
+
+test("v27 settings capability negotiated separately with no new tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1";
+ const c=client([stop,stop]);
+ assert.equal((await(await c.status(secret,params)).json()).version,26);
+ assert.equal((await(await c.status(secret,params+"&settingsRead=1")).json()).version,27);
+ const costs=[];
+ for(const version of [26,27]){
+  assert.equal((await last17(c,{...v16,version,readDays:[null]})).status,"complete");
+  const p=c.calls.at(-1).p;
+  for(const view of ["APP_SETTINGS","HISTORY_RECOVERY"])assert.equal(p.tools.find(t=>t.function.name==="read_dashboard_detail").function.parameters.properties.view.enum.includes(view),version===27);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("settings help costs",JSON.stringify(costs));
+});
+
+test("v28 historical analysis checks original native count consistency and selected target",async()=>{
+ const a={view:"HISTORY_ANALYSIS",date:"2024-03-07",session:"MORNING",start:"2024-02-01",end:"2024-03-07"};
+ const freq=(...pairs)=>pairs.map(([digit,count])=>({digit,count}));
+ const x={cutoff:{date:a.date,session:a.session},sameSlot:{samples:2,pairs:freq(["00",1],["05",1]),singles:freq(["0",3],["5",1]),tens:freq(["0",2]),ones:freq(["0",1],["5",1])},currentWeek:{observed:3,completeThroughTarget:false},previousWeek:{start:"2024-02-26",observed:9,expected:10,complete:false},pattern:{eligible:false,matched:0,missingFollowing:0}};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:28,preference,readDays:[null]},call=agentCall("analysis","read_dashboard_detail",a),c=client([call,stop]);
+  const n=await last17(c,b);assert.deepEqual(n.action,a);assert.equal(n.reviewScope,true);
+  const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,analytics:x};
+  for(const bad of [{...x,cutoff:{...x.cutoff,session:"EVENING"}},{...x,sameSlot:{...x.sameSlot,singles:freq(["0",2],["5",2])}},{...x,previousWeek:{...x.previousWeek,complete:true}},{...x,pattern:{...x.pattern,matched:1}},{...x,guess:"00"}])assert.equal((await c.request(nextSegment(b,n,{...r,analytics:bad}))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:27},n,r))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/counts are observations, not odds/);
+  assert.equal((await last17(client([call]),{...b,version:27})).type,"error");
+ }
+ const b={...v16,version:28,readDays:[null]};
+ for(const bad of [{...a,date:"2024-03-09"},{...a,end:"2024-03-08"},{...a,start:"2023-01-01"},{...a,customerId:"2"}])assert.equal((await last17(client([agentCall("bad","read_dashboard_detail",bad)]),b)).type,"error");
+});
+test("v28 research counts missing, pending and outside separately and validates target subset",async()=>{
+ const a={view:"HISTORY_RESEARCH",start:"2024-02-01",end:"2024-03-07",sourceKind:"DIGIT",sourceValue:"0",sourceScope:"AM",relation:"SAME_DAY_PM",targetKind:"DOUBLE",targetValue:""};
+ const x={cutoff:{date:"2024-03-07",session:"EVENING"},sources:5,observed:2,matches:1,other:1,missing:1,pending:1,outside:1,frequency:[{digit:"00",count:1},{digit:"05",count:1}],matchedFrequency:[{digit:"00",count:1}]};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:28,preference,readDays:[null]},c=client([agentCall("research","read_dashboard_detail",a),stop]),n=await last17(c,b);
+  assert.equal(n.reviewScope,true);
+  const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,analytics:x};
+  for(const bad of [{...x,sources:4},{...x,observed:3},{...x,matchedFrequency:[{digit:"05",count:1}]},{...x,cutoff:{date:"2024-03-09",session:"MORNING"}},{...x,probability:50}])assert.equal((await c.request(nextSegment(b,n,{...r,analytics:bad}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/Missing, pending and outside are separate/);
+ }
+ const b={...v16,version:28,readDays:[null]};
+ for(const bad of [{...a,sourceScope:"PM"},{...a,sourceValue:"00"},{...a,targetValue:"1"},{...a,targetKind:undefined},{...a,expression:"anything"}])assert.equal((await last17(client([agentCall("bad","read_dashboard_detail",bad)]),b)).type,"error");
+ const noTarget={...a};delete noTarget.targetKind;delete noTarget.targetValue;
+ const c=client([agentCall("observed","read_dashboard_detail",noTarget),stop]),n=await last17(c,b);
+ assert.equal((await last17(c,nextSegment(b,n,{scope:"dashboard_detail",status:"ok",action:noTarget,observedAt:123,analytics:{...x,matches:0,other:0,matchedFrequency:[]}}))).status,"complete");
+});
+test("v28 success archive keeps missing evidence distinct from zero rate and negotiates capability",async()=>{
+ const a={view:"SUCCESS_ARCHIVE",period:10};
+ const x={confirmedInWindow:3,scoredDraws:2,newest:{date:"2024-03-07",session:"EVENING"},oldest:{date:"2024-03-06",session:"EVENING"},tabs:{CURRENT:{eligible:2,correct:1,percent:50},BORN:{eligible:1,correct:0,percent:0},MATH:{eligible:0,correct:0,percent:null}}};
+ const b={...v16,version:28,readDays:[null]},c=client([agentCall("archive","read_dashboard_detail",a),stop]),n=await last17(c,b);
+ assert.equal(n.reviewScope,true);
+ const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,analytics:x};
+ for(const bad of [{...x,scoredDraws:4},{...x,tabs:{...x.tabs,MATH:{eligible:0,correct:0,percent:0}}},{...x,tabs:{...x.tabs,CURRENT:{eligible:2,correct:1,percent:75}}},{...x,oldest:x.newest},{...x,rawPredictions:["00"]}])assert.equal((await c.request(nextSegment(b,n,{...r,analytics:bad}))).status,400);
+ assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+ assert.match(c.calls.at(-1).p.messages[0].content,/Null percent means no eligible evidence/);
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1";
+ const h=client([stop,stop]);assert.equal((await(await h.status(secret,params)).json()).version,27);assert.equal((await(await h.status(secret,params+"&historyAnalytics=1")).json()).version,28);
+ const costs=[];
+ for(const version of [27,28]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");const p=h.calls.at(-1).p;
+  assert.equal(p.tools.find(t=>t.function.name==="read_dashboard_detail").function.parameters.properties.view.enum.includes("SUCCESS_ARCHIVE"),version===28);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }assert.equal(costs[0].tools,costs[1].tools);console.log("analytics help costs",JSON.stringify(costs));
+});
+test("v29 historical detail passes each bounded native check through the reviewed adapter",async()=>{
+ const base={view:"HISTORY_DETAIL",date:"2024-03-07",session:"MORNING",start:"2024-02-01",end:"2024-03-07"};
+ const m={date:"2024-03-06",session:"EVENING",digit:"05"};
+ const cond={source:null,matched:0,missing:0,frequency:[]};
+ const variants=[
+ ["A01",{previousWeekComplete:false,missingDigits:["0"],returns:[{digit:"0",firstSeen:m,firstSeenVerified:false,missingWeeks:2,noReturnWeeks:0,unknownNextWeeks:1,firstReturnEpisodes:1}]}],
+ ["A02",{rows:[{date:"2024-02-29",session:"MORNING",digit:"00"}]}],
+ ["A03",{eligible:false,preceding:[m],matched:0,missing:0}],
+ ["A04",{observed:0,expected:10,complete:false,rows:[],remainingDigits:["0"],repeated:[]}],
+ ["A05",{complete:false,remainingDigits:["1"],transitions:[{result:m,newTens:true,newOnes:true,newlySeenDigits:["0","5"],verified:false}]}],
+ ["A06",{observed:3,unknownSlots:true,since:0,lastSeen:m,truncated:false}],
+ ["A07",{observed:2,complete:false,repeated:[{digit:"05",count:1}]}],
+ ["A08",{first:null,second:m,both:cond,firstOnly:cond,secondOnly:{...cond,source:"05"}}]];
+ for(const [check,detail] of variants){
+  const a={...base,check,...(check==="A06"?{stream:"evening",value:"05"}:{})};
+  const b={...v16,version:29,preference:check==="A06"?"groq":"gemma",readDays:[null]},call=agentCall("detail","read_dashboard_detail",a),c=client([call,stop]),n=await last17(c,b);
+  assert.deepEqual(n.action,a);assert.equal(n.reviewScope,true);
+  const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,analytics:{cutoff:{date:a.date,session:a.session},detail}};
+  assert.equal((await c.request(nextSegment(b,n,{...r,analytics:{...r.analytics,detail:{...detail,prediction:"00"}}}))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:28},n,r))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+ }
+ for(const bad of [{...base,check:"A09"},{...base,check:"A06"},{...base,check:"A02",value:"00"}])assert.equal((await last17(client([agentCall("bad","read_dashboard_detail",bad)]),{...v16,version:29,readDays:[null]})).type,"error");
+});
+test("v29 Rules index and native display marks keep distinct denominators; null is not zero",async()=>{
+ const b={...v16,version:29,readDays:[null]};
+ const index={view:"RULE_INDEX",bookId:"category-double",offset:0},a={view:"RULE_EVIDENCE",bookId:"category-double",ruleKey:"cherry-021#wheel",period:10};
+ const rule={id:a.ruleKey,title:"နမူနာ"};
+ for(const [action,analytics] of [[index,{total:1,rows:[rule],nextOffset:null}],[a,{rule,confirmedInWindow:5,scoredInWindow:3,mark:{kind:"BIRTH",group:"RAW_LIFETIME",evaluated:8,correct:1}}],[a,{rule,confirmedInWindow:0,scoredInWindow:0,mark:null}]]){
+  const c=client([agentCall("rule","read_dashboard_detail",action),stop]),n=await last17(c,b);
+  assert.equal(n.reviewScope,true);
+  const r={scope:"dashboard_detail",status:"ok",action,observedAt:123,analytics};
+  assert.equal((await c.request(nextSegment(b,n,{...r,analytics:{...analytics,rawPredictions:["05"]}}))).status,400);
+  if(action===a)assert.equal((await c.request(nextSegment(b,n,{...r,analytics:{...analytics,mark:{kind:"WEEK",group:"RAW_LIFETIME",evaluated:1,correct:1}}}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/weekly coverage is not a binary score/);
+ }
+ assert.equal((await last17(client([agentCall("rule","read_dashboard_detail",a)]),{...b,version:28})).type,"error");
+});
+test("v29 detail capability negotiation preserves old registry",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1";
+ const h=client([stop,stop]);assert.equal((await(await h.status(secret,params)).json()).version,28);assert.equal((await(await h.status(secret,params+"&detailAnalytics=1")).json()).version,29);
+ const costs=[];
+ for(const version of [28,29]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");const p=h.calls.at(-1).p;
+  assert.equal(p.tools.find(t=>t.function.name==="read_dashboard_detail").function.parameters.properties.view.enum.includes("RULE_EVIDENCE"),version===29);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }assert.equal(costs[0].tools,costs[1].tools);console.log("detail help costs",JSON.stringify(costs));
+});
+test("v30 screen handoff is reviewed, exact, and only prepared for owner tap",async()=>{
+ const a={view:"SCREEN_HANDOFF",destination:"CUSTOMER_COMMISSION"};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:30,preference,readDays:[null]},call=agentCall("open","read_dashboard_detail",a),c=client([call,stop]),n=await last17(c,b);
+  assert.deepEqual(n.action,a);assert.equal(n.reviewScope,true);
+  const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,handoff:a.destination};
+  for(const bad of [{...r,handoff:"SETTINGS"},{...r,opened:true},{...r,action:{...a,agentId:"1"}},{...r,route:"customerWorkspace/commission"}])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:29},n,r))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/only a prepared navigation button/);
+  assert.equal((await last17(client([call]),{...b,version:29})).type,"error");
+ }
+ const b={...v16,version:30,readDays:[null]};
+ for(const bad of [{...a,destination:"customerWorkspace/commission"},{...a,destination:"RESTORE"},{...a,customerId:"2"},{...a,amount:"100"},{...a,uri:"file:///"}])assert.equal((await last17(client([agentCall("bad","read_dashboard_detail",bad)]),b)).type,"error");
+ const c=client([agentCall("first","read_dashboard_detail",a),agentCall("second","read_dashboard_detail",{view:"SCREEN_HANDOFF",destination:"SETTINGS"})]),n=await last17(c,b);
+ assert.equal((await last17(c,nextSegment(b,n,{scope:"dashboard_detail",status:"ok",action:a,observedAt:123,handoff:a.destination}))).type,"error");
+});
+test("v30 handoff capability negotiated and all screen tokens constrained to native map",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1";
+ const h=client([stop,stop]);assert.equal((await(await h.status(secret,params)).json()).version,29);assert.equal((await(await h.status(secret,params+"&screenHandoff=1")).json()).version,30);
+ const costs=[];
+ for(const version of [29,30]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");const p=h.calls.at(-1).p;
+  const schema=p.tools.find(t=>t.function.name==="read_dashboard_detail").function.parameters.properties;
+  assert.equal(schema.view.enum.includes("SCREEN_HANDOFF"),version===30);
+  assert.equal(!!schema.destination,version===30);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }assert.equal(costs[0].tools,costs[1].tools);console.log("handoff help costs",JSON.stringify(costs));
+});
+test("v30 rejects mixed handoff and draft in either order",async()=>{
+ const b={...v16,version:30,readDays:[null]},a={view:"SCREEN_HANDOFF",destination:"QUICK_ENTRY"};
+ const handoff=agentCall("handoff","read_dashboard_detail",a),draft=agentCall("draft","prepare_entry_draft",draftAction);
+ const ready={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,handoff:a.destination};
+ for(const [first,second,r] of [[handoff,draft,ready],[draft,handoff,draftReady]]){
+  const c=client([first,second]),n=await last17(c,b);
+  assert.equal(n.scope,r.scope);
+  assert.equal((await last17(c,nextSegment(b,n,r))).type,"error");
+ }
+});
+test("v31 commission change uses verified pair, local-only ready preview and old peer boundary",async()=>{
+ const agentCallCurrent=agentCall("agent","read_directory_identity",{kind:"agent",name:person.agentName});
+ const agentCurrent={...recordedAgent,matches:[{id:person.agentId,name:person.agentName}]};
+ async function matchedCurrent(c,b){
+  const one=await last17(c,b);assert.equal(one.scope,"directory_identity");
+  const two=await last17(c,nextSegment(b,one,agentCurrent));assert.equal(two.scope,"directory_identity");
+  return last17(c,nextSegment(b,two,identityFixture));
+ }
+ const a={agentId:"2",customerId:person.id,date:"2024-02-29",session:"MORNING",rateBasisPoints:1500};
+ const ready={scope:"commission_change",status:"ok",action:a,state:"ready"};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:31,preference,readDays:[null]},call=agentCall("commission","prepare_commission_change",a);
+  const c=client([agentCallCurrent,requestCustomer(selector),call,stop]),n=await matchedCurrent(c,b);
+  assert.equal(n.scope,"commission_change");assert.deepEqual(n.action,a);
+  for(const bad of [{...ready,saved:true},{...ready,action:{...a,rateBasisPoints:1600}},{...ready,stake:"1000"},{...ready,state:"saved"}])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:30},n,ready))).status,400);
+  const result=await events(await c.request(nextSegment(b,n,ready)));
+  assert.equal(result.find(e=>e.type==="native_result").draftState,"ready");
+  assert.equal(result.at(-1).status,"complete");assert.match(c.calls.at(-1).p.messages[0].content,/not a saved rate or recalculation receipt/);
+  assert.equal((await last17(client([call]),b)).type,"error");
+  assert.equal((await last17(client([call]),{...b,version:30})).type,"error");
+ }
+ const b={...v16,version:31,readDays:[null]};
+ const former=client([requestAgent,requestCustomer(selector),agentCall("former","prepare_commission_change",{...a,agentId:"7"})]);
+ assert.equal((await matchedPair(former,b)).type,"error");
+ for(const bad of [{...a,rateBasisPoints:10001},{...a,rateBasisPoints:"1500"},{...a,date:"2024-03-02"},{...a,mode:"FORWARD"},{...a,customerId:"999"}]){
+  const c=client([agentCallCurrent,requestCustomer(selector),agentCall("bad","prepare_commission_change",bad)]);assert.equal((await matchedCurrent(c,b)).type,"error");
+ }
+ const c=client([agentCallCurrent,requestCustomer(selector),agentCall("commission","prepare_commission_change",a),agentCall("next","prepare_entry_draft",draftAction)]);
+ const n=await matchedCurrent(c,b);assert.equal((await last17(c,nextSegment(b,n,ready))).type,"error");
+});
+test("v31 commission capability negotiated and old registry unchanged",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1";
+ const h=client([stop,stop]);assert.equal((await(await h.status(secret,params)).json()).version,30);assert.equal((await(await h.status(secret,params+"&commissionChange=1")).json()).version,31);
+ const costs=[];
+ for(const version of [30,31]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");const p=h.calls.at(-1).p;
+  assert.equal(p.tools.some(t=>t.function.name==="prepare_commission_change"),version===31);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }assert.equal(costs[1].tools,costs[0].tools+1);console.log("commission help costs",JSON.stringify(costs));
+});
+test("v32 forward schedule negotiates explicit mode, current identity and local-only result",async()=>{
+ const a={agentId:person.agentId,customerId:person.id,date:"2099-01-05",session:"MORNING",rateBasisPoints:1500,mode:"FORWARD"};
+ const agentCurrent={...recordedAgent,matches:[{id:person.agentId,name:person.agentName}]};
+ const calls=[agentCall("agent","read_directory_identity",{kind:"agent",name:person.agentName}),requestCustomer(selector)];
+ async function start(c,b){
+  const one=await last17(c,b),two=await last17(c,nextSegment(b,one,agentCurrent));
+  return last17(c,nextSegment(b,two,identityFixture));
+ }
+ const ready={scope:"commission_change",status:"ok",action:a,state:"ready"};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:32,preference,readDays:[null]},call=agentCall("commission","prepare_commission_change",a);
+  const c=client([...calls,call,stop]),n=await start(c,b);assert.equal(n.scope,"commission_change");
+  assert.deepEqual(n.action,a);
+  const downgraded={...a};delete downgraded.mode;
+  for(const bad of [{...ready,action:downgraded},{...ready,action:{...a,mode:"DRAW"}},{...ready,saved:true}])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:31},n,ready))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,ready))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/Later scheduled rates and draw overrides remain/);
+  assert.equal((await start(client([...calls,call]),{...b,version:31})).type,"error");
+ }
+ const b={...v16,version:32,readDays:[null]};
+ for(const bad of [{...a,mode:"BULK"},{...a,mode:"DRAW"},{...a,rateBasisPoints:-1},{...a,extra:true}]){
+  const c=client([...calls,agentCall("bad","prepare_commission_change",bad)]);assert.equal((await start(c,b)).type,"error");
+ }
+ // old draw-shaped contract preserved; native not gateway validates effective device session.
+ const draw={...a};delete draw.mode;
+ const c=client([...calls,agentCall("draw","prepare_commission_change",draw),stop]),n=await start(c,b);
+ assert.equal((await last17(c,nextSegment(b,n,{...ready,action:draw}))).status,"complete");
+});
+test("v32 forward schedule is a negotiated extension of the same tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1";
+ const h=client([stop,stop]);assert.equal((await(await h.status(secret,params)).json()).version,31);assert.equal((await(await h.status(secret,params+"&commissionSchedule=1")).json()).version,32);
+ const costs=[];
+ for(const version of [31,32]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");const p=h.calls.at(-1).p;
+  const t=p.tools.find(t=>t.function.name==="prepare_commission_change");assert.equal(!!t.function.parameters.properties.mode,version===32);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }assert.equal(costs[0].tools,costs[1].tools);console.log("forward commission help costs",JSON.stringify(costs));
+});
+test("v33 agent bulk commission is explicit, verified, atomic preparation only",async()=>{
+ const a={agentId:person.agentId,date:"2099-01-05",session:"MORNING",rateBasisPoints:1500,mode:"BULK_FORWARD"};
+ const agentCurrent={...recordedAgent,matches:[{id:person.agentId,name:person.agentName}]};
+ const identity=agentCall("agent","read_directory_identity",{kind:"agent",name:person.agentName});
+ const b={...v16,version:33,readDays:[null]};
+ async function start(c,body=b){const one=await last17(c,body);return last17(c,nextSegment(body,one,agentCurrent));}
+ for(const preference of ["gemma","groq"]){
+  for(const mode of ["BULK_FORWARD","BULK_DRAW"]){
+   const body={...b,preference},action={...a,mode},call=agentCall("bulk","prepare_commission_change",action);
+   const c=client([identity,call,stop]),n=await start(c,body);
+   assert.equal(n.scope,"commission_change");assert.deepEqual(n.action,action);
+   const ready={scope:"commission_change",status:"ok",action,state:"ready"};
+   for(const bad of [{...ready,action:{...action,mode:mode==="BULK_DRAW"?"BULK_FORWARD":"BULK_DRAW"}},{...ready,action:{...action,customerId:person.id}},{...ready,saved:true}])
+    assert.equal((await c.request(nextSegment(body,n,bad))).status,400);
+   assert.equal((await c.request(nextSegment({...body,version:32},n,ready))).status,400);
+   assert.equal((await last17(c,nextSegment(body,n,ready))).status,"complete");
+   assert.match(c.calls.at(-1).p.messages[0].content,/every current customer/);
+  }
+ }
+ const call=agentCall("bulk","prepare_commission_change",a);
+ assert.equal((await start(client([identity,call]),{...b,version:32})).type,"error");
+ assert.equal((await last17(client([call]),b)).type,"error");
+ for(const action of [{...a,customerId:person.id},{...a,agentId:"999999"},{...a,mode:"FORWARD"},{...a,extra:true},{...a,rateBasisPoints:10001}])
+  assert.equal((await start(client([identity,agentCall("bad","prepare_commission_change",action)]))).type,"error");
+});
+test("v33 bulk scope is negotiated without adding another tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,32);
+ assert.equal((await(await h.status(secret,params+"&commissionBulk=1")).json()).version,33);
+ const costs=[];
+ for(const version of [32,33]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p,t=p.tools.find(t=>t.function.name==="prepare_commission_change");
+  assert.equal(t.function.parameters.required.includes("customerId"),version===32);
+  assert.equal(t.function.parameters.properties.mode.enum.includes("BULK_DRAW"),version===33);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }assert.equal(costs[0].tools,costs[1].tools);console.log("bulk commission help costs",JSON.stringify(costs));
+});
+test("v34 payout preparation requires exact verified agent and owner confirmation",async()=>{
+ const a={agentId:person.agentId,date:"2099-01-05",session:"MORNING",rate:"90",mode:"FORWARD"};
+ const agentCurrent={...recordedAgent,matches:[{id:person.agentId,name:person.agentName}]};
+ const identity=agentCall("agent","read_directory_identity",{kind:"agent",name:person.agentName});
+ const b={...v16,version:34,readDays:[null]};
+ async function start(c,body=b){const one=await last17(c,body);return last17(c,nextSegment(body,one,agentCurrent));}
+ for(const preference of ["gemma","groq"]){
+  for(const mode of ["DRAW","FORWARD"]){
+   const body={...b,preference},action={...a,mode},call=agentCall("rate","prepare_payout_change",action);
+   const c=client([identity,call,stop]),n=await start(c,body);
+   assert.equal(n.scope,"payout_change");assert.deepEqual(n.action,action);
+   const ready={scope:"payout_change",status:"ok",action,state:"ready"};
+   for(const bad of [{...ready,action:{...action,rate:"91"}},{...ready,action:{...action,mode:mode==="DRAW"?"FORWARD":"DRAW"}},{...ready,saved:true}])
+    assert.equal((await c.request(nextSegment(body,n,bad))).status,400);
+   assert.equal((await c.request(nextSegment({...body,version:33},n,ready))).status,400);
+   assert.equal((await last17(c,nextSegment(body,n,ready))).status,"complete");
+   assert.match(c.calls.at(-1).p.messages[0].content,/Payout rate is a local prepared preview only/);
+  }
+ }
+ const call=agentCall("rate","prepare_payout_change",a);
+ assert.equal((await start(client([identity,call]),{...b,version:33})).type,"error");
+ assert.equal((await last17(client([call]),b)).type,"error");
+ for(const action of [{...a,agentId:"99999"},{...a,rate:90},{...a,rate:"0"},{...a,rate:"9223372036854775808"},{...a,mode:"BULK_DRAW"},{...a,customerId:person.id},{...a,date:"2099-01-03"}])
+  assert.equal((await start(client([identity,agentCall("bad","prepare_payout_change",action)]))).type,"error");
+ const c=client([identity,call,stop]),n=await start(c);
+ assert.equal((await last17(c,nextSegment(b,n,{scope:"payout_change",status:"unavailable"}))).status,"complete");
+});
+test("v34 payout capability adds just one independent tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1";
+ const h=client([stop,stop]);assert.equal((await(await h.status(secret,params)).json()).version,33);
+ assert.equal((await(await h.status(secret,params+"&payoutChange=1")).json()).version,34);
+ const costs=[];
+ for(const version of [33,34]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;
+  assert.equal(p.tools.some(t=>t.function.name==="prepare_payout_change"),version===34);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }assert.equal(costs[1].tools,costs[0].tools+1);console.log("payout help costs",JSON.stringify(costs));
+});
+test("v35 explicit agent and customer session rules bind identity, digits and confirmation mode",async()=>{
+ const base={agentId:person.agentId,date:"2099-01-05",session:"MORNING"};
+ const agentCurrent={...recordedAgent,matches:[{id:person.agentId,name:person.agentName}]};
+ const identity=agentCall("agent","read_directory_identity",{kind:"agent",name:person.agentName});
+ const b={...v16,version:35,readDays:[null]};
+ async function start(c,body=b,customer=false){
+  const one=await last17(c,body),two=await last17(c,nextSegment(body,one,agentCurrent));
+  return customer?last17(c,nextSegment(body,two,identityFixture)):two;
+ }
+ const actions=[
+  {...base,operation:"SET_ALL_LIMIT",amount:"1500"},
+  {...base,operation:"CLEAR_ALL_LIMIT"},
+  {...base,operation:"SET_SPECIAL_LIMIT",digits:["00","12"],amount:"2000"},
+  {...base,operation:"CLEAR_SPECIAL_LIMIT",digits:["12"]},
+  {...base,operation:"CLOSE_DIGITS",digits:["00","99"]},
+  {...base,operation:"OPEN_DIGITS",digits:["99"]},
+  {...base,customerId:person.id,operation:"SET_ALL_LIMIT",amount:"1000"},
+  {...base,customerId:person.id,operation:"CLEAR_ALL_LIMIT"},
+  {...base,customerId:person.id,operation:"SET_SPECIAL_LIMIT",digits:["01","10"],amount:"500"},
+  {...base,customerId:person.id,operation:"CLEAR_SPECIAL_LIMIT",digits:["10"]},
+ ];
+ for(const preference of ["gemma","groq"]){
+  for(const action of actions){
+   const body={...b,preference},call=agentCall("rule","prepare_session_rule_change",action),customer=Object.hasOwn(action,"customerId");
+   const c=client([identity,...(customer?[requestCustomer(selector)]:[]),call,stop]),n=await start(c,body,customer);
+   assert.equal(n.scope,"session_rule_change");assert.deepEqual(n.action,action);
+   const ready={scope:"session_rule_change",status:"ok",action,state:"ready"};
+   assert.equal((await c.request(nextSegment(body,n,{...ready,saved:true}))).status,400);
+   assert.equal((await c.request(nextSegment(body,n,{...ready,action:{...action,session:"EVENING"}}))).status,400);
+   if(action.digits)assert.equal((await c.request(nextSegment(body,n,{...ready,action:{...action,digits:["98"]}}))).status,400);
+   assert.equal((await last17(c,nextSegment(body,n,ready))).status,"complete");
+   assert.match(c.calls.at(-1).p.messages[0].content,/Session rule is a prepared local review only/);
+  }
+ }
+ const a=actions[2],call=agentCall("rule","prepare_session_rule_change",a);
+ assert.equal((await start(client([identity,call]),{...b,version:34})).type,"error");
+ assert.equal((await last17(client([call]),b)).type,"error");
+ for(const action of [{...a,agentId:"99999"},{...a,digits:["0"]},{...a,digits:["00","00"]},{...a,digits:[]},{...a,amount:"0"},{...a,amount:2},{...a,amount:"9223372036854775808"},{...a,operation:"CLEAR_SPECIAL_LIMIT"},{...actions[4],customerId:person.id},{...actions[0],digits:["00"]}]){
+  assert.equal((await start(client([identity,agentCall("bad","prepare_session_rule_change",action)]))).type,"error");
+ }
+ const c=client([identity,call,stop]),n=await start(c);
+ const ready={scope:"session_rule_change",status:"ok",action:a,state:"ready"};
+ assert.equal((await c.request(nextSegment({...b,version:34},n,ready))).status,400);
+ assert.equal((await last17(c,nextSegment(b,n,{scope:"session_rule_change",status:"unavailable"}))).status,"complete");
+ const unverified=client([identity,agentCall("rule","prepare_session_rule_change",actions[6])]);
+ assert.equal((await start(unverified)).type,"error");
+});
+test("v35 rule negotiation adds one bounded native draft tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,34);
+ assert.equal((await(await h.status(secret,params+"&sessionRuleChange=1")).json()).version,35);
+ const costs=[];
+ for(const version of [34,35]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;
+  assert.equal(p.tools.some(t=>t.function.name==="prepare_session_rule_change"),version===35);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }assert.equal(costs[1].tools,costs[0].tools+1);console.log("session rule help costs",JSON.stringify(costs));
+});
+
+test("v36 customer JPEG binds explicit rebate including zero, never claims export",async()=>{
+ const base={agentId:"7",customerId:person.id,start:"2024-02-01",end:"2024-02-29"};
+ for(const preference of ["gemma","groq"])for(const rate of [0,500]){
+  const a={...base,rebateBasisPoints:rate};
+  const b={...v16,version:36,readDays:[null],preference,messages:[{role:"user",content:`စာရင်းရှင်းတမ်း JPEG ${rate/100}% ပြန်ပေးပြီး ပြင်ပေး`}]};
+  const prepare=agentCall("settlement","prepare_customer_settlement",a);
+  const c=client([requestAgent,requestCustomer({name:person.name}),prepare,stop]);
+  let n=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.scope,"customer_settlement_preview");
+  const ready={scope:n.scope,status:"ok",action:a,state:"ready"};
+  assert.equal((await c.request(nextSegment(b,n,{...ready,action:{...a,rebateBasisPoints:rate+1}}))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...ready,saved:true}))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:35},n,ready))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,ready))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/not exported/);
+  for(const version of [35,36]){
+   const cc=client([requestAgent,requestCustomer({name:person.name}),prepare]);
+   let m=await last17(cc,{...b,version});
+   for(const proof of [recordedAgent,identityFixture])m=await last17(cc,nextSegment({...b,version},m,proof));
+   assert.equal(m.type,version===35?"error":"native_read");
+  }
+  assert.equal((await last17(client([prepare]),b)).type,"error");
+ }
+});
+test("v36 settlement strict rate and unchanged agent action",async()=>{
+ const b={...v16,version:36,readDays:[null],messages:[{role:"user",content:"စာရင်းရှင်းတမ်း JPEG ပြင်ပေး"}]};
+ const base={agentId:"7",start:"2024-02-01",end:"2024-02-29"};
+ for(const rate of [undefined,-1,10001,2.5,"500",null]){
+  const a={...base,customerId:person.id,...(rate===undefined?{}:{rebateBasisPoints:rate})};
+  const c=client([requestAgent,requestCustomer({name:person.name}),agentCall("settlement","prepare_customer_settlement",a)]);
+  let n=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.type,"error");
+ }
+ for(const a of [base,{...base,rebateBasisPoints:0}]){
+  const c=client([requestAgent,agentCall("settlement","prepare_agent_settlement",a),stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+  assert.equal(n.type,a===base?"native_read":"error");
+  if(a===base)assert.equal((await last17(c,nextSegment(b,n,{scope:n.scope,status:"ok",action:a,state:"ready"}))).status,"complete");
+ }
+});
+test("v36 negotiation changes rebate schema without adding a tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,35);
+ assert.equal((await(await h.status(secret,params+"&completionPreview=1")).json()).version,36);
+ const costs=[];
+ for(const version of [35,36]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;
+  const tool=p.tools.find(t=>t.function.name==="prepare_customer_settlement");
+  assert.equal(tool.function.parameters.required.includes("rebateBasisPoints"),version===36);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[1].tools,costs[0].tools);console.log("completion preview help costs",JSON.stringify(costs));
+});
+
+test("v37 native full-year period report shares existing tool and exact signed scope",async()=>{
+ const base={start:"2024-01-01",end:"2024-12-31",breakdown:"ACCOUNT"};
+ for(const preference of ["gemma","groq"])for(const customer of [false,true]){
+  const a={...base,view:customer?"CUSTOMER_PERIOD":"AGENT_PERIOD",agentId:"7",...(customer?{customerId:person.id}:{})};
+  const t={drawRows:2,completed:0,pending:2,slots:"2",stake:"1000",completedStake:"0",winningStake:null,payout:null,userPays:null,userReceives:null,...(customer?{customerWinLoss:null}:{commission:"100",completedCommission:"0"})};
+  const result={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,summary:t,jobs:2,completedJobs:0,accountCount:1,rowCount:1,rows:[{id:customer?person.id:"7",name:"Fixture",totals:t}],snapshot:"c".repeat(64),nextOffset:null};
+  const b={...v16,version:37,readDays:[null],preference,messages:[{role:"user",content:"၂၀၂၄ တစ်နှစ်စာ အစီရင်ခံစာ ပြပေးပါ"}]};
+  const call=agentCall("year","read_dashboard_detail",a);
+  const proofs=customer?[recordedAgent,identityFixture]:[recordedAgent];
+  const make=()=>client([requestAgent,...(customer?[requestCustomer({name:person.name})]:[]),call,stop]);
+  const c=make();let n=await last17(c,b);
+  for(const proof of proofs)n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.type,"native_read");assert.equal(n.reviewScope,true);assert.deepEqual(n.action,a);
+  assert.equal((await c.request(nextSegment({...b,version:36},n,result))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...result,action:{...a,end:"2024-12-30"}}))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...result,summary:{...t,stake:"1001"}}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,result))).status,"complete");
+  const old=make();const v36={...b,version:36};let m=await last17(old,v36);
+  for(const proof of proofs)m=await last17(old,nextSegment(v36,m,proof));
+  assert.equal(m.type,"error");
+  assert.equal((await last17(client([call]),b)).type,"error");
+ }
+});
+test("v37 longer range validates boundaries, leaves short report and settlement bounds unchanged",async()=>{
+ const b={...v16,version:37,readDays:[null],messages:[{role:"user",content:"နှစ်စာပြပါ"}]};
+ const a={view:"AGENT_PERIOD",start:"2024-01-01",end:"2024-12-31",breakdown:"DRAW"};
+ for(const bad of [{...a,end:"2025-01-01"},{...a,start:"2024-02-30"},{...a,end:"2023-12-31"}]){
+  assert.equal((await last17(client([agentCall("year","read_dashboard_detail",bad)]),b)).type,"error");
+ }
+ const n=await last17(client([agentCall("year","read_dashboard_detail",a)]),b);
+ assert.equal(n.type,"native_read");
+ for(const name of ["read_agent_report","prepare_agent_settlement"]){
+  const args={agentId:"7",start:a.start,end:a.end,...(name==="read_agent_report"?{view:"REPORT"}:{})};
+  const c=client([requestAgent,agentCall("year",name,args)]);
+  let m=await last17(c,b);m=await last17(c,nextSegment(b,m,recordedAgent));
+  assert.equal(m.type,"error");
+ }
+});
+test("v37 negotiation extends period description without adding a tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,36);
+ assert.equal((await(await h.status(secret,params+"&extendedPeriod=1")).json()).version,37);
+ const costs=[];
+ for(const version of [36,37]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;
+  const tool=p.tools.find(t=>t.function.name==="read_dashboard_detail");
+  assert.match(tool.function.description,version===37?/1–366 inclusive days/:/1–31 days/);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[1].tools,costs[0].tools);console.log("extended period help costs",JSON.stringify(costs));
+});
+
+test("v38 recorded entry history supports transferred customer and binds snapshot pages",async()=>{
+ const a={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING"};
+ const snapshot="c".repeat(64),page={...a,afterId:"5",snapshot};
+ const entry=i=>({entryId:String(i),total:"100",rowCount:1,rows:[{digit:"00",amount:"100"}]});
+ const result={scope:"entry_candidates",status:"ok",...a,count:6,entries:Array.from({length:5},(_,i)=>entry(i+1)),nextAfterId:"5",snapshot};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:38,readDays:[null],preference,messages:[{role:"user",content:"အရင်ဒိုင်နဲ့ သွင်းထားတဲ့ စာရင်းဟောင်းတွေ ပြပါ"}]};
+  const c=client([requestAgent,requestCustomer({name:person.name}),agentCall("first","read_entry_candidates",a),agentCall("second","read_entry_candidates",page),stop]);
+  let n=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.scope,"entry_candidates");assert.equal(n.reviewScope,true);
+  const missing={...result};delete missing.snapshot;
+  assert.equal((await c.request(nextSegment(b,n,missing))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:37},n,result))).status,400);
+  n=await last17(c,nextSegment(b,n,result));assert.deepEqual(n.action,page);
+  const second={...result,count:1,entries:[entry(6)],nextAfterId:null};
+  assert.equal((await c.request(nextSegment(b,n,{...second,snapshot:"b".repeat(64)}))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...second,count:2,entries:[entry(6),entry(7)]}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,second))).status,"complete");
+  const noPrior=client([requestAgent,requestCustomer({name:person.name}),agentCall("page","read_entry_candidates",page)]);
+  let m=await last17(noPrior,b);
+  for(const proof of [recordedAgent,identityFixture])m=await last17(noPrior,nextSegment(b,m,proof));
+  assert.equal(m.type,"error");
+  assert.equal((await last17(client([agentCall("first","read_entry_candidates",a)]),b)).type,"error");
+ }
+});
+test("v38 candidate cursor format and negotiation remain backward compatible",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,37);
+ assert.equal((await(await h.status(secret,params+"&recordedEntryRead=1")).json()).version,38);
+ const costs=[];
+ for(const version of [37,38]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;const tool=p.tools.find(t=>t.function.name==="read_entry_candidates");
+  assert.equal(!!tool.function.parameters.properties.snapshot,version===38);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("recorded entry help costs",JSON.stringify(costs));
+ const a={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING",afterId:"5"};
+ for(const version of [37,38]){
+  const b={...v16,version,readDays:[null],messages:[{role:"user",content:"နောက်စာမျက်နှာ"}]};
+  const c=client([requestAgent,requestCustomer({name:person.name}),agentCall("page","read_entry_candidates",a)]);
+  let n=await last17(c,b);for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.type,version===37?"native_read":"error");
+ }
+});
+
+test("v39 latest twenty selection pages and snapshot-bound voucher require complete native proof",async()=>{
+ const base={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING"},snapshot="a".repeat(64),latestCount=20;
+ const entry=i=>({entryId:String(i),total:"100",rowCount:1,rows:[{digit:"00",amount:"100"}]});
+ const actions=Array.from({length:4},(_,i)=>({...base,latestCount,...(i?{afterId:String(i*5),snapshot}:{})}));
+ const results=actions.map((a,i)=>({scope:"entry_candidates",status:"ok",...base,count:20-i*5,entries:Array.from({length:5},(_,j)=>entry(i*5+j+1)),nextAfterId:i<3?String((i+1)*5):null,snapshot}));
+ const voucher={...base,latestCount,snapshot,entryIds:Array.from({length:20},(_,i)=>String(i+1))};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:39,readDays:[null],preference,messages:[{role:"user",content:"နောက်ဆုံးစာရင်း ၂၀ စောင် ဘောင်ချာထုတ်ပေး"}]};
+  const prefix=[requestAgent,requestCustomer({name:person.name})];
+  const calls=actions.map((a,i)=>agentCall("latest"+i,"read_entry_candidates",a));
+  const c=client([...prefix,...calls,agentCall("voucher","prepare_voucher",voucher),stop]);
+  let n=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  for(let i=0;i<4;i++){
+   assert.deepEqual(n.action,actions[i]);n=await last17(c,nextSegment(b,n,results[i]));
+  }
+  assert.equal(n.scope,"voucher_preview");
+  const result={scope:"voucher_preview",status:"ok",action:voucher,state:"ready",entryCount:20,stake:"2000"};
+  assert.equal((await c.request(nextSegment(b,n,{...result,action:{...voucher,snapshot:"b".repeat(64)}}))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:38},n,result))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,result))).status,"complete");
+  for(const bad of [{...voucher,entryIds:voucher.entryIds.slice(0,5)},{...voucher,snapshot:"b".repeat(64)},Object.fromEntries(Object.entries({...voucher,entryIds:voucher.entryIds.slice(0,5)}).filter(([k])=>k!=="latestCount"))]){
+   const cc=client([...prefix,calls[0],agentCall("voucher","prepare_voucher",bad)]);
+   let m=await last17(cc,b);for(const proof of [recordedAgent,identityFixture])m=await last17(cc,nextSegment(b,m,proof));
+   assert.equal((await last17(cc,nextSegment(b,m,results[0]))).type,"error");
+  }
+ }
+});
+test("v39 latest voucher negotiation preserves old schemas and rejects changed candidate selector",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1&recordedEntryRead=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,38);
+ assert.equal((await(await h.status(secret,params+"&latestVoucher=1")).json()).version,39);
+ const costs=[];
+ for(const version of [38,39]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;const schema=p.tools.find(t=>t.function.name==="read_entry_candidates").function.parameters;
+  assert.equal(schema.properties.latestCount.maximum,version===39?20:5);
+  assert.equal(p.tools.find(t=>t.function.name==="prepare_voucher").function.parameters.required.includes("snapshot"),version===39);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("latest voucher help costs",JSON.stringify(costs));
+ const base={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING"},a={...base,latestCount:8},snapshot="f".repeat(64);
+ const b={...v16,version:39,readDays:[null],messages:[{role:"user",content:"နောက်ဆုံး ၈ စောင်"}]};
+ const call=agentCall("first","read_entry_candidates",a);
+ const result={scope:"entry_candidates",status:"ok",...base,count:8,entries:Array.from({length:5},(_,i)=>({entryId:String(i+1),total:"100",rowCount:1,rows:[{digit:"00",amount:"100"}]})),nextAfterId:"5",snapshot};
+ const c=client([requestAgent,requestCustomer({name:person.name}),call,agentCall("page","read_entry_candidates",{...base,latestCount:9,afterId:"5",snapshot})]);
+ let n=await last17(c,b);for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+ assert.equal((await last17(c,nextSegment(b,n,result))).type,"error");
+});
+
+test("v40 recorded agent entry history is reviewed, scoped and snapshot paged",async()=>{
+ const a={view:"AGENT_ENTRY_HISTORY",agentId:"7",date:"2024-02-29",session:"MORNING"},snapshot="a".repeat(64);
+ const row=i=>({entryId:String(i),customerId:i===6?"22":"21",customerName:i===6?"Moved":"Fixture",currentAgentId:i===6?"8":"7",stake:"100",rowCount:1,digits:[{digit:"00",amount:"100"}]});
+ const page={...a,offset:5,snapshot};
+ const first={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,entryCount:6,customerCount:2,totalStake:"600",rows:Array.from({length:5},(_,i)=>row(i+1)),snapshot,nextOffset:5};
+ const second={...first,action:page,rows:[row(6)],nextOffset:null};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:40,readDays:[null],preference,messages:[{role:"user",content:"ဒီဒိုင်ရဲ့ သွင်းထားတဲ့စာရင်းအားလုံးပြပါ"}]};
+  const call=agentCall("history","read_dashboard_detail",a),next=agentCall("more","read_dashboard_detail",page);
+  const c=client([requestAgent,call,next,stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+  assert.equal(n.type,"native_read");assert.equal(n.reviewScope,true);assert.deepEqual(n.action,a);
+  assert.equal((await c.request(nextSegment({...b,version:39},n,first))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...first,entryCount:7,totalStake:"499"}))).status,400);
+  n=await last17(c,nextSegment(b,n,first));assert.deepEqual(n.action,page);
+  for(const bad of [{...second,snapshot:"b".repeat(64)},{...second,totalStake:"601"},{...second,rows:[{...row(6),entryId:"5"}]},{...second,rows:[{...row(6),customerId:"21",customerName:"Fixture",currentAgentId:"7"}]}])
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,second))).status,"complete");
+  for(const [version,action] of [[39,a],[40,page],[40,{...a,customerId:"21"}]]){
+   const old={...b,version};const cc=client([requestAgent,agentCall("history","read_dashboard_detail",action)]);
+   let m=await last17(cc,old);m=await last17(cc,nextSegment(old,m,recordedAgent));assert.equal(m.type,"error");
+  }
+  assert.equal((await last17(client([call]),b)).type,"error");
+ }
+});
+test("v40 history negotiation adds no new tool",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1&recordedEntryRead=1&latestVoucher=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,39);
+ assert.equal((await(await h.status(secret,params+"&allCustomerHistory=1")).json()).version,40);
+ const costs=[];
+ for(const version of [39,40]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;
+  assert.equal(p.tools.find(t=>t.function.name==="read_dashboard_detail").function.parameters.properties.view.enum.includes("AGENT_ENTRY_HISTORY"),version===40);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("agent history help costs",JSON.stringify(costs));
+});
+
+test("v41 optional customer rebate is distinct from explicit zero and binds native preview",async()=>{
+ const base={agentId:"7",customerId:person.id,start:"2024-02-01",end:"2024-02-29"};
+ for(const preference of ["gemma","groq"])for(const rate of [undefined,0,500]){
+  const a={...base,...(rate===undefined?{}:{rebateBasisPoints:rate})};
+  const b={...v16,version:41,readDays:[null],preference,messages:[{role:"user",content:rate===undefined?"စာရင်းရှင်းတမ်း JPEG ထုတ်ပေး":`စာရင်းရှင်းတမ်း JPEG ${rate/100}% ဖြင့်ထုတ်ပေး`}]};
+  const prepare=agentCall("settlement","prepare_customer_settlement",a);
+  const c=client([requestAgent,requestCustomer({name:person.name}),prepare,stop]);
+  let n=await last17(c,b);
+  for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.scope,"customer_settlement_preview");assert.deepEqual(n.action,a);
+  const ready={scope:n.scope,status:"ok",action:a,state:"ready"};
+  const altered=rate===undefined?{...a,rebateBasisPoints:0}:base;
+  assert.equal((await c.request(nextSegment(b,n,{...ready,action:altered}))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...ready,saved:true}))).status,400);
+  assert.equal((await c.request(nextSegment({...b,version:40},n,ready))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,ready))).status,"complete");
+  assert.match(c.calls.at(-1).p.messages[0].content,/not exported/);
+  const old=client([requestAgent,requestCustomer({name:person.name}),prepare]);
+  let m=await last17(old,{...b,version:40});
+  for(const proof of [recordedAgent,identityFixture])m=await last17(old,nextSegment({...b,version:40},m,proof));
+  assert.equal(m.type,rate===undefined?"error":"native_read");
+  assert.equal((await last17(client([prepare]),b)).type,"error");
+ }
+ for(const rate of [null,-1,10001,2.5,"500"]){
+  const b={...v16,version:41,readDays:[null]};
+  const c=client([requestAgent,requestCustomer({name:person.name}),agentCall("settlement","prepare_customer_settlement",{...base,rebateBasisPoints:rate})]);
+  let n=await last17(c,b);for(const proof of [recordedAgent,identityFixture])n=await last17(c,nextSegment(b,n,proof));
+  assert.equal(n.type,"error");
+ }
+});
+test("v41 optional rebate negotiation retains existing tool count",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1&recordedEntryRead=1&latestVoucher=1&allCustomerHistory=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,40);
+ assert.equal((await(await h.status(secret,params+"&optionalSettlementRebate=1")).json()).version,41);
+ const costs=[];
+ for(const version of [40,41]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;const schema=p.tools.find(t=>t.function.name==="prepare_customer_settlement").function.parameters;
+  assert.equal(schema.required.includes("rebateBasisPoints"),version===40);
+  assert.equal(schema.properties.rebateBasisPoints.maximum,10000);
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("optional rebate help costs",JSON.stringify(costs));
+});
+
+test("v42 commission detail keeps unconfirmed and orphan/conflict rows separate and binds pages",async()=>{
+ const a={view:"COMMISSION_DETAIL",agentId:"7",start:"2024-02-01",end:"2024-02-29",session:"MORNING"},snapshot="c".repeat(64);
+ const row=i=>({customerId:String(i+20),customerName:"Fixture "+i,date:"2024-02-01",session:"MORNING",gross:i===6?"0":"100",
+  savedRebate:i===6?"20":i===5?"10":null,net:i===6?null:i===5?"90":"100",orphan:i===6,conflict:i===6});
+ const page={...a,offset:5,snapshot};
+ const first={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,rowCount:6,confirmed:2,conflicts:1,orphans:1,gross:"500",rebate:"30",net:null,rows:Array.from({length:5},(_,i)=>row(i+1)),snapshot,nextOffset:5};
+ const second={...first,action:page,rows:[row(6)],nextOffset:null};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:42,readDays:[null],preference,messages:[{role:"user",content:"ဒီဒိုင် အသားတင်ကော်မရှင် တစ်ယောက်ချင်းပြပါ"}]};
+  const call=agentCall("detail","read_dashboard_detail",a),next=agentCall("more","read_dashboard_detail",page);
+  const c=client([requestAgent,call,next,stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+  assert.equal(n.type,"native_read");assert.equal(n.reviewScope,true);assert.deepEqual(n.action,a);
+  assert.equal((await c.request(nextSegment({...b,version:41},n,first))).status,400);
+  for(const bad of [{...first,net:"470"},{...first,rows:[{...row(1),date:"2024-01-31"},...first.rows.slice(1)]},{...first,rows:[{...row(1),savedRebate:"0",net:"100"},...first.rows.slice(1)],confirmed:1}])
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  n=await last17(c,nextSegment(b,n,first));assert.deepEqual(n.action,page);
+  for(const bad of [{...second,snapshot:"b".repeat(64)},{...second,rebate:"31"},{...second,rows:[{...row(6),customerId:"25"}]},{...second,rows:[{...row(6),savedRebate:"19"}]}])
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,second))).status,"complete");
+  for(const [version,action] of [[41,a],[42,page]]){
+   const old={...b,version};const cc=client([requestAgent,agentCall("detail","read_dashboard_detail",action)]);
+   let m=await last17(cc,old);m=await last17(cc,nextSegment(old,m,recordedAgent));assert.equal(m.type,"error");
+  }
+  const customer={...a,customerId:person.id};
+  const customerCall=agentCall("pair","read_dashboard_detail",customer);
+  const cc=client([requestAgent,requestCustomer({name:person.name}),customerCall,stop]);
+  let m=await last17(cc,b);for(const proof of [recordedAgent,identityFixture])m=await last17(cc,nextSegment(b,m,proof));
+  const result={...first,action:customer,rowCount:1,confirmed:0,conflicts:0,orphans:0,gross:"100",rebate:null,net:"100",rows:[{...row(1),customerId:person.id}],nextOffset:null};
+  assert.equal((await cc.request(nextSegment(b,m,{...result,rows:[row(1)]}))).status,400);
+  assert.equal((await last17(cc,nextSegment(b,m,result))).status,"complete");
+  const missing=client([requestAgent,customerCall]);
+  let q=await last17(missing,b);q=await last17(missing,nextSegment(b,q,recordedAgent));assert.equal(q.type,"error");
+ }
+});
+test("v42 commission detail capability retains existing tool count",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1&recordedEntryRead=1&latestVoucher=1&allCustomerHistory=1&optionalSettlementRebate=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,41);
+ assert.equal((await(await h.status(secret,params+"&commissionDetail=1")).json()).version,42);
+ const costs=[];
+ for(const version of [41,42]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;const views=p.tools.find(t=>t.function.name==="read_dashboard_detail").function.parameters.properties.view.enum;
+  assert.equal(views.includes("COMMISSION_DETAIL"),version===42);assert.ok(views.includes("AGENT_ENTRY_HISTORY"));
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("commission detail help costs",JSON.stringify(costs));
+});
+
+test("v43 native agent draw report separates current members from recorded heading and binds report pages",async()=>{
+ const a={view:"AGENT_DRAW_REPORT",agentId:"7",date:"2024-02-01",session:"MORNING",reportMode:"BEFORE"},snapshot="e".repeat(64);
+ const f=stake=>({slots:1,stake,winningStake:"0",payout:"0",commission:"0",profitLoss:stake});
+ const row=i=>({customerId:String(20+i),customerName:"Fixture "+i,financial:f("200")});
+ const page={...a,offset:5,snapshot};
+ const first={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,reportState:"PROVISIONAL",winner:null,heading:f("100"),rowCount:6,rows:Array.from({length:5},(_,i)=>row(i+1)),snapshot,nextOffset:5};
+ const second={...first,action:page,rows:[row(6)],nextOffset:null};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:43,readDays:[null],preference,messages:[{role:"user",content:"ဒီဒိုင် မထွက်ခင် အစီရင်ခံစာပြပါ"}]};
+  const call=agentCall("draw","read_dashboard_detail",a),next=agentCall("more","read_dashboard_detail",page);
+  const c=client([requestAgent,call,next,stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+  assert.equal(n.type,"native_read");assert.equal(n.reviewScope,true);assert.deepEqual(n.action,a);
+  assert.equal((await c.request(nextSegment({...b,version:42},n,first))).status,400);
+  for(const bad of [{...first,winner:"00"},{...first,heading:{...f("100"),payout:"1"}},{...first,reportState:"CONFIRMED"},{...first,rows:[row(2),...first.rows.slice(1)]}])
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  n=await last17(c,nextSegment(b,n,first));assert.deepEqual(n.action,page);
+  for(const bad of [{...second,heading:f("101")},{...second,rows:[row(5)]},{...second,snapshot:"a".repeat(64)}])
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,second))).status,"complete");
+  for(const [version,action] of [[42,a],[43,page]]){
+   const old={...b,version};const cc=client([requestAgent,agentCall("draw","read_dashboard_detail",action)]);
+   let m=await last17(cc,old);m=await last17(cc,nextSegment(old,m,recordedAgent));assert.equal(m.type,"error");
+  }
+  const after={...a,reportMode:"AFTER"};
+  for(const state of ["PENDING","CONFIRMED"]){
+   const cc=client([requestAgent,agentCall("after","read_dashboard_detail",after),stop]);
+   let m=await last17(cc,b);m=await last17(cc,nextSegment(b,m,recordedAgent));
+   const result={...first,action:after,reportState:state,winner:state==="PENDING"?null:"00",heading:state==="PENDING"?null:{...f("100"),winningStake:"100",payout:"8000",profitLoss:"-7900"},rowCount:0,rows:[],nextOffset:null};
+   if(state==="PENDING")assert.equal((await cc.request(nextSegment(b,m,{...result,heading:f("0")}))).status,400);
+   else assert.equal((await cc.request(nextSegment(b,m,{...result,winner:null}))).status,400);
+   assert.equal((await last17(cc,nextSegment(b,m,result))).status,"complete");
+  }
+ }
+});
+test("v43 agent report capability retains existing tool count and older views",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1&recordedEntryRead=1&latestVoucher=1&allCustomerHistory=1&optionalSettlementRebate=1&commissionDetail=1";
+ const h=client([stop,stop]);
+ assert.equal((await(await h.status(secret,params)).json()).version,42);
+ assert.equal((await(await h.status(secret,params+"&drawReport=1")).json()).version,43);
+ const costs=[];
+ for(const version of [42,43]){
+  assert.equal((await last17(h,{...v16,version,readDays:[null]})).status,"complete");
+  const p=h.calls.at(-1).p;const views=p.tools.find(t=>t.function.name==="read_dashboard_detail").function.parameters.properties.view.enum;
+  assert.equal(views.includes("AGENT_DRAW_REPORT"),version===43);assert.ok(views.includes("AGENT_ENTRY_HISTORY"));assert.ok(views.includes("COMMISSION_DETAIL"));
+  costs.push({version,tools:p.tools.length,bytes:Buffer.byteLength(JSON.stringify(p)),schemaBytes:Buffer.byteLength(JSON.stringify(p.tools))});
+ }
+ assert.equal(costs[0].tools,costs[1].tools);console.log("agent draw report help costs",JSON.stringify(costs));
+});
+
+test("final synthetic cost comparison for same help, read and voucher request",async()=>{
+ const bytes=x=>Buffer.byteLength(typeof x==="string"?x:JSON.stringify(x));
+ const measure=(kind,version,preference,c,script,status)=>({kind,version,preference,status,calls:c.calls.length,
+  tools:c.calls[0].p.tools.length,schemaBytes:bytes(c.calls[0].p.tools),
+  inputBytes:c.calls.reduce((n,x)=>n+bytes(x.p),0),mockOutputSseBytes:script.slice(0,c.calls.length).reduce((n,x)=>n+bytes(x),0)});
+ const rows=[];
+ for(const preference of ["gemma","groq"]){
+  for(const version of [17,43]){
+   const help={...conversation17(preference,["App help"]),version,readDays:[null]};
+   const hc=client([stop]);let n=await last17(hc,help);
+   assert.equal(n.status,"complete");rows.push(measure("help",version,preference,hc,[stop],n.status));
+   const read={...v17(preference,report17),version};
+   const rs=[requestAgent,reportCall(report17),stop],rc=client([...rs]);
+   n=await last17(rc,read);n=await last17(rc,nextSegment(read,n,recordedAgent));
+   assert.equal(n.scope,"agent_report");
+   n=await last17(rc,nextSegment(read,n,{scope:"agent_report",status:"ok",observedAt:123,action:report17,draws:1,completed:1,pending:0,stake:"100000",commission:"15000",completedStake:"100000",completedCommission:"15000",payout:"160000",userReceives:"75000",userPays:"0"}));
+   assert.equal(n.status,"complete");rows.push(measure("read",version,preference,rc,rs,n.status));
+  }
+  const s={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING"},snapshot="a".repeat(64);
+  const row=entryId=>({entryId,total:"1000",rowCount:1,rows:[{digit:"00",amount:"1000"}]});
+  for(const version of [17,19,43]){
+   const b={...v16,version,preference,readDays:[null],messages:[{role:"user",content:"နောက်ဆုံးစာရင်းထဲက ဘောင်ချာ ပြင်ပေး"}]};
+   const action={...s,entryIds:["7","9"],...(version===43?{snapshot}:{})};
+   const candidate=agentCall("candidate","read_entry_candidates",s);
+   const script=[requestAgent,requestCustomer({name:person.name}),candidate,agentCall("voucher","prepare_voucher",action),stop];
+   const c=client([...script]);let n=await last17(c,b);
+   for(const proof of [recordedAgent,identityFixture,{scope:"entry_candidates",status:"ok",...s,count:3,entries:["7","8","9"].map(row),nextAfterId:null,...(version===43?{snapshot}:{})}])
+    n=await last17(c,nextSegment(b,n,proof));
+   if(version===17){assert.equal(n.type,"error");rows.push(measure("voucher",version,preference,c,script,"unsupported"));continue;}
+   assert.equal(n.scope,"voucher_preview");
+   n=await last17(c,nextSegment(b,n,{scope:"voucher_preview",status:"ok",action,state:"ready",entryCount:2,stake:"2000"}));
+   assert.equal(n.status,"complete");rows.push(measure("voucher",version,preference,c,script,"preview-only"));
+  }
+ }
+ console.log("final synthetic costs",JSON.stringify(rows));
+});
+
+test("v44 deferred discovery reduces initial schemas and retains report authority across native turns",async()=>{
+ const action={scope:"agent_report",status:"ok",observedAt:123,action:report17,draws:1,completed:1,pending:0,stake:"100000",commission:"15000",completedStake:"100000",completedCommission:"15000",payout:"160000",userReceives:"75000",userPays:"0"};
+ const discovery=agentCall("discover","list_cherry_tools",{group:"reports"});
+ for(const preference of ["gemma","groq"]){
+  const b={...v17(preference,report17),version:44};
+  const c=client([discovery,requestAgent,reportCall(report17),stop]);
+  let n=await last17(c,b);
+  assert.equal(n.scope,"directory_identity");
+  assert.equal(c.calls[0].p.tools.length,5);
+  assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="read_agent_report"));
+  assert.ok(c.calls[1].p.tools.some(t=>t.function.name==="read_agent_report"));
+  assert.ok(!c.calls[1].p.tools.some(t=>t.function.name==="read_dashboard_detail"));
+  assert.equal((await c.request({...nextSegment(b,n,recordedAgent),version:43})).status,400);
+  n=await last17(c,nextSegment(b,n,recordedAgent));assert.equal(n.scope,"agent_report");
+  n=await last17(c,nextSegment(b,n,action));assert.equal(n.status,"complete");
+  const old=client([stop]);assert.equal((await last17(old,{...b,version:43})).status,"complete");
+  const bytes=x=>Buffer.byteLength(JSON.stringify(x));
+  console.log("v44 schema bytes",preference,bytes(old.calls[0].p.tools),bytes(c.calls[0].p.tools),bytes(c.calls[1].p.tools));
+  assert.ok(bytes(c.calls[0].p.tools)<bytes(old.calls[0].p.tools)/4);
+  const legacy=client([requestAgent,reportCall(report17),stop]),lb={...b,version:43};
+  let l=await last17(legacy,lb);l=await last17(legacy,nextSegment(lb,l,recordedAgent));l=await last17(legacy,nextSegment(lb,l,action));assert.equal(l.status,"complete");
+  console.log("v44 total synthetic read bytes",preference,legacy.calls.length,legacy.calls.reduce((n,x)=>n+bytes(x.p),0),c.calls.length,c.calls.reduce((n,x)=>n+bytes(x.p),0));
+  for(const script of [[reportCall(report17)],[discovery,reportCall(report17)],[agentCall("bad","list_cherry_tools",{group:"constructor"})],[discovery,agentCall("again","list_cherry_tools",{group:"reports"})]]){
+   const rejected=client(script);assert.equal((await last17(rejected,b)).type,"error");
+  }
+ }
+});
+
+test("v44 every legacy capability remains discoverable and capability negotiation is opt-in",async()=>{
+ const {groups,selectTools,discoveryResult}=await import("./deferred-tools.mjs");
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1&recordedEntryRead=1&latestVoucher=1&allCustomerHistory=1&optionalSettlementRebate=1&commissionDetail=1&drawReport=1";
+ const c=client([stop]);assert.equal((await(await c.status(secret,params)).json()).version,43);
+ assert.equal((await(await c.status(secret,params+"&deferredTools=1")).json()).version,44);
+ assert.equal((await(await c.status(secret,params+"&deferredTools=1&customerWorkspaceReport=1")).json()).version,45);
+ assert.equal((await last17(c,{...v16,version:43,readDays:[null]})).status,"complete");
+ const full=c.calls[0].p.tools,steps=Object.keys(groups).map(group=>({scope:"catalogue",action:{group}}));
+ assert.deepEqual(selectTools(full,steps).map(t=>t.function.name),full.map(t=>t.function.name));
+ for(const group of Object.keys(groups)){
+  const result=discoveryResult(full,{group});assert.equal(result.execution,false);assert.ok(result.loaded.length>0);
+  assert.deepEqual(result.loaded,full.filter(t=>groups[group].includes(t.function.name)).map(t=>t.function.name));
+ }
+});
+
+test("v44 native verified page coverage is conveyed after resume without claiming full detail",async()=>{
+ const a={view:"AGENT_ENTRY_HISTORY",agentId:"7",date:"2024-02-29",session:"MORNING"},snapshot="a".repeat(64);
+ const row=i=>({entryId:String(i),customerId:"21",customerName:"Fixture",currentAgentId:"7",stake:"100",rowCount:1,digits:[{digit:"00",amount:"100"}]});
+ const first={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,entryCount:61,customerCount:1,totalStake:"6100",rows:Array.from({length:5},(_,i)=>row(i+1)),snapshot,nextOffset:5};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:44,readDays:[null],preference};
+  const call=agentCall("history","read_dashboard_detail",a);
+  const c=client([agentCall("discover","list_cherry_tools",{group:"dashboard"}),requestAgent,call,stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+  assert.equal(n.scope,"dashboard_detail");
+  n=await last17(c,nextSegment(b,n,first));assert.equal(n.status,"complete");
+  const sys=c.calls.at(-1).p.messages[0].content;
+  assert.ok(sys.includes('"read":5,"total":61,"remaining":56,"more":true'));
+  assert.ok(sys.includes("Do not claim a full detailed list"));
+  const forged=client([agentCall("d","list_cherry_tools",{group:"dashboard"}),requestAgent,agentCall("skip","read_dashboard_detail",{...a,offset:5,snapshot})]);
+  let f=await last17(forged,b);f=await last17(forged,nextSegment(b,f,recordedAgent));assert.equal(f.type,"error");
+ }
+});
+
+test("v44 static instruction prefix survives memory, question, tool discovery and native result changes",async()=>{
+ const a={...v17("groq",report17),version:44};
+ const b={...a,requestId:crypto.randomUUID(),messages:[{role:"user",content:"Different private question"}],readDays:[null],
+  continuity:{...a.continuity,memory:[{...a.continuity.memory[0],text:"Different private memory"}]}};
+ const c=client([agentCall("disc","list_cherry_tools",{group:"reports"}),requestAgent,reportCall(report17),stop]);
+ let e=await events(await c.request(a)),n=e.at(-1);
+ const prefixBytes=e.find(x=>x.type==="route"&&x.phase==="attempt").inputBytes.stablePrefix;
+ n=await last17(c,nextSegment(a,n,recordedAgent));
+ n=await last17(c,nextSegment(a,n,{scope:"agent_report",status:"ok",observedAt:123,action:report17,draws:1,completed:1,pending:0,stake:"100000",commission:"15000",completedStake:"100000",completedCommission:"15000",payout:"160000",userReceives:"75000",userPays:"0"}));
+ assert.equal(n.status,"complete");
+ const d=client([stop]);const other=await events(await d.request(b));
+ assert.equal(other.at(-1).status,"complete");
+ assert.equal(other.find(x=>x.type==="route"&&x.phase==="attempt").inputBytes.stablePrefix,prefixBytes);
+ const bytes=x=>Buffer.from(x.p.messages[0].content);
+ const prefix=bytes(c.calls[0]).subarray(0,prefixBytes);
+ for(const x of [...c.calls,...d.calls])assert.deepEqual(bytes(x).subarray(0,prefixBytes),prefix);
+ for(const forbidden of ["Different private memory","Different private question","Owner confirmed preference","Previous agent","100000"])assert.ok(!prefix.toString().includes(forbidden));
+ assert.ok(prefix.toString().includes("owner approval on the phone"));
+ assert.ok(prefix.toString().includes("no model tool can commit"));
+ assert.ok(bytes(d.calls[0]).toString().includes("Different private memory"));
+ assert.ok(bytes(c.calls.at(-1)).toString().includes("Owner confirmed preference"));
+ assert.ok(c.calls.at(-1).p.messages.some(m=>m.role==="tool"&&m.content.includes("100000")));
+ const old=client([stop]);const older=await events(await old.request({...a,version:43}));
+ assert.equal(older.find(x=>x.type==="route"&&x.phase==="attempt").inputBytes.stablePrefix,undefined);
+ console.log("v44 stable system prefix bytes",prefixBytes);
+});
+
+test("v44 forwards actual Groq cached input telemetry only, never fake cache usage for Gemma or legacy",async()=>{
+ const cachedStop=frame({content:"Synthetic"})+frame({},"stop")+'data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":12,"prompt_tokens_details":{"cached_tokens":80}}}\n\n'+
+ 'data: [DONE]\n\n';
+ for(const [version,preference,want] of [[44,"groq",80],[44,"gemma",undefined],[43,"groq",undefined]]){
+  const e=await events(await client([cachedStop]).request({...v16,version,readDays:[null],preference}));
+  const u=e.find(x=>x.type==="usage");assert.equal(u.inputTokens,100);assert.equal(u.cachedInputTokens,want);
+  assert.equal(e.at(-1).status,"complete");
+ }
+});
+
+test("v44 exact reference compaction survives encrypted native handoff and preserves source results",async()=>{
+ const search1=agentCall("doc1","search_cherry",{query:"read first",document:"history-recovery",line:8});
+ const search2=agentCall("doc2","search_cherry",{query:"read again",document:"history-recovery",line:8});
+ for(const preference of ["gemma","groq"]){
+  const outputs=[];
+  for(const version of [43,44]){
+   const b={...v16,version,preference,readDays:[null],messages:[{role:"user",content:"Hello Cherry"}]};
+   const c=client([search1,requestAgent,search2,stop]);let n=await last17(c,b);
+   assert.equal(n.scope,"directory_identity");
+   const e=await events(await c.request(nextSegment(b,n,recordedAgent)));
+   assert.equal(e.at(-1).status,"complete");
+   const p=c.calls.at(-1).p;
+   const doc1=JSON.parse(p.messages.find(m=>m.tool_call_id==="doc1").content);
+   const doc2=JSON.parse(p.messages.find(m=>m.tool_call_id==="doc2").content);
+   assert.ok(doc1.evidence.every(h=>typeof h.text==="string"));
+   const native=JSON.parse(p.messages.find(m=>m.tool_call_id==="agent").content);
+   assert.deepEqual(native,recordedAgent);
+   const route=e.filter(x=>x.type==="route"&&x.phase==="attempt").at(-1);
+   if(version===44){
+    assert.ok(doc2.evidence.some(h=>h.sameTextAs?.toolCallId==="doc1"));
+    assert.ok(route.contextCompaction.savedBytes>0);
+    assert.ok(p.messages[0].content.includes("sameTextAs points to its original source"));
+    for(const h of doc2.evidence){
+     if(h.sameTextAs){const full=doc1.evidence[h.sameTextAs.index];assert.equal(h.doc,full.doc);assert.deepEqual(h.lines,full.lines);assert.equal(h.review,full.review);}
+    }
+    console.log("v44 actual corpus duplicate compaction",preference,JSON.stringify(route.contextCompaction));
+   }else{
+    assert.deepEqual(doc1,doc2);
+    assert.equal(route.contextCompaction,undefined);
+   }
+   outputs.push(Buffer.byteLength(JSON.stringify(p)));
+  }
+  assert.ok(outputs[1]<outputs[0]);
+ }
+});
+
+test("v45 customer workspace daily and weekly reports preserve scope, pending rows, totals, and opt-in",async()=>{
+ const f={slots:1,stake:"100",winningStake:"0",payout:"0",commission:"10",profitLoss:"90"};
+ const a={view:"CUSTOMER_DRAW_REPORT",agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING",reportMode:"BEFORE"};
+ const matching={...identityFixture,matches:[{...person,agentId:"7",agentName:"Previous agent"}]};
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+ const lookup=requestCustomer({id:person.id});
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:45,preference,readDays:[null]};
+  for(const [action,kind,members] of [[a,"CUSTOMER_ALL_RECORDED_AGENTS",1],[{...a,view:"CUSTOMER_WEEK_REPORT",session:undefined,reportMode:"AFTER"},"CUSTOMER_ALL_RECORDED_AGENTS",1],
+    [Object.fromEntries(Object.entries(a).filter(([k])=>k!=="customerId")),"RECORDED_AGENT",null],
+    [{view:"CUSTOMER_WEEK_REPORT",agentId:"7",date:a.date,reportMode:"AFTER"},"CURRENT_CUSTOMERS_ALL_RECORDED_AGENTS",2]]){
+   const q=JSON.parse(JSON.stringify(action)),single=Object.hasOwn(q,"customerId"),daily=q.view==="CUSTOMER_DRAW_REPORT";
+   const c=client([discover,requestAgent,...(single?[lookup]:[]),agentCall("report","read_dashboard_detail",q),stop]);
+   let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+   if(single)n=await last17(c,nextSegment(b,n,matching));
+   assert.equal(n.scope,"dashboard_detail");assert.equal(n.reviewScope,true);
+   const rows=daily?[{date:q.date,session:"MORNING",winner:null,state:"PROVISIONAL",financial:f}]:
+    Array.from({length:10},(_,i)=>({date:new Date(Date.UTC(2024,1,26+Math.floor(i/2))).toISOString().slice(0,10),session:i%2?"EVENING":"MORNING",winner:i===0?"11":null,state:i===0?"CONFIRMED":"PENDING",financial:i===0?f:null}));
+   const r={scope:"dashboard_detail",status:"ok",action:q,observedAt:123,scopeKind:kind,memberCount:members,rows,summary:f};
+   assert.equal((await c.request({...nextSegment(b,n,r),version:44})).status,400);
+   for(const bad of [{...r,scopeKind:"wrong"},{...r,summary:{...f,stake:"101"}},{...r,rows:[...rows.slice(0,-1),{...rows.at(-1),date:"2024-03-05"}]}])
+    assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+   assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  }
+  const denied=client([discover,requestAgent,lookup,agentCall("report","read_dashboard_detail",a)]);
+  let n=await last17(denied,b);n=await last17(denied,nextSegment(b,n,recordedAgent));n=await last17(denied,nextSegment(b,n,identityFixture));assert.equal(n.type,"error");
+  const old={...b,version:44};const c=client([discover,requestAgent,lookup,agentCall("report","read_dashboard_detail",a)]);
+  n=await last17(c,old);n=await last17(c,nextSegment(old,n,recordedAgent));n=await last17(c,nextSegment(old,n,matching));assert.equal(n.type,"error");
+ }
+});
+
+test("v46 quick review native detail and warning scope, full and filtered rows",async()=>{
+ const a={view:"QUICK_REVIEW_DETAIL",agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING"};
+ const summary={stake:"100",distinct:1,limited:1,warning:1,near:1,full:1};
+ const rows=Array.from({length:100},(_,i)=>({digit:String(i).padStart(2,"0"),stake:i===42?"100":"0",payout:i===42?"8000":"0",profitLoss:i===42?"-7900":"100",limit:i===42?"100":null,percentUsed:i===42?100:null,closed:false,reject:i===42}));
+ const matching={...identityFixture,matches:[{...person,agentId:"7",agentName:"Previous agent"}]};
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"}),lookup=requestCustomer({id:person.id});
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:46,preference,readDays:[null]};
+  for(const [q,values] of [[a,{summary,rows,scopeKind:"CURRENT_CUSTOMER_RECORDED_AGENT"}],
+    [{...a,digit:"42"},{summary,rows:[rows[42]],scopeKind:"CURRENT_CUSTOMER_RECORDED_AGENT"}],
+    [{...a,view:"CUSTOMER_LIMIT_WARNINGS"},{memberCount:1,rows:[{id:person.id,name:person.name,warning:[],near:[],full:["42"]}],scopeKind:"CURRENT_CUSTOMERS_ALL_RECORDED_AGENTS"}]]){
+   const c=client([discover,requestAgent,lookup,agentCall("detail","read_dashboard_detail",q),stop]);
+   let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));n=await last17(c,nextSegment(b,n,matching));
+   assert.equal(n.scope,"dashboard_detail");assert.equal(n.reviewScope,true);
+   const r={scope:"dashboard_detail",status:"ok",action:q,observedAt:123,...values};
+   assert.equal((await c.request({...nextSegment(b,n,r),version:45})).status,400);
+   const badRow=q.view==="CUSTOMER_LIMIT_WARNINGS"?{...r.rows[0],near:["42"]}:{...r.rows[0],profitLoss:"999"};
+   for(const bad of [{...r,scopeKind:"wrong"},{...r,rows:[badRow,...r.rows.slice(1)]}])assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+   assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  }
+  for(const [version,customer] of [[45,matching],[46,identityFixture]]){
+   const old={...b,version};const c=client([discover,requestAgent,lookup,agentCall("detail","read_dashboard_detail",a)]);
+   let n=await last17(c,old);n=await last17(c,nextSegment(old,n,recordedAgent));n=await last17(c,nextSegment(old,n,customer));assert.equal(n.type,"error");
+  }
+ }
+});
+
+test("v47 selected native plan and paged warnings preserve read scope and reject tampering",async()=>{
+ const a={view:"QUICK_REVIEW_PLAN",agentId:"7",date:"2024-02-29",session:"MORNING",planId:"balance"};
+ const baseline={stake:"100",covered:1,best:"100",worst:"-7900",worstLoss:"7900",profitCount:99,lossCount:1,equalCount:0,riskDigits:["42"]};
+ const plan={id:"balance",upstreamTotal:"50",keptCash:"50",best:"50",worst:"-3950",worstLoss:"3950",profitCount:99,lossCount:1,equalCount:0,hedgeCount:1,balanceRatio:"1.3 : 98.7",rows:[{digit:"42",amount:"50",originalStake:"100"}]};
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+ const warn={view:"CUSTOMER_LIMIT_WARNING_PAGE",agentId:"7",date:a.date,session:a.session};
+ const row=i=>({id:String(i+1),name:"Fixture "+i,warning:["42"],near:[],full:[]});
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:47,preference,readDays:[null]};
+  const c=client([discover,requestAgent,agentCall("plan","read_dashboard_detail",a),stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));assert.equal(n.scope,"dashboard_detail");
+  const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,scopeKind:"RECORDED_AGENT",baseline,currentRate:"80",savedRates:["80"],savedWinner:"42",selectedPlan:plan};
+  for(const bad of [{...r,selectedPlan:{...plan,balanceRatio:"50.0 : 50.0"}},{...r,selectedPlan:{...plan,rows:[{...plan.rows[0],amount:"49"}]}},{...r,selectedPlan:{...plan,id:"low"}}])
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  const old={...b,version:46},d=client([discover,requestAgent,agentCall("plan","read_dashboard_detail",a)]);
+  n=await last17(d,old);n=await last17(d,nextSegment(old,n,recordedAgent));assert.equal(n.type,"error");
+  const snapshot="a".repeat(64),second={...warn,offset:5,snapshot};
+  const p=client([discover,requestAgent,agentCall("w1","read_dashboard_detail",warn),agentCall("w2","read_dashboard_detail",second),stop]);
+  n=await last17(p,b);n=await last17(p,nextSegment(b,n,recordedAgent));
+  const page={scope:"dashboard_detail",status:"ok",action:warn,observedAt:123,scopeKind:"CURRENT_CUSTOMERS_ALL_RECORDED_AGENTS",memberCount:6,rowCount:6,rows:Array.from({length:5},(_,i)=>row(i)),snapshot,nextOffset:5};
+  n=await last17(p,nextSegment(b,n,page));assert.equal(n.scope,"dashboard_detail");
+  const last={...page,action:second,rows:[row(5)],nextOffset:null};
+  assert.equal((await p.request(nextSegment(b,n,{...last,rows:[row(0)]}))).status,400);
+  assert.equal((await p.request(nextSegment(b,n,{...last,snapshot:"b".repeat(64)}))).status,400);
+  assert.equal((await last17(p,nextSegment(b,n,last))).status,"complete");
+ }
+});
+
+test("v48 customer digit cards preserve native filters, current-parent scope and whole-scope counts",async()=>{
+ const a={view:"CUSTOMER_DIGIT_VIEW",agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING",digitFilter:"ALL",digitSort:"STAKE_DESC"};
+ const matching={...identityFixture,matches:[{...person,agentId:"7",agentName:"Previous agent"}]};
+ const row=i=>({digit:String(i).padStart(2,"0"),stake:i===3||i===30?"100":i===42?"200":"0",limit:i===3?"80":"1000",percentUsed:i===3?125:i===30?10:i===42?20:0,special:i===3,closed:i===30,winner:i===42});
+ const all=Array.from({length:100},(_,i)=>row(i));
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"}),lookup=requestCustomer({id:person.id});
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:48,preference,readDays:[null]};
+  for(const [q,rows] of [[a,all],[{...a,digitFilter:"STAKED"},[row(42),row(3),row(30)]],
+    [{...a,digitFilter:"STAKED",digitSort:"STAKE_ASC",digitSearch:"၃"},[row(3),row(30)]],
+    [{...a,digitFilter:"EMPTY",digitSearch:"၄၂"},[]]]){
+   const c=client([discover,requestAgent,lookup,agentCall("digits","read_dashboard_detail",q),stop]);
+   let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));n=await last17(c,nextSegment(b,n,matching));assert.equal(n.scope,"dashboard_detail");
+   const r={scope:"dashboard_detail",status:"ok",action:q,observedAt:123,scopeKind:"CUSTOMER_ALL_RECORDED_AGENTS",totalStake:"400",stakedCount:3,emptyCount:97,savedWinner:"42",rows};
+   assert.equal((await c.request({...nextSegment(b,n,r),version:47})).status,400);
+   for(const bad of [{...r,scopeKind:"RECORDED_AGENT"},{...r,emptyCount:98},...(rows.length?[{...r,rows:[{...rows[0],percentUsed:999},...rows.slice(1)]},{...r,rows:[{...rows[0],winner:!rows[0].winner},...rows.slice(1)]}]:[]),...(rows.length>1?[{...r,rows:[rows[1],rows[0],...rows.slice(2)]}]:[])])
+    assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+   assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  }
+  for(const [version,customer] of [[47,matching],[48,identityFixture]]){
+   const old={...b,version},c=client([discover,requestAgent,lookup,agentCall("digits","read_dashboard_detail",a)]);
+   let n=await last17(c,old);n=await last17(c,nextSegment(old,n,recordedAgent));n=await last17(c,nextSegment(old,n,customer));assert.equal(n.type,"error");
+  }
+  const {customerId,...aggregate}=a,c=client([discover,requestAgent,agentCall("digits","read_dashboard_detail",aggregate),stop]);
+  let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));assert.equal(n.scope,"dashboard_detail");
+  const result={scope:"dashboard_detail",status:"ok",action:aggregate,observedAt:123,scopeKind:"RECORDED_AGENT",totalStake:"400",stakedCount:3,emptyCount:97,savedWinner:"42",rows:all};
+  assert.equal((await last17(c,nextSegment(b,n,result))).status,"complete");
+ }
+});
+
+test("v49 Home weekly grid returns exact ten native cells and optional complete aggregate",async()=>{
+ const a={view:"HOME_WEEKLY_GRID",date:"2024-03-03",includeFinancials:true};
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+ const rows=Array.from({length:10},(_,i)=>{
+  const confirmed=i===0,closed=i===2||i===3,visible=confirmed?"42":i===1?"00":null;
+  return {date:new Date(Date.UTC(2024,1,26+Math.floor(i/2))).toISOString().slice(0,10),session:i%2?"EVENING":"MORNING",
+    closed,visibleWinner:visible,savedWinner:confirmed?"42":i===2?"33":null,resultKnown:confirmed,
+    financials:{totalStake:i<2?"100":"0",grossCommission:i<2?"10":"0",winningStake:confirmed?"50":null,payout:confirmed?"4000":null,agentCount:i<2?1:0,customerRows:i<2?1:0}};
+ });
+ const totals={totalStake:"200",grossCommission:"20",confirmedStake:"100",confirmedGrossCommission:"10",confirmedWinningStake:"50",confirmedPayout:"4000",customerRows:2};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:49,preference,readDays:[null]};
+  for(const includeFinancials of [false,true]){
+   const q={...a,includeFinancials},call=agentCall("grid","read_dashboard_detail",q),c=client([discover,call,stop]);
+   const n=await last17(c,b);assert.equal(n.scope,"dashboard_detail");assert.equal(n.reviewScope,true);
+   const r={scope:"dashboard_detail",status:"ok",action:q,observedAt:123,weekStart:"2024-02-26",weekEnd:"2024-03-01",scopeKind:"ALL_RECORDED_ACCOUNTS",confirmedCells:1,
+    rows:includeFinancials?rows:rows.map(x=>({...x,financials:null})),totals:includeFinancials?totals:null};
+   for(const bad of [{...r,weekEnd:"2024-03-03"},{...r,confirmedCells:2},{...r,rows:r.rows.slice(1)},{...r,rows:[...r.rows.slice(0,2),{...r.rows[2],visibleWinner:"33"},...r.rows.slice(3)]},
+      {...r,rows:[...r.rows.slice(0,1),{...r.rows[1],financials:rows[0].financials},...r.rows.slice(2)]},
+      {...r,totals:includeFinancials?{...totals,confirmedPayout:"0"}:totals}])
+     assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+   assert.equal((await c.request({...nextSegment(b,n,r),version:48})).status,400);
+   assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+   assert.equal((await last17(client([discover,call]),{...b,version:48})).type,"error");
+  }
+  for(const bad of [{...a,includeFinancials:"true"},{...a,session:"MORNING"},{...a,date:"0001-01-01",includeFinancials:1}]){
+   assert.equal((await last17(client([discover,agentCall("bad","read_dashboard_detail",bad)]),b)).type,"error");
+  }
+ }
+});
+
+test("v50 native historical statistics and result rows preserve window, earlier recency and source scope",async()=>{
+ const a={view:"HISTORY_STATISTICS",start:"2024-02-26",end:"2024-03-01",sourceScope:"ALL"};
+ const earlier={date:"2024-02-22",session:"MORNING",digit:"12",source:"HISTORY"};
+ const first={date:"2024-02-29",session:"MORNING",digit:"00",source:"WINNER"};
+ const last={date:"2024-02-29",session:"EVENING",digit:"11",source:"HISTORY"};
+ const counts=Array.from({length:100},(_,i)=>{
+  const d=String(i).padStart(2,"0");const v=d==="00"?first:d==="11"?last:d==="12"?earlier:null;
+  return {digit:d,count:d==="00"||d==="11"?1:0,lastSeen:v,observedDrawsSince:d==="00"?1:d==="11"?0:d==="12"?2:null};
+ });
+ const pairs=counts.filter(v=>v.digit<v.digit.split("").reverse().join("")).map(v=>({first:v.digit,reverse:v.digit.split("").reverse().join(""),firstCount:0,reverseCount:0}));
+ const common={scopeKind:"NATIVE_HISTORY_ANALYSIS",totalDraws:2,observedThroughEnd:3,sourceCounts:{DAILY:0,HISTORY:1,WINNER:1},conflicts:1};
+ const stats={...common,distinct:2,doubleCount:2,lastResult:last,tens:[1,1,0,0,0,0,0,0,0,0],ones:[1,1,0,0,0,0,0,0,0,0],counts,topDigits:["00","11"],missingDigits:["12",...counts.filter(v=>!v.count&&v.digit!=="12").map(v=>v.digit)],reversePairs:pairs};
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:50,preference,readDays:[null]};
+  for(const [q,data] of [[a,stats],[{...a,view:"HISTORY_RESULT_ROWS"},{...common,rows:[last,first],matched:2}],
+   [{...a,view:"HISTORY_RESULT_ROWS",digit:"00"},{...common,rows:[first],matched:1}]]){
+   const call=agentCall("history","read_dashboard_detail",q),c=client([discover,call,stop]);
+   const n=await last17(c,b);assert.equal(n.scope,"dashboard_detail");assert.equal(n.reviewScope,true);
+   const r={scope:"dashboard_detail",status:"ok",action:q,observedAt:123,analytics:data};
+   const bad=q.view==="HISTORY_STATISTICS"?[
+     {...data,counts:counts.map(v=>v.digit==="12"?{...v,observedDrawsSince:0}:v)},
+     {...data,tens:[2,0,0,0,0,0,0,0,0,0]}, {...data,topDigits:["11","00"]},
+     {...data,counts:counts.map(v=>v.digit==="12"?{...v,lastSeen:{...earlier,date:"2024-02-27"}}:v)}
+    ]:[{...data,rows:[earlier,...data.rows.slice(1)]},{...data,matched:0}];
+   for(const x of [{...data,sourceCounts:{DAILY:2,HISTORY:1,WINNER:1}},...bad])
+    assert.equal((await c.request(nextSegment(b,n,{...r,analytics:x}))).status,400);
+   assert.equal((await c.request({...nextSegment(b,n,r),version:49})).status,400);
+   assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+   assert.equal((await last17(client([discover,call]),{...b,version:49})).type,"error");
+  }
+  for(const bad of [{...a,digit:"00"},{...a,view:"HISTORY_RESULT_ROWS",start:"2024-01-01"},{...a,sourceScope:"MORNING"}]){
+    assert.equal((await last17(client([discover,agentCall("bad","read_dashboard_detail",bad)]),b)).type,"error");
+  }
+ }
+});
+
+test("v51 research evidence pages and native reconciled audit preserve unknown outcomes",async()=>{
+ const a={view:"HISTORY_RESEARCH_EVIDENCE",start:"2024-03-01",end:"2024-04-30",sourceKind:"PAIR",sourceValue:"00",sourceScope:"AM",relation:"SAME_DAY_PM",targetKind:"DOUBLE",targetValue:"",evidenceFilter:"ALL"};
+ const ds=Array.from({length:61},(_,i)=>new Date(Date.UTC(2024,2,1+i))).filter(d=>![0,6].includes(d.getUTCDay())).slice(0,26).map(d=>d.toISOString().slice(0,10)).reverse();
+ const rows=ds.map((date,i)=>({source:{date,session:"MORNING",digit:"00",source:"WINNER"},expected:{date,session:"EVENING"},following:i===25?null:{date,session:"EVENING",digit:i===24?"12":"11",source:"HISTORY"},status:i===25?"MISSING":i===24?"OTHER":"MATCH"}));
+ const analytics={cutoff:{date:"2024-05-01",session:"MORNING"},sources:26,observed:25,matches:24,other:1,missing:1,pending:0,outside:0,frequency:[{digit:"11",count:24},{digit:"12",count:1}],matchedFrequency:[{digit:"11",count:24}]};
+ const snapshot="a".repeat(64),second={...a,offset:25,snapshot};
+ const audit={view:"HISTORY_RESEARCH_AUDIT",start:"2024-04-01",end:"2024-04-30"};
+ const summary={cutoff:analytics.cutoff,sourceRows:51,verifiedSlots:51,earliestVerified:{date:"2024-03-01",session:"MORNING"},latestVerified:{date:ds[0],session:"EVENING"},invalidPairRows:0,nonWorkingDayRows:0,atOrAfterCutoffRows:0,duplicateSlotRows:0,conflictingSlots:0,expectedOpenSlots:86,unverifiedCount:35,coverageComplete:false,slots:[{date:"2024-04-30",session:"EVENING"}]};
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:51,preference,readDays:[null]};
+  const c=client([discover,agentCall("e1","read_dashboard_detail",a),agentCall("e2","read_dashboard_detail",second),stop]);
+  let n=await last17(c,b);assert.equal(n.scope,"dashboard_detail");
+  const r={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,analytics,rowCount:26,rows:rows.slice(0,25),snapshot,nextOffset:25};
+  for(const bad of [{...r,rows:[{...rows[0],status:"OTHER"},...r.rows.slice(1)]},{...r,rows:[{...rows[0],expected:{...rows[0].expected,session:"MORNING"}},...r.rows.slice(1)]},{...r,rowCount:25}])
+   assert.equal((await c.request(nextSegment(b,n,bad))).status,400);
+  n=await last17(c,nextSegment(b,n,r));assert.equal(n.scope,"dashboard_detail");
+  const last={...r,action:second,rows:rows.slice(25),nextOffset:null};
+  assert.equal((await c.request(nextSegment(b,n,{...last,rows:[rows[0]]}))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...last,snapshot:"b".repeat(64)}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,last))).status,"complete");
+  const denied=client([discover,agentCall("page","read_dashboard_detail",second)]);
+  assert.equal((await last17(denied,b)).type,"error");
+  const filter={...a,evidenceFilter:"UNAVAILABLE"},f=client([discover,agentCall("only","read_dashboard_detail",filter),stop]);
+  n=await last17(f,b);assert.equal(n.scope,"dashboard_detail");
+  assert.equal((await last17(f,nextSegment(b,n,{...r,action:filter,rowCount:1,rows:rows.slice(25),nextOffset:null}))).status,"complete");
+  for(const query of [audit,{view:"HISTORY_RESEARCH_AUDIT"}]){
+   const d=client([discover,agentCall("audit","read_dashboard_detail",query),stop]);
+   n=await last17(d,b);assert.equal(n.scope,"dashboard_detail");
+   const report={scope:"dashboard_detail",status:"ok",action:query,observedAt:123,analytics:{...summary,slots:query.start?summary.slots:null}};
+   for(const bad of [{...report.analytics,unverifiedCount:0},{...report.analytics,sourceRows:52},{...report.analytics,coverageComplete:true}])
+    assert.equal((await d.request(nextSegment(b,n,{...report,analytics:bad}))).status,400);
+   assert.equal((await last17(d,nextSegment(b,n,report))).status,"complete");
+  }
+  assert.equal((await last17(client([discover,agentCall("old","read_dashboard_detail",a)]),{...b,version:50})).type,"error");
+ }
+});
+
+test("v52 completed Better Data archive detail is evidence only and distinguishes absence",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1&recordedEntryRead=1&latestVoucher=1&allCustomerHistory=1&optionalSettlementRebate=1&commissionDetail=1&drawReport=1&deferredTools=1&customerWorkspaceReport=1&quickReviewDetail=1&quickReviewPlan=1&customerDigitView=1&homeWeeklyGrid=1&historyStatistics=1&researchDetail=1";
+ const statusClient=client([stop]);
+ assert.equal((await(await statusClient.status(secret,params)).json()).version,51);
+ assert.equal((await(await statusClient.status(secret,params+"&successDetail=1")).json()).version,52);
+ const history={view:"SUCCESS_DRAW_HISTORY",period:10},detail={view:"SUCCESS_DRAW_DETAIL",date:"2024-02-29",session:"MORNING",successTab:"MATH",ruleKey:"LONE:formula-1"};
+ const zero={evaluated:0,correct:0};
+ const draw={date:detail.date,session:detail.session,result:"00",hasArchive:true,tabs:{CURRENT:zero,BORN:zero,MATH:{evaluated:1,correct:1}}};
+ const missing={...draw,date:"2024-03-01",hasArchive:false,tabs:{CURRENT:zero,BORN:zero,MATH:zero}};
+ const report={draw,checks:[{id:detail.ruleKey,name:"Archived formula",criterion:"LONE",correct:true,currentVersion:true}],selected:{id:detail.ruleKey,recordedValues:["0"],capturedAt:Date.parse("2024-02-29T11:00:00+06:30")}};
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:52,preference,readDays:[null]};
+  const c=client([discover,agentCall("h","read_dashboard_detail",history),agentCall("s","read_dashboard_detail",detail),stop]);
+  let n=await last17(c,b);assert.equal(n.scope,"dashboard_detail");
+  const h={scope:"dashboard_detail",status:"ok",action:history,observedAt:123,analytics:{rows:[missing,draw]}};
+  assert.equal((await c.request(nextSegment(b,n,{...h,analytics:{rows:[draw,missing]}}))).status,400);
+  assert.equal((await c.request(nextSegment(b,n,{...h,analytics:{rows:[{...missing,tabs:draw.tabs},draw]}}))).status,400);
+  n=await last17(c,nextSegment(b,n,h));assert.equal(n.scope,"dashboard_detail");
+  const r={scope:"dashboard_detail",status:"ok",action:detail,observedAt:123,analytics:report};
+  for(const bad of [
+   {...report,selected:{...report.selected,capturedAt:Date.parse("2024-02-29T12:00:00+06:30")}},
+   {...report,selected:{...report.selected,id:"other"}},
+   {...report,selected:{...report.selected,recordedValues:["00"]}},
+   {...report,checks:[{...report.checks[0],correct:false}]},
+   {...report,checks:[{...report.checks[0],currentVersion:false}]},
+   {...report,draw:{...draw,date:"2024-03-01"}}])
+   assert.equal((await c.request(nextSegment(b,n,{...r,analytics:bad}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  const noRule={view:detail.view,date:missing.date,session:missing.session,successTab:"MATH"};
+  const x=client([discover,agentCall("n","read_dashboard_detail",noRule),stop]);
+  n=await last17(x,b);assert.equal(n.scope,"dashboard_detail");
+  assert.equal((await last17(x,nextSegment(b,n,{...r,action:noRule,analytics:{draw:missing,checks:[],selected:null}}))).status,"complete");
+  assert.equal((await last17(client([discover,agentCall("old","read_dashboard_detail",detail)]),{...b,version:51})).type,"error");
+  assert.equal((await last17(client([discover,agentCall("bad","read_dashboard_detail",{...detail,successTab:"SUMMARY"})]),b)).type,"error");
+ }
+});
+
+test("v53 explicit next-page capability is chat-bound, read-only and freshly reviewed",async()=>{
+ const params="?capabilities=history&historyBatch=1&typedReads=1&directoryReads=1&agentLoop=1&compoundReads=1&entryDraft=1&entryConfirm=1&entryBatch=1&entryMutation=1&directoryProfile=1&directoryProfileConfirm=1&customerStatement=1&readDays=1&agentReport=1&reviewedReads=1&voucherPreview=1&settlementPreview=1&quickReview=1&dashboardInventory=1&periodBreakdown=1&modelIntent=1&operationsRead=1&drawOverview=1&settingsRead=1&historyAnalytics=1&detailAnalytics=1&screenHandoff=1&commissionChange=1&commissionSchedule=1&commissionBulk=1&payoutChange=1&sessionRuleChange=1&completionPreview=1&extendedPeriod=1&recordedEntryRead=1&latestVoucher=1&allCustomerHistory=1&optionalSettlementRebate=1&commissionDetail=1&drawReport=1&deferredTools=1&customerWorkspaceReport=1&quickReviewDetail=1&quickReviewPlan=1&customerDigitView=1&homeWeeklyGrid=1&historyStatistics=1&researchDetail=1&successDetail=1";
+ const statusClient=client([stop]);
+ assert.equal((await(await statusClient.status(secret,params)).json()).version,52);
+ assert.equal((await(await statusClient.status(secret,params+"&pageResume=1")).json()).version,53);
+ const a={view:"HISTORY_RESEARCH_EVIDENCE",start:"2024-03-01",end:"2024-05-31",sourceKind:"PAIR",sourceValue:"00",sourceScope:"AM",relation:"SAME_DAY_PM",targetKind:"DOUBLE",targetValue:"",evidenceFilter:"ALL"};
+ const dates=Array.from({length:90},(_,i)=>new Date(Date.UTC(2024,2,1+i))).filter(d=>![0,6].includes(d.getUTCDay())).slice(0,51).map(d=>d.toISOString().slice(0,10)).reverse();
+ const rows=dates.map(date=>({source:{date,session:"MORNING",digit:"00",source:"WINNER"},expected:{date,session:"EVENING"},following:{date,session:"EVENING",digit:"11",source:"HISTORY"},status:"MATCH"}));
+ const analytics={cutoff:{date:"2024-06-03",session:"MORNING"},sources:51,observed:51,matches:51,other:0,missing:0,pending:0,outside:0,frequency:[{digit:"11",count:51}],matchedFrequency:[{digit:"11",count:51}]};
+ const snapshot="a".repeat(64),page1={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,analytics,rowCount:51,rows:rows.slice(0,25),snapshot,nextOffset:25};
+ for(const preference of ["gemma","groq"]){
+  const b={...v16,version:53,preference,readDays:[null]};
+  const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+  const c=client([discover,agentCall("p1","read_dashboard_detail",a),stop]);
+  let n=await last17(c,b);assert.equal(n.scope,"dashboard_detail");
+  const done=await last17(c,nextSegment(b,n,page1));
+  assert.equal(done.status,"complete");assert.equal(done.pageTickets?.length,1);
+  const t=done.pageTickets[0];assert.deepEqual(t.action,{...a,offset:25,snapshot});
+  const newer={...b,requestId:crypto.randomUUID(),messages:[{role:"user",content:"နောက်စာမျက်နှာကို ပြပါ"}],pageResume:t.token};
+  for(const invalid of [{...newer,pageResume:t.token.slice(0,-5)+"_____"},
+   {...newer,version:52},{...newer,continuity:{...newer.continuity,active:"dddddddd-dddd-4ddd-8ddd-dddddddddddd"}}]){
+   const x=client([stop]);assert.equal((await x.request(invalid)).status,400);assert.equal(x.calls.length,0);
+  }
+  const x=client([stop]);n=await last17(x,newer);
+  assert.equal(n.type,"native_read");assert.equal(n.reviewScope,true);assert.deepEqual(n.action,t.action);assert.equal(x.calls.length,0);
+  const page2={...page1,action:t.action,rows:rows.slice(25,50),nextOffset:50};
+  for(const bad of [{...page2,action:{...t.action,offset:50}},{...page2,snapshot:"b".repeat(64)},{...page2,rowCount:52},
+    {...page2,rows:[...page2.rows.slice(0,24),page2.rows[0]]}])
+   assert.equal((await x.request(nextSegment(newer,n,bad))).status,400);
+  assert.equal((await x.request(nextSegment({...newer,pageResume:t.token.slice(0,-4)+"____"},n,page2))).status,400);
+  const second=await last17(x,nextSegment(newer,n,page2));assert.equal(second.status,"complete");assert.equal(x.calls.length,1);
+  assert.ok(!x.calls[0].p.tools?.length);assert.ok(JSON.stringify(x.calls[0].p.messages).includes("rows 26–50 of 51"));
+  assert.equal(second.pageTickets?.[0].action.offset,50);
+  const stale=client([stop]),nn=await last17(stale,newer);
+  const unavailable=await last17(stale,nextSegment(newer,nn,{scope:"dashboard_detail",status:"unavailable"}));
+  assert.equal(unavailable.status,"complete");assert.equal(unavailable.pageTickets,undefined);
+  const z=client([stop]),thirdRequest={...newer,requestId:crypto.randomUUID(),pageResume:second.pageTickets[0].token};
+  const last=await last17(z,thirdRequest);
+  assert.equal(last.action.offset,50);
+  const final=await last17(z,nextSegment(thirdRequest,last,{...page1,action:last.action,rows:rows.slice(50),nextOffset:null}));
+  assert.equal(final.status,"complete");assert.equal(final.pageTickets,undefined);
+  const unauthorized=client([agentCall("mutate","prepare_directory_profile",{operation:"CREATE_AGENT",name:"bad"})]);
+  const u=await last17(unauthorized,newer);
+  const denied=await last17(unauthorized,nextSegment(newer,u,page2));
+  assert.equal(denied.type,"error");assert.equal(denied.pageTickets,undefined);
+ }
+});
+
+test("v53 recorded ledger page resume does not lend identity or mutation authority",async()=>{
+ const a={view:"AGENT_ENTRY_HISTORY",agentId:"7",date:"2024-02-29",session:"MORNING"},snapshot="a".repeat(64);
+ const row=i=>({entryId:String(i),customerId:"21",customerName:"Fixture",currentAgentId:"7",stake:"100",rowCount:1,digits:[{digit:"00",amount:"100"}]});
+ const first={scope:"dashboard_detail",status:"ok",action:a,observedAt:123,entryCount:6,customerCount:1,totalStake:"600",rows:Array.from({length:5},(_,i)=>row(i+1)),snapshot,nextOffset:5};
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+ const b={...v16,version:53,readDays:[null],preference:"groq"};
+ const c=client([discover,requestAgent,agentCall("p","read_dashboard_detail",a),stop]);
+ let n=await last17(c,b);n=await last17(c,nextSegment(b,n,recordedAgent));
+ const done=await last17(c,nextSegment(b,n,first));assert.equal(done.status,"complete");
+ const t=done.pageTickets[0],next={...b,requestId:crypto.randomUUID(),pageResume:t.token};
+ const x=client([stop]);n=await last17(x,next);assert.deepEqual(n.action,t.action);assert.equal(x.calls.length,0);
+ const final={...first,action:t.action,rows:[row(6)],nextOffset:null};
+ for(const bad of [{...final,totalStake:"601"},{...final,rows:[row(5)]},{...final,action:{...t.action,agentId:"8"}}])
+  assert.equal((await x.request(nextSegment(next,n,bad))).status,400);
+ const end=await last17(x,nextSegment(next,n,final));assert.equal(end.status,"complete");assert.equal(end.pageTickets,undefined);
+ assert.equal(x.calls.length,1);assert.ok(!x.calls[0].p.tools?.length);
+ assert.ok(!x.calls[0].p.messages.some(m=>m.tool_calls?.some(t=>t.function.name==="read_directory_identity")));
+});
+
+test("v53 final cost comparison with identical synthetic tasks and scoped discovery",async()=>{
+ const bytes=x=>Buffer.byteLength(typeof x==="string"?x:JSON.stringify(x));
+ const measure=(kind,version,preference,c,script,status)=>({kind,version,preference,status,calls:c.calls.length,
+  tools:c.calls[0].p.tools.length,schemaBytes:bytes(c.calls[0].p.tools),
+  inputBytes:c.calls.reduce((n,x)=>n+bytes(x.p),0),mockOutputSseBytes:script.slice(0,c.calls.length).reduce((n,x)=>n+bytes(x),0)});
+ const rows=[];
+ for(const preference of ["gemma","groq"]){
+  for(const version of [17,43,53]){
+   const help={...conversation17(preference,["App help"]),version,readDays:[null]};
+   const hc=client([stop]);let n=await last17(hc,help);
+   assert.equal(n.status,"complete");rows.push(measure("help",version,preference,hc,[stop],n.status));
+   const read={...v17(preference,report17),version};
+   const rs=[...(version===53?[agentCall("disc","list_cherry_tools",{group:"reports"})]:[]),requestAgent,reportCall(report17),stop],rc=client([...rs]);
+   n=await last17(rc,read);n=await last17(rc,nextSegment(read,n,recordedAgent));
+   assert.equal(n.scope,"agent_report");
+   n=await last17(rc,nextSegment(read,n,{scope:"agent_report",status:"ok",observedAt:123,action:report17,draws:1,completed:1,pending:0,stake:"100000",commission:"15000",completedStake:"100000",completedCommission:"15000",payout:"160000",userReceives:"75000",userPays:"0"}));
+   assert.equal(n.status,"complete");rows.push(measure("read",version,preference,rc,rs,n.status));
+  }
+  const s={agentId:"7",customerId:person.id,date:"2024-02-29",session:"MORNING"},snapshot="a".repeat(64);
+  const row=entryId=>({entryId,total:"1000",rowCount:1,rows:[{digit:"00",amount:"1000"}]});
+  for(const version of [17,19,43,53]){
+   const b={...v16,version,preference,readDays:[null],messages:[{role:"user",content:"နောက်ဆုံးစာရင်းထဲက ဘောင်ချာ ပြင်ပေး"}]};
+   const action={...s,entryIds:["7","9"],...(version>=43?{snapshot}:{})};
+   const candidate=agentCall("candidate","read_entry_candidates",s);
+   const script=[...(version===53?[agentCall("disc","list_cherry_tools",{group:"exports"})]:[]),requestAgent,requestCustomer({name:person.name}),candidate,agentCall("voucher","prepare_voucher",action),stop];
+   const c=client([...script]);let n=await last17(c,b);
+   for(const proof of [recordedAgent,identityFixture,{scope:"entry_candidates",status:"ok",...s,count:3,entries:["7","8","9"].map(row),nextAfterId:null,...(version>=43?{snapshot}:{})}])
+    n=await last17(c,nextSegment(b,n,proof));
+   if(version===17){assert.equal(n.type,"error");rows.push(measure("voucher",version,preference,c,script,"unsupported"));continue;}
+   assert.equal(n.scope,"voucher_preview");
+   n=await last17(c,nextSegment(b,n,{scope:"voucher_preview",status:"ok",action,state:"ready",entryCount:2,stake:"2000"}));
+   assert.equal(n.status,"complete");rows.push(measure("voucher",version,preference,c,script,"preview-only"));
+  }
+ }
+ console.log("v53 final synthetic costs",JSON.stringify(rows));
 });

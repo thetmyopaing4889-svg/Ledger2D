@@ -60,7 +60,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
             "agent_report" -> if (event.readEmpty) " / no report rows" else " / report rows present"
             "customer_statement", "session_summary" -> if (event.readEmpty) " / no entries" else " / entries present"
             "agents", "customers", "both" -> if (event.readEmpty) " / zero count" else " / nonzero count"
-            "draw_result" -> if (event.readEmpty) " / no draw evidence" else " / draw evidence present"
+            "draw_result", "draw_calendar" -> if (event.readEmpty) " / no draw evidence" else " / draw evidence present"
             else -> ""
         }
     }
@@ -98,7 +98,8 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
                     }
                     event.componentBytes?.takeIf{it.size==5}?.let{b->contextSizes[inference(event)]=event.provider to b}
                     event.inferenceBytes?.takeIf{it.size==4}?.let{b->
-                        inferenceSizes.add("${event.provider}"+inference(event)+": provider payload ${b[0]} / fixed instruction ${b[1]} / composed system ${b[2]} / tool schema ${b[3]} bytes")
+                        inferenceSizes.add("${event.provider}"+inference(event)+": provider payload ${b[0]} / fixed instruction ${b[1]} / composed system ${b[2]} / tool schema ${b[3]} bytes"+(event.stablePrefixBytes?.let{" / stable system prefix $it bytes (not cache hits)"}?:"")+
+                            (event.contextCompaction?.takeIf{it.size==2}?.let{" / exact repeated excerpts ${it[0]} / net compacted ${it[1]} bytes"}?:""))
                     }
                 }
                 if(routeEvents.size<16)routeEvents.add(entry)
@@ -134,7 +135,8 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
             }
             "usage"->{
                 val entry=if(event.usageStatus=="actual"&&event.inputTokens!=null&&event.outputTokens!=null)
-                    "${event.provider}: input ${event.inputTokens} / output ${event.outputTokens}"
+                    "${event.provider}: input ${event.inputTokens} / output ${event.outputTokens}"+
+                        (if((protocol?:0)>=44&&event.provider=="groq")" / cached input ${event.cachedInputTokens?.takeIf{it in 0L..event.inputTokens}?:"unknown"}" else "")
                     else "${event.provider}: unknown"
                 if(event.attempt!=null){
                     reportedUsage.add(inference(event))
@@ -194,9 +196,36 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Native entry draft preview: ${protocol?.let{if(it>=9)"available (not saved)" else "not supported"}?:"unknown"}")
         appendLine("Directory read capability: ${protocol?.let{if(it>=2)"available" else "not supported"}?:"unknown"}")
         appendLine("Agent report / commission review: ${protocol?.let{if(it>=17)"available" else "not negotiated"}?:"unknown"}")
+        appendLine("Chat completion previews: ${protocol?.let{if(it>=36)"available (owner confirmation)" else "not negotiated"}?:"unknown"}")
+        appendLine("Session rules: ${protocol?.let{if(it>=35)"available (owner confirmation)" else "not negotiated"}?:"unknown"}")
+        appendLine("Payout change: ${protocol?.let{if(it>=34)"available (owner confirmation)" else "not negotiated"}?:"unknown"}")
+        appendLine("Commission bulk: ${protocol?.let{if(it>=33)"available (owner confirmation)" else "not negotiated"}?:"unknown"}")
+        appendLine("Commission forward schedule: ${protocol?.let{if(it>=32)"available (owner confirmation)" else "not negotiated"}?:"unknown"}")
+        appendLine("Commission draw override: ${protocol?.let{if(it>=31)"available (owner confirmation)" else "not negotiated"}?:"unknown"}")
+        appendLine("Native screen handoff: ${protocol?.let{if(it>=30)"available (owner opens)" else "not negotiated"}?:"unknown"}")
+        appendLine("Historical detail / Rules Library: ${protocol?.let{if(it>=29)"available (phone review)" else "not negotiated"}?:"unknown"}")
+        appendLine("Historical analytics / success archive: ${protocol?.let{if(it>=28)"available (phone review)" else "not negotiated"}?:"unknown"}")
+        appendLine("App settings / history recovery: ${protocol?.let{if(it>=27)"available (phone review)" else "not negotiated"}?:"unknown"}")
+        appendLine("Home weekly summary / Today Ledger: ${protocol?.let{if(it>=26)"available (phone review)" else "not negotiated"}?:"unknown"}")
+        appendLine("Saved draw calendar / Home commission: ${protocol?.let{if(it>=25)"available" else "not negotiated"}?:"unknown"}")
+        appendLine("Model-first intent / reviewed financial reads: ${protocol?.let{if(it>=24)"available" else "not negotiated"}?:"unknown"}")
+        appendLine("Deferred tool discovery: ${protocol?.let{if(it>=44)"available" else "not negotiated"}?:"unknown"}")
+        appendLine("Agent draw report: ${protocol?.let{if(it>=43)"available" else "not negotiated"}?:"unknown"}")
+        appendLine("Commission detail: ${protocol?.let{if(it>=42)"available (customer-draw pages)" else "not negotiated"}?:"unknown"}")
+        appendLine("Optional settlement rebate: ${protocol?.let{if(it>=41)"owner chooses missing rate" else "not negotiated"}?:"unknown"}")
+        appendLine("Agent entry history: ${protocol?.let{if(it>=40)"available (recorded customer pages)" else "not negotiated"}?:"unknown"}")
+        appendLine("Latest voucher selection: ${protocol?.let{if(it>=39)"available (up to 20, snapshot recheck)" else "not negotiated"}?:"unknown"}")
+        appendLine("Recorded entry history: ${protocol?.let{if(it>=38)"available (review and snapshot paging)" else "not negotiated"}?:"unknown"}")
+        appendLine("Extended period reports: ${protocol?.let{if(it>=37)"available (up to 366 days, bounded rows)" else "not negotiated"}?:"unknown"}")
+        appendLine("Period account / draw breakdown: ${protocol?.let{if(it>=23)"available (phone review)" else "not negotiated"}?:"unknown"}")
+        appendLine("Reviewed directory / agent digit ledger: ${protocol?.let{if(it>=22)"available (phone review)" else "not negotiated"}?:"unknown"}")
+        appendLine("Quick Review scenario summary: ${protocol?.let{if(it>=21)"available (phone review)" else "not negotiated"}?:"unknown"}")
+        appendLine("Reviewed scope / latest selection / dashboard detail: ${protocol?.let{if(it>=18)"available (phone review)" else "not negotiated"}?:"unknown"}")
+        appendLine("Voucher preview: ${protocol?.let{if(it>=19)"available (owner export only)" else "not negotiated"}?:"unknown"}")
+        appendLine("Settlement JPEG preview: ${protocol?.let{if(it>=20)"available (owner export and rebate choice)" else "not negotiated"}?:"unknown"}")
         appendLine("Customer statement read: ${protocol?.let{if(it>=15)"available" else "not negotiated"}?:"unknown"}")
         appendLine("Relative read days: ${protocol?.let{if(it>=16)"available" else "not negotiated"}?:"unknown"}")
-        appendLine("Older chat batch limit: ${protocol?.let{when(it){in 4..17->"6";3->"2";else->"not supported"}}?:"unknown"}")
+        appendLine("Older chat batch limit: ${protocol?.let{when(it){in 4..20->"6";3->"2";else->"not supported"}}?:"unknown"}")
         appendLine("Older chat capability: ${protocol?.let{if(it>=3)"available" else "not supported"}?:"unknown"}")
         appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
         appendLine("Model: ${model.ifBlank{"unknown"}}")
@@ -227,7 +256,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
             appendLine("$source$attempt: prior text ${b[0]} / question ${b[1]} / confirmed notes JSON ${b[2]} / Knowledge JSON ${b[3]} / native result JSON ${b[4]} bytes; total actual input tokens ${inputUsage[attempt]?:"unknown"}")
         }
         appendLine("Components overlap the measured system/payload. No per-component token count or quota conversion inferred.")
-        appendLine("Instruction / evidence / cached token breakdown: not exposed")
+        appendLine(if((protocol?:0)>=44)"Instruction/evidence token breakdown: not exposed. Groq cached input is provider-reported per inference when present; unknown is not zero." else "Instruction / evidence / cached token breakdown: not exposed")
         appendLine()
         appendLine("PROVIDER-REPORTED TOKENS (PER INFERENCE)")
         usageEvents.ifEmpty{listOf("Unknown / not reported")}.forEach{appendLine(it)}

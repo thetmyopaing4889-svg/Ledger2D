@@ -28,10 +28,14 @@ internal object CherryEntryMutation {
     private fun id(v:Any?)=(v as? String)?.takeIf{it.matches(Regex("[1-9][0-9]{0,18}"))}?.toLongOrNull()
     private fun base(a:JSONObject)=JSONObject().also{o->identity.forEach{o.put(it,a.opt(it))}}
     private fun validScope(a:JSONObject)=CherryEntryDraft.validAction(base(a).put("format","MANUAL").put("raw","scope"))
-    fun validRead(a:JSONObject):Boolean {
+    fun validRead(a:JSONObject,recorded:Boolean=false,latestExtended:Boolean=false):Boolean {
         val keys=a.keys().asSequence().toSet()
-        return validScope(a)&&keys in setOf(identity,identity+"entryId",identity+"afterId")&&
-            (!a.has("entryId")||id(a.opt("entryId"))!=null)&&(!a.has("afterId")||id(a.opt("afterId"))!=null)
+        val selectors=setOf(identity,identity+"entryId",if(recorded)identity+setOf("afterId","snapshot") else identity+"afterId",identity+"latestCount")+
+            (if(recorded&&latestExtended)setOf(identity+setOf("afterId","snapshot","latestCount")) else emptySet())
+        return validScope(a)&&keys in selectors&&
+            (!recorded||!a.has("afterId")||(a.opt("snapshot") as? String)?.matches(Regex("[a-f0-9]{64}"))==true)&&
+            (!a.has("entryId")||id(a.opt("entryId"))!=null)&&(!a.has("afterId")||id(a.opt("afterId"))!=null)&&
+            (!a.has("latestCount")||(a.opt("latestCount") as? Int)?.let{it in 1..(if(latestExtended)20 else 5)}==true)
     }
     fun validAction(a:JSONObject):Boolean {
         if(!validScope(a)||id(a.opt("entryId"))==null)return false
@@ -55,30 +59,51 @@ internal object CherryEntryMutation {
         values.forEach{v->val bytes=v.toByteArray(Charsets.UTF_8);h.update(ByteBuffer.allocate(4).putInt(bytes.size).array());h.update(bytes)}
         return h.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
     }
-    private fun beforeHash(e:BetEntryWithLines):String {
+    internal fun beforeHash(e:BetEntryWithLines):String {
         val x=e.entry
         return hash(listOf(x.id.toString(),x.agentId.toString(),x.customerId.toString(),x.drawDate.toString(),x.drawSession.name,
             x.sourceText,x.inputFormat,x.payoutRate.toString(),x.commissionRateBasisPoints.toString(),x.commissionAmount.toString(),
             x.createdAt.toString(),x.updatedAt.toString())+e.lines.sortedBy{it.digit}.flatMap{listOf(it.id.toString(),it.betEntryId.toString(),it.digit,it.amount.toString())})
     }
-    suspend fun read(container:AppContainer,a:JSONObject):JSONObject=container.database.withTransaction {
-        require(validRead(a));val s=target(a)
+    internal suspend fun scopedRecords(container:AppContainer,agentId:Long,customerId:Long,date:LocalDate,session:DrawSession):List<BetEntryWithLines> =
+        container.database.betDao().getEntriesForCustomerDraw(customerId,date,session)
+            .filter{it.entry.agentId==agentId&&it.entry.customerId==customerId&&it.entry.drawDate==date&&it.entry.drawSession==session}
+            .sortedBy{it.entry.id}.also{check(it.size<=1000)}
+    internal fun scopeSnapshot(key:String,agentId:Long,customerId:Long,date:LocalDate,session:DrawSession,records:List<BetEntryWithLines>):String {
+        require(key.isNotBlank())
+        return hash(listOf(key,agentId.toString(),customerId.toString(),date.toString(),session.name)+records.map(::beforeHash))
+    }
+    suspend fun read(container:AppContainer,a:JSONObject,evidence:MutableMap<Long,String>?=null,recorded:Boolean=false,snapshotKey:String?=null,latestExtended:Boolean=false):JSONObject=container.database.withTransaction {
+        require(validRead(a,recorded,latestExtended));val s=target(a)
         val out=base(a).put("scope",readScope).put("status","ok")
         val requested=id(a.opt("entryId"));val after=id(a.opt("afterId"))
         val agent=container.agents.get(s.agentId);val customer=container.customers.get(s.customerId)
-        val all=if(agent==null||customer?.agentId!=s.agentId)emptyList() else if(requested!=null)
+        val all=if(recorded){
+            check(agent!=null&&customer!=null&&!snapshotKey.isNullOrBlank())
+            val full=scopedRecords(container,s.agentId,s.customerId,s.date,s.session)
+            val fingerprint=scopeSnapshot(checkNotNull(snapshotKey),s.agentId,s.customerId,s.date,s.session,full)
+            val selection=if(a.has("latestCount"))full.takeLast(a.getInt("latestCount")) else full
+            if(after!=null)check(a.getString("snapshot")==fingerprint&&selection.any{it.entry.id==after})
+            out.put("snapshot",fingerprint)
+            selection.filter{(requested==null||it.entry.id==requested)&&(after==null||it.entry.id>after)}
+        }else if(agent==null||customer?.agentId!=s.agentId)emptyList() else if(requested!=null)
             listOfNotNull(container.bets.getEntry(requested)).filter{matches(it,s)}
         else container.database.betDao().getEntriesForCustomerDraw(s.customerId,s.date,s.session)
             .filter{matches(it,s)&&(after==null||it.entry.id>after)}.sortedBy{it.entry.id}
-        val page=all.take(5)
+        // Saved-entry UI sorts by descending ID. Return selected IDs ascending.
+        val latest=a.optInt("latestCount",0)
+        val selected=if(latest>0)all.takeLast(latest) else all
+        val page=selected.take(5)
         val entries=JSONArray()
         page.forEach{e->
             val b=rows(e);val visible=if(requested!=null)b else b.take(12)
             entries.put(JSONObject().put("entryId",e.entry.id.toString()).put("total",total(b).toString())
                 .put("rowCount",b.size).put("rows",rowJson(visible)))
         }
-        out.put("count",all.size).put("entries",entries)
-            .put("nextAfterId",if(all.size>page.size)page.last().entry.id.toString() else JSONObject.NULL)
+        // Only successful candidate rows create local evidence, not model-supplied IDs.
+        if(customer?.agentId==s.agentId)page.forEach{e->evidence?.set(e.entry.id,beforeHash(e))}
+        out.put("count",selected.size).put("entries",entries)
+            .put("nextAfterId",if(selected.size>page.size)page.last().entry.id.toString() else JSONObject.NULL)
     }
 
     private suspend fun isProtected(container:AppContainer,s:DirectEntryScope):Boolean {
@@ -137,24 +162,32 @@ internal object CherryEntryMutation {
                 if(m.operation=="edit")it.put("format",review.draft.format.name).put("raw",review.draft.body)
             }
     }
-    suspend fun confirm(container:AppContainer,review:CherryEntryReview):DirectBatchReceipt=container.database.withTransaction {
+    private fun receiptDigest(review:CherryEntryReview):String {
         val m=checkNotNull(review.mutation);require(!review.target.backdated&&review.additionalDrafts.isEmpty()&&review.terms.individualBets.isEmpty())
         require(UUID.fromString(review.requestId).toString()==review.requestId)
-        val a=action(review);require(validAction(a))
+        require(validAction(action(review)))
         val t=review.terms
         val s=review.target
-        val digest=hash(listOf("mutation-v1",s.agentId.toString(),s.customerId.toString(),s.date.toString(),s.session.name,
+        return hash(listOf("mutation-v1",s.agentId.toString(),s.customerId.toString(),s.date.toString(),s.session.name,
             m.entryId.toString(),m.operation,review.draft.body,review.draft.format.name,m.beforeHash,m.beforeRaw,m.beforeFormat,
             m.beforeCommission.toString(),m.afterCommission.toString(),t.agentName,t.customerName,t.payoutRate.toString(),
             t.commissionRateBasisPoints.toString(),t.total.toString(),m.beforeBets.size.toString())+
             m.beforeBets.flatMap{listOf(it.digit,it.amount.toString())}+listOf(t.bets.size.toString())+
             t.bets.flatMap{listOf(it.digit,it.amount.toString())})
+    }
+    suspend fun readReceipt(container:AppContainer,review:CherryEntryReview):DirectBatchReceipt? {
+        val digest=receiptDigest(review);val m=checkNotNull(review.mutation)
+        val token="MUTATION:${review.requestId}"
+        val prior=container.database.auditDao().directBatchReceipt(token)?:return null
+        require(prior.action==token&&prior.entityId==m.entryId&&prior.detail==digest+"|"+m.entryId)
+        return DirectBatchReceipt(listOf(m.entryId))
+    }
+    suspend fun confirm(container:AppContainer,review:CherryEntryReview):DirectBatchReceipt=container.database.withTransaction {
+        val digest=receiptDigest(review)
+        val m=checkNotNull(review.mutation);val a=action(review);val t=review.terms
         val token="MUTATION:${review.requestId}"
         val db=container.database
-        db.auditDao().directBatchReceipt(token)?.let{prior->
-            require(prior.entityId==m.entryId&&prior.detail==digest+"|"+m.entryId)
-            return@withTransaction DirectBatchReceipt(listOf(m.entryId))
-        }
+        readReceipt(container,review)?.let{return@withTransaction it}
         val fresh=prepare(container,a).review
         if(fresh==null||fresh.copy(requestId=review.requestId)!=review)throw DirectEntryReviewChangedException()
         val old=checkNotNull(container.bets.getEntry(m.entryId)).entry

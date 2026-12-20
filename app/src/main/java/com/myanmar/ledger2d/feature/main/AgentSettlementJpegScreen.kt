@@ -2,6 +2,7 @@
 package com.myanmar.ledger2d.feature.main
 
 import android.Manifest
+import com.myanmar.ledger2d.feature.cherryai.CherrySettlementReceipt
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
@@ -240,11 +241,14 @@ fun AgentSettlementJpegScreen(vm: LedgerViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun AgentSettlementJpegPreview(
+internal fun AgentSettlementJpegPreview(
     vm: LedgerViewModel,
     agentId: Long,
     selectedSession: DrawSession?,
     document: AgentSettlementDocument,
+    reviewedExport:(suspend (AgentSettlementJpegRenderer)->CherrySettlementReceipt)?=null,
+    onReceipt:(CherrySettlementReceipt)->Unit={},
+    reviewedScopeText:String?=null,
     onBack: () -> Unit,
 ) {
     val language = LocalLanguage.current
@@ -270,14 +274,21 @@ private fun AgentSettlementJpegPreview(
     val renderer = preparation?.first
     val pager = rememberPagerState(pageCount = { renderer?.pageCount ?: 1 })
     var exporting by remember { mutableStateOf(false) }
+    var reviewedFinished by remember { mutableStateOf(false) }
+    var approvedRenderer by remember { mutableStateOf<AgentSettlementJpegRenderer?>(null) }
     var permissionPending by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
     val exportNow: () -> Unit = {
         val ready = renderer
-        if (!exporting && ready != null) {
+        if (!exporting && !reviewedFinished && ready != null) {
             exporting = true
             scope.launch {
+                if(reviewedExport!=null){
+                    val receipt=try{reviewedExport(ready)}catch(_:Exception){CherrySettlementReceipt("agent","uncertain")}
+                    exporting=false;reviewedFinished=true;message=receipt.message();onReceipt(receipt)
+                    return@launch
+                }
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         // The user may edit/delete bets, change a commission or correct a
@@ -312,8 +323,11 @@ private fun AgentSettlementJpegPreview(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         permissionPending = false
+        val approved=approvedRenderer;approvedRenderer=null
         if (granted) {
-            if (renderer != null) exportNow()
+            if(reviewedExport!=null&&approved!==renderer){
+                val receipt=CherrySettlementReceipt("agent","stale");reviewedFinished=true;message=receipt.message();onReceipt(receipt)
+            }else if (renderer != null) exportNow()
             else message = language.text("JPEG အဆင်သင့်မဖြစ်သေးပါ။ ပြန်စမ်းကြည့်ပါ။", "JPEG is not ready. Please try again.")
         }
         else message = language.text("Android 8/9 တွင် Gallery သိမ်းရန် Storage ခွင့်ပြုချက် လိုအပ်ပါသည်။",
@@ -337,6 +351,7 @@ private fun AgentSettlementJpegPreview(
             Modifier.fillMaxSize().padding(padding).cherryFinancialBackground().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if(reviewedScopeText!=null)Text(reviewedScopeText,style=MaterialTheme.typography.bodySmall)
             if (renderer != null) {
                 HorizontalPager(
                     state = pager,
@@ -392,15 +407,16 @@ private fun AgentSettlementJpegPreview(
             Cherry3DActionButton(
                 shape = premiumSelectorShape,
                 colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = Color.White),
-                enabled = !exporting && renderer != null && !permissionPending,
+                enabled = !exporting && renderer != null && !permissionPending && !reviewedFinished,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 onClick = {
-                    if (exporting || permissionPending) return@Cherry3DActionButton
+                    if (exporting || permissionPending || reviewedFinished) return@Cherry3DActionButton
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
                         ContextCompat.checkSelfPermission(context,
                             Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
                     ) {
                         permissionPending = true
+                        approvedRenderer=renderer
                         permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                     } else exportNow()
                 },

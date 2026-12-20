@@ -32,10 +32,13 @@ class HomeWeeklyQuickSummaryContractTest {
         assertTrue(primary.contains("else -> Color(0xFFD15A85)"))
         assertFalse(primary.contains("BorderStroke(1.dp, Color.White)"))
         val vm = src("LedgerViewModel.kt").substringAfter("internal suspend fun homeWeeklyQuickSummary(").substringBefore("/** Agent JPEG")
-        assertTrue(vm.contains("container.database.withTransaction"))
-        assertTrue(vm.contains("agentStatementRatedRows(-1L, date, date)"))
-        assertTrue(vm.contains("agentStatementCommissionRows(-1L, date, date)"))
-        assertTrue(vm.contains("container.winners.get(date, session)?.digit"))
-        assertFalse(vm.contains("netCommission"))
+        assertTrue(vm.contains("readHomeWeeklyQuickSummary(container, date, session, visibleWinner)"))
+        val source = src("WeeklyQuickSummary.kt").substringAfter("internal suspend fun readHomeWeeklyQuickSummary(")
+        assertTrue(source.contains("container.database.withTransaction"))
+        assertTrue(source.contains("agentStatementRatedRows(-1L, date, date)"))
+        assertTrue(source.contains("agentStatementCommissionRows(-1L, date, date)"))
+        assertTrue(source.contains("container.winners.get(date, session)?.digit"))
+        assertFalse(source.contains("netCommission"))
+        assertTrue(src("Screens.kt").contains("projectHomeWeeklyResults(history, recoveredDaily, winners, recoveryLocks,"))
     }
 }

@@ -105,6 +105,25 @@ internal class CherryChatArchive(private val root:File) {
         val next=s.copy(active=initial(s.active.id))
         writeChat(next.active);writeState(next);return next
     }
+    /** Owner-approved rollover. Copy only a contiguous suffix of exact complete turns.
+     * The previous archive, date anchors and owner notes remain intact; no model summary. */
+    @Synchronized fun continueChat(expectedActive:String,question:String):CherryChatState {
+        val s=load();check(s.active.id==expectedActive)
+        if(s.active.messages.isEmpty())return s
+        require(question.toByteArray().size<=8000)
+        val recent=s.active.messages
+        var carry=emptyList<CherryMessage>()
+        for(n in 2..minOf(6,recent.size) step 2){
+            val candidate=recent.takeLast(n)
+            val assessment=CherryContextBudget.assess(candidate,question.ifBlank{"?"},s.enabledNotes,s.budget)
+            // Reserve room for bounded history retrieval rather than filling the entire next window.
+            val used=CherryContextBudget.estimateHistory(candidate)+CherryContextBudget.estimateMemory(s.enabledNotes)
+            if(assessment.blocked||used>s.budget-1000)break
+            carry=candidate
+        }
+        val next=s.copy(active=initial(s.active.id).copy(messages=carry))
+        writeChat(next.active);writeState(next);return next
+    }
     @Synchronized fun configure(budget:Int,memoryEnabled:Boolean):CherryChatState {
         require(budget in CherryContextBudget.MIN..CherryContextBudget.MAX)
         val s=load().copy(budget=budget,memoryEnabled=memoryEnabled);writeState(s);return s

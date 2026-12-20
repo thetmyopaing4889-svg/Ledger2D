@@ -11,10 +11,10 @@ const pad=n=>String(n).padStart(2,"0");
 // v16 dates are calendar labels captured by the phone for each user turn.
 // UTC arithmetic here moves whole dates, never the Worker's or active draw's clock.
 const relativeTokens=/မနေ့တစ်နေ့က|မနေ့တနေ့က|မနေ့က|တစ်နေ့က|တနေ့က|တစ်မြန်နေ့က|တမြန်နေ့က|လွန်ခဲ့တဲ့2ရက်က|ပြီးခဲ့တဲ့အပတ်|ပြီးခဲ့တဲ့အပါတ်|ပြီးခဲ့တဲ့တစ်ပတ်/gu;
-export function validReadDays(days,messages){
+export function validReadDays(days,messages,allAnchors=false){
  const users=messages.filter(m=>m.role==="user");
  return Array.isArray(days)&&days.length===users.length&&days.every((day,i)=>day===null||
-  (typeof day==="string"&&valid(day)&&!!clean(users[i].content).match(relativeTokens)));
+  (typeof day==="string"&&valid(day)&&(allAnchors||!!clean(users[i].content).match(relativeTokens))));
 }
 
 function relativePeriod(text,day,statement){

@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.myanmar.ledger2d.R
+import com.myanmar.ledger2d.feature.cherryai.CherryVoucherReview
+import com.myanmar.ledger2d.feature.cherryai.CherryVoucherReceipt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myanmar.ledger2d.core.database.BetEntryWithLines
 import com.myanmar.ledger2d.core.design.LocalLanguage
@@ -40,14 +42,19 @@ private data class VoucherPreparation(val renderer: VoucherRenderer?, val error:
 
 /** The selected IDs come from the previous customer's selection screen, never from an export history. */
 @Composable
-fun VoucherPreviewScreen(
+internal fun VoucherPreviewScreen(
     vm: LedgerViewModel,
     customerId: Long,
     date: LocalDate,
     session: DrawSession,
     selectedIds: List<Long>,
+    reviewed: CherryVoucherReview? = null,
+    reviewedExport: (suspend (VoucherRenderer)->CherryVoucherReceipt)? = null,
+    onReceipt: (CherryVoucherReceipt)->Unit = {},
     onBack: () -> Unit,
 ) {
+    require((reviewed==null)==(reviewedExport==null))
+    if(reviewed!=null)require(reviewed.entryIds==selectedIds&&reviewed.customerId==customerId&&reviewed.date==date&&reviewed.session==session)
     val language = LocalLanguage.current
     val context = LocalContext.current
     val sourceTypeface = remember(context) {
@@ -66,8 +73,9 @@ fun VoucherPreviewScreen(
     val selectionValid = selected != null && selected.isNotEmpty() &&
         selected.size == selectedIds.distinct().size
     val photoRevision by ProfilePhotoStore.revision.collectAsStateWithLifecycle()
-    val document = remember(selected, customer, selectionValid) {
-        if (selectionValid && customer != null && customer!!.id == customerId) {
+    val document = remember(selected, customer, selectionValid, reviewed) {
+        if(reviewed != null) voucherDocument(reviewed.customerName,reviewed.date,reviewed.session,reviewed.entries)
+        else if (selectionValid && customer != null && customer!!.id == customerId) {
             voucherDocument(customer!!.name, date, session, selected!!)
         } else null
     }
@@ -109,25 +117,39 @@ fun VoucherPreviewScreen(
         }
         return
     }
-    VoucherPreviewPages(renderer, onBack)
+    VoucherPreviewPages(renderer, onBack, reviewedExport, onReceipt, reviewed?.let{ "ဒိုင် ${it.agentName} (#${it.agentId}) • ထိုးသား ${it.customerName} (#${it.customerId})\n${it.date} • ${it.session.name} • ${it.latestCount?.let{n->"နောက်ဆုံး $n စောင်မှ "}?: ""}${it.entryIds.size} စောင် — IDs ${it.entryIds.joinToString(", ")}" })
 }
 
 @Composable
-private fun VoucherPreviewPages(renderer: VoucherRenderer, onBack: () -> Unit) {
+private fun VoucherPreviewPages(renderer: VoucherRenderer, onBack: () -> Unit,
+    reviewedExport: (suspend (VoucherRenderer)->CherryVoucherReceipt)? = null,
+    onReceipt: (CherryVoucherReceipt)->Unit = {},
+    reviewedScopeText:String?=null,
+) {
     val language = LocalLanguage.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { renderer.pageCount })
     var exporting by remember { mutableStateOf(false) }
+    var reviewedFinished by remember { mutableStateOf(false) }
     var permissionPending by remember { mutableStateOf(false) }
+    var permissionRenderer by remember { mutableStateOf<VoucherRenderer?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = permissionPending) {}
     BackHandler(enabled = exporting) { /* Avoid cancelling a Gallery export in progress. */ }
 
     val exportNow: () -> Unit = {
-        if (!exporting) {
+        if (!exporting && !reviewedFinished) {
             exporting = true
             scope.launch {
+                if(reviewedExport!=null){
+                    val receipt=try{reviewedExport(renderer)}catch(_:Exception){CherryVoucherReceipt("uncertain")}
+                    reviewedFinished=true
+                    exporting=false
+                    message=receipt.message()
+                    onReceipt(receipt)
+                    return@launch
+                }
                 val result = withContext(Dispatchers.IO) {
                     runCatching { VoucherGalleryExporter.save(context.applicationContext, renderer) }
                 }
@@ -149,8 +171,11 @@ private fun VoucherPreviewPages(renderer: VoucherRenderer, onBack: () -> Unit) {
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         permissionPending = false
+        val approvedRenderer=permissionRenderer;permissionRenderer=null
         if (granted) {
-            exportNow()
+            if(reviewedExport!=null&&approvedRenderer!==renderer){
+                message=CherryVoucherReceipt("stale").message();reviewedFinished=true;onReceipt(CherryVoucherReceipt("stale"))
+            }else exportNow()
         }
         else message = language.text(
             "Android 8/9 တွင် Gallery သိမ်းရန် Storage ခွင့်ပြုချက် လိုအပ်ပါသည်။",
@@ -180,6 +205,7 @@ private fun VoucherPreviewPages(renderer: VoucherRenderer, onBack: () -> Unit) {
             Modifier.fillMaxSize().padding(padding).cherryFinancialBackground().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if(reviewedScopeText!=null)Text(reviewedScopeText,style=MaterialTheme.typography.bodySmall)
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth().weight(1f)
@@ -234,15 +260,16 @@ private fun VoucherPreviewPages(renderer: VoucherRenderer, onBack: () -> Unit) {
             Cherry3DActionButton(
                 shape = premiumSelectorShape,
                 colors = ButtonDefaults.buttonColors(containerColor = com.myanmar.ledger2d.core.design.AppColors.PrimaryDeep, contentColor = Color.White),
-                enabled = !exporting && !permissionPending,
+                enabled = !exporting && !permissionPending && !reviewedFinished,
                 onClick = {
-                    if (exporting || permissionPending) return@Cherry3DActionButton
+                    if (exporting || permissionPending || reviewedFinished) return@Cherry3DActionButton
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
                         ContextCompat.checkSelfPermission(
                             context, Manifest.permission.WRITE_EXTERNAL_STORAGE,
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
                         permissionPending = true
+                        permissionRenderer=renderer
                         legacyPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                     } else exportNow()
                 },

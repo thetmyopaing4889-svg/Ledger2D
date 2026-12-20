@@ -15,6 +15,8 @@ import java.time.LocalDate
 @Dao interface AgentRateChangeDao {
     @Query("SELECT * FROM agent_rate_changes WHERE agentId=:agentId AND effectiveDrawKey=:key") suspend fun get(agentId:Long,key:Long):AgentRateChangeEntity?
     @Query("SELECT rate FROM agent_rate_changes WHERE agentId=:agentId AND effectiveDrawKey <= :key ORDER BY effectiveDrawKey DESC LIMIT 1") suspend fun rateForDraw(agentId:Long,key:Long):Long?
+    @Query("SELECT * FROM agent_rate_changes WHERE agentId=:agentId ORDER BY effectiveDrawKey,id LIMIT 12001")
+    suspend fun cherryRates(agentId:Long):List<AgentRateChangeEntity>
     @Upsert suspend fun upsert(value:AgentRateChangeEntity):Long
 }
 @Dao interface CustomerDao {
@@ -31,6 +33,8 @@ import java.time.LocalDate
     suspend fun drawOverride(customerId:Long,key:Long):Int?
     @Query("SELECT rateBasisPoints FROM customer_commission_rules WHERE customerId=:customerId AND ruleType='FORWARD' AND drawKey<=:key ORDER BY drawKey DESC LIMIT 1")
     suspend fun forwardRate(customerId:Long,key:Long):Int?
+    @Query("SELECT * FROM customer_commission_rules WHERE customerId=:customerId ORDER BY drawKey,ruleType,id LIMIT 12001")
+    suspend fun cherryScheduleRules(customerId:Long):List<CustomerCommissionRuleEntity>
     @Upsert suspend fun upsert(value:CustomerCommissionRuleEntity):Long
 }
 /** Lightweight, rate-preserving rows for a bounded customer-facing report. No database schema changes. */
@@ -242,6 +246,8 @@ data class AgentStatementCommissionRow(
     @Query("SELECT * FROM settlements WHERE agentId=:agentId ORDER BY date DESC, session") fun observeAgent(agentId: Long): Flow<List<SettlementEntity>>
     @Query("SELECT * FROM settlements WHERE agentId=:agentId AND date=:date AND session=:session") suspend fun get(agentId: Long, date: LocalDate, session: DrawSession): SettlementEntity?
     @Query("DELETE FROM settlements WHERE agentId=:agentId AND date=:date AND session=:session") suspend fun invalidate(agentId:Long,date:LocalDate,session:DrawSession):Int
+    @Query("SELECT * FROM settlements WHERE agentId=:agentId AND date>=:date ORDER BY date,session LIMIT 2001")
+    suspend fun cherryFromDate(agentId:Long,date:LocalDate):List<SettlementEntity>
     @Upsert suspend fun upsert(value: SettlementEntity): Long
 }
 
@@ -252,6 +258,12 @@ data class AgentStatementCommissionRow(
     suspend fun directBatchReceipt(requestAction: String): AuditEventEntity?
     @Query("SELECT * FROM audit_events WHERE entityType = 'CHERRY_DIRECTORY_PROFILE' AND action = :requestAction ORDER BY id LIMIT 1")
     suspend fun cherryProfileReceipt(requestAction: String): AuditEventEntity?
+    @Query("SELECT * FROM audit_events WHERE entityType = 'CHERRY_COMMISSION_OVERRIDE' AND action = :requestAction ORDER BY id LIMIT 1")
+    suspend fun cherryCommissionReceipt(requestAction:String):AuditEventEntity?
+    @Query("SELECT * FROM audit_events WHERE entityType = 'CHERRY_PAYOUT_CHANGE' AND action = :requestAction ORDER BY id LIMIT 1")
+    suspend fun cherryPayoutReceipt(requestAction:String):AuditEventEntity?
+    @Query("SELECT * FROM audit_events WHERE entityType = 'CHERRY_SESSION_RULE' AND action = :requestAction ORDER BY id LIMIT 1")
+    suspend fun cherrySessionRuleReceipt(requestAction:String):AuditEventEntity?
     @Query("SELECT * FROM audit_events ORDER BY createdAt DESC") fun observeAll(): Flow<List<AuditEventEntity>>
     @Insert suspend fun insert(value: AuditEventEntity): Long
 }

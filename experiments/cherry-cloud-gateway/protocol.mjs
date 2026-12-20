@@ -130,12 +130,12 @@ export async function* ssePayloads(chunks) {
   }
 }
 
-export async function* normalizeStream(provider, request, chunks, tools=null) {
+export async function* normalizeStream(provider, request, chunks, tools=null, reportCache=false) {
   let searching=false;
   const r=validateRequest(request);
   requireCondition(Object.hasOwn(MODELS,provider));
   const envelope={version:1,requestId:r.requestId,taskId:r.taskId,provider,model:MODELS[provider]};
-  let done=false, finish=null, visible=false, outputChars=0, format=null, usage=null, cfSummary=false;
+  let done=false, finish=null, visible=false, outputChars=0, format=null, usage=null, cfSummary=false, cacheObservation=null, cacheConflict=false;
   yield {...envelope,type:"start"};
   try {
     for await (const data of ssePayloads(chunks)) {
@@ -190,6 +190,17 @@ export async function* normalizeStream(provider, request, chunks, tools=null) {
       if(u && Number.isSafeInteger(u.prompt_tokens) && u.prompt_tokens>=0 &&
           Number.isSafeInteger(u.completion_tokens) && u.completion_tokens>=0) {
         usage={status:"actual",inputTokens:u.prompt_tokens,outputTokens:u.completion_tokens};
+        // Groq reports cache use as a subset of prompt_tokens; absent/invalid/conflicting
+        // diagnostics stay unknown, not zero. No billing or rate-limit reconciliation.
+        if(reportCache&&provider==="groq"){
+          const c=u.prompt_tokens_details?.cached_tokens;
+          if(Number.isSafeInteger(c)&&c>=0&&c<=u.prompt_tokens){
+            const observation=JSON.stringify([u.prompt_tokens,u.completion_tokens,c]);
+            if(cacheObservation!==null&&cacheObservation!==observation)cacheConflict=true;
+            cacheObservation=observation;
+            if(!cacheConflict)usage.cachedInputTokens=c;
+          }else if(c!==undefined)cacheConflict=true;
+        }
       }
       if(delta) {
         outputChars+=delta.length;

@@ -22,7 +22,7 @@ internal object CherryAgentReport {
         return runCatching { LocalDate.parse(value) }.getOrNull()
     }
 
-    fun validAction(a: JSONObject): Boolean {
+    fun validAction(a: JSONObject,maxDays:Long=31L): Boolean {
         val fields = a.keys().asSequence().toSet()
         if (fields != keys && fields != keys + "session") return false
         if (a.has("session") && a.opt("session") !in setOf("MORNING","EVENING")) return false
@@ -31,7 +31,7 @@ internal object CherryAgentReport {
         if (!id.matches(Regex("[1-9][0-9]{0,18}")) || id.toLongOrNull() == null) return false
         val start = date(a.opt("start")) ?: return false
         val end = date(a.opt("end")) ?: return false
-        return end.toEpochDay() - start.toEpochDay() in 0L..30L
+        return end.toEpochDay() - start.toEpochDay() in 0L until maxDays
     }
 
     fun empty(r: JSONObject): Boolean? {

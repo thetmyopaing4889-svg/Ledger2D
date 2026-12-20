@@ -141,3 +141,22 @@ test("quality effort tiers preserve legacy requests and pin bounded reasoning",(
  assert.equal(validateRequest({...req,effort:"complex",maxTokens:512}).maxTokens,512);
  for(const [effort,maxTokens] of [["simple",2049],["standard",2049],["complex",4097],["deep",8193],["deep",63],["toString",512]])assert.throws(()=>validateRequest({...req,effort,maxTokens}));
 });
+
+test("Groq cache telemetry opt-in distinguishes zero, unknown, invalid and conflicting usage",async()=>{
+ const report=(cached,prompt=100)=>({choices:[],usage:{prompt_tokens:prompt,completion_tokens:5,...(cached===undefined?{}:{prompt_tokens_details:{cached_tokens:cached}})}});
+ const prefix=chunk({content:"x"})+chunk({},"stop");
+ for(const [provider,enabled,reports,expected] of [
+  ["groq",true,[report(64)],64],["groq",true,[report(0)],0],
+  ["groq",true,[report(undefined)],undefined],["groq",true,[report(-1)],undefined],
+  ["groq",true,[report(101)],undefined],["groq",true,[report("64")],undefined],
+  ["groq",true,[report(16.5)],undefined],["groq",true,[report(16),report(16)],16],
+  ["groq",true,[report(16),report(32)],undefined],["groq",true,[report(16),report(16,200)],undefined],
+  ["groq",true,[report(16),report(undefined)],undefined],
+  ["cloudflare",true,[report(64)],undefined],["groq",false,[report(64)],undefined]
+ ]){
+  const out=await collect(normalizeStream(provider,req,bytes(prefix+reports.map(frame).join("")+done),null,enabled));
+  assert.equal(out.at(-1).status,"complete");
+  const u=out.find(e=>e.type==="usage");assert.equal(u.status,"actual");
+  assert.equal(u.cachedInputTokens,expected);
+ }
+});

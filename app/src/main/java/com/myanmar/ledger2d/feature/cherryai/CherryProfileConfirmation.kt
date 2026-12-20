@@ -57,15 +57,19 @@ internal object CherryProfileConfirmation {
     suspend fun prepare(container:AppContainer,a:JSONObject):CherryPreparedProfile=container.database.withTransaction{
         prepareInTransaction(container,a,UUID.randomUUID().toString())
     }
+    private fun receiptDigest(review:CherryProfileReview)=profileHash(JSONArray(listOf(review.actionJson,review.previousName,review.parentName,review.rate,review.commissionBasisPoints,review.snapshot)).toString())
+    suspend fun readReceipt(container:AppContainer,review:CherryProfileReview):Long? {
+        review.validate()
+        val prior=container.database.auditDao().cherryProfileReceipt(review.requestId)?:return null
+        check(prior.action==review.requestId&&prior.entityId>0&&prior.detail==receiptDigest(review)&&(review.targetId==null||prior.entityId==review.targetId))
+        return prior.entityId
+    }
     suspend fun confirm(container:AppContainer,review:CherryProfileReview):Long=container.database.withTransaction{
         review.validate()
         val a=review.action
         val audit=container.database.auditDao()
-        val digest=profileHash(JSONArray(listOf(review.actionJson,review.previousName,review.parentName,review.rate,review.commissionBasisPoints,review.snapshot)).toString())
-        audit.cherryProfileReceipt(review.requestId)?.let{prior->
-            check(prior.entityId>0&&prior.detail==digest&&(review.targetId==null||prior.entityId==review.targetId))
-            return@withTransaction prior.entityId
-        }
+        val digest=receiptDigest(review)
+        readReceipt(container,review)?.let{return@withTransaction it}
         if(prepareInTransaction(container,a,review.requestId).review!=review)throw DirectEntryReviewChangedException()
         val now=System.currentTimeMillis()
         val id=if(review.kind=="agent"){

@@ -16,9 +16,9 @@ export const agentReportTool={type:"function",function:{
   session:{type:"string",enum:["MORNING","EVENING"]},view:{type:"string",enum:["REPORT","COMMISSION"]}
  }}
 }};
-export function validReportAction(a){
+export function validReportAction(a,maxDays=31){
  return !!a&&exact(a,Object.hasOwn(a,"session")?[...required,"session"]:required)&&
-  amount(a.agentId)&&a.agentId!=="0"&&day(a.start)&&day(a.end)&&length(a)>=1&&length(a)<=31&&
+  amount(a.agentId)&&a.agentId!=="0"&&day(a.start)&&day(a.end)&&length(a)>=1&&length(a)<=maxDays&&
   ["REPORT","COMMISSION"].includes(a.view)&&(!Object.hasOwn(a,"session")||["MORNING","EVENING"].includes(a.session));
 }
 export function verifiedAgent(steps,a){

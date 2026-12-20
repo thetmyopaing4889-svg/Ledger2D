@@ -44,17 +44,22 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     private val _revision=MutableStateFlow(0L); val revision:StateFlow<Long> = _revision.asStateFlow()
     private val _historyUpdate=MutableStateFlow<HistoryUpdateState>(HistoryUpdateState.Idle)
     val historyUpdate:StateFlow<HistoryUpdateState> = _historyUpdate.asStateFlow()
+    internal var lastHistoryRecovery: com.myanmar.ledger2d.core.repository.HistoryRecoverySummary? = null
+        private set
+    internal fun notifyCherryCommissionChanged(){changed()}
     private fun changed(){ _revision.update { it + 1 } }
     // LIVE Auto Save bypasses ViewModel mutations; observe Room winner changes.
     init { viewModelScope.launch { container.winners.observeAll().collect { changed() } } }
     fun updateHistory(){
         if(_historyUpdate.value is HistoryUpdateState.Working)return
+        lastHistoryRecovery=null
         _historyUpdate.value=HistoryUpdateState.Working
         viewModelScope.launch {
             try {
                 val result=com.myanmar.ledger2d.core.repository.HistoryUpdateRecovery(
                     container.database,com.myanmar.ledger2d.LedgerApplicationContextHolder.context,
                 ).update()
+                lastHistoryRecovery=result
                 _historyUpdate.value=HistoryUpdateState.Success(result.message())
                 changed()
             } catch (cancelled:kotlinx.coroutines.CancellationException) {
@@ -134,15 +139,9 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
         return if(accepted.isEmpty()) ParseResult.Error("စာရင်းထည့်ပါက အကြိုကြည့်ရှုနိုင်ပါမည်") to issues
         else engine.run { BetParser().aggregate(accepted) } to issues
     }
-    private suspend fun effectiveLimits(agentId:Long,customerId:Long,date:LocalDate,session:DrawSession):EffectiveLimits {
-        val agent=container.agentLimits.get(agentId,date,session)
-        val customer=container.limits.get(customerId,date,session)
-        val digits=(agent.specialLimits.keys+customer.specialLimits.keys).associateWith { digit ->
-            listOfNotNull(agent.forDigit(digit),customer.forDigit(digit)).minOrNull() ?: Long.MAX_VALUE
-        }.filterValues { it != Long.MAX_VALUE }
-        val allLimit=listOfNotNull(agent.allLimit,customer.allLimit).minOrNull()
-        return EffectiveLimits(allLimit,digits)
-    }
+    private val riskReadSource = CustomerRiskReadSource(container)
+    private suspend fun effectiveLimits(agentId:Long,customerId:Long,date:LocalDate,session:DrawSession):EffectiveLimits =
+        riskReadSource.effectiveLimits(agentId,customerId,date,session)
     fun agent(id:Long)=container.agents.observe(id)
     suspend fun agentRateForDraw(id:Long,date:LocalDate,session:DrawSession):Long? =
         container.agents.rateForDraw(id,date,session)
@@ -165,6 +164,12 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
         snapshot: RebateStatementSnapshot, rateBasisPoints: Int, renderedAmount: Long,
         expectedPageCount: Int, export: suspend (String) -> Int,
     ): Int = customerRebateRepository.exportAndCommit(snapshot, rateBasisPoints, renderedAmount, expectedPageCount, export)
+    internal suspend fun pendingCustomerRebateExports(customerId:Long?=null):Boolean =
+        container.database.customerRebateExportOperationDao().pending().any{customerId==null||it.customerId==customerId}
+    internal suspend fun exportReviewedCustomerRebateStatement(
+        snapshot:RebateStatementSnapshot,rateBasisPoints:Int,renderedAmount:Long,expectedPageCount:Int,
+        export:suspend (String)->Int,
+    ):Int=customerRebateRepository.exportAndCommitReviewed(snapshot,rateBasisPoints,renderedAmount,expectedPageCount,export)
     internal suspend fun recoverCustomerRebateExports(isComplete: (String, Int) -> Boolean) =
         customerRebateRepository.recoverPending(isComplete)
     fun customerEntries(customerId:Long,date:LocalDate,session:DrawSession)=container.bets.observeCustomerEntries(customerId,date,session)
@@ -503,25 +508,7 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
     /** One selected draw, read-only snapshot. Same saved commissionAmount as Home's gross ledger. */
     internal suspend fun homeWeeklyQuickSummary(
         date: LocalDate, session: DrawSession, visibleWinner: String?,
-    ): WeeklyQuickSummary = container.database.withTransaction {
-        val bets = container.database.betDao()
-        val stakes = bets.agentStatementRatedRows(-1L, date, date)
-            .filter { it.drawSession == session }
-            .map { AgentRatedStake(it.agentId, it.customerId, it.drawDate, it.drawSession,
-                it.digit, it.amount, it.payoutRate, it.slotCount) }
-        val commissions = bets.agentStatementCommissionRows(-1L, date, date)
-            .filter { it.drawSession == session }
-            .map { AgentSavedCommission(it.agentId, it.customerId, it.drawDate, it.drawSession, it.commission) }
-        val savedWinner = container.winners.get(date, session)?.digit
-        val agentNames = stakes.map { it.agentId }.distinct().associateWith { id ->
-            container.agents.get(id)?.name ?: "#$id"
-        }
-        val customerNames = stakes.map { it.customerId }.distinct().associateWith { id ->
-            container.customers.get(id)?.name ?: "#$id"
-        }
-        buildWeeklyQuickSummary(date, session, visibleWinner, savedWinner,
-            stakes, commissions, agentNames, customerNames)
-    }
+    ): WeeklyQuickSummary = readHomeWeeklyQuickSummary(container, date, session, visibleWinner)
 
     /** Agent JPEG: single agent, one customer TOTAL per period; Agent Report parity enforced. */
     internal suspend fun agentSettlementJpeg(
@@ -579,34 +566,15 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
         CustomerStatementCalculator.build(rows, winnersByDraw, selectedSession)
     }
 
-    private suspend fun customerFinancials(customerId:Long,date:LocalDate,session:DrawSession,winningDigit:String?):DrawCalculation =
-        container.database.withTransaction {
-            val totals=container.bets.getCustomerTotals(customerId,date,session)
-            val base=ReportCalculator().calculate(totals,winningDigit,0,0)
-            val savedPayout=winningDigit?.let { container.bets.getCustomerPayout(customerId,date,session,it) } ?: 0L
-            val savedCommission=container.bets.getCustomerCommission(customerId,date,session)
-            base.withSnapshotFinancials(savedPayout,savedCommission)
-        }
-    private suspend fun agentFinancials(agentId:Long,date:LocalDate,session:DrawSession,winningDigit:String?):DrawCalculation =
-        container.database.withTransaction {
-            val totals=container.bets.getAgentTotals(agentId,date,session)
-            val base=ReportCalculator().calculate(totals,winningDigit,0,0)
-            val savedPayout=winningDigit?.let { container.bets.getAgentPayout(agentId,date,session,it) } ?: 0L
-            val savedCommission=container.bets.getAgentCommission(agentId,date,session)
-            base.withSnapshotFinancials(savedPayout,savedCommission)
-        }
+    private val drawFinancials = DrawFinancialReadSource(container)
+    private suspend fun customerFinancials(customerId:Long,date:LocalDate,session:DrawSession,winningDigit:String?) =
+        drawFinancials.customerFinancials(customerId,date,session,winningDigit)
+    private suspend fun agentFinancials(agentId:Long,date:LocalDate,session:DrawSession,winningDigit:String?) =
+        drawFinancials.agentFinancials(agentId,date,session,winningDigit)
     suspend fun customerReport(customerId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport =
-        container.database.withTransaction {
-            val customer=container.customers.get(customerId)
-                ?: return@withTransaction DrawReport(DrawCalculation(0,0,0,0,0,0),null,!after,after)
-            val winner=if(after) container.winners.get(date,session) else null
-            DrawReport(customerFinancials(customer.id,date,session,winner?.digit),winner?.digit,!after||winner!=null,after)
-        }
+        drawFinancials.customerReport(customerId,date,session,after)
     suspend fun aggregateCustomerReport(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport =
-        container.database.withTransaction {
-            val winner=if(after) container.winners.get(date,session) else null
-            DrawReport(agentFinancials(agentId,date,session,winner?.digit),winner?.digit,!after||winner!=null,after)
-        }
+        drawFinancials.aggregateCustomerReport(agentId,date,session,after)
     suspend fun agentReport(agentId:Long,date:LocalDate,session:DrawSession,after:Boolean = true):DrawReport =
         container.database.withTransaction {
             val winner=if(after) container.winners.get(date,session) else null
@@ -639,65 +607,20 @@ class LedgerViewModel(private val container: AppContainer):ViewModel(){
             AgentCustomerReportRow(customer,customerFinancials(customer.id,date,session,winner?.digit))
         }
     }
-    suspend fun weeklyCustomerReport(customerId:Long,anyDate:LocalDate,after:Boolean):WeeklyReport = container.database.withTransaction {
-        val customer=container.customers.get(customerId)
-            ?: return@withTransaction WeeklyReportCalculator().build(anyDate,emptyMap())
-        val monday=anyDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-        val calculations=mutableMapOf<Pair<LocalDate,DrawSession>,DrawCalculation>()
-        val winners=mutableMapOf<Pair<LocalDate,DrawSession>,String>()
-        for(offset in 0L..4L) {
-            val date=monday.plusDays(offset)
-            for(session in DrawSession.entries) {
-                val winner=container.winners.get(date,session)
-                if(after && winner!=null) winners[date to session]=winner.digit
-                // Before shows already-entered bets even for a future-dated test draw.
-                // After stays gated by the saved winning digit.
-                val eligible=!after||winner!=null
-                if(eligible) calculations[date to session]=customerFinancials(customer.id,date,session,if(after) winner?.digit else null)
-            }
-        }
-        WeeklyReportCalculator().build(anyDate,calculations,winners)
-    }
-
-    suspend fun aggregateWeeklyCustomerReport(
-        agentId:Long, anyDate:LocalDate, after:Boolean,
-    ):WeeklyReport = container.database.withTransaction {
-        val customers=container.customers.getForAgent(agentId)
-        val reports=customers.map { weeklyCustomerReport(it.id,anyDate,after) }
-        if (reports.isEmpty()) return@withTransaction WeeklyReportCalculator().build(anyDate,emptyMap())
-        val calculations=mutableMapOf<Pair<LocalDate,DrawSession>,DrawCalculation>()
-        val winners=mutableMapOf<Pair<LocalDate,DrawSession>,String>()
-        reports.flatMap { it.rows }.groupBy { it.date to it.session }.forEach { (key, rows) ->
-            rows.mapNotNull { it.calculation }.takeIf { it.isNotEmpty() }?.let { calcs ->
-                calculations[key]=DrawCalculation(
-                    calcs.sumOf { it.totalBet },calcs.sumOf { it.distinctSlots },
-                    calcs.sumOf { it.winningStake },calcs.sumOf { it.payout },
-                    calcs.sumOf { it.commission },calcs.sumOf { it.profitLoss },
-                )
-            }
-            rows.mapNotNull { it.winningDigit }.firstOrNull()?.let { winners[key]=it }
-        }
-        WeeklyReportCalculator().build(anyDate,calculations,winners)
-    }
+    suspend fun weeklyCustomerReport(customerId:Long,anyDate:LocalDate,after:Boolean):WeeklyReport =
+        drawFinancials.weeklyCustomerReport(customerId,anyDate,after)
+    suspend fun aggregateWeeklyCustomerReport(agentId:Long,anyDate:LocalDate,after:Boolean):WeeklyReport =
+        drawFinancials.aggregateWeeklyCustomerReport(agentId,anyDate,after)
     /** Read the ACTUAL saved payout ratios, rather than inferring a weighted average. */
-    suspend fun analysisSavedPayoutRates(agentId:Long,customerId:Long,date:LocalDate,session:DrawSession):List<Long> {
-        val entries = if (customerId == -1L)
-            container.bets.observeAgentEntries(agentId,date,session).first()
-        else container.bets.observeCustomerEntries(customerId,date,session).first()
-        return entries.map { it.entry.payoutRate }.distinct().sorted()
-    }
+    suspend fun analysisSavedPayoutRates(agentId:Long,customerId:Long,date:LocalDate,session:DrawSession):List<Long> =
+        riskReadSource.analysisSavedPayoutRates(agentId,customerId,date,session)
 
     /** Per-customer 80/90/100% warnings for the selected agent's selected draw. */
-    suspend fun customerLimitWarnings(agentId:Long,date:LocalDate,session:DrawSession):List<CustomerLimitWarning> {
-        return container.customers.getForAgent(agentId).mapNotNull { customer ->
-            val amounts=container.bets.getCustomerTotals(customer.id,date,session)
-            val limits=effectiveLimits(agentId,customer.id,date,session)
-            CustomerLimitWarningCalculator.inspect(customer.id,customer.name,amounts,limits)
-        }.sortedWith(compareByDescending<CustomerLimitWarning> { it.fullDigits.size }
-            .thenByDescending { it.nearDigits.size }
-            .thenByDescending { it.warningDigits.size }.thenBy { it.name })
-    }
+    suspend fun customerLimitWarnings(agentId:Long,date:LocalDate,session:DrawSession):List<CustomerLimitWarning> =
+        riskReadSource.customerLimitWarnings(agentId,date,session)
 
-    suspend fun analysis(customerId:Long,date:LocalDate,session:DrawSession):AnalysisResult { val customer=container.customers.get(customerId)?:return AnalysisResult(0,0,0,0,0,0,emptyList(),emptySet(),emptySet(),emptyList()); val agent=container.agents.get(customer.agentId); return AnalysisCalculator().calculate(container.bets.getCustomerTotals(customerId,date,session),effectiveLimits(customer.agentId,customerId,date,session),container.closedNumbers.getDigits(customer.agentId,date,session),agent?.rate?:0,container.bets.getCustomerScenarioPayouts(customerId,date,session)) }
-    suspend fun aggregateAnalysis(agentId:Long,date:LocalDate,session:DrawSession):AnalysisResult { val agent=container.agents.get(agentId); val limits=container.agentLimits.get(agentId,date,session); return AnalysisCalculator().calculate(container.bets.getAgentTotals(agentId,date,session),EffectiveLimits(limits.allLimit,limits.specialLimits),container.closedNumbers.getDigits(agentId,date,session),agent?.rate?:0,container.bets.getAgentScenarioPayouts(agentId,date,session)) }
+    suspend fun analysis(customerId:Long,date:LocalDate,session:DrawSession):AnalysisResult =
+        riskReadSource.analysis(customerId,date,session)
+    suspend fun aggregateAnalysis(agentId:Long,date:LocalDate,session:DrawSession):AnalysisResult =
+        riskReadSource.aggregateAnalysis(agentId,date,session)
 }

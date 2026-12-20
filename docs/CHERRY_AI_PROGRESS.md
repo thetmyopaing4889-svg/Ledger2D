@@ -374,3 +374,7 @@ Source audit only. Before enabling a tool, compare two synthetic records with eq
 ## 2026-12-20 · 53 · Verify the handoff and isolate the candidate
 
 The ZIP in commit 8b83318f38609c4abec01f5e28a0c9ac44907b9e matches the supplied ZIP (Git blob 385a8f914ad4f6a55f702a13d354844a5b3b5796). All 43 manifest checks passed. The full checkout at 0cba0fb9f2b61df0d5666a7080efe4832f8fedf1 passed git fsck. Checked 37 original blob IDs and 60 absent paths. Plan and limits are in §19.9. Run the existing read-only preview workflow on this branch for Android checks.
+
+## 2026-12-20 · 54 · Integrate the v53 candidate
+
+Applied 001–043 to the full pinned tree, each with patch --dry-run and --fuzz=0 followed by the real application. No offsets or rejects. 97 source and test paths, 9,499 insertions and 410 deletions. git diff --cached --check clean. The attached coverage inventory records proposal scope, not Android acceptance. In experiments/cherry-cloud-gateway, node lite/build-knowledge.mjs verified 53 documents and 637 chunks. Node 24.24.0 with node --test on every *.test.mjs passed 534/534 with no skips. Android and follow-up checks pending. Only the preview workflow branch filter is extended for the isolated build. No deployment.

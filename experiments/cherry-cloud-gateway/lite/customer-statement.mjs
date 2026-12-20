@@ -17,9 +17,9 @@ export const statementTool={type:"function",function:{
   session:{type:"string",enum:["MORNING","EVENING"]}
  }}
 }};
-export function validStatementAction(a){
+export function validStatementAction(a,maxDays=31){
  if(!a || !exact(a,Object.hasOwn(a,"session")?[...required,"session"]:required))return false;
- return id(a.agentId)&&id(a.customerId)&&date(a.start)&&date(a.end)&&days(a)>=1&&days(a)<=31&&
+ return id(a.agentId)&&id(a.customerId)&&date(a.start)&&date(a.end)&&days(a)>=1&&days(a)<=maxDays&&
   (!Object.hasOwn(a,"session")||["MORNING","EVENING"].includes(a.session));
 }
 

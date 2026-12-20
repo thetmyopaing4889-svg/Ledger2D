@@ -67,7 +67,16 @@ import com.myanmar.ledger2d.core.model.DrawSession
             composable("cherryAi") {
                 CompositionLocalProvider(LocalQuickEntryAction provides null) {
                     com.myanmar.ledger2d.feature.cherryai.CherryAiScreen(
-                        nativeRead = remember(container) { com.myanmar.ledger2d.feature.cherryai.CherryNativeRead(container) }
+                        nativeRead = remember(container, language, vm) {
+                            com.myanmar.ledger2d.feature.cherryai.CherryNativeRead(container) {
+                                com.myanmar.ledger2d.feature.cherryai.CherrySettingsSnapshot(
+                                    language.code, language.defaultAgentId, language.defaultCustomerId,
+                                    vm.historyUpdate.value, vm.lastHistoryRecovery,
+                                )
+                            }
+                        },
+                        voucherVm = vm,
+                        onHandoff = { destination -> nav.navigate(destination.route) { launchSingleTop = true } }
                     ) { nav.popBackStack() }
                 }
             }

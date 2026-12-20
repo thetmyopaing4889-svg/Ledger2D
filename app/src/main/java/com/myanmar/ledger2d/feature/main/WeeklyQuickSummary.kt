@@ -1,5 +1,12 @@
 package com.myanmar.ledger2d.feature.main
 
+import androidx.room.withTransaction
+import com.myanmar.ledger2d.AppContainer
+import com.myanmar.ledger2d.core.database.HistoryResultEntity
+import com.myanmar.ledger2d.core.database.LiveDailyResultEntity
+import com.myanmar.ledger2d.core.database.WinningNumberEntity
+import com.myanmar.ledger2d.core.database.ManualWinnerLockEntity
+import com.myanmar.ledger2d.core.repository.historicalClosureHints
 import com.myanmar.ledger2d.core.domain.AgentRatedStake
 import com.myanmar.ledger2d.core.domain.AgentSavedCommission
 import com.myanmar.ledger2d.core.domain.AgentStatementCalculator
@@ -52,3 +59,56 @@ internal fun buildWeeklyQuickSummary(
     }.sortedWith(compareBy<WeeklyQuickAgent> { it.name }.thenBy { it.agentId })
     return WeeklyQuickSummary(statement.totals.totalStake, winner != null, groups)
 }
+
+
+/** Single shared display projection for Home and scoped on-device reads. */
+internal data class HomeWeeklyProjection(
+    val winners: Map<Pair<LocalDate, DrawSession>, String>,
+    val closed: Set<LocalDate>,
+) {
+    fun visibleWinner(date: LocalDate, session: DrawSession): String? =
+        winners[date to session]?.takeIf { date !in closed && BetParser.validDigit(it) }
+}
+
+internal fun projectHomeWeeklyResults(
+    history: List<HistoryResultEntity>, daily: List<LiveDailyResultEntity>,
+    winners: List<WinningNumberEntity>, locks: List<ManualWinnerLockEntity>,
+    manualClosed: Set<LocalDate>, displayToday: LocalDate,
+): HomeWeeklyProjection {
+    val priorDaily = priorDailyDisplayDigits(daily, locks, displayToday)
+    val externalClosed = historicalClosureHints(history, daily, winners, locks, displayToday)
+    val winnerMap = buildMap<Pair<LocalDate,DrawSession>,String> {
+        history.forEach { h ->
+            if (BetParser.validDigit(h.morning2d)) put(h.date to DrawSession.MORNING, h.morning2d)
+            if (BetParser.validDigit(h.evening2d)) put(h.date to DrawSession.EVENING, h.evening2d)
+        }
+        putAll(priorDaily)
+        locks.forEach { remove(it.date to it.session) }
+        winners.forEach { put(it.date to it.session, it.digit) }
+    }
+    return HomeWeeklyProjection(winnerMap, manualClosed + externalClosed)
+}
+
+
+/** Same Room-backed native calculator used by Home's detail dialog. */
+internal suspend fun readHomeWeeklyQuickSummary(
+    container: AppContainer, date: LocalDate, session: DrawSession, visibleWinner: String?,
+): WeeklyQuickSummary = container.database.withTransaction {
+        val bets = container.database.betDao()
+        val stakes = bets.agentStatementRatedRows(-1L, date, date)
+            .filter { it.drawSession == session }
+            .map { AgentRatedStake(it.agentId, it.customerId, it.drawDate, it.drawSession,
+                it.digit, it.amount, it.payoutRate, it.slotCount) }
+        val commissions = bets.agentStatementCommissionRows(-1L, date, date)
+            .filter { it.drawSession == session }
+            .map { AgentSavedCommission(it.agentId, it.customerId, it.drawDate, it.drawSession, it.commission) }
+        val savedWinner = container.winners.get(date, session)?.digit
+        val agentNames = stakes.map { it.agentId }.distinct().associateWith { id ->
+            container.agents.get(id)?.name ?: "#$id"
+        }
+        val customerNames = stakes.map { it.customerId }.distinct().associateWith { id ->
+            container.customers.get(id)?.name ?: "#$id"
+        }
+        buildWeeklyQuickSummary(date, session, visibleWinner, savedWinner,
+            stakes, commissions, agentNames, customerNames)
+    }

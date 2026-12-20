@@ -538,20 +538,12 @@ fun transactionDisplayText(format: String, raw: String): String {
     val recoveredDaily by vm.dailyResults.collectAsStateWithLifecycle()
     val recoveryLocks by vm.historyManualLocks.collectAsStateWithLifecycle()
     val displayToday=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Yangon"))
-    val priorDaily=priorDailyDisplayDigits(recoveredDaily,recoveryLocks,displayToday)
-    val externalClosed=remember(history,recoveredDaily,winners,recoveryLocks,displayToday) {
-        historicalClosureHints(history,recoveredDaily,winners,recoveryLocks,displayToday)
+    val projection = remember(history, recoveredDaily, winners, recoveryLocks, closedDays, displayToday) {
+        projectHomeWeeklyResults(history, recoveredDaily, winners, recoveryLocks,
+            closedDays.map { it.date }.toSet(), displayToday)
     }
     val currentMonday=DeviceCalendar.today().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)); var weekOffset by remember{mutableIntStateOf(0)}; val monday=currentMonday.plusWeeks(weekOffset.toLong())
-    val winnerMap = buildMap<Pair<LocalDate,DrawSession>,String> {
-        history.forEach { h ->
-            if (BetParser.validDigit(h.morning2d)) put(h.date to DrawSession.MORNING, h.morning2d)
-            if (BetParser.validDigit(h.evening2d)) put(h.date to DrawSession.EVENING, h.evening2d)
-        }
-        putAll(priorDaily)
-        recoveryLocks.forEach{remove(it.date to it.session)}
-        winners.forEach { put(it.date to it.session, it.digit) }
-    }; val closedSet=closedDays.map{it.date}.toSet()+externalClosed; val revision by vm.revision.collectAsStateWithLifecycle()
+    val winnerMap = projection.winners; val closedSet = projection.closed; val revision by vm.revision.collectAsStateWithLifecycle()
     var selectedDraw by remember { mutableStateOf<Pair<LocalDate, DrawSession>?>(null) }
     val weekEnd=monday.plusDays(4); val weekLabel="${monday.format(java.time.format.DateTimeFormatter.ofPattern("d MMM",Locale.ENGLISH))} – ${weekEnd.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy",Locale.ENGLISH))}"
     // Draw the transparent weekly grid on one glass pane, not a nested Card surface.
@@ -577,7 +569,7 @@ fun transactionDisplayText(format: String, raw: String): String {
     }
     selectedDraw?.let { (date, session) ->
         val closed = date in closedSet
-        val visibleWinner = winnerMap[date to session]?.takeIf { !closed && BetParser.validDigit(it) }
+        val visibleWinner = projection.visibleWinner(date,session)
         HomeWeeklyQuickSummaryDialog(vm, date, session, visibleWinner, closed, revision) {
             selectedDraw = null
         }
