@@ -19,6 +19,9 @@ import java.time.LocalDate
 import org.json.JSONObject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -533,9 +536,13 @@ class CherryNativeReadTest {
 
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun settingsReportsCurrentSelectionAndRecoveryWithoutMutating()=runBlocking {
         val context=RuntimeEnvironment.getApplication()
         val db=Room.inMemoryDatabaseBuilder(context,LedgerDatabase::class.java).allowMainThreadQueries().build()
+        // The paused Robolectric looper cannot service a Main hop while runBlocking
+        // waits for the IO reader. This fixture supplies only an in-memory snapshot.
+        Dispatchers.setMain(Dispatchers.Unconfined)
         try {
             val container=AppContainer(db)
             val agent=db.agentDao().upsert(AgentEntity(name="Fixture A",rate=80,createdAt=1,updatedAt=1))
@@ -574,7 +581,10 @@ class CherryNativeReadTest {
             assertEquals(agent,db.customerDao().get(customer)?.agentId)
             assertNull(CherryNativeRead(container).describeReview(scope,settings))
             assertNull(reader.describeReview(scope,JSONObject(settings.toString()).put("language","en")))
-        } finally {db.close()}
+        } finally {
+            Dispatchers.resetMain()
+            db.close()
+        }
     }
 
     @Test fun drawOverviewPreservesRecordedOwnershipAndHomeVisibleWinner()=runBlocking {

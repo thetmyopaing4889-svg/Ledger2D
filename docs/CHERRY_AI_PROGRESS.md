@@ -378,3 +378,13 @@ The ZIP in commit 8b83318f38609c4abec01f5e28a0c9ac44907b9e matches the supplied 
 ## 2026-12-20 · 54 · Integrate the v53 candidate
 
 Applied 001–043 to the full pinned tree, each with patch --dry-run and --fuzz=0 followed by the real application. No offsets or rejects. 97 source and test paths, 9,499 insertions and 410 deletions. git diff --cached --check clean. The attached coverage inventory records proposal scope, not Android acceptance. In experiments/cherry-cloud-gateway, node lite/build-knowledge.mjs verified 53 documents and 637 chunks. Node 24.24.0 with node --test on every *.test.mjs passed 534/534 with no skips. Android and follow-up checks pending. Only the preview workflow branch filter is extended for the isolated build. No deployment.
+
+## 2026-12-20 · 55 · Recheck the Preview 37 follow-up in v53
+
+At 7e93464571da543794fa0cef1c8cc169f393ce14 the original compound Burmese edit replay negotiated v24. Added two v53 cases in experiments/cherry-cloud-gateway/lite/chat.test.mjs with report discovery and both scripted adapters. Reviewed CherryAiClient, CherryAiScreen, CherryNativeRead and CherryAgentReport. The displayed date, session and identity must still match on approval. The native report uses NetCommissionLedger and AgentStatementCalculator. Profile, entry and settings receipts are read separately from their writers.
+
+Changed the agent and evening session together and retained the date across a midnight boundary. The mock rejected altered ID, session and date results, duplicate and missing names and an unavailable directory. A scripted stop on cancellation or uncertain replacement made no native call. This checks transport and scope validation. Actual interpretation and the device confirmation dialog remain untested. All Gateway Node tests passed (536/536). The offline hybrid workflow command passed (426/426), including overlapping Gateway tests. No counts are additive.
+
+## 2026-12-20 · 56 · Isolate Settings fixture dispatch
+
+[Preview 38](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50636696812) passed the Gateway job. Android was still in the Gradle step after 14 minutes. CherryNativeReadTest used runBlocking on the paused Robolectric main looper while describeReview dispatched to IO and requested a Main snapshot. Use the coroutines test override for this in-memory fixture only, restoring Main in finally. The actual UI dispatcher, database work, read checks and assertions are unchanged. Rerun the full preview suite with the v53 correction fixtures. Compare the APK package, certificate and results to Preview 37.

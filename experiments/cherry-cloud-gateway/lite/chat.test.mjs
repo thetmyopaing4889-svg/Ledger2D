@@ -3335,3 +3335,53 @@ test("v53 final cost comparison with identical synthetic tasks and scoped discov
  }
  console.log("v53 final synthetic costs",JSON.stringify(rows));
 });
+
+test("v53 compound Burmese correction preserves the originating day and binds a newly reviewed scope",async()=>{
+ const turns=[...chain17.slice(0,3),"ကိုအောင် မဟုတ်ဘူး။ ကိုမောင်ရဲ့ မနက်ပွဲကို ပြောတာ။ ရက်တော့ အရင်အတိုင်းပဲ။"];
+ const action={...net17,agentId:"8"};
+ const discover=agentCall("reports53","list_cherry_tools",{group:"reports"});
+ for(const preference of ["gemma","groq"]){
+  const body={...conversation17(preference,turns),version:53,readDays:["2024-03-01","2024-03-02","2024-03-02","2024-03-03"]};
+  const script=()=>client([discover,find17(right17),reportCall(action),stop]);
+  const c=script();
+  const lookup=await last17(c,body);
+  assert.equal(lookup.scope,"directory_identity");
+  const review=await last17(c,nextSegment(body,lookup,right17));
+  assert.equal(review.scope,"agent_report");
+  assert.deepEqual(review.action,action);
+  assert.equal(review.reviewScope,true);
+  const result={...price17("8","10000"),action};
+  for(const delta of [{agentId:"7"},{session:"EVENING"},{start:"2024-03-02",end:"2024-03-02"}]){
+   const response=await c.request(nextSegment(body,review,{...result,action:{...action,...delta}}));
+   assert.equal(response.status,400);
+  }
+  assert.equal((await last17(c,nextSegment(body,review,result))).status,"complete");
+  for(const {p} of c.calls){
+   assert.deepEqual(p.messages.filter(m=>m.role==="user").map(m=>m.content),turns);
+   assert.match(p.messages.map(m=>m.content).join(" "),/2024-03-01.*2024-03-03/);
+  }
+  for(const evidence of [
+   {...right17,matchCount:2,matches:[...right17.matches,{id:"9",name:"ကိုမောင်"}]},
+   {...right17,matchCount:0,matches:[]},unreachable("directory_identity")
+  ]){
+   const blocked=script(),first=await last17(blocked,body);
+   const end=await last17(blocked,nextSegment(body,first,evidence));
+   assert.equal(end.code,"agent_report_unclear");
+   assert.equal(end.grant,undefined);
+  }
+ }
+});
+
+test("v53 a cancellation or an unresolved replacement can end a follow-up without native reads",async()=>{
+ for(const preference of ["gemma","groq"])for(const edit of [
+  "မကြည့်တော့ဘူး၊ ရပ်လိုက်ပါ။","ကိုမောင်လား ကိုလှလား မသေချာသေးဘူး။"
+ ]){
+  const turns=[...chain17.slice(0,3),edit];
+  const body={...conversation17(preference,turns),version:53};
+  const c=client([stop]),out=await last17(c,body);
+  assert.equal(out.status,"complete");
+  assert.equal(c.calls.length,1);
+  assert.deepEqual(c.calls[0].p.messages.filter(m=>m.role==="user").map(m=>m.content),turns);
+  assert.match(c.calls[0].p.messages.map(m=>m.content).join(" "),/Cancellation or a topic change ends the prior task/);
+ }
+});
