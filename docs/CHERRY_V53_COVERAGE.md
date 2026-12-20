@@ -1,10 +1,10 @@
-# Muse v2 final source review coverage — v53
+# Cherry AI v53 coverage and Preview 40 verification
 
-43 ordered patches, 97 unique paths, 24 discoverable tools (5 initially offered for v44+), 534 local/mock Gateway tests passed. **0 Android builds, 0 native test executions, 0 live provider and device acceptance.** This is a proposed source package, not a release or proof of full app parity. Status describes bounded source implementation; test evidence is local/mock unless explicitly stated. All added/partial rows require native compile and acceptance.
+The handoff had 43 ordered patches, 97 source and test paths, 24 discoverable tools (5 initially offered for v44+) and 534 local Gateway tests. [Preview 40](CHERRY_AI_PROGRESS.md) verified the integration with 536 Gateway and 1,500 Android tests. The table preserves the original handoff assessment and its per-route gaps. References to unrun tests below describe that earlier assessment. No real device or live provider acceptance has occurred.
 
 Coverage inventory: 46 route/task rows; 32 added / extended, 8 partial, 1 existing, 4 native-only / bounded read, 1 deferred. Categories count inventory rows, not percentages of full app functionality.
 
-Residual gaps: native-only protection for account/permission/backup/photo/file and sensitive existing settings/corrections; partial visual and profile controls, Quick Review hedge/clipboard/mixed-scope limits, broader historical/Research queries and Better Data raw/ranking/lifetime/current discovery; no generalized free-text cursor reuse (explicit scoped page button instead). Native integration/compile, actual Gallery and process loss, Burmese family voice and real costs are still unverified. Smart Import/Viber automation is explicitly deferred. None of these is silently counted as a successfully executed native operation.
+Residual gaps: native-only protection for account/permission/backup/photo/file and sensitive existing settings/corrections; partial visual and profile controls, Quick Review hedge/clipboard/mixed-scope limits, broader historical/Research queries and Better Data raw/ranking/lifetime/current discovery; no generalized free-text cursor reuse (explicit scoped page button instead). Actual Gallery and process loss, Burmese family voice and real costs are still unverified. Smart Import/Viber automation is explicitly deferred. None of these is silently counted as a successfully executed native operation.
 
 | Original UI route/task | Prior coverage → proposed status | Final status | Tool / access / patch | Native source or route and evidence | Remaining gap |
 |---|---|---|---|---|---|

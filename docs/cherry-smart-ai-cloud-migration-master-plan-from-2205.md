@@ -1214,3 +1214,7 @@ Continue §19.8 on `feature/cherry-ai-v53-integration-20261220` from Preview 37 
 4. Require separate matching Dev and device acceptance for provider behavior, real usage, Gallery and restart. Review signing continuity before any install. Keep Smart Import deferred.
 
 See the [progress log](CHERRY_AI_PROGRESS.md) for the evidence and current next step.
+
+### Preview 40 checkpoint · 2026-12-20 UTC
+
+The combined candidate passed the full offline preview workflow. See [step 58](CHERRY_AI_PROGRESS.md) for the verified APK, certificate mismatch, tests and limitations. The compound correction replays passed with both mocked providers. Continue the [eight partial routes](CHERRY_V53_COVERAGE.md) and UI review before device acceptance. Preserve the installed preview until signing continuity is resolved. A live matching Gateway and provider tests remain separate.
