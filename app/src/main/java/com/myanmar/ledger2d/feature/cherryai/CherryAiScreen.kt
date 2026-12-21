@@ -133,6 +133,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var settings by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf(false) }
     var lastReceipt by remember { mutableStateOf("") }
+    val feedbackView=androidx.compose.ui.platform.LocalView.current
     val clipboard=LocalClipboardManager.current
     val list=rememberLazyListState()
     val appearance=remember(context){context.applicationContext.getSharedPreferences("cherry_preview_display",android.content.Context.MODE_PRIVATE)}
@@ -140,6 +141,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var reduced by remember{mutableStateOf(appearance.getBoolean("reduced",false))}
     val drawer=rememberDrawerState(DrawerValue.Closed)
     var stage by remember{mutableStateOf(CherryActivity.Idle)}
+    var reportCards by remember{mutableStateOf(emptyList<CherryReportCard>())}
     var digitSheets by remember{mutableStateOf(emptyList<CherryDigitSheet>())}
     fun toggleFocus(){
         focus=!focus
@@ -222,11 +224,14 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     try{withContext(Dispatchers.IO){journal.saved(review,savedIds)}}
                     catch(_:Exception){reviewError="လုပ်ဆောင်ချက် ပြီးပါပြီ။ အတည်ပြုမှုမှတ်တမ်းကို ပြန်စစ်ရန် လိုနိုင်ပါသည်။"}
                     reviewOpen=false
+                    if(!recovering&&android.os.Build.VERSION.SDK_INT>=30&&feedbackView.hasWindowFocus()){
+                        runCatching{feedbackView.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)}
+                    }
                     actionDiagnostic("Owner confirmed; native receipt verified; "+(review.mutation?.operation?:"saved"))
                 }catch(_:DirectEntryReviewChangedException){
                     try{
                         withContext(Dispatchers.IO){journal.clear(review)}
-                        actionAttempt=null;pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
+                        actionAttempt=null;pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();reportCards=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
                         status="အကြိုစစ်ဆေးထားတဲ့ အချက်အလက် ပြောင်းလဲသွားပါပြီ။ စာရင်း မပြောင်းလဲခဲ့ပါ။ အသစ်ပြန်စစ်ပေးပါ။"
                     }catch(_:Exception){reviewError="အချက်အလက် ပြောင်းလဲသွားပါပြီ။ မှတ်တမ်း ရှင်း၍မရသေးပါ။ ပြန်စစ်ပေးပါ။"}
                     actionDiagnostic("Native revalidation rejected; no ledger change")
@@ -395,7 +400,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     DisposableEffect(Unit){onDispose {client?.cancel();job?.cancel()}}
     fun changeArchive(action:()->CherryChatState, failed:()->Unit={}, done:()->Unit={}){
         if(archiveWorking||busy||archiveError||confirming||settingJournalError||settingApproval!=null||actionAttempt!=null||profileAttempt!=null){failed();return}
-        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
+        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();reportCards=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
         archiveWorking=true
         scope.launch {
             try{archiveState=withContext(Dispatchers.IO){action()};stage=CherryActivity.Idle;done()}
@@ -428,7 +433,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             else newChatDialog=true
             return
         }
-        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false;reviewError=""
+        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();reportCards=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false;reviewError=""
         val questionDay = CherryConversation.captureCalendarDay()
         val session=CherryAiClient();client=session;busy=true;prompt="";runningQuestion=q;answer="";status="Cherry စဉ်းစားနေပါတယ်…"
         var terminal="failed"
@@ -446,6 +451,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         var localImport:ImportTarget?=null
         var handoffCalls=0
         stage=CherryActivity.Connecting
+        val localReports=mutableListOf<CherryReportCard>()
         val localDigits=mutableListOf<CherryDigitSheet>()
         val reviewedPages=linkedMapOf<String,CherryLocalPage>()
         var receivedPageTickets=emptyList<CherryPageTicket>()
@@ -505,6 +511,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                             withContext(Dispatchers.Main.immediate){reviewIsHandoff=destination!=null;reportReadReview=description to decision}
                             if(kotlinx.coroutines.withTimeoutOrNull(85000){decision.await()}==true){
                                 val result=if(resumedPage!=null)resumedPage.readForAi(nativeRead,args,description) else nativeRead.readReviewed(scope,args,description,voucherEvidence,recorded=negotiated>=38,snapshotKey=candidateSnapshotKey,latestExtended=negotiated>=39)
+                                if(scope==CherryAgentReport.scope)CherryReportCard.from(result,description)?.let{localReports.add(it)}
                                 if(scope==CherryDashboardRead.scope && args.optString("view") in setOf("AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")){
                                     CherryDigitSheet.from(result,description)?.let{localDigits.add(it)}
                                 }
@@ -557,7 +564,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     throw CherryFailure("archive_save_failed")
                 }
                 runningQuestion="";answer="";status="";terminal="complete"
-                if(draftCalls==0&&handoffCalls==0)digitSheets=localDigits.toList()
+                if(draftCalls==0&&handoffCalls==0){
+                    digitSheets=localDigits.toList()
+                    reportCards=localReports.toList()
+                }
                 if(negotiated>=44&&draftCalls==0&&handoffCalls==0)localPages=reviewedPages.values.filter{it.next!=null}.map{it.withTicket(receivedPageTickets)}
                 // ask() has verified the native-result receipt and terminal answer.
                 // A partial/canceled/failed or multi-draft turn cannot expose Save.
@@ -659,7 +669,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         else->stage
     }
     fun closeMenu(){scope.launch{drawer.close()}}
-    CherryStage(reduced,canBack=!confirming,back={stop();onBack()}){avatar,leave->
+    CherryStage(reduced||drawer.isOpen,canBack=!confirming,back={stop();onBack()}){avatar,leave->
     ModalNavigationDrawer(
         drawerState=drawer,gesturesEnabled=drawer.isOpen,
         drawerContent={CherryMenu(canChange&&!archiveError,canOpen,
@@ -757,6 +767,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     items(history){Bubble(it)}
                     if(runningQuestion.isNotBlank())item{Bubble(CherryMessage("user",runningQuestion))}
                     if(answer.isNotBlank())item{Bubble(CherryMessage("assistant",answer),streaming=busy)}
+                    if(!busy)items(reportCards){CherryInlineReport(it)}
                     if(!busy&&digitSheets.isNotEmpty())item{ReviewedDigitButtons(digitSheets)}
                 }
                 if(archiveError){
@@ -837,11 +848,11 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     TextButton({profileReviewOpen=true}){Text("ကြည့်ရန်")}
                     TextButton({pendingProfile=null;profileReviewOpen=false;status="ဒိုင်၊ ထိုးသား အကြိုပြင်ဆင်မှု ပယ်ဖျက်ပြီးပါပြီ။ မသိမ်းပါ။"}){Text("ပယ်မည်")}
                 }
-                if(status.isNotBlank())Text(status,style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=6.dp))
+                CherryLiveStatus(status,busy&&activity!=CherryActivity.Streaming)
                 Row(Modifier.fillMaxWidth().padding(bottom=10.dp),verticalAlignment=Alignment.CenterVertically){
-                    OutlinedTextField(prompt,{prompt=it;stage=CherryActivity.Idle},shape=RoundedCornerShape(25.dp),placeholder={Text("Cherry ကို မေးပါ…")},modifier=Modifier.weight(1f),maxLines=4,enabled=!busy&&!archiveError&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null)
+                    CherryComposerField(prompt,!busy&&!archiveError&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null){prompt=it;stage=CherryActivity.Idle}
                     Spacer(Modifier.width(8.dp))
-                    Button(if(busy)({stop()})else({start()}),enabled=busy||(!archiveError&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null&&prompt.isNotBlank())){Text(if(busy)"ရပ်မယ်" else "ပို့မယ်")}
+                    CherrySend(busy,enabled=busy||(!archiveError&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null&&prompt.isNotBlank())){if(busy)stop() else start()}
                 }
             }
         }
@@ -1039,7 +1050,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }
                 TextButton({settings=false;memoryDialog=true},enabled=!archiveError){Text("AI မှတ်ဉာဏ် / စကားဝိုင်း Limit")}
                 TextButton({scope.launch{
-                    try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
+                    try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();reportCards=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
                     catch(_:Exception){status="ချိတ်ဆက်မှု ရှင်း၍မရပါ။"}
                     settings=false
                 }}){Text("ချိတ်ဆက်မှု ဖြုတ်မည်")}

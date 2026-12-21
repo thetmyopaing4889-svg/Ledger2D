@@ -91,7 +91,7 @@ internal fun cherryInline(text:String):AnnotatedString=buildAnnotatedString {
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
                 for(b in blocks){
                     when{
-                        b.table.isNotEmpty()->Column(Modifier.horizontalScroll(rememberScrollState())){
+                        b.table.isNotEmpty()->Column(Modifier.cherryGlass(16).horizontalScroll(rememberScrollState())){
                             b.table.forEachIndexed{n,row->
                                 Surface(color=if(n==0)MaterialTheme.colorScheme.secondaryContainer
                                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=if(n%2==0).45f else .16f)){

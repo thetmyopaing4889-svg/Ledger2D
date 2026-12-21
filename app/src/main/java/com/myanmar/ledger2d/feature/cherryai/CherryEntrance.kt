@@ -1,6 +1,11 @@
 package com.myanmar.ledger2d.feature.cherryai
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -45,13 +50,23 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
     val density=LocalDensity.current
     if(WindowInsets.ime.getBottom(density)>0)return
     val prefs=remember(context){context.applicationContext.getSharedPreferences("cherry_preview_display",android.content.Context.MODE_PRIVATE)}
+    val motion=rememberCherryMotion(prefs.getBoolean("reduced",false))
+    val touch=remember{MutableInteractionSource()}
+    val pressed by touch.collectIsPressedAsState()
+    val push by animateFloatAsState(if(pressed&&motion)1f else 0f,tween(if(pressed)85 else 185),label="press")
+    val view=LocalView.current
     var fraction by remember{mutableFloatStateOf(prefs.getFloat("home_header_y",0f))}
     // Restrict drag to the free leading gutter between the status bar and
     // the first dashboard card. The opposite gutter belongs to Settings.
     BoxWithConstraints(modifier.width(48.dp)){
         val travel=(constraints.maxHeight-with(density){48.dp.roundToPx()}).coerceAtLeast(0)
         fun persist(){prefs.edit().putFloat("home_header_y",fraction).apply()}
-        IconButton(onClick={origin?.opening=true;open()},modifier=Modifier
+        IconButton(onClick={
+            if(origin?.opening!=true){
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                origin?.opening=true;open()
+            }
+        },interactionSource=touch,modifier=Modifier
             .offset{IntOffset(0,cherryRailPosition(fraction,travel))}.size(48.dp)
             .onGloballyPositioned{origin?.entry=it.positionInRoot()+Offset(it.size.width/2f,it.size.height/2f)}
             .pointerInput(travel){
@@ -67,7 +82,9 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
                     CustomAccessibilityAction("အောက်သို့ ရွှေ့ရန်"){fraction=1f;persist();true}
                 )
             }){
-            CherryFruit(CherryActivity.Idle,Modifier.size(42.dp),motion=false)
+            CherryFruit(CherryActivity.Idle,Modifier.size(46.dp).graphicsLayer{
+                scaleX=1f+.034f*push;scaleY=1f-.097f*push
+            },motion)
         }
     }
 }
@@ -80,6 +97,7 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
 ){
     val origin=LocalCherryOrigin.current
     val life by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val motion=rememberCherryMotion(reduced)
     val enabled=!reduced&&ValueAnimator.areAnimatorsEnabled()
     val progress=remember{Animatable(if(enabled&&origin?.opening==true&&origin.entry!=null)0f else 1f)}
     var leaving by remember{mutableStateOf(false)}
@@ -90,17 +108,19 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
     val latestBack by rememberUpdatedState(back)
     fun leave(){if(canBack&&!leaving)leaving=true}
     BackHandler(enabled=canBack){leave()}
-    LaunchedEffect(leaving,enabled,skipped,life){
+    LaunchedEffect(leaving,enabled,skipped,life,motion){
         origin?.opening=false
         if(leaving){
-            if(enabled&&origin?.entry!=null&&life.isAtLeast(Lifecycle.State.RESUMED))
+            if(motion&&origin?.entry!=null&&life.isAtLeast(Lifecycle.State.RESUMED))
                 progress.animateTo(0f,tween(240))
             latestBack()
         }else if(skipped||!enabled)progress.snapTo(1f)
-        else if(!life.isAtLeast(Lifecycle.State.STARTED))return@LaunchedEffect
+        else if(!life.isAtLeast(Lifecycle.State.RESUMED))return@LaunchedEffect
+        else if(!motion)progress.snapTo(1f)
         else if(progress.value<1f)progress.animateTo(1f,tween(1250))
     }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned{topLeft=it.positionInRoot()}){
+        val heroSize=minOf(190.dp,maxWidth*.52f,maxHeight*.46f)
         val t=progress.value
         val flying=t<1f||leaving
         val center=Offset(constraints.maxWidth*.5f,constraints.maxHeight*.42f)
@@ -108,8 +128,8 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
             diameter=it.size.width.toFloat()
             dock=it.positionInRoot()+Offset(it.size.width/2f,it.size.height/2f)
         }.alpha(if(flying)0f else 1f)
-        Box(Modifier.fillMaxSize()){
-            content(anchor,::leave)
+        CompositionLocalProvider(LocalCherryAnimation provides (motion&&!flying)){
+            Box(Modifier.fillMaxSize()){content(anchor,::leave)}
         }
         if(flying){
             val start=origin?.entry?.minus(topLeft)?:center
@@ -121,15 +141,16 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()){
                     drawRect(backdrop,alpha=if(leaving)1f-t else 1f-arrival)
                 }
-                CherryFruit(CherryActivity.Idle,Modifier.size(122.dp).graphicsLayer{
+                CherryFruit(CherryActivity.Idle,Modifier.size(heroSize).graphicsLayer{
                     translationX=point.x-size.width/2
                     translationY=point.y-size.height/2
-                    val base=42.dp.toPx()/size.width
+                    val base=46.dp.toPx()/size.width.coerceAtLeast(1f)
                     val target=if(diameter>0)diameter/size.width else 1f
-                    val peak=base+(1f-base)*(t/.4f).coerceAtMost(1f)
+                    val pulse=1f+.055f*kotlin.math.sin(((t-.34f)/.21f).coerceIn(0f,1f)*kotlin.math.PI.toFloat())
+                    val peak=base+(pulse-base)*(t/.34f).coerceAtMost(1f)
                     val scale=if(leaving)base+(target-base)*t else peak+(target-peak)*arrival
                     scaleX=scale;scaleY=scale
-                },enabled,if(leaving)1f else (t/.6f).coerceAtMost(1f))
+                },motion,if(leaving)1f else (t/.57f).coerceAtMost(1f))
             }
         }
     }
