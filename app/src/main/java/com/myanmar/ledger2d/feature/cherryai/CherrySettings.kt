@@ -69,7 +69,7 @@ import androidx.compose.ui.window.DialogProperties
             Column(Modifier.safeDrawingPadding().widthIn(max=580.dp).fillMaxHeight().padding(horizontal=16.dp)){
                 Row(Modifier.fillMaxWidth().heightIn(min=62.dp),verticalAlignment=Alignment.CenterVertically){
                     if(detail&&!usageFirst)IconButton({back()}){Icon(Icons.AutoMirrored.Outlined.ArrowBack,"နောက်သို့")}
-                    else CherryFruit(CherryActivity.Idle,Modifier.size(44.dp),false)
+                    else CherryEntryIcon(Modifier.size(44.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(if(detail)"AI အသုံးပြုမှု" else "Cherry AI ဆက်တင်",
                         Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)

@@ -39,6 +39,24 @@ class CherryPortraitTest {
         assertTrue(cherryPose(CherryActivity.Typing,0f,false).tilt<0)
         assertTrue(cherryPose(CherryActivity.Failed,0f,false).curve<0)
     }
+    @Test fun directEntryNeverExpandsPastItsMeasuredDestination(){
+        for(start in listOf(42f,46f))for(end in listOf(40f,76f,148f,170f)){
+            val samples=(-1..101).map{cherryTravelDiameter(start,end,it/100f)}
+            assertEquals(start,samples.first(),.001f)
+            assertEquals(end,samples.last(),.001f)
+            assertEquals((start+end)/2,samples[51],.001f)
+            assertTrue(samples.zipWithNext().all{(a,b)->if(start<end)b>=a else b<=a})
+        }
+    }
+    @Test fun focusMovesDownForTextAndAcrossForThought(){
+        val rest=cherryPose(CherryActivity.Idle,0f,false)
+        val reading=cherryPose(CherryActivity.Typing,0f,false)
+        val thinking=cherryPose(CherryActivity.Waiting,0f,false)
+        assertTrue(reading.gaze>rest.gaze&&thinking.gaze<rest.gaze)
+        assertTrue(thinking.glance>0f&&cherryPose(CherryActivity.Waiting,1.5f,true).glance<0f)
+        assertFalse(cherryPose(CherryActivity.Tool,.29f,true).smileEyes)
+        assertEquals(0f,cherryPose(CherryActivity.Done,0f,false).bloom,0f)
+    }
     private fun report()=JSONObject().put("scope","agent_report").put("status","ok").put("observedAt",123L)
         .put("action",JSONObject().put("view","REPORT").put("agentId","1")
             .put("start","2026-01-01").put("end","2026-01-01"))

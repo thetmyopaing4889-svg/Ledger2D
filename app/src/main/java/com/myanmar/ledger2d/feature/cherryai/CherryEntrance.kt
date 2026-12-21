@@ -15,9 +15,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,6 +36,7 @@ import kotlin.math.roundToInt
 /** One launch only. No persistence or ledger content. */
 internal class CherryOrigin {
     var entry:Offset?=null
+    var entryDp=46
     var opening=false
     var page:CherryPage?=null
     fun takePage():CherryPage?=page.also{page=null}
@@ -66,7 +66,7 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
         IconButton(onClick={
             if(origin?.opening!=true){
                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                origin?.page=null;origin?.opening=true;open()
+                origin?.entryDp=46;origin?.page=null;origin?.opening=true;open()
             }
         },interactionSource=touch,modifier=Modifier
             .offset{IntOffset(0,cherryRailPosition(fraction,travel))}.size(48.dp)
@@ -84,12 +84,15 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
                     CustomAccessibilityAction("အောက်သို့ ရွှေ့ရန်"){fraction=1f;persist();true}
                 )
             }){
-            CherryFruit(CherryActivity.Idle,Modifier.size(46.dp).graphicsLayer{
-                scaleX=1f+.034f*push;scaleY=1f-.097f*push
-            },motion)
+            CherryEntryIcon(Modifier.size(46.dp).graphicsLayer{
+                scaleX=1f-.045f*push;scaleY=scaleX
+            })
         }
     }
 }
+
+internal fun cherryTravelDiameter(source:Float,destination:Float,progress:Float):Float =
+    source+(destination-source)*progress.coerceIn(0f,1f)
 
 // The avatar travels between two measured points. The chat remains composed
 // throughout, so presentation changes never create or resume a request.
@@ -101,6 +104,7 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
     val life by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val motion=rememberCherryMotion(reduced)
     val enabled=!reduced&&ValueAnimator.areAnimatorsEnabled()
+    val art by rememberCherryArt()
     val progress=remember{Animatable(if(enabled&&origin?.opening==true&&origin.entry!=null)0f else 1f)}
     var leaving by remember{mutableStateOf(false)}
     var skipped by remember{mutableStateOf(false)}
@@ -114,45 +118,42 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
         origin?.opening=false
         if(leaving){
             if(motion&&origin?.entry!=null&&life.isAtLeast(Lifecycle.State.RESUMED))
-                progress.animateTo(0f,tween(240))
+                progress.animateTo(0f,tween(205))
             latestBack()
         }else if(skipped||!enabled)progress.snapTo(1f)
         else if(!life.isAtLeast(Lifecycle.State.RESUMED))return@LaunchedEffect
         else if(!motion)progress.snapTo(1f)
-        else if(progress.value<1f)progress.animateTo(1f,tween(1250))
+        else if(progress.value<1f)progress.animateTo(1f,tween(345))
     }
-    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned{topLeft=it.positionInRoot()}){
-        val heroSize=minOf(190.dp,maxWidth*.52f,maxHeight*.46f)
-        val t=progress.value
-        val flying=t<1f||leaving
-        val center=Offset(constraints.maxWidth*.5f,constraints.maxHeight*.42f)
+    val flying by remember{derivedStateOf{progress.value<1f||leaving}}
+    val sourceSize=(origin?.entryDp?:46).dp
+    val start=origin?.entry
+    val backdrop=MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize().onGloballyPositioned{topLeft=it.positionInRoot()}){
         val anchor=Modifier.onGloballyPositioned{
             diameter=it.size.width.toFloat()
             dock=it.positionInRoot()+Offset(it.size.width/2f,it.size.height/2f)
-        }.alpha(if(flying)0f else 1f)
-        CompositionLocalProvider(LocalCherryAnimation provides (motion&&!flying)){
+        }.graphicsLayer{alpha=if(flying&&start!=null)0f else 1f}
+        CompositionLocalProvider(LocalCherryArt provides art,LocalCherryAnimation provides (motion&&!flying)){
             Box(Modifier.fillMaxSize()){content(anchor,::leave)}
-        }
-        if(flying){
-            val start=origin?.entry?.minus(topLeft)?:center
-            val end=if(diameter>0f)dock-topLeft else center
-            val arrival=((t-.55f)/.45f).coerceIn(0f,1f)
-            val point=if(leaving)lerp(start,end,t) else lerp(lerp(start,center,(t/.35f).coerceAtMost(1f)),end,arrival)
-            val backdrop=MaterialTheme.colorScheme.background
-            Box(Modifier.fillMaxSize().clickable(onClickLabel="ကျော်မည်"){skipped=true}){
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()){
-                    drawRect(backdrop,alpha=if(leaving)1f-t else 1f-arrival)
+            if(flying&&start!=null){
+                // Fade the surface while the icon travels directly to its measured slot.
+                // Progress invalidates only the backdrop and transform, never the chat.
+                Box(Modifier.fillMaxSize().drawBehind{
+                    drawRect(backdrop,alpha=1f-progress.value)
+                }.clickable(onClickLabel="ကျော်မည်"){skipped=true}){
+                    CherryFruit(CherryActivity.Idle,Modifier.size(170.dp).graphicsLayer{
+                        val t=progress.value
+                        val end=if(diameter>0f)dock else start
+                        val point=lerp(start,end,t)-topLeft
+                        translationX=point.x-size.width/2
+                        translationY=point.y-size.height/2
+                        val from=sourceSize.toPx()
+                        val target=if(diameter>0f)diameter else from
+                        val ratio=cherryTravelDiameter(from,target,t)/size.width.coerceAtLeast(1f)
+                        scaleX=ratio;scaleY=ratio
+                    },false)
                 }
-                CherryFruit(CherryActivity.Idle,Modifier.size(heroSize).graphicsLayer{
-                    translationX=point.x-size.width/2
-                    translationY=point.y-size.height/2
-                    val base=46.dp.toPx()/size.width.coerceAtLeast(1f)
-                    val target=if(diameter>0)diameter/size.width else 1f
-                    val pulse=1f+.055f*kotlin.math.sin(((t-.34f)/.21f).coerceIn(0f,1f)*kotlin.math.PI.toFloat())
-                    val peak=base+(pulse-base)*(t/.34f).coerceAtMost(1f)
-                    val scale=if(leaving)base+(target-base)*t else peak+(target-peak)*arrival
-                    scaleX=scale;scaleY=scale
-                },motion,if(leaving)1f else (t/.57f).coerceAtMost(1f))
             }
         }
     }

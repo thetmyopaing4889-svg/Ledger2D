@@ -87,11 +87,10 @@ internal fun cherryQuestion(text:String,page:CherryPage?):String {
     if(WindowInsets.ime.getBottom(LocalDensity.current)>0)return
     val view=LocalView.current
     var anchor by remember{mutableStateOf<Offset?>(null)}
-    val prefs=remember(view){view.context.getSharedPreferences("cherry_preview_display",0)}
-    val motion=rememberCherryMotion(prefs.getBoolean("reduced",false))
     IconButton({
         if(!origin.opening){
             origin.entry=anchor
+            origin.entryDp=42
             origin.opening=true
             view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             origin.page=page
@@ -100,9 +99,9 @@ internal fun cherryQuestion(text:String,page:CherryPage?):String {
     },Modifier.size(48.dp).onGloballyPositioned{
         anchor=it.positionInRoot()+Offset(it.size.width/2f,it.size.height/2f)
     }){
-        CherryFruit(CherryActivity.Idle,Modifier.size(42.dp).clearAndSetSemantics{
+        CherryEntryIcon(Modifier.size(42.dp).clearAndSetSemantics{
             contentDescription="Cherry AI · "+page.screen.label
-        },motion)
+        })
     }
 }
 

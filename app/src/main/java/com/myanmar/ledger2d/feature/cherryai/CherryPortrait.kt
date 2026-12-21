@@ -1,13 +1,15 @@
 package com.myanmar.ledger2d.feature.cherryai
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -15,157 +17,183 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.myanmar.ledger2d.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.*
 
-/** The request reducer owns activity. Only the facial pose and decorative motion use time. */
+/** Only the single 160 px render is needed outside the chat destination. */
+@Composable internal fun CherryEntryIcon(modifier:Modifier=Modifier) {
+    Image(bitmap=ImageBitmap.imageResource(R.drawable.living_cherry_home),
+        contentDescription=null, modifier=modifier, filterQuality=FilterQuality.Low)
+}
+
+internal class CherryArt(val main:ImageBitmap,val small:ImageBitmap,val stem:ImageBitmap,
+    val leaf:ImageBitmap,val bloom:ImageBitmap)
+
+internal val LocalCherryArt=compositionLocalOf<CherryArt?>{null}
+
+// One decode per stage. The header and the short entrance overlay share these references.
+@Composable internal fun rememberCherryArt():State<CherryArt?> {
+    val resources=LocalContext.current.applicationContext.resources
+    return produceState<CherryArt?>(null,resources){
+        value=withContext(Dispatchers.IO){
+            fun part(@androidx.annotation.DrawableRes id:Int)=BitmapFactory.decodeResource(resources,id)?.asImageBitmap()
+            CherryArt(part(R.drawable.living_cherry_main)?:return@withContext null,
+                part(R.drawable.living_cherry_small)?:return@withContext null,
+                part(R.drawable.living_cherry_stem)?:return@withContext null,
+                part(R.drawable.living_cherry_leaf)?:return@withContext null,
+                part(R.drawable.living_cherry_bloom)?:return@withContext null)
+        }
+    }
+}
+
+/** Only the request reducer changes activity. The clock animates the current expression. */
 internal data class CherryPose(val open:Float,val tilt:Float,val gaze:Float,val curve:Float,
-    val smileEyes:Boolean,val glow:Float,val bob:Float,val sway:Float,val bloom:Float)
+    val smileEyes:Boolean,val glow:Float,val bob:Float,val sway:Float,val bloom:Float,
+    val glance:Float)
 
 internal fun cherryPose(state:CherryActivity,elapsed:Float,moving:Boolean):CherryPose {
     val t=if(moving)elapsed.coerceAtLeast(0f) else 0f
-    val drift=sin(1.63f*t)
+    val drift=sin(1.9635f*t)
     val pulse=if(moving)(1-cos(t*4.1f))/2 else 0f
-    val lost=state==CherryActivity.Failed
     val celebrating=state==CherryActivity.Done&&t<1.65f
-    val nod=if(celebrating)sin(min(1f,t/.58f)*PI.toFloat()) else 0f
-    val blink=if(moving)(1f-abs(t%4.8f-3.61f)/.127f).coerceIn(0f,1f) else 0f
+    val nod=if(celebrating&&moving&&t<.58f)sin(t/.58f*PI.toFloat()) else 0f
+    val blink=(1f-abs(t%4.8f-3.61f)/.119f).coerceIn(0f,1f)
     val tilt=when(state){
-        CherryActivity.Typing->-5.5f
-        CherryActivity.Waiting->4f
+        CherryActivity.Typing->-6.4f
+        CherryActivity.Waiting->10f
         CherryActivity.Failed->-3.8f
-        else->0f
+        CherryActivity.Streaming->.5f
+        else->4.2f
     }
     val gaze=when(state){
-        CherryActivity.Typing->2f
-        CherryActivity.Waiting->-2.2f
+        CherryActivity.Typing->3.2f
+        CherryActivity.Waiting->-2f
         CherryActivity.Tool->-1f
         else->0f
     }
+    val glance=when(state){
+        CherryActivity.Typing->.86f*sin(4.7f*t)
+        CherryActivity.Waiting->2.3f*cos(2.1f*t)
+        CherryActivity.Tool->1.55f*sin(2.8f*t)
+        else->.4f*sin(.98f*t)
+    }
     val smile=when(state){
-        CherryActivity.Waiting,CherryActivity.Connecting,CherryActivity.Tool->.8f
-        CherryActivity.Stopped->0f
+        CherryActivity.Waiting,CherryActivity.Connecting,CherryActivity.Tool,CherryActivity.Stopped->0f
+        CherryActivity.Typing->.82f
         CherryActivity.Failed->-2.8f
-        CherryActivity.Streaming->5.8f+1.6f*sin(8.5f*t)
-        else->6.3f
+        CherryActivity.Streaming->2.6f+1.25f*sin(11f*t)
+        else->if(celebrating)5.2f else 2.6f
     }
     val eyes=when{
         state==CherryActivity.Stopped&&t<1.0f->0f
-        lost->.66f
+        state==CherryActivity.Failed->.66f
+        state==CherryActivity.Typing->.83f
         else->1f
     }
-    return CherryPose(eyes*(1-blink),tilt+.6f*drift,gaze,smile,celebrating,
-        pulse,-1.24f*drift+2.1f*nod,2.6f*sin(t*1.97f),nod)
+    return CherryPose(eyes*(1-blink),tilt+1.26f*drift,gaze,smile,celebrating,
+        pulse,-1.26f*drift+3.35f*nod,2.55f*sin(t*1.97f)-3.6f*nod,nod,glance)
 }
 
-@Composable internal fun CherryFruit(activity:CherryActivity,modifier:Modifier,motion:Boolean,entrance:Float=1f) {
-    val main=ImageBitmap.imageResource(R.drawable.living_cherry_main)
-    val small=ImageBitmap.imageResource(R.drawable.living_cherry_small)
-    val stem=ImageBitmap.imageResource(R.drawable.living_cherry_stem)
-    val leaf=ImageBitmap.imageResource(R.drawable.living_cherry_leaf)
-    val bloom=ImageBitmap.imageResource(R.drawable.living_cherry_bloom)
+private fun CherryPose.from(old:CherryPose,amount:Float):CherryPose {
+    if(amount>=1f)return this
+    val f=amount*amount*(3f-2f*amount)
+    fun mix(a:Float,b:Float)=a+(b-a)*f
+    return copy(tilt=mix(old.tilt,tilt),gaze=mix(old.gaze,gaze),curve=mix(old.curve,curve),
+        glance=mix(old.glance,glance),sway=mix(old.sway,sway),bob=mix(old.bob,bob))
+}
+
+private class DrawnExpression(var pose:CherryPose)
+
+@Composable internal fun CherryFruit(activity:CherryActivity,modifier:Modifier,motion:Boolean) {
+    val art=LocalCherryArt.current
+    val target=modifier.semantics{contentDescription=activity.label}
+    if(art==null){
+        CherryEntryIcon(target)
+        return
+    }
     val elapsed=remember(activity){mutableFloatStateOf(0f)}
+    val previous=remember{DrawnExpression(cherryPose(activity,0f,false))}
+    val startPose=remember(activity,motion){previous.pose}
     LaunchedEffect(activity,motion){
         if(!motion)return@LaunchedEffect
         val offset=elapsed.floatValue
         val start=withFrameNanos{it}
         while(true){
-            // Read in draw only. Leave the composer, list and chat state out of the animation loop.
+            // Time is read only during draw. The list and input don't recompose per frame.
             elapsed.floatValue=offset+(withFrameNanos{it}-start)/1_000_000_000f
-            delay(if(activity==CherryActivity.Idle)34L else 20L)
+            delay(if(activity==CherryActivity.Idle||elapsed.floatValue>2f&&
+                (activity==CherryActivity.Done||activity==CherryActivity.Stopped))34L else 16L)
         }
     }
-    val arrival by rememberUpdatedState(entrance)
-    Spacer(modifier.semantics{contentDescription=activity.label}.drawWithCache{
+    Spacer(target.drawWithCache{
         val unit=size.minDimension/100f
         val compact=size.minDimension<64.dp.toPx()
-        val center=Offset(50f,50f)
-        val rose=Color(0xffff477f)
         val ice=when(activity){
-            CherryActivity.Failed->Color(0xffffb583)
-            CherryActivity.Tool->Color(0xffb59aff)
-            CherryActivity.Done->Color(0xff98f8d8)
-            else->Color(0xff76dfff)
+            CherryActivity.Failed->Color(0xffffc7a3)
+            CherryActivity.Tool,CherryActivity.Waiting->Color(0xffe5dfff)
+            else->Color(0xffe5f4ff)
         }
-        val halo=Brush.radialGradient(listOf(rose.copy(.18f),Color.Transparent),Offset(49f,56f),47f)
-        val shadow=Brush.radialGradient(listOf(Color(0x425b0e37),Color.Transparent),Offset(41f,95.8f),30f)
-        val iris=Brush.verticalGradient(listOf(Color.White,ice),56f,66f)
-        val left=Offset(24.5f,61.3f)
-        val right=Offset(48f,61.3f)
-        val cheeks=Brush.radialGradient(listOf(Color(0x96ff477e),Color.Transparent),Offset.Zero,6f)
-        val glow=Brush.radialGradient(listOf(ice.copy(.36f),Color.Transparent),Offset.Zero,10f)
-        val ring=Brush.sweepGradient(listOf(Color.Transparent,ice.copy(.94f),Color.White),center)
-        val stroke=Stroke(if(compact)3f else 2.25f,cap=StrokeCap.Round)
-        val soft=Stroke(4f,cap=StrokeCap.Round)
+        val shadow=Brush.radialGradient(listOf(Color(0x60501b20),Color.Transparent),Offset(46f,96f),31f)
+        val glow=Brush.radialGradient(listOf(ice.copy(.45f),Color(0x42669fff),Color.Transparent),Offset.Zero,6f)
+        val eyeStroke=Stroke(if(compact)2.8f else 1.86f,cap=StrokeCap.Round)
+        val lipStroke=Stroke(if(compact)1.6f else .72f,cap=StrokeCap.Round)
+        val soft=Stroke(1.75f,cap=StrokeCap.Round)
         val curve=Path()
+        val beacon=Brush.radialGradient(listOf(Color(0xffffb179),Color.Transparent),Offset.Zero,7f)
         fun DrawScope.layer(bitmap:ImageBitmap,x:Int,y:Int,w:Int,h:Int){
-            drawImage(image=bitmap,dstOffset=IntOffset(x,y),dstSize=IntSize(w,h),filterQuality=FilterQuality.Medium)
+            drawImage(image=bitmap,dstOffset=IntOffset(x,y),dstSize=IntSize(w,h),filterQuality=FilterQuality.Low)
         }
-        fun DrawScope.eye(eye:Offset,sign:Float,pose:CherryPose){
-            if(!compact)translate(eye.x+3.3f*sign,68.4f){
-                scale(1f,.47f,Offset.Zero){drawCircle(cheeks,6f,Offset.Zero)}
-            }
-            translate(eye.x,eye.y+pose.gaze){
-                drawCircle(glow,10f,Offset.Zero,alpha=.75f+pose.glow*.25f)
+        fun DrawScope.eye(x:Float,pose:CherryPose){
+            translate(x+pose.glance,59f+pose.gaze){
+                scale(1f,1.23f,Offset.Zero){drawCircle(glow,6f,Offset.Zero,alpha=.81f+pose.glow*.19f)}
                 if(pose.smileEyes||pose.open<.18f){
                     curve.reset()
-                    curve.moveTo(-4f,.7f)
-                    curve.quadraticTo(0f,if(pose.smileEyes)-5.3f else 3.3f,4f,.7f)
-                    drawPath(curve,if(pose.smileEyes)ice else Color(0xffffd3e7),style=stroke)
+                    curve.moveTo(-2.85f,.5f)
+                    curve.quadraticTo(0f,if(pose.smileEyes)-4.2f else 1.8f,2.85f,.5f)
+                    drawPath(curve,ice,style=eyeStroke)
                 }else{
-                    val radius=if(compact)3.3f else 2.95f
-                    val height=(2.75f+radius)*pose.open
-                    scale(1f,pose.open,Offset.Zero){
-                        drawLine(ice,Offset(0f,-2.75f),Offset(0f,2.75f),radius*2+2.5f,StrokeCap.Round,alpha=.23f)
-                        translate(-eye.x,-eye.y){
-                            drawLine(iris,eye-Offset(0f,2.75f),eye+Offset(0f,2.75f),radius*2,StrokeCap.Round)
-                            drawLine(Color.White.copy(.55f),eye-Offset(0f,2.75f),eye+Offset(0f,2.75f),radius*1.12f,StrokeCap.Round)
-                        }
-                    }
-                    if(!compact)drawCircle(Color.White,1.18f*pose.open,Offset(-.88f,-height*.56f))
+                    val extent=3f*pose.open
+                    val top=Offset(0f,-extent)
+                    val bottom=Offset(0f,extent)
+                    val width=if(compact)3.9f else 2.64f
+                    drawLine(Color(0x556bacff),top,bottom,width+1.12f,StrokeCap.Round)
+                    drawLine(ice,top,bottom,width,StrokeCap.Round)
+                    drawLine(Color(0xfff6fbff),top,bottom,width*.66f,StrokeCap.Round)
                 }
             }
         }
         onDrawBehind{
             if(unit<=0f)return@onDrawBehind
             val t=if(motion)elapsed.floatValue else 0f
-            val pose=cherryPose(activity,t,motion)
+            val pose=cherryPose(activity,t,motion).from(startPose,if(motion)t/.22f else 1f)
+            previous.pose=pose
             scale(unit,unit,Offset.Zero){
-                drawCircle(halo,47f,Offset(49f,56f))
-                if(!compact)scale(1f,.12f,Offset(41f,95.8f)){drawCircle(shadow,30f,Offset(41f,95.8f))}
-                if(!compact&&(activity==CherryActivity.Tool||activity==CherryActivity.Connecting)){
-                    rotate(t*105f,center){
-                        drawArc(ring,215f,142f,false,Offset(2f,2f),Size(96f,96f),alpha=.57f,style=Stroke(1f,cap=StrokeCap.Round))
-                    }
-                }
-                if(arrival<1f){
-                    val a=arrival.coerceIn(0f,1f)
-                    repeat(16){i->
-                        val angle=i*.3926991f+.6f*a
-                        val distance=66f-46f*a
-                        val petal=center+Offset(cos(angle),sin(angle))*distance
-                        rotate(i*37f+100f*a,petal){
-                            drawOval(if(i%2==0)Color(0xfffa82b2) else Color(0xffc19bff),
-                                petal-Offset(1.65f,2.9f),Size(3.3f,5.8f),alpha=1-a)
-                        }
-                    }
-                }
-                translate(0f,pose.bob){
-                    rotate(pose.tilt,Offset(45f,59f)){
-                        layer(small,52,32,47,48)
-                        layer(main,2,28,70,69)
-                        layer(stem,31,3,51,44)
-                        rotate(pose.sway,Offset(56f,13f)){layer(leaf,12,1,48,23)}
-                        scale(1f+.14f*pose.bloom,Offset(59.6f,14.7f)){layer(bloom,48,2,29,25)}
-                        eye(left,-1f,pose)
-                        eye(right,1f,pose)
-                        val y=if(pose.curve<1f)69f else 67.2f
-                        val half=if(pose.curve<1f)3.3f else 4.75f
+                if(!compact)scale(1f,.11f,Offset(46f,96f)){drawCircle(shadow,31f,Offset(46f,96f))}
+                translate(-2f,1.5f+pose.bob){
+                    rotate(pose.tilt,Offset(52f,55f)){
+                        rotate(.62f*pose.sway,Offset(76f,45f)){layer(art.small,55,38,43,45)}
+                        layer(art.main,6,27,67,65)
+                        layer(art.stem,30,9,52,40)
+                        rotate(pose.sway,Offset(50.5f,11.2f)){layer(art.leaf,7,0,46,22)}
+                        scale(1f+.14f*pose.bloom,Offset(67.1f,17.1f)){layer(art.bloom,60,10,14,14)}
+                        eye(28.24f,pose)
+                        eye(49.76f,pose)
+                        val y=66.85f+pose.gaze*.43f
+                        val half=if(pose.curve<1f)3.1f else 3.9f
+                        val x=39f+pose.glance
                         curve.reset()
-                        curve.moveTo(36.25f-half,y)
-                        curve.quadraticTo(36.25f,y+pose.curve,36.25f+half,y)
-                        drawPath(curve,Color(0x33ff5eaa),style=soft)
-                        drawPath(curve,Color(0xffffd7ed),style=stroke)
+                        curve.moveTo(x-half,y)
+                        curve.quadraticTo(x,y+pose.curve,x+half,y)
+                        drawPath(curve,Color(0x55ff9963),style=soft)
+                        drawPath(curve,Color(0xfffff3e9),style=lipStroke)
+                        if(!compact&&(activity==CherryActivity.Tool||activity==CherryActivity.Connecting)){
+                            val dx=16f*sin(3.8f*t)
+                            translate(39f+dx,75.3f-.000022f*dx*dx*dx*dx){
+                                scale(1f,.28f,Offset.Zero){drawCircle(beacon,7f,Offset.Zero,alpha=.73f)}
+                            }
+                        }
                     }
                 }
             }
