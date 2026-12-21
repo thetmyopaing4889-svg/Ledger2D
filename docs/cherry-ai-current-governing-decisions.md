@@ -1,6 +1,6 @@
 # Cherry AI — Current governing decisions and acceptance register
 
-**Current · 2026-12-21** — The owner asked to build the premium experience before deployment and shared ideas for the companion and chat. Start with the [Living Cherry and chat surfaces](cherry-smart-ai-ui-ux-master-plan-from-2204.md). Track the next work in [progress](CHERRY_AI_PROGRESS.md). Keep the isolated v55 preview, its existing tool catalogue and the empty test installation boundary. Real-device acceptance and a separate decision still precede any 2205 integration.
+**Current · 2026-12-21** — The owner approved continuing the [premium UI](cherry-smart-ai-ui-ux-master-plan-from-2204.md#page-entry-and-usage) with page-aware entry, Settings and provider usage. [Progress](CHERRY_AI_PROGRESS.md) distinguishes offline evidence from device acceptance. The calendar is local and opt-in. No actual private values, new model endpoints, account queries, extra provider requests or production integration. Keep the 24 tools and isolated protocol v55. Test the whole experience before any 2205 decision.
 
 **Earlier Smart Import decision · 2026-12-21** — The owner resumed Smart Import after the foundation review. Continue on the isolated integration branch from the [latest verified candidate](CHERRY_AI_PROGRESS.md). The current test installation is empty. Do not assume future installations are empty. Owner acceptance on a real phone and any separately authorized Dev deployment are still pending. Keep 2205 separate.
 

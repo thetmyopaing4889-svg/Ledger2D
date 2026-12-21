@@ -1,6 +1,6 @@
 # Cherry Smart AI — UI/UX Master Plan
 
-**Implementation update · 2026-12-21** — Premium UI development has resumed on `feature/cherry-ai-v53-integration-20261220`. See [the implementation and phone checklist](#living-cherry-and-chat-implementation) and [progress](CHERRY_AI_PROGRESS.md). The original approval and checkpoint notes below are historical where superseded.
+**Implementation update · 2026-12-21** — On `feature/cherry-ai-v53-integration-20261220` see [page entry and usage](#page-entry-and-usage), [local dates](#local-greeting-and-family-dates), the [Living Cherry implementation](#living-cherry-and-chat-implementation) and [progress](CHERRY_AI_PROGRESS.md). Earlier approval and checkpoint notes remain historical where superseded.
 
 > **2026-12-13 cloud migration amendment (owner review):** Read [Cloud Migration Master Plan](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) first. It explicitly supersedes local E4B/LiteRT inference, model management, offline AI and local-runtime gates for the proposed cloud-only product. All other approved requirements remain binding; original text below is retained for traceability, not an instruction to resume local AI. Build 2205 remains the protected baseline. No implementation/release authorized by this document revision.
 
@@ -111,4 +111,39 @@ Commit 0fafd13a9570da74e6c88919a34a182283ec3a29 creates a standalone Android lib
 2. Check Burmese line breaks, keyboard, landscape, large font, TalkBack, light and dark system themes, and contrast of system bars. Check that send and stop remain reachable. Confirm reduced motion, power saver, background and haptic preferences.
 3. On older supported Android and Android 13+ compare status borders, readability and interaction with a long answer. Measure jank, memory, battery and heat on the target 8 GB and 12 GB devices. No refresh-rate target is certified.
 4. On synthetic records compare the two native card views to the app for a date range and a single session. Include zero, pending draws, missing payout, conflicting commissions and an empty day. Confirm a canceled request, failed save, new chat or switch of archive leaves no stale card.
-5. Continue safe entry from other relevant pages with explicit context, usage visibility, settings, family preferences and backup review. Retain the existing 24 tools and include Smart Import in the consolidated phone pass.
+5. See the [page, usage and calendar changes](#page-entry-and-usage) and the corresponding pending phone checks below.
+
+## Page entry and usage
+
+### Scope and entry points · 2026-12-21
+
+The preview uses a fixed 48 dp slot beside Back on selected pages and keeps the movable Home character. The action is absent outside the preview. The slot avoids the right-hand Quick Entry dock and does not overlay list or form content. Check long title wrapping, back gestures, tap targets, and keyboard behavior on a phone.
+
+| Origin | Explicit selection |
+| --- | --- |
+| Agent dashboard, customer dashboard, agent list | Page label only |
+| Today’s ledger | Date and draw |
+| Agent profile, customer list | Agent ID |
+| Customer profile | Current agent and customer IDs |
+| Agent statement | One or all agents, period, one or both draws |
+| Agent digit totals, closed numbers and limits | One or all agents, date and draw |
+| Customer statement and quick review | Agent, one or all customers, period and displayed draws |
+| Entered lists, digits, commission | Agent, one or all customers, date and draw |
+
+A screenshot, contact data, form draft, amount or arbitrary route label is never part of the automatic page cue. The selection contains only an approved label and the listed fields. Tapping the cue shows the exact selection. Including it in a question is opt-in and affects that send only. It then follows the question into normal local history and conversation context. Do not infer that a new owner relationship rewrites historical entries. Confirm the exact scope again at native review.
+
+### Settings and provider observations
+
+Access usage through the drawer or Settings. Compare Cloudflare/Gemma and Groq/GPT-OSS separately. A token receipt for an attempt is evidence of that attempt only. The UI shows the latest question while this screen remains open, including partial status, source, local timestamp and a retry time only if supplied. Daily neurons, token and request windows, enforced server ceilings, current availability, quota balances and resets are unavailable in the existing stream. Recheck against live receipts during the authorized phone pass. Preserve temporary Diagnostics through acceptance.
+
+### Local greeting and family dates
+
+Settings supports a month and day for each of three annual occasions. Reminders default off. Stored dates are separate from chat memory and ledger data. If enabled, an empty chat shows one local greeting with the nearest event within three days. Ties share the same greeting. Never infer who is speaking. After the last date is removed the date file is deleted. This is a limited local preference, independent of any future family directory or portable backup.
+
+### Phone checks for this continuation
+
+1. Use a synthetic pair, open each listed page and compare the cue to the shown selection. Try all, missing, date range, morning, evening and both. Confirm no prompt attachment on open. Check Back and verify the exact original selection. Repeat with the keyboard, a narrow screen, larger font and Quick Entry moved.
+2. Opt in for a question, verify the included text and the independent read review. Change membership before sending and confirm the question stays local. Test stop and retry, switch chats, sign out, and open Settings with a draft. Confirm none cause duplicate sends or a stale attachment.
+3. Review model preference without bypassing router policy. Check a fallback limit, a provider with no receipt, zero valid output and repeated tool turns. Verify that cache is included in input and unknown windows have no invented values.
+4. Use synthetic occasions only. Review Burmese and Western digits, leap years, three-day boundary, opt-out, clear, restart, unreadable storage and Keystore availability. Confirm no new message is persisted or sent on entry.
+5. Keep Smart Import and the eight route acceptance cases in the full phone pass. Review AI-only backup, consent and local memory protection separately before introducing private records.

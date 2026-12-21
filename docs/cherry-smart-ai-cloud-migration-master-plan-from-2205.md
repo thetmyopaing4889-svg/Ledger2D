@@ -1,6 +1,6 @@
 # Cherry Smart AI — Cloud Migration Master Plan (2205)
 
-**Current UI work · 2026-12-21** — The owner authorized the premium UI build. Continue the [UI plan](cherry-smart-ai-ui-ux-master-plan-from-2204.md) before rollout. Keep the integrated v55 tools and assisted import flow. [Progress](CHERRY_AI_PROGRESS.md) distinguishes the current offline build from pending live and physical tests.
+**Current UI work · 2026-12-21** — The owner approved the next premium UI step. See [entry, page selection and usage](cherry-smart-ai-ui-ux-master-plan-from-2204.md#page-entry-and-usage) and [progress](CHERRY_AI_PROGRESS.md). Continue with the existing v55 tools and assisted import. Offline checks and physical acceptance are recorded separately.
 
 **Foundation update · 2026-12-21** — [v54 review and phone acceptance cases](CHERRY_V53_COVERAGE.md) map the eight partial areas to the new reads and remaining original-screen actions. See the [progress log](CHERRY_AI_PROGRESS.md) for verification. Device acceptance and live rollout remain outstanding.
 
@@ -1265,3 +1265,7 @@ Keep v55 and its 24-tool catalogue. Use an explicit local action to open an exac
 ### Living Cherry and in-chat reports · 2026-12-21
 
 Follow [steps 77–81](CHERRY_AI_PROGRESS.md). Use native request events, the existing approved report read, its receipt and the conversation archive. Render the face and visual effects on device without a model call. A model answer never creates controls that can write records. Continue the remaining screen integration and settings work, then include the [guided import cases](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection) in consolidated phone checks. The integration branch stays separate from 2205.
+
+### Page context and local settings · 2026-12-21
+
+Follow [steps 82–86](CHERRY_AI_PROGRESS.md) and the [UI continuation checks](cherry-smart-ai-ui-ux-master-plan-from-2204.md#phone-checks-for-this-continuation). Context is opt-in at send time, with local ID checks and existing independent read and write approvals. Usage is a view of existing events. No quota query or model call on open. Calendar choices are independent of prompts and ledger backups. Keep privacy and AI-only backup review, live provider observations, real phone checks and release integration as distinct outstanding items.
