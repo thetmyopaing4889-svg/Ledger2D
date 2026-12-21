@@ -1,8 +1,10 @@
 # Cherry Smart AI — Cloud Migration Master Plan (2205)
 
+**Current UI work · 2026-12-21** — The owner authorized the premium UI build. Continue the [UI plan](cherry-smart-ai-ui-ux-master-plan-from-2204.md) before rollout. Keep the integrated v55 tools and assisted import flow. [Progress](CHERRY_AI_PROGRESS.md) distinguishes the current offline build from pending live and physical tests.
+
 **Foundation update · 2026-12-21** — [v54 review and phone acceptance cases](CHERRY_V53_COVERAGE.md) map the eight partial areas to the new reads and remaining original-screen actions. See the [progress log](CHERRY_AI_PROGRESS.md) for verification. Device acceptance and live rollout remain outstanding.
 
-**Current owner decision · 2026-12-21** — The v54 foundation review is complete. Continue v55 foreground Smart Import using the existing tool catalogue. See the [current handover](CHERRY_AI_PROGRESS.md) and [phone checks](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection). Keep 2205 separate until all device checks and owner acceptance.
+**Earlier v55 decision · 2026-12-21** — The v54 foundation review is complete. Continue v55 foreground Smart Import using the existing tool catalogue. See the [current handover](CHERRY_AI_PROGRESS.md) and [phone checks](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection). Keep 2205 separate until all device checks and owner acceptance.
 
 **Earlier sequencing · 2026-12-17** — [§19.8](#198-foundation-first) governed foundation work before the owner resumed Smart Import.
 
@@ -1259,3 +1261,7 @@ The owner has moved on from the tool inventory to Smart Import. Keep the existin
 Keep v55 and its 24-tool catalogue. Use an explicit local action to open an exact single supported chat result. Verify the owner-selected conversation before allowing session paging. Each tap may check and move one page. Retain native review, manual capture and explicit save confirmation. The [phone checklist](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection) covers visibility, timing, ambiguous evidence and recovery. Keep unattended scrolling and automatic completion pending real phone evidence.
 
 [Step 76](CHERRY_AI_PROGRESS.md) verified Preview 48 offline. Next check the foreground flow on an actual phone with synthetic data. Use the isolated test package and record separate Viber and Messenger results.
+
+### Living Cherry and in-chat reports · 2026-12-21
+
+Follow [steps 77–81](CHERRY_AI_PROGRESS.md). Use native request events, the existing approved report read, its receipt and the conversation archive. Render the face and visual effects on device without a model call. A model answer never creates controls that can write records. Continue the remaining screen integration and settings work, then include the [guided import cases](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection) in consolidated phone checks. The integration branch stays separate from 2205.

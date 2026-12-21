@@ -1,5 +1,7 @@
 # Cherry Smart AI — UI/UX Master Plan
 
+**Implementation update · 2026-12-21** — Premium UI development has resumed on `feature/cherry-ai-v53-integration-20261220`. See [the implementation and phone checklist](#living-cherry-and-chat-implementation) and [progress](CHERRY_AI_PROGRESS.md). The original approval and checkpoint notes below are historical where superseded.
+
 > **2026-12-13 cloud migration amendment (owner review):** Read [Cloud Migration Master Plan](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) first. It explicitly supersedes local E4B/LiteRT inference, model management, offline AI and local-runtime gates for the proposed cloud-only product. All other approved requirements remain binding; original text below is retained for traceability, not an instruction to resume local AI. Build 2205 remains the protected baseline. No implementation/release authorized by this document revision.
 
 - Date: 2026-12-12
@@ -90,3 +92,23 @@ Resume the existing C2/D2a work, reusing the existing Knowledge Library, Core In
 Owner explicitly requested to continue backend work and said there are additional points to discuss when UI work is reached. Stop before beginning any new F/G visual or UI implementation; ask the owner for those points and reconcile with the existing UI/UX plan before proceeding. This does not reopen approved UI decisions or require any immediate UI discussion.
 
 Commit 0fafd13a9570da74e6c88919a34a182283ec3a29 creates a standalone Android library experiment with synthetic assets only, pinned AGP 8.13.2/Kotlin 2.3.21/JVM 17, fixed asset paths, separate expected manifest SHA-256, identity/revision checks, bounded streams and entry hash validation. Fifteen unit tests are authored; the dedicated workflow also checks lint, AAR assembly, exact asset bytes and absence of manifest permissions. CI run 49511374713 job 152426699421 was in progress at last read; no pass, packaging or device-test claim yet. The expected identity is a synthetic test constant, not installed APK attestation. AssetManager adapter is not yet device tested. No production dependency, real source distribution, signing, APK release, model/network calls, user data, original app, main or gateway change. Check CI evidence before any next implementation; all existing D2a runtime/egress and subsequent gate restrictions remain in force.
+
+## Living Cherry and chat implementation
+
+### Design and runtime · 2026-12-21
+
+[Living Cherry artwork study](../tools/cherry-companion/living-cherry-study.png) shows the same five rendered layers used in the app, with example expressions drawn for review. It is an illustration. The Android view adds its own face and motion in Compose. [Blender source](../tools/cherry-companion/render.py) includes the render command. To regenerate the study, run `node study.mjs` in `tools/cherry-companion` with ImageMagick installed, then run `inkscape /tmp/living-cherry-study.svg --export-filename=living-cherry-study.png`.
+
+- Use the original dark-red main cherry, black display, smaller plain fruit, stem, leaf and flowers. The five transparent WebP crops total 113,096 bytes. Package size alone cannot establish runtime memory, battery cost or frame pacing.
+- Animate the face, fruit, leaf, bloom and entrance in Compose. No Rive asset was supplied. This implementation adds no animation runtime or network round trips. Typing uses the text field. Speech and microphone access remain outside this phase.
+- The Home target and chat use one visual identity. The companion scales down for Focus Mode, the keyboard, short windows and large font settings. Device theme follows Android within the Cherry route. Respect reduced motion, window focus, lifecycle, battery saver and thermal limits.
+- Glass styling uses gradients and an optional hardware shader on the active status outline on API 33+. Preserve the status text without shader support. No live backdrop blur or refraction. Send/stop uses the existing client and cancellation path. Show text events as received.
+- Expandable agent and commission cards show phone values from a reviewed read after successful completion and archiving. Keep them ephemeral for the current turn. Distinguish missing data, no records and zero. Keep app-owned draft, validation and confirmation controls. Haptics are optional device feedback for entry and a freshly verified ledger entry.
+
+### Physical acceptance still open
+
+1. Check Home tap versus drag, alignment, skip, Back and return. Verify all expressions during real work including cancellation, error and successful archive. Check no duplicate requests on toggling focus or opening the drawer.
+2. Check Burmese line breaks, keyboard, landscape, large font, TalkBack, light and dark system themes, and contrast of system bars. Check that send and stop remain reachable. Confirm reduced motion, power saver, background and haptic preferences.
+3. On older supported Android and Android 13+ compare status borders, readability and interaction with a long answer. Measure jank, memory, battery and heat on the target 8 GB and 12 GB devices. No refresh-rate target is certified.
+4. On synthetic records compare the two native card views to the app for a date range and a single session. Include zero, pending draws, missing payout, conflicting commissions and an empty day. Confirm a canceled request, failed save, new chat or switch of archive leaves no stale card.
+5. Continue safe entry from other relevant pages with explicit context, usage visibility, settings, family preferences and backup review. Retain the existing 24 tools and include Smart Import in the consolidated phone pass.

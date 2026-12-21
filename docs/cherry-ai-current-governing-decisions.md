@@ -1,6 +1,8 @@
 # Cherry AI — Current governing decisions and acceptance register
 
-**Current · 2026-12-21** — The owner resumed Smart Import after the foundation review. Continue on the isolated integration branch from the [latest verified candidate](CHERRY_AI_PROGRESS.md). The current test installation is empty. Do not assume future installations are empty. Owner acceptance on a real phone and any separately authorized Dev deployment are still pending. Keep 2205 separate.
+**Current · 2026-12-21** — The owner asked to build the premium experience before deployment and shared ideas for the companion and chat. Start with the [Living Cherry and chat surfaces](cherry-smart-ai-ui-ux-master-plan-from-2204.md). Track the next work in [progress](CHERRY_AI_PROGRESS.md). Keep the isolated v55 preview, its existing tool catalogue and the empty test installation boundary. Real-device acceptance and a separate decision still precede any 2205 integration.
+
+**Earlier Smart Import decision · 2026-12-21** — The owner resumed Smart Import after the foundation review. Continue on the isolated integration branch from the [latest verified candidate](CHERRY_AI_PROGRESS.md). The current test installation is empty. Do not assume future installations are empty. Owner acceptance on a real phone and any separately authorized Dev deployment are still pending. Keep 2205 separate.
 
 **Earlier Preview 44 decision · 2026-12-21** — See [steps 66–70](CHERRY_AI_PROGRESS.md) and the [eight area review](CHERRY_V53_COVERAGE.md). This v54 milestone preceded the return to Smart Import.
 
