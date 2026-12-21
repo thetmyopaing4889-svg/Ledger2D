@@ -48,7 +48,7 @@ class CherryLivingUiTest {
             assertTrue(full>0)
             focus.value=true
             looper.idleFor(250,TimeUnit.MILLISECONDS)
-            assertTrue(height in 1 until full)
+            assertTrue("Companion $full px, Focus $height px",height in 1 until full)
             focus.value=false
             looper.idleFor(250,TimeUnit.MILLISECONDS)
             assertEquals(full,height)

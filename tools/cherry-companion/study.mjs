@@ -2,7 +2,7 @@
 import {execFileSync} from 'node:child_process'
 import {writeFileSync} from 'node:fs'
 const parts=[['small',52,32,47,48],['main',2,28,70,69],['stem',31,3,51,44],['leaf',12,1,48,23],['bloom',48,2,29,25]]
-const layers=parts.map(([name,x,y,w,h])=>'<image x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" xlink:href="data:image/png;base64,'+execFileSync("convert",["./study/living_cherry_"+name+".webp","png:-"]).toString("base64")+'"/>').join('')
+const layers=parts.map(([name,x,y,w,h])=>'<image x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" xlink:href="data:image/png;base64,'+execFileSync("convert",["../../app/src/main/res/drawable-nodpi/living_cherry_"+name+".webp","png:-"]).toString("base64")+'"/>').join('')
 const stop=(o,c,a=1)=>'<stop offset="'+o+'" stop-color="'+c+'" stop-opacity="'+a+'"/>'
 const radial=(id,c,a)=>'<radialGradient id="'+id+'">'+stop('0%',c,a)+stop('100%',c,0)+'</radialGradient>'
 const circle=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>'

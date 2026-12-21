@@ -15,6 +15,8 @@ class CherryPortraitTest {
         assertEquals(170,cherryStageHeight(1240,false,false,1f))
         assertEquals(0,cherryStageHeight(740,true,false,1f))
         assertEquals(0,cherryStageHeight(740,false,true,1f))
+        assertEquals(90,cherryStageHeight(0,false,false,1f))
+        assertEquals(76,cherryStageHeight(480,false,false,1f))
         assertEquals(0,cherryStageHeight(411,false,false,1f))
         assertEquals(0,cherryStageHeight(740,false,false,2f))
     }

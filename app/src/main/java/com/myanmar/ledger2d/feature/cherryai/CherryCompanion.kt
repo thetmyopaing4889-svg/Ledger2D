@@ -31,7 +31,10 @@ internal enum class CherryActivity(val label:String) {
 internal val LocalCherryAnimation=compositionLocalOf{false}
 
 internal fun cherryStageHeight(screenHeight:Int,focus:Boolean,ime:Boolean,fontScale:Float):Int = when {
-    focus||ime||screenHeight<535||fontScale>1.55f->0
+    focus||ime||fontScale>1.55f->0
+    screenHeight<=0->90 // Configuration.SCREEN_HEIGHT_DP_UNDEFINED
+    screenHeight<420->0
+    screenHeight<535->76
     else->min(170,screenHeight/5)
 }
 
@@ -41,9 +44,12 @@ internal fun cherryStageHeight(screenHeight:Int,focus:Boolean,ime:Boolean,fontSc
 ){
     val density=LocalDensity.current
     val ime=WindowInsets.ime.getBottom(density)>0
-    val extent=cherryStageHeight(LocalConfiguration.current.screenHeightDp,focus,ime,density.fontScale)
+    val screenHeight=LocalConfiguration.current.screenHeightDp
+    val available=cherryStageHeight(screenHeight,false,ime,density.fontScale)
+    val extent=if(focus)0.dp else available.dp
     val moving=LocalCherryAnimation.current&&!reduced
-    val height by animateDpAsState(extent.dp,tween(if(moving&&!ime)260 else 0),label="companion")
+    // A zero-duration animation still waits for a frame. Compact and static layouts resize immediately.
+    val height=if(moving&&available>0)animateDpAsState(extent,tween(260),label="companion").value else extent
     val dark=MaterialTheme.colorScheme.background.luminance()<.4f
     val accent=if(dark)Color(0xffea649a) else Color(0xfffc679c)
     val base=MaterialTheme.colorScheme.background
@@ -61,7 +67,7 @@ internal fun cherryStageHeight(screenHeight:Int,focus:Boolean,ime:Boolean,fontSc
                     Text("Cherry AI",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,
                         maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                IconButton(toggle){Icon(if(focus)Icons.Outlined.UnfoldMore else Icons.Outlined.UnfoldLess,
+                if(available>0)IconButton(toggle){Icon(if(focus)Icons.Outlined.UnfoldMore else Icons.Outlined.UnfoldLess,
                     if(focus)"Cherry ကို အကြီးပြမည်" else "အဖြေအပြည့် ဖတ်မည်")}
                 IconButton(back,enabled=canLeave){Icon(Icons.Outlined.ArrowBack,"နောက်သို့")}
             }
