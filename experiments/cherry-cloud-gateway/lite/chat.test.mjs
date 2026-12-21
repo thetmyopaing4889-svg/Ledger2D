@@ -1851,6 +1851,7 @@ test("v25 calendar reads a complete ordered local snapshot on both providers, pr
   const done=await events(await c.request(nextSegment(b,n,result)));
   assert.equal(done.at(-1).status,"complete");
   assert.equal(done.find(x=>x.type==="native_result").readEmpty,false);
+  assert.ok(c.calls.at(-1).p.messages[0].content.includes("Saved draw review"));
   assert.match(c.calls.at(-1).p.messages[0].content,/Raw OFF marker is not a verified whole-day market closure/);
   assert.deepEqual(JSON.parse(c.calls.at(-1).p.messages.at(-1).content),result);
   assert.equal((await last17(client([call]),{...b,version:24})).type,"error");
@@ -3134,6 +3135,16 @@ test("v50 native historical statistics and result rows preserve window, earlier 
  const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
  for(const preference of ["gemma","groq"]){
   const b={...v16,version:50,preference,readDays:[null]};
+  const long={...a,view:"HISTORY_LONG_STATISTICS",end:"2025-02-26"};
+  const call54=agentCall("long","read_dashboard_detail",long);
+  const body54={...b,version:54},client54=client([discover,call54,stop]);
+  const req54=await last17(client54,body54);
+  assert.equal(req54.reviewScope,true);
+  const response54={scope:"dashboard_detail",status:"ok",action:long,observedAt:123,analytics:stats};
+  assert.equal((await client54.request(nextSegment(body54,req54,{...response54,action:a}))).status,400);
+  assert.equal((await client54.request({...nextSegment(body54,req54,response54),version:53})).status,400);
+  assert.equal((await last17(client54,nextSegment(body54,req54,response54))).status,"complete");
+  assert.equal((await last17(client([discover,call54]),{...b,version:53})).type,"error");
   for(const [q,data] of [[a,stats],[{...a,view:"HISTORY_RESULT_ROWS"},{...common,rows:[last,first],matched:2}],
    [{...a,view:"HISTORY_RESULT_ROWS",digit:"00"},{...common,rows:[first],matched:1}]]){
    const call=agentCall("history","read_dashboard_detail",q),c=client([discover,call,stop]);
@@ -3237,6 +3248,8 @@ test("v53 explicit next-page capability is chat-bound, read-only and freshly rev
  const statusClient=client([stop]);
  assert.equal((await(await statusClient.status(secret,params)).json()).version,52);
  assert.equal((await(await statusClient.status(secret,params+"&pageResume=1")).json()).version,53);
+ assert.equal((await(await statusClient.status(secret,params+"&pageResume=1&extendedViews=1")).json()).version,54);
+ assert.equal((await(await statusClient.status(secret,params+"&extendedViews=1")).json()).version,52);
  const a={view:"HISTORY_RESEARCH_EVIDENCE",start:"2024-03-01",end:"2024-05-31",sourceKind:"PAIR",sourceValue:"00",sourceScope:"AM",relation:"SAME_DAY_PM",targetKind:"DOUBLE",targetValue:"",evidenceFilter:"ALL"};
  const dates=Array.from({length:90},(_,i)=>new Date(Date.UTC(2024,2,1+i))).filter(d=>![0,6].includes(d.getUTCDay())).slice(0,51).map(d=>d.toISOString().slice(0,10)).reverse();
  const rows=dates.map(date=>({source:{date,session:"MORNING",digit:"00",source:"WINNER"},expected:{date,session:"EVENING"},following:{date,session:"EVENING",digit:"11",source:"HISTORY"},status:"MATCH"}));
@@ -3412,4 +3425,80 @@ test("v53 Quick Review follows native loss order without merging failed or singl
    assert.ok(instructions.includes(mode==="filtered"?"No whole-draw ranking":"No ranking from a failed read"));
   }
  }
+});
+
+test("v54 negotiates after page resume and keeps reviewed views off old clients",async()=>{
+ const {validDashboardAction,verifiedDashboard,dashboardToolV52,dashboardToolV54}=await import("./dashboard-read.mjs");
+ const old=dashboardToolV52.function.parameters.properties.view.enum;
+ const views=dashboardToolV54.function.parameters.properties.view.enum;
+ assert.ok(old.every(v=>views.includes(v)));
+ const actions=[
+  {view:"AGENT_PROFILE",agentId:"7",...drawAction},
+  {view:"CUSTOMER_PROFILE",agentId:"7",customerId:"12",...drawAction},
+  {view:"AGENT_DIGIT_GROUPS",digit:"00",...drawAction},
+  {view:"QUICK_REVIEW_ALL_AGENTS",agentId:"7",customerId:"12",...drawAction},
+  {view:"HISTORY_LONG_STATISTICS",start:"2015-01-01",end:"2024-12-31",sourceScope:"ALL"},
+  {view:"HISTORY_RESEARCH_ALL",sourceScope:"ALL",sourceKind:"PAIR",sourceValue:"42",relation:"NEXT_DRAW"},
+  {view:"SUCCESS_RANKING"}
+ ];
+ for(const a of actions){
+  assert.ok(!old.includes(a.view)&&views.includes(a.view));
+  assert.equal(validDashboardAction(a,true,"extendedViews"),true,a.view);
+  assert.ok(!validDashboardAction(a,true,"successDetail"));
+  assert.ok(!validDashboardAction({...a,extra:1},true,"extendedViews"));
+ }
+ const ids=[{result:recordedAgent},{result:identityFixture}];
+ assert.ok(!verifiedDashboard(ids,actions[1])&&!verifiedDashboard(ids,actions[3]));
+ assert.ok(!verifiedDashboard([],actions[0]));
+ for(const bad of [{...actions[0],customerId:"12"},{...actions[2],agentId:"7"},{...actions[3],customerId:null},
+   {...actions[4],start:"2014-12-31"},{...actions[5],start:"2000-01-01"},{...actions[6],period:30}])
+  assert.ok(!validDashboardAction(bad,true,"extendedViews"));
+});
+
+test("v54 both providers verify profiles, customer-wide scenarios, groups, research and historical ranking",async()=>{
+ const discover=agentCall("d","list_cherry_tools",{group:"dashboard"});
+ const pair={agentId:"7",customerId:"12",...drawAction};
+ const leader={id:"CURRENT:test",name:"Test",tab:"CURRENT",criterion:"PAIR",evaluated:4,correct:3,percent:75,streak:1,pairCount:1};
+ const ranking={confirmedInWindow:10,scoredDraws:5,leaders:[leader]};
+ const all={sourceScope:"AM",sourceKind:"PAIR",sourceValue:"42",relation:"NEXT_DRAW"};
+ const research={cutoff:{date:"2026-12-15",session:"MORNING"},sources:800,observed:798,matches:0,other:0,missing:1,pending:1,outside:0,
+   frequency:[{digit:"00",count:798}],matchedFrequency:[]};
+ const grouped={agents:[{id:"7",name:"Previous agent",stake:"90",allocatedCommission:"1"}],
+   digits:[{digit:"00",amount:"90",allocatedCommission:"1"}],stake:"90",allocatedCommission:"1"};
+ const quick={scopeKind:"CURRENT_CUSTOMER_ALL_RECORDED_AGENTS",recordedAgentCount:2,includesOtherAgents:true,
+   summary:{stake:"120",distinct:1,limited:0,warning:0,near:0,full:0},
+   rows:[{digit:"42",stake:"120",payout:"9600",profitLoss:"-9480",limit:null,percentUsed:null,closed:false,reject:false}]};
+ const inputs=[
+  [{view:"AGENT_PROFILE",agentId:"7",...drawAction},{agentName:"Previous agent",profileRate:"80",payoutRate:null,customerCount:3},{phone:"private"},"profile defaults"],
+  [{view:"CUSTOMER_PROFILE",...pair},{agentName:"Previous agent",customerName:person.name,profileBps:0,commissionBps:1500},{profileBps:10001},"profile defaults"],
+  [{view:"AGENT_DIGIT_GROUPS",...drawAction,digit:"00"},grouped,{digits:[{...grouped.digits[0],digit:"01"}]},"selected digit only"],
+  [{view:"QUICK_REVIEW_ALL_AGENTS",...pair,digit:"42"},quick,{includesOtherAgents:false},"customer-wide scenario"],
+  [{view:"HISTORY_RESEARCH_ALL",...all},{analytics:research},{analytics:{...research,observed:800}},"All available research"],
+  [{view:"SUCCESS_RANKING",period:10},{analytics:ranking},{analytics:{...ranking,leaders:[{...leader,percent:76}]}},"historical rules"]
+ ];
+ for(const preference of ["groq","gemma"])for(const [action,data,bad,note] of inputs){
+  const b={...v16,version:54,preference,readDays:[null]};
+  const c=client([discover,...(action.agentId?[requestAgent]:[]),...(action.customerId?[requestCustomer({name:person.name})]:[]),
+    agentCall("v54","read_dashboard_detail",action),stop]);
+  let n=await last17(c,b);
+  if(action.agentId)n=await last17(c,nextSegment(b,n,recordedAgent));
+  if(action.customerId)n=await last17(c,nextSegment(b,n,{...identityFixture,matches:[{...person,agentId:"7",agentName:"Previous agent"}]}));
+  assert.equal(n.scope,"dashboard_detail",JSON.stringify([action,n]));
+  assert.equal(n.reviewScope,true);
+  const r={scope:"dashboard_detail",status:"ok",action,observedAt:123,...data};
+  assert.equal((await c.request(nextSegment(b,n,{...r,...bad}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete",action.view);
+  assert.ok(c.calls.at(-1).p.messages[0].content.includes(note),note);
+ }
+});
+
+test("saved winner reconciliation separates locked, closure, conflicting and missing draws including 00",async()=>{
+ const {drawReview,readGuidance}=await import("./read-outcome.mjs");
+ const rows=[drawFixture,{...drawFixture,session:"MORNING",archiveDigit:null,liveDigit:"00",archiveOffMarker:true,
+   manualLock:false,conflict:false,savedDigit:null,savedUpdatedAt:null}];
+ const flags=drawReview(rows);
+ assert.deepEqual(flags,{digitConflict:["2026-12-15 EVENING"],closureWithDigit:["2026-12-15 MORNING"],
+   missingSaved:["2026-12-15 MORNING"],manualLock:["2026-12-15 EVENING"]});
+ assert.ok(readGuidance([{result:{scope:"draw_calendar",status:"ok",rows}}]).includes(JSON.stringify(flags)));
+ assert.ok(!readGuidance([{result:{scope:"draw_calendar",status:"unavailable"}}]).includes("Saved draw review"));
 });

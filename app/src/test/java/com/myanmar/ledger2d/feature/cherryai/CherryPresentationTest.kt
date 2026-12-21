@@ -39,6 +39,8 @@ class CherryPresentationTest {
         .put("action",JSONObject().put("view","AGENT_DIGIT_LEDGER").put("agentId","7")
             .put("date","2024-02-29").put("session","MORNING"))
         .put("stake","300").put("allocatedCommission","45")
+        .put("agents",JSONArray().put(JSONObject().put("id","7").put("name","A")
+            .put("stake","300").put("allocatedCommission","45")))
         .put("digits",JSONArray().put(row("00","100","15")).put(row("42","200","30")))
     private fun row(d:String,s:String,c:String)=JSONObject().put("digit",d)
         .put("amount",s).put("allocatedCommission",c)
@@ -62,6 +64,19 @@ class CherryPresentationTest {
         assertNull(CherryDigitSheet.from(result(),""))
     }
 
+    @Test fun groupedDigitNeverExpandsMissingDigitsOrAcceptsBadAllocations(){
+        val r=result().put("digits",JSONArray().put(row("00","300","45")))
+        r.getJSONObject("action").apply{remove("agentId");put("view","AGENT_DIGIT_GROUPS");put("digit","00")}
+        val sheet=checkNotNull(CherryDigitSheet.from(r,"fixture"))
+        assertEquals("00",sheet.focus)
+        assertEquals(300L,sheet.groups.single().stake)
+        r.getJSONArray("agents").getJSONObject(0).put("stake","299")
+        assertNull(CherryDigitSheet.from(r,"fixture"))
+        assertEquals(300L,sheet.groups.single().stake)
+        r.getJSONArray("agents").getJSONObject(0).put("stake","300")
+        r.getJSONObject("action").put("digit","01")
+        assertNull(CherryDigitSheet.from(r,"fixture"))
+    }
     @Test fun menuCannotSupplyAnIdentityOrStartAWrite(){
         assertEquals(8,cherryManualViews.map{it.first}.distinct().size)
         for((d,_) in cherryManualViews){
@@ -76,6 +91,8 @@ class CherryPresentationTest {
             d.observe(CherryEvent("status_ready",protocol=version,text="private message"),103)
             return d.receipt("complete",160)
         }
+        assertTrue(receipt(54).contains("Extended dashboard reads: available"))
+        assertTrue(receipt(53).contains("Extended dashboard reads: not negotiated"))
         val current=receipt(53)
         assertTrue(current.contains("Reviewed next page: available"))
         assertTrue(current.contains("Older chat batch limit: 6"))

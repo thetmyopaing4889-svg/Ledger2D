@@ -31,7 +31,14 @@ export function validateQuickDetail(r,a){
   }
   return true;
  }
- if(!exact(r,[...base,"summary"])||r.scopeKind!==(single?"CURRENT_CUSTOMER_RECORDED_AGENT":"RECORDED_AGENT"))return false;
+ if(a.view==="QUICK_REVIEW_ALL_AGENTS"){
+  if(!single||r.scopeKind!=="CURRENT_CUSTOMER_ALL_RECORDED_AGENTS"||
+     !Number.isSafeInteger(r.recordedAgentCount)||r.recordedAgentCount<0||typeof r.includesOtherAgents!=="boolean"||
+     (r.recordedAgentCount===0&&(r.includesOtherAgents||r.summary?.stake!=="0"))||
+     (r.recordedAgentCount>1&&!r.includesOtherAgents))return false;
+  base.push("recordedAgentCount","includesOtherAgents");
+  if(!exact(r,[...base,"summary"]))return false;
+ }else if(!exact(r,[...base,"summary"])||r.scopeKind!==(single?"CURRENT_CUSTOMER_RECORDED_AGENT":"RECORDED_AGENT"))return false;
  const s=r.summary,filtered=Object.hasOwn(a,"digit");
  if(!exact(s,["stake","distinct","limited","warning","near","full"])||!money(s.stake)||
   ![s.distinct,s.limited,s.warning,s.near,s.full].every(count)||s.full>s.near||s.near>s.warning||s.warning>s.limited||

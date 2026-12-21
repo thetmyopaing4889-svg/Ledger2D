@@ -13,6 +13,9 @@ export function validAnalyticsAction(a){
  if(a.view==="SUCCESS_ARCHIVE")return [10,20].includes(a.period);
  if(!day(a.start)||!day(a.end)||a.start>a.end||(Date.parse(a.end)-Date.parse(a.start))/86400000>365)return false;
  if(a.view==="HISTORY_ANALYSIS")return day(a.date)&&a.end<=a.date&&weekday(a.date)&&session(a.session);
+ return validResearchCriteria(a);
+}
+export function validResearchCriteria(a){
  return criterion(a.sourceKind,a.sourceValue)&&(!Object.hasOwn(a,"targetKind")||criterion(a.targetKind,a.targetValue))&&
  ["AM","PM","ALL"].includes(a.sourceScope)&&["SAME_DAY_PM","NEXT_DRAW"].includes(a.relation)&&(a.relation!=="SAME_DAY_PM"||a.sourceScope==="AM");
 }
@@ -40,7 +43,7 @@ export function validateAnalyticsResult(r,a){
   const target=new Date(a.date+"T00:00:00Z"),prev=new Date(target.getTime()-(target.getUTCDay()-1+7)*86400000);
   return p.start===prev.toISOString().slice(0,10)&&exact(q,["eligible","matched","missingFollowing"])&&bool(q.eligible)&&count(q.matched)&&count(q.missingFollowing)&& (q.eligible||q.matched===0&&q.missingFollowing===0);
  }
- if(!exact(x,["cutoff","sources","observed","matches","other","missing","pending","outside","frequency","matchedFrequency"])||!slot(x.cutoff)||![x.sources,x.observed,x.matches,x.other,x.missing,x.pending,x.outside].every(n=>count(n,732)))return false;
+ if(!exact(x,["cutoff","sources","observed","matches","other","missing","pending","outside","frequency","matchedFrequency"])||!slot(x.cutoff)||![x.sources,x.observed,x.matches,x.other,x.missing,x.pending,x.outside].every(n=>count(n,a.view==="HISTORY_RESEARCH_ALL"?24000:732)))return false;
  if(x.sources!==x.observed+x.missing+x.pending+x.outside||!freq(x.frequency,x.observed)||!freq(x.matchedFrequency,x.matches))return false;
  if(!Object.hasOwn(a,"targetKind"))return x.matches===0&&x.other===0;
  return x.observed===x.matches+x.other&&x.frequency.every(y=>(x.matchedFrequency.find(z=>z.digit===y.digit)?.count??0)===(matches(a.targetKind,a.targetValue,y.digit)?y.count:0))&&x.matchedFrequency.every(y=>x.frequency.some(z=>z.digit===y.digit));

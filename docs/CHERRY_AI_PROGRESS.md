@@ -445,3 +445,9 @@ From 25e3e2d95ba471e52abdfcbea76d206da83b636c keep a normalized Home position in
 Reviewed the eight rows at 673413034728dbae61da8fe89dfe1b46c7f1831d. Extend the reviewed dashboard contract through a negotiated v54. Keep private contact and photo editing, transfers, clipboard, live refresh, winner changes, locks, archive capture and rule selection in the original screens. Use validated saved-draw evidence for Live reconciliation.
 
 Implemented Android reads for current versus draw rates on both profiles, group totals for one digit, explicit customer-wide Quick Review, long-range statistics, all-history research summaries and native Better Data rankings. Extended Room and archive fixtures. The original single-agent guard still refuses mixed ownership. Android advertises the extra capability only after page resume. No new reads until a matching Gateway negotiates it. Diff whitespace passed. CI and Gateway integration pending.
+
+## 2026-12-21 · 67 · Gateway v54 and reviewed display
+
+At Android predecessor 86cfa9029c2c8c9b16ee2ee6849bd909b67096bc the Gateway still negotiated v53. Added seven typed variants of read_dashboard_detail with opt-in negotiation after page resume, strict fields, version-bound continuations, verified identities, current-parent checks and result validation. Added derived draw discrepancy labels to the existing read path. The grouped digit sheet presents the selected row per agent without filling the other 99 digits with zeroes.
+
+Local checks passed on Node 24 with the Gateway workflow test glob (540 tests, both providers mocked), knowledge verification (53 documents, 637 chunks), the overlapping hybrid workflow glob (426 tests) and git diff --check. The next preview must pass Android, Gateway and Worker dry-run checks. No activation, real data, device test, Smart Import or release changes.

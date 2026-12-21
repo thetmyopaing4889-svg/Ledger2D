@@ -9,7 +9,7 @@ import {agentDrawView,agentDrawFields,validAgentDraw,verifiedAgentDrawPage,valid
 import {commissionDetailView,commissionDetailFields,validCommissionDetail,verifiedCommissionPage,validateCommissionDetail} from "./commission-detail.mjs";
 import {agentHistoryView,agentHistoryFields,validAgentHistory,verifiedAgentHistoryPage,validateAgentHistory} from "./agent-entry-history.mjs";
 import {detailViews,detailFields,validDetailAction,validateDetailResult} from "./history-detail.mjs";
-import {analyticsViews,analyticsFields,validAnalyticsAction,validateAnalyticsResult} from "./history-analytics.mjs";
+import {validResearchCriteria,analyticsViews,analyticsFields,validAnalyticsAction,validateAnalyticsResult} from "./history-analytics.mjs";
 import {settingsViews,validSettingsAction,validateSettingsResult} from "./settings-read.mjs";
 import {drawOverviewViews,drawOverviewFields,validDrawOverviewAction,verifiedDrawOverviewPage,validateDrawOverviewResult} from "./draw-overview.mjs";
 import {periodViews,periodFields,validPeriodAction,verifiedPeriodPage,validatePeriodResult} from "./period-breakdown.mjs";
@@ -25,7 +25,17 @@ const inventoryViews=["AGENT_LIST","CUSTOMER_LIST","AGENT_DIGIT_LEDGER"];
 const id=x=>money(x)&&x!=="0";
 const listFields=a=>["view",...(a.view==="CUSTOMER_LIST"?["agentId"]:[]),...(Object.hasOwn(a,"afterId")?["afterId"]:[])];
 const inventoryFields=a=>a.view==="AGENT_DIGIT_LEDGER"?["view","date","session",...(Object.hasOwn(a,"agentId")?["agentId"]:[])]:listFields(a);
-const actionFields=a=>successDetailViews.includes(a.view)?successDetailFields(a):researchDetailViews.includes(a.view)?researchDetailFields(a):historyStatisticsViews.includes(a.view)?historyStatisticsFields(a):a.view===homeWeeklyGridView?homeWeeklyGridFields:a.view===customerDigitView?customerDigitFields(a):a.view===warningPageView?warningPageFields(a):a.view==="QUICK_REVIEW_PLAN"?[...fields(a),"planId",...(Object.hasOwn(a,"lossBudget")?["lossBudget"]:[])]:quickDetailViews.includes(a.view)?quickDetailFields(a):customerWorkspaceViews.includes(a.view)?customerWorkspaceFields(a):a.view===agentDrawView?agentDrawFields(a):a.view===commissionDetailView?commissionDetailFields(a):a.view===agentHistoryView?agentHistoryFields(a):a.view==="SCREEN_HANDOFF"?["view","destination"]:detailViews.includes(a.view)?detailFields(a):analyticsViews.includes(a.view)?analyticsFields(a):settingsViews.includes(a.view)?["view"]:drawOverviewViews.includes(a.view)?drawOverviewFields(a):a.view==="HOME_COMMISSION"?["view","date"]:periodViews.includes(a.view)?periodFields(a):inventoryViews.includes(a.view)?inventoryFields(a):a.view==="QUICK_REVIEW"&&Object.hasOwn(a,"lossBudget")?[...fields(a),"lossBudget"]:fields(a);
+const extended={
+ AGENT_PROFILE:a=>keys,
+ CUSTOMER_PROFILE:a=>[...keys,"customerId"],
+ AGENT_DIGIT_GROUPS:a=>["view","date","session","digit"],
+ QUICK_REVIEW_ALL_AGENTS:quickDetailFields,
+ HISTORY_LONG_STATISTICS:historyStatisticsFields,
+ HISTORY_RESEARCH_ALL:a=>analyticsFields(a).filter(k=>k!=="start"&&k!=="end"),
+ SUCCESS_RANKING:a=>Object.hasOwn(a,"period")?["view","period"]:["view"]
+};
+const isExtended=a=>typeof a?.view==="string"&&Object.hasOwn(extended,a.view);
+const actionFields=a=>isExtended(a)?extended[a.view](a):successDetailViews.includes(a.view)?successDetailFields(a):researchDetailViews.includes(a.view)?researchDetailFields(a):historyStatisticsViews.includes(a.view)?historyStatisticsFields(a):a.view===homeWeeklyGridView?homeWeeklyGridFields:a.view===customerDigitView?customerDigitFields(a):a.view===warningPageView?warningPageFields(a):a.view==="QUICK_REVIEW_PLAN"?[...fields(a),"planId",...(Object.hasOwn(a,"lossBudget")?["lossBudget"]:[])]:quickDetailViews.includes(a.view)?quickDetailFields(a):customerWorkspaceViews.includes(a.view)?customerWorkspaceFields(a):a.view===agentDrawView?agentDrawFields(a):a.view===commissionDetailView?commissionDetailFields(a):a.view===agentHistoryView?agentHistoryFields(a):a.view==="SCREEN_HANDOFF"?["view","destination"]:detailViews.includes(a.view)?detailFields(a):analyticsViews.includes(a.view)?analyticsFields(a):settingsViews.includes(a.view)?["view"]:drawOverviewViews.includes(a.view)?drawOverviewFields(a):a.view==="HOME_COMMISSION"?["view","date"]:periodViews.includes(a.view)?periodFields(a):inventoryViews.includes(a.view)?inventoryFields(a):a.view==="QUICK_REVIEW"&&Object.hasOwn(a,"lossBudget")?[...fields(a),"lossBudget"]:fields(a);
 export const dashboardTool={type:"function",function:{
  name:"read_dashboard_detail",description:"One verified agent, optionally one verified customer, one explicit date and session. TOTALS returns nonzero recorded stakes by 00–99 and exact total (customer scoped to recorded agent). TERMS reads draw payout rate, closed digits, agent limits and optional current customer limits/commission basis points; null is unknown/unset. Limits are separate, not remaining balance. Requires local scope approval. No updates, aggregates across agents, predictions or exports.",
  parameters:{type:"object",required:keys,additionalProperties:false,properties:{agentId:{type:"string"},customerId:{type:"string"},date:{type:"string"},session:{type:"string",enum:["MORNING","EVENING"]},view:{type:"string",enum:["TOTALS","TERMS"]}}}
@@ -113,7 +123,37 @@ export const dashboardToolV52=structuredClone(dashboardToolV51);
 dashboardToolV52.function.description+=" SUCCESS_DRAW_HISTORY (period 10 or 20) lists confirmed past draws with archive availability and native tab counts; SUCCESS_DRAW_DETAIL (exact date, session, successTab CURRENT/BORN/MATH; optional exact archived ruleKey) reads completed pre-cutoff evidence only. Historical record, not a current formula or recommendation; no discovery/capture.";
 dashboardToolV52.function.parameters.properties.view.enum.push(...successDetailViews);
 dashboardToolV52.function.parameters.properties.successTab={type:"string",enum:["CURRENT","BORN","MATH"]};
+export const dashboardToolV54=structuredClone(dashboardToolV52);
+dashboardToolV54.function.parameters.properties.view.enum.push(...Object.keys(extended));
+dashboardToolV54.function.parameters.properties.digit.description+=" Required for AGENT_DIGIT_GROUPS. Optional for QUICK_REVIEW_ALL_AGENTS.";
+dashboardToolV54.function.description+=
+ " AGENT_PROFILE and CUSTOMER_PROFILE compare profile and draw rates (verified agentId, date/session, customerId only for customer)."+
+ " AGENT_DIGIT_GROUPS: one digit, date/session, explicitly all current agents, no IDs."+
+ " QUICK_REVIEW_ALL_AGENTS only for explicit customer-wide requests including previous agents: both verified IDs, date/session, optional digit; current limits, hypothetical only."+
+ " HISTORY_LONG_STATISTICS like HISTORY_STATISTICS up to 3653 days. HISTORY_RESEARCH_ALL like HISTORY_RESEARCH without dates for explicit all-history summary."+
+ " SUCCESS_RANKING: top five past rules over period 10 or 20 confirmed draws, omit period only for explicit lifetime. No predictions or edits.";
+function validExtended(a){
+ if(!exact(a,actionFields(a)))return false;
+ switch(a.view){
+  case "AGENT_PROFILE":case "CUSTOMER_PROFILE":
+   return validQuickDetail({...a,view:"QUICK_REVIEW_DETAIL"});
+  case "AGENT_DIGIT_GROUPS":
+   return digit(a.digit)&&["MORNING","EVENING"].includes(a.session)&&validReportAction({agentId:"1",view:"REPORT",start:a.date,end:a.date,session:a.session});
+  case "QUICK_REVIEW_ALL_AGENTS":
+   return Object.hasOwn(a,"customerId")&&validQuickDetail({...a,view:"QUICK_REVIEW_DETAIL"});
+  case "HISTORY_LONG_STATISTICS":
+   return validHistoryStatistics({...a,view:"HISTORY_STATISTICS",end:a.start})&&
+    validHistoryStatistics({...a,view:"HISTORY_STATISTICS",start:a.end})&&
+    validReportAction({agentId:"1",view:"REPORT",start:a.start,end:a.end},3653);
+  case "HISTORY_RESEARCH_ALL":
+   return validResearchCriteria(a);
+  case "SUCCESS_RANKING":return !Object.hasOwn(a,"period")||[10,20].includes(a.period);
+  default:return false;
+ }
+}
 export function validDashboardAction(a,quick=false,inventory=false,period=false,operations=false,overview=false,settings=false,analytics=false,details=false,handoff=false){
+ if(isExtended(a))return inventory==="extendedViews"&&validExtended(a);
+ if(inventory==="extendedViews")inventory="successDetail";
  if(successDetailViews.includes(a?.view))return inventory==="successDetail"&&validSuccessDetail(a);
  if(researchDetailViews.includes(a?.view))return ["researchDetail","successDetail"].includes(inventory)&&validResearchDetail(a);
  if(historyStatisticsViews.includes(a?.view))return ["historyStats","researchDetail","successDetail"].includes(inventory)&&validHistoryStatistics(a);
@@ -150,6 +190,8 @@ export function validDashboardAction(a,quick=false,inventory=false,period=false,
  return Object.hasOwn(a,"customerId")?validStatementAction({...b,customerId:a.customerId}):validReportAction({...b,view:"REPORT"});
 }
 export function verifiedDashboard(steps,a){
+ if(["HISTORY_RESEARCH_ALL","HISTORY_LONG_STATISTICS","SUCCESS_RANKING","AGENT_DIGIT_GROUPS"].includes(a.view))return true;
+ if(["CUSTOMER_PROFILE","QUICK_REVIEW_ALL_AGENTS"].includes(a.view))return verifiedCustomerWorkspace(steps,a);
  if(successDetailViews.includes(a.view))return true;
  if(researchDetailViews.includes(a.view))return a.view!==researchEvidenceView||verifiedResearchPage(steps,a);
  if(historyStatisticsViews.includes(a.view))return true; // Historical scope reviewed on phone.
@@ -238,7 +280,7 @@ function quickResult(r,a){
 const label=x=>typeof x==="string"&&x.trim().length>0&&new TextEncoder().encode(x).length<=180&&!/[\x00-\x1f\x7f]/.test(x);
 const nonnegativeCount=x=>Number.isInteger(x)&&x>=0&&x<=2147483647;
 function inventoryResult(r,a){
- if(a.view==="AGENT_DIGIT_LEDGER"){
+ if(a.view==="AGENT_DIGIT_LEDGER"||a.view==="AGENT_DIGIT_GROUPS"){
   if(!exact(r,[...base,"agents","digits","stake","allocatedCommission"])||!money(r.stake)||!money(r.allocatedCommission)||
    !Array.isArray(r.agents)||r.agents.length>20||!Array.isArray(r.digits)||r.digits.length>100)return false;
   if(Object.hasOwn(a,"agentId")&&(r.agents.length!==1||r.agents[0]?.id!==a.agentId))return false;
@@ -274,11 +316,46 @@ function homeCommissionResult(r){
  if(r.rows===0&&(metrics.some(k=>g[k]!=="0"||n[k]!=="0")))return false;
  return true;
 }
+function validateExtended(r,a){
+ switch(a.view){
+  case "AGENT_PROFILE":return exact(r,[...base,"agentName","profileRate","payoutRate","customerCount"])&&
+    label(r.agentName)&&money(r.profileRate)&&nullableMoney(r.payoutRate)&&nonnegativeCount(r.customerCount);
+  case "CUSTOMER_PROFILE":{
+   const bps=x=>Number.isInteger(x)&&x>=0&&x<=10000;
+   return exact(r,[...base,"agentName","customerName","profileBps","commissionBps"])&&
+    label(r.agentName)&&label(r.customerName)&&bps(r.profileBps)&&(r.commissionBps===null||bps(r.commissionBps));
+  }
+  case "AGENT_DIGIT_GROUPS":return inventoryResult(r,a)&&r.digits.every(d=>d.digit===a.digit);
+  case "QUICK_REVIEW_ALL_AGENTS":return validateQuickDetail(r,a);
+  case "HISTORY_LONG_STATISTICS":return validateHistoryStatistics(r,a);
+  case "HISTORY_RESEARCH_ALL":return validateAnalyticsResult(r,a);
+  case "SUCCESS_RANKING":return exact(r,[...base,"analytics"])&&validRanking(r.analytics,a);
+  default:return false;
+ }
+}
+function validRanking(x,a){
+ const within=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
+ if(!exact(x,["confirmedInWindow","scoredDraws","leaders"])||!within(x.confirmedInWindow,a.period??24000)||
+    !within(x.scoredDraws,Math.min(12000,x.confirmedInWindow))||!Array.isArray(x.leaders)||x.leaders.length>5)return false;
+ const text=s=>typeof s==="string"&&s.trim().length>0&&s.length<=240&&!/[\x00-\x1f\x7f-\x9f]/.test(s);
+ const ids=new Set();
+ return x.leaders.every((v,i)=>{
+  if(!exact(v,["id","name","tab","criterion","correct","evaluated","percent","streak","pairCount"])||
+     !text(v.id)||!text(v.name)||ids.has(v.id)||!["CURRENT","BORN","MATH"].includes(v.tab)||!v.id.startsWith(v.tab+":")||
+     !["PAIR","LONE","WAM","BREAK"].includes(v.criterion)||!within(v.evaluated,x.scoredDraws)||v.evaluated<3||
+     !within(v.correct,v.evaluated)||!within(v.streak,v.correct)||!within(v.pairCount,100)||
+     (v.correct===v.evaluated&&v.streak!==v.correct)||v.percent!==Math.floor(100*v.correct/v.evaluated))return false;
+  ids.add(v.id);
+  const p=x.leaders[i-1];
+  return !p||(p.percent-v.percent||p.evaluated-v.evaluated||p.streak-v.streak||(p.id<v.id?1:-1))>0;
+ });
+}
 export function validateDashboardResult(r,a,quick=false,inventory=false,period=false,operations=false,overview=false,settings=false,analytics=false,details=false,handoff=false){
  if(!validDashboardAction(a,quick,inventory,period,operations,overview,settings,analytics,details,handoff)||r?.scope!=="dashboard_detail")return null;
  if(r.status==="unavailable")return exact(r,["scope","status"])?r:null;
  if(r.status!=="ok"||!validDashboardAction(r.action,quick,inventory,period,operations,overview,settings,analytics,details,handoff)||!actionFields(a).every(k=>a[k]===r.action[k])||actionFields(a).length!==actionFields(r.action).length||
  Object.hasOwn(a,"customerId")!==Object.hasOwn(r.action,"customerId")||!Number.isSafeInteger(r.observedAt)||r.observedAt<=0)return null;
+ if(isExtended(a))return validateExtended(r,a)?r:null;
  if(successDetailViews.includes(a.view))return validateSuccessDetail(r,a)?r:null;
  if(researchDetailViews.includes(a.view))return validateResearchDetail(r,a)?r:null;
  if(historyStatisticsViews.includes(a.view))return validateHistoryStatistics(r,a)?r:null;

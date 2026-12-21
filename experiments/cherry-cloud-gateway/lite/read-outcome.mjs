@@ -54,6 +54,16 @@ function state(r){
  if(r.scope==="session_rule_change")return "session_rule_prepared";
  if(r.scope==="payout_change")return "payout_prepared";
  if(r.scope==="commission_change")return r.action.mode==="BULK_FORWARD"?"commission_bulk_forward":r.action.mode==="BULK_DRAW"?"commission_bulk_draw":r.action.mode==="FORWARD"?"commission_schedule":"commission_change";
+ if(r.scope==="dashboard_detail"){
+  switch(r.action.view){
+   case "AGENT_PROFILE":case "CUSTOMER_PROFILE":return "profile_rates";
+   case "AGENT_DIGIT_GROUPS":return "allocated_digit_ledger+grouped_digit";
+   case "QUICK_REVIEW_ALL_AGENTS":return "quick_review_detail+all_recorded_agents";
+   case "HISTORY_RESEARCH_ALL":return "history_research+all_history";
+   case "HISTORY_LONG_STATISTICS":return "native_history_statistics";
+   case "SUCCESS_RANKING":return "native_archive_ranking";
+  }
+ }
  if(r.scope==="dashboard_detail"&&r.action.view==="SCREEN_HANDOFF")return "screen_handoff";
  if(r.scope==="dashboard_detail"&&["HISTORY_RESEARCH_EVIDENCE","HISTORY_RESEARCH_AUDIT"].includes(r.action.view))return "native_research_detail";
  if(r.scope==="dashboard_detail"&&["HISTORY_STATISTICS","HISTORY_RESULT_ROWS"].includes(r.action.view))return "native_history_statistics";
@@ -94,6 +104,21 @@ function state(r){
  return "returned";
 }
 
+// Derive reconciliation labels only from a validated snapshot. OFF and user-closed
+// are separate from a disagreement among actual two-digit values.
+export function drawReview(rows){
+ const flags={digitConflict:[],closureWithDigit:[],missingSaved:[],manualLock:[]};
+ for(const row of rows){
+  const key=row.date+" "+row.session;
+  if(row.conflict)flags.digitConflict.push(key);
+  if((row.closedDay||row.archiveOffMarker||row.liveOffMarker)&&
+     [row.savedDigit,row.archiveDigit,row.liveDigit].some(x=>x!=null))flags.closureWithDigit.push(key);
+  if(row.savedDigit===null)flags.missingSaved.push(key);
+  if(row.manualLock)flags.manualLock.push(key);
+ }
+ return flags;
+}
+
 export function readGuidance(steps){
  const outcomes=[];
  let hasCommission=false;
@@ -110,6 +135,17 @@ export function readGuidance(steps){
  const summary=outcomes.join("; ");
  const notes=[" Verified read outcomes by tool position (compound items in order): "+summary+".",
   "Use the latest evidence for each requested scope. State only supported results in natural Burmese. Do not recite these labels."];
+ if(summary.includes("profile_rates"))notes.push("Distinguish profile defaults from effective draw rates. Commission uses basis points. A null draw rate is unknown. Never disclose contact details or claim edits.");
+ if(summary.includes("grouped_digit"))notes.push("Per-agent groups for the selected digit only. Include zero groups. Forwarded copies count independently.");
+ if(summary.includes("all_recorded_agents"))notes.push("Explicit customer-wide scenario across all recorded agents. Name the scope and flag includesOtherAgents. Current agent limits apply. Never attribute the combined total to one agent.");
+ if(summary.includes("all_history"))notes.push("All available research history through the native cutoff. No exact calendar coverage claim.");
+ if(summary.includes("native_archive_ranking"))notes.push("Native ranking of up to five historical rules with at least three scored observations each. Preserve rank order and evaluated counts. Absences are unscored. Empty rankings do not mean zero success. No forecasts.");
+ for(const [i,{result:r}] of steps.entries()){
+  if(r?.status!=="ok"||!["draw_result","draw_calendar"].includes(r.scope))continue;
+  const flags=drawReview(r.scope==="draw_calendar"?r.rows:[r]);
+  if(Object.values(flags).some(v=>v.length))notes.push("Saved draw review for tool "+(i+1)+" "+JSON.stringify(flags)+
+   ". Separate lock, missing winner, conflicting digits and closure markers. Report discrepancies for manual review. Do not refresh, correct, or infer a winner.");
+ }
  if(/unavailable|blocked/.test(summary))notes.push("unavailable means the phone could not verify it. blocked was not run. Explain the gap. Keep independent results separate. Never substitute a prior value, zero or a partial total. A fresh request must recheck identities.");
  if(/not_found|ambiguous/.test(summary))notes.push("not_found means no exact identity for this lookup. Check the spelling or labelled ID. For ambiguous ask which labelled ID. Never guess, combine, or treat either outcome as zero.");
  if(hasCommission)notes.push("Session commission is saved ကော်မရှင် before customer rebates. This also applies to sums of that field. It cannot establish ပြန်ပေးကော်မရှင် or အသားတင်ကော်မရှင်. Do not infer either from a current rate, memory or zero payout. Ask which figure is meant if unclear. Use the separate commission review for rebate-adjusted net. A stored allocation does not prove payment.");
@@ -159,10 +195,10 @@ export function readGuidance(steps){
  // complete 00–99 scenarios can support a whole-draw ranking.
  for(const [i,{action,result:r}] of steps.entries()){
   if(r?.scope!=="dashboard_detail")continue;
-  if(r.status==="unavailable"&&["QUICK_REVIEW","QUICK_REVIEW_DETAIL","QUICK_REVIEW_PLAN"].includes(action?.view)){
+  if(r.status==="unavailable"&&["QUICK_REVIEW","QUICK_REVIEW_DETAIL","QUICK_REVIEW_ALL_AGENTS","QUICK_REVIEW_PLAN"].includes(action?.view)){
    notes.push("Quick Review tool "+(i+1)+" unavailable. Do not assume a cause or substitute another agent or customer. Ask to check the selected draw, or offer the native CUSTOMER_REVIEW screen. No ranking from a failed read.");
   }
-  if(r.status!=="ok"||r.action.view!=="QUICK_REVIEW_DETAIL")continue;
+  if(r.status!=="ok"||!["QUICK_REVIEW_DETAIL","QUICK_REVIEW_ALL_AGENTS"].includes(r.action.view))continue;
   if(Object.hasOwn(r.action,"digit")){
    notes.push("Tool "+(i+1)+" gives a single digit only. No whole-draw ranking from this row.");
    continue;

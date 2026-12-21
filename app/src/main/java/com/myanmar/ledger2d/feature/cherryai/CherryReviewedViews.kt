@@ -15,12 +15,22 @@ import org.json.JSONObject
 
 /** Session-only render data, never a tool grant. Copy fields out of the reviewed
  * native response without keeping a reference to its mutable JSON. */
-internal data class CherryDigitSheet(val description:String,val digits:List<AgentDigitLine>){
+internal data class ReviewedAgentTotal(
+    val id: Long, val name: String, val stake: Long, val commission: Long
+)
+internal data class CherryDigitSheet(
+    val description:String,
+    val digits:List<AgentDigitLine>,
+    val focus:String?,
+    val groups:List<ReviewedAgentTotal>
+){
     companion object {
         fun from(r:JSONObject,description:String):CherryDigitSheet?=runCatching{
             if(r.optString("scope")!="dashboard_detail"||r.optString("status")!="ok"||description.isBlank())return null
             val action=r.getJSONObject("action")
-            if(action.optString("view")!="AGENT_DIGIT_LEDGER"||!CherryDashboardInventory.valid(action))return null
+            if(action.optString("view") !in setOf("AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")||
+                !CherryDashboardInventory.valid(action))return null
+            val focus=if(action.has("digit"))action.getString("digit") else null
             val rows=r.getJSONArray("digits")
             require(rows.length()<=100)
             val digits=List(rows.length()){index->
@@ -34,7 +44,23 @@ internal data class CherryDigitSheet(val description:String,val digits:List<Agen
             require(digits.zipWithNext().all{(a,b)->a.digit<b.digit})
             require(digits.fold(0L){n,d->Math.addExact(n,d.stake)}==r.getString("stake").toLong())
             require(digits.fold(0L){n,d->Math.addExact(n,d.netCommission)}==r.getString("allocatedCommission").toLong())
-            CherryDigitSheet(description,digits)
+            require(focus==null||digits.all{it.digit==focus})
+            val agents=r.getJSONArray("agents")
+            require(agents.length()<=20)
+            val groups=List(agents.length()){i->
+                val row=agents.getJSONObject(i)
+                val id=row.getString("id").toLong()
+                val name=row.getString("name")
+                val stake=row.getString("stake").toLong()
+                val commission=row.getString("allocatedCommission").toLong()
+                require(id>0 && name.isNotBlank() && commission in 0L..stake)
+                ReviewedAgentTotal(id,name,stake,commission)
+            }
+            require(groups.zipWithNext().all{(left,right)->left.id<right.id})
+            if(action.has("agentId"))require(groups.single().id.toString()==action.getString("agentId"))
+            require(groups.fold(0L){sum,row->Math.addExact(sum,row.stake)}==r.getString("stake").toLong())
+            require(groups.fold(0L){sum,row->Math.addExact(sum,row.commission)}==r.getString("allocatedCommission").toLong())
+            CherryDigitSheet(description,digits,focus,groups)
         }.getOrNull()
     }
 }
@@ -42,7 +68,8 @@ internal data class CherryDigitSheet(val description:String,val digits:List<Agen
 @Composable internal fun ReviewedDigitButtons(sheets:List<CherryDigitSheet>){
     var current by remember(sheets){mutableStateOf<CherryDigitSheet?>(null)}
     sheets.forEachIndexed{i,s->
-        TextButton({current=s}){Text("ဒိုင်ဂဏန်းဇယား "+(i+1)+" · ရှာရန် / စီရန်")}
+        val label=if(s.focus==null)"ရှာရန် / စီရန်" else "${s.focus} · ဒိုင်အလိုက်"
+        TextButton({current=s}){Text("ဒိုင်ဂဏန်းဇယား "+(i+1)+" · "+label)}
     }
     current?.let{sheet->
         Dialog(onDismissRequest={current=null},properties=DialogProperties(usePlatformDefaultWidth=false)){
@@ -54,8 +81,19 @@ internal data class CherryDigitSheet(val description:String,val digits:List<Agen
                     }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                         Text(sheet.description,style=MaterialTheme.typography.bodyMedium)
-                        Text("အဖြေထုတ်ချိန်က စာရင်းပါ။ ရှာခြင်း၊ စီခြင်းတို့အတွက် AI ကို ထပ်မခေါ်ပါ။",style=MaterialTheme.typography.bodySmall)
-                        AgentDigitGrid(sheet.digits)
+                        Text("အဖြေထုတ်ချိန်က စာရင်းပါ။",style=MaterialTheme.typography.bodySmall)
+                        if(sheet.focus==null)AgentDigitGrid(sheet.digits)
+                        if(sheet.groups.size>1||sheet.focus!=null){
+                            val formatter=remember{java.text.NumberFormat.getIntegerInstance(java.util.Locale.US)}
+                            Text(sheet.focus?.let{"ဂဏန်း $it · ဒိုင်အလိုက်"}?:"ဂဏန်းအားလုံး · ဒိုင်အလိုက်",
+                                style=MaterialTheme.typography.titleSmall)
+                            if(sheet.groups.isEmpty())Text("လက်ရှိဒိုင် မရှိပါ။")
+                            sheet.groups.forEach{group->
+                                HorizontalDivider()
+                                Text("${group.name} (#${group.id})",style=MaterialTheme.typography.labelLarge)
+                                Text("ထိုးငွေ ${formatter.format(group.stake)} ကျပ် · ကော်မရှင် ${formatter.format(group.commission)} ကျပ်")
+                            }
+                        }
                     }
                 }
             }

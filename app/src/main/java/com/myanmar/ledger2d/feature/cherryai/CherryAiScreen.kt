@@ -502,7 +502,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                             withContext(Dispatchers.Main.immediate){reviewIsHandoff=destination!=null;reportReadReview=description to decision}
                             if(kotlinx.coroutines.withTimeoutOrNull(85000){decision.await()}==true){
                                 val result=if(resumedPage!=null)resumedPage.readForAi(nativeRead,args,description) else nativeRead.readReviewed(scope,args,description,voucherEvidence,recorded=negotiated>=38,snapshotKey=candidateSnapshotKey,latestExtended=negotiated>=39)
-                                if(scope==CherryDashboardRead.scope && args.optString("view")=="AGENT_DIGIT_LEDGER"){
+                                if(scope==CherryDashboardRead.scope && args.optString("view") in setOf("AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")){
                                     CherryDigitSheet.from(result,description)?.let{localDigits.add(it)}
                                 }
                                 if(negotiated>=44)(if(resumedPage!=null)resumedPage.acceptNext(result,description) else CherryLocalPage.from(result,candidateSnapshotKey,description))?.let{page->
