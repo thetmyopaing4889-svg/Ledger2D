@@ -1218,3 +1218,9 @@ See the [progress log](CHERRY_AI_PROGRESS.md) for the evidence and current next 
 ### Preview 40 checkpoint · 2026-12-20 UTC
 
 The combined candidate passed the full offline preview workflow. See [step 58](CHERRY_AI_PROGRESS.md) for the verified APK, certificate mismatch, tests and limitations. The compound correction replays passed with both mocked providers. Continue the [eight partial routes](CHERRY_V53_COVERAGE.md) and UI review before device acceptance. Preserve the installed preview until signing continuity is resolved. A live matching Gateway and provider tests remain separate.
+
+### Preview 41 plan · 2026-12-21
+
+Continue from b21ed2d4d898add8ce525fe5f740cec9b8e54cc1. Match the native Quick Review loss order, reuse the original agent digit grid locally and expose owner-controlled access to the eight bounded routes. Add a shared conversation shell with Companion and Focus, safe answer formatting, restrained motion and Settings diagnostics. Verify against Preview 40 before any live work. Leave Smart Import for the owner's explanation.
+
+Release direction remains a future version of the 2205-derived full application, after acceptance and review of differences, signing and data migration. Never overwrite the accepted build, transfer a preview database automatically or activate a live Gateway by building an APK.
