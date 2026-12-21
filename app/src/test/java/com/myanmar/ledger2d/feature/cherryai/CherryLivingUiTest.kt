@@ -13,6 +13,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Test
@@ -41,18 +42,24 @@ class CherryLivingUiTest {
             // mode has committed before reading measured bounds from the same conversation.
             fun settle(expected:Boolean){
                 Snapshot.sendApplyNotifications()
-                looper.idleFor(250,TimeUnit.MILLISECONDS)
+                // The asynchronously decoded art can invalidate the tree during the
+                // same frame. Give the host an explicit traversal after recomposition.
+                looper.idleFor(125,TimeUnit.MILLISECONDS)
+                controller.get().window.decorView.requestLayout()
+                Snapshot.sendApplyNotifications()
+                looper.idleFor(125,TimeUnit.MILLISECONDS)
                 assertEquals(expected,appliedFocus)
             }
             controller.get().setContent{
                 val requested=focus.value
-                SideEffect{appliedFocus=requested}
-                MaterialTheme(colorScheme=if(focus.value)darkColorScheme() else lightColorScheme()){
+                MaterialTheme(colorScheme=if(requested)darkColorScheme() else lightColorScheme()){
                     CherryStage(reduced=true,canBack=true,back={leaves++}){avatar,leave->
                         Column{
-                            Column(Modifier.fillMaxWidth().onGloballyPositioned{height=it.size.height}){
-                                CherryHeader(focus.value,true,CherryActivity.Streaming,true,avatar,
+                            // Measure the same header at layout time, independent of window-position dispatch.
+                            Column(Modifier.fillMaxWidth().onSizeChanged{height=it.height}){
+                                CherryHeader(requested,true,CherryActivity.Streaming,true,avatar,
                                     menu={},toggle={focus.value=!focus.value},back=leave)
+                                SideEffect{appliedFocus=requested}
                             }
                             Column(Modifier.onGloballyPositioned{statusHeight=it.size.height}){
                                 CherryLiveStatus("စာရင်း စစ်နေပါတယ်…",true)

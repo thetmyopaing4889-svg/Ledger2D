@@ -16,6 +16,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
@@ -104,7 +105,7 @@ internal fun cherryTravelDiameter(source:Float,destination:Float,progress:Float)
     val life by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val motion=rememberCherryMotion(reduced)
     val enabled=!reduced&&ValueAnimator.areAnimatorsEnabled()
-    val art by rememberCherryArt()
+    val art=rememberCherryArt()
     val progress=remember{Animatable(if(enabled&&origin?.opening==true&&origin.entry!=null)0f else 1f)}
     var leaving by remember{mutableStateOf(false)}
     var skipped by remember{mutableStateOf(false)}
@@ -129,11 +130,12 @@ internal fun cherryTravelDiameter(source:Float,destination:Float,progress:Float)
     val sourceSize=(origin?.entryDp?:46).dp
     val start=origin?.entry
     val backdrop=MaterialTheme.colorScheme.background
-    Box(Modifier.fillMaxSize().onGloballyPositioned{topLeft=it.positionInRoot()}){
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned{topLeft=it.positionInRoot()}){
+        val overlaySize=minOf(170.dp,maxWidth,maxHeight)
         val anchor=Modifier.onGloballyPositioned{
             diameter=it.size.width.toFloat()
             dock=it.positionInRoot()+Offset(it.size.width/2f,it.size.height/2f)
-        }.graphicsLayer{alpha=if(flying&&start!=null)0f else 1f}
+        }.alpha(if(flying&&start!=null)0f else 1f)
         CompositionLocalProvider(LocalCherryArt provides art,LocalCherryAnimation provides (motion&&!flying)){
             Box(Modifier.fillMaxSize()){content(anchor,::leave)}
             if(flying&&start!=null){
@@ -142,7 +144,7 @@ internal fun cherryTravelDiameter(source:Float,destination:Float,progress:Float)
                 Box(Modifier.fillMaxSize().drawBehind{
                     drawRect(backdrop,alpha=1f-progress.value)
                 }.clickable(onClickLabel="ကျော်မည်"){skipped=true}){
-                    CherryFruit(CherryActivity.Idle,Modifier.size(170.dp).graphicsLayer{
+                    CherryFruit(CherryActivity.Idle,Modifier.size(overlaySize).graphicsLayer{
                         val t=progress.value
                         val end=if(diameter>0f)dock else start
                         val point=lerp(start,end,t)-topLeft

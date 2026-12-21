@@ -31,7 +31,7 @@ import kotlin.math.*
 internal class CherryArt(val main:ImageBitmap,val small:ImageBitmap,val stem:ImageBitmap,
     val leaf:ImageBitmap,val bloom:ImageBitmap)
 
-internal val LocalCherryArt=compositionLocalOf<CherryArt?>{null}
+internal val LocalCherryArt=compositionLocalOf<State<CherryArt?>?>{null}
 
 // One decode per stage. The header and the short entrance overlay share these references.
 @Composable internal fun rememberCherryArt():State<CherryArt?> {
@@ -62,7 +62,7 @@ internal fun cherryPose(state:CherryActivity,elapsed:Float,moving:Boolean):Cherr
     val blink=(1f-abs(t%4.8f-3.61f)/.119f).coerceIn(0f,1f)
     val tilt=when(state){
         CherryActivity.Typing->-6.4f
-        CherryActivity.Waiting->10f
+        CherryActivity.Waiting->8.5f
         CherryActivity.Failed->-3.8f
         CherryActivity.Streaming->.5f
         else->4.2f
@@ -107,7 +107,7 @@ private fun CherryPose.from(old:CherryPose,amount:Float):CherryPose {
 private class DrawnExpression(var pose:CherryPose)
 
 @Composable internal fun CherryFruit(activity:CherryActivity,modifier:Modifier,motion:Boolean) {
-    val art=LocalCherryArt.current
+    val art=LocalCherryArt.current?.value
     val target=modifier.semantics{contentDescription=activity.label}
     if(art==null){
         CherryEntryIcon(target)
@@ -171,7 +171,7 @@ private class DrawnExpression(var pose:CherryPose)
             previous.pose=pose
             scale(unit,unit,Offset.Zero){
                 if(!compact)scale(1f,.11f,Offset(46f,96f)){drawCircle(shadow,31f,Offset(46f,96f))}
-                translate(-2f,1.5f+pose.bob){
+                translate(-2f,2.35f+pose.bob){
                     rotate(pose.tilt,Offset(52f,55f)){
                         rotate(.62f*pose.sway,Offset(76f,45f)){layer(art.small,55,38,43,45)}
                         layer(art.main,6,27,67,65)
