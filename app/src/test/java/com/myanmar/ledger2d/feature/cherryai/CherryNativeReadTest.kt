@@ -32,6 +32,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[33],manifest=Config.NONE,application=Application::class)
 class CherryNativeReadTest {
+    @Test fun pageRequiresCurrentNativeAgentAndCustomerPair()=runBlocking {
+        val db=Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),LedgerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try{
+            val read=CherryNativeRead(AppContainer(db))
+            val a=db.agentDao().upsert(AgentEntity(name="A",rate=80,createdAt=1,updatedAt=1))
+            val b=db.agentDao().upsert(AgentEntity(name="B",rate=80,createdAt=1,updatedAt=1))
+            val person=CustomerEntity(agentId=a,name="Child",commissionRateBasisPoints=1000,createdAt=1,updatedAt=1)
+            val id=db.customerDao().upsert(person)
+            val page=CherryPage(CherryScreen.Customer,a,id)
+            assertTrue(read.matchesPage(page))
+            assertFalse(read.matchesPage(CherryPage(CherryScreen.Customer,b,id)))
+            db.customerDao().upsert(person.copy(id=id,agentId=b))
+            assertFalse(read.matchesPage(page))
+            assertTrue(read.matchesPage(CherryPage(CherryScreen.Customer,b,id)))
+            assertFalse(read.matchesPage(CherryPage(CherryScreen.Customer,b,999999)))
+        }finally{db.close()}
+    }
+
     private suspend fun verifySettingJournal(c:AppContainer,approval:CherrySettingApproval,write:suspend ()->Long):Long {
         val context=RuntimeEnvironment.getApplication()
         val prefs=context.getSharedPreferences("cherry_setting_approval",android.content.Context.MODE_PRIVATE)

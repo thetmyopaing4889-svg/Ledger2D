@@ -1,6 +1,9 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.myanmar.ledger2d.feature.main
 
+import com.myanmar.ledger2d.feature.cherryai.CherryPage
+import com.myanmar.ledger2d.feature.cherryai.CherryScreen
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -161,7 +164,7 @@ private fun DashboardLandingCard(
 @Composable
 fun AgentDashboardScreen(vm: LedgerViewModel, onBack: () -> Unit, onAgentInfo: (Long) -> Unit, onAddAgent: () -> Unit, onFeature: (String) -> Unit) {
     val l = LocalLanguage.current
-    AppScaffold(l.translate("Agent Dashboard"), onBack) { padding ->
+    AppScaffold(l.translate("Agent Dashboard"), onBack, cherryPage=CherryPage(CherryScreen.Agents)) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding)
                 .background(
@@ -204,7 +207,7 @@ fun AgentScopeScreen(vm: LedgerViewModel, feature: String, onBack: () -> Unit, o
 @Composable
 fun CustomerDashboardScreen(vm: LedgerViewModel, onBack: () -> Unit, onCustomerInfo: (Long) -> Unit, onFeature: (String) -> Unit) {
     val l = LocalLanguage.current
-    AppScaffold(l.translate("Customer Dashboard"), onBack) { padding ->
+    AppScaffold(l.translate("Customer Dashboard"), onBack, cherryPage=CherryPage(CherryScreen.Customers)) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding)
                 .background(
@@ -277,7 +280,12 @@ fun AgentFeatureWorkspaceScreen(vm: LedgerViewModel, feature: String, onBack: ()
         else agents.firstOrNull { it.id == selected }?.name ?: language.text("ဒိုင်ရွေးရန်", "Select agent")
     val pageScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(resultPage) { pageScroll.scrollToItem(0) }
-    AppScaffold(agentActions.firstOrNull { it.key == feature }?.title ?: "Agent feature", { if (resultPage) resultPage = false else onBack() }) { padding ->
+    AppScaffold(agentActions.firstOrNull { it.key == feature }?.title ?: "Agent feature", { if (resultPage) resultPage = false else onBack() },
+        cherryPage=when(feature){
+            "closed"->CherryScreen.Closed
+            "limit"->CherryScreen.Limit
+            else->null
+        }?.let{CherryPage(it,selected,date=runCatching{LocalDate.parse(dateText)}.getOrNull(),session=session)}) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), state = pageScroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!resultPage) {
             item { SelectionCard {
@@ -367,7 +375,13 @@ fun CustomerFeatureWorkspaceScreen(
         else customers.firstOrNull { it.id == customerId }?.name ?: "Customer"
     val pageScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(resultPage) { pageScroll.scrollToItem(0) }
-    AppScaffold(customerActions.firstOrNull { it.key == feature }?.title ?: "Customer feature", { if (resultPage) resultPage = false else onBack() }) { padding ->
+    AppScaffold(customerActions.firstOrNull { it.key == feature }?.title ?: "Customer feature", { if (resultPage) resultPage = false else onBack() },
+        cherryPage=when(feature){
+            "history"->CherryScreen.History
+            "digits"->CherryScreen.Digits
+            "commission"->CherryScreen.Commission
+            else->null
+        }?.let{CherryPage(it,agentId,customerId,runCatching{LocalDate.parse(dateText)}.getOrNull(),session)}) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), state = pageScroll, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!resultPage) {
             item { SelectionCard {

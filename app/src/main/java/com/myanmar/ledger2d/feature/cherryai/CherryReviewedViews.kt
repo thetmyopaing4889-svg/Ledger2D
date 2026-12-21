@@ -116,7 +116,7 @@ internal val cherryManualViews=listOf(
 
 @Composable internal fun CherryMenu(
     canChange:Boolean, canOpen:Boolean, onNew:()->Unit, onHistory:()->Unit,
-    onSettings:()->Unit, onImport:()->Unit, importEnabled:Boolean, onOpen:(CherryScreenDestination)->Unit
+    onSettings:()->Unit, onUsage:()->Unit, onImport:()->Unit, importEnabled:Boolean, onOpen:(CherryScreenDestination)->Unit
 ){
     ModalDrawerSheet(Modifier.widthIn(max=340.dp)){
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)){
@@ -134,6 +134,7 @@ internal val cherryManualViews=listOf(
             }
         }
         HorizontalDivider()
+        Box(Modifier.padding(horizontal=16.dp)){UsageLink(onUsage)}
         TextButton(onSettings,modifier=Modifier.fillMaxWidth().padding(8.dp)){Text("Cherry AI ဆက်တင်")}
     }
 }

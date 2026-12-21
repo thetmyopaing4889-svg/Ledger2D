@@ -1,5 +1,8 @@
 package com.myanmar.ledger2d.feature.main
 
+import com.myanmar.ledger2d.feature.cherryai.CherryPage
+import com.myanmar.ledger2d.feature.cherryai.CherryScreen
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +97,7 @@ fun AgentListWorkspaceScreen(
     var search by rememberSaveable { mutableStateOf("") }
     val visible = remember(agents, search) { filterAgentsForList(agents, search) }
 
-    AppScaffold(l.translate("Agent List"), onBack) { padding ->
+    AppScaffold(l.translate("Agent List"), onBack, cherryPage=CherryPage(CherryScreen.AgentList)) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding).background(managementBlushBackground),
             contentPadding = PaddingValues(16.dp),
@@ -208,7 +211,7 @@ fun CustomerListWorkspaceScreen(
     val customers by vm.customers(selectedAgent).collectAsStateWithLifecycle(initialValue = emptyList())
     val agentName = agents.firstOrNull { it.id == selectedAgent }?.name ?: "ဒိုင်ရွေးရန်"
     val l = LocalLanguage.current
-    AppScaffold(l.translate("Customer List"), onBack) { padding ->
+    AppScaffold(l.translate("Customer List"), onBack, cherryPage=CherryPage(CherryScreen.CustomerList,selectedAgent)) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).background(managementBlushBackground), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text(l.text("ဒိုင်ကိုအရင်ရွေးပါ", "Select an agent first"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item { PremiumScopeDropdown(l.text("ဒိုင်ရွေးရန်", "Select agent"), agentName, agents.map { it.id to "${it.name} • " + l.text("${it.rate} ဆ", "${it.rate}x") }, selectedAgent,
@@ -288,7 +291,7 @@ fun AgentInformationScreen(
         return
     }
     AppScaffold(
-        l.translate("Agent Information"), onBack,
+        l.translate("Agent Information"), onBack, cherryPage=CherryPage(CherryScreen.Agent,id),
         action = {
             Cherry3DIconButton(onClick = { onEdit(id) }) {
                 Icon(Icons.Default.Edit, contentDescription = l.translate("ပြင်ရန်"))
@@ -356,7 +359,7 @@ fun CustomerInformationScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit,
         }
         return
     }
-    AppScaffold(l.translate("Customer Information"), onBack, action = { Cherry3DIconButton({ onEdit(profile.agentId, id) }) { Icon(Icons.Default.Edit, l.translate("ပြင်ရန်")) } }) { padding ->
+    AppScaffold(l.translate("Customer Information"), onBack, cherryPage=CherryPage(CherryScreen.Customer,profile.agentId,id), action = { Cherry3DIconButton({ onEdit(profile.agentId, id) }) { Icon(Icons.Default.Edit, l.translate("ပြင်ရန်")) } }) { padding ->
         InformationCard(padding, profile.name,
             listOf("Phone" to profile.phone, "Address" to profile.address, "Remark" to profile.remark),
             scrollContent = true,

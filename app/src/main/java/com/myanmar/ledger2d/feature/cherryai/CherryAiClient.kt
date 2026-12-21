@@ -44,7 +44,7 @@ internal data class CherryEvent(
     val componentBytes: List<Int>? = null, val resolution: String? = null,
     val compoundCounts: List<Int>? = null, val draftState: String? = null,
     val stablePrefixBytes:Int? = null, val cachedInputTokens:Long? = null,
-    val contextCompaction:List<Int>? = null
+    val contextCompaction:List<Int>? = null, val retryMs:Long? = null
 )
 // Compare receipt metadata without retaining names, amounts or result objects.
 internal data class CherryReadReceipt(val status: String, val empty: Boolean?, val resolution: String?) {
@@ -352,6 +352,11 @@ internal class CherryAiClient {
                         val event = CherryEvent(
                             type=e.optString("type"), provider=provider, requestId=id, model=expected,
                             segment=segment, attempt=e.optInt("attempt",-1).takeIf{it in 1..16},
+                            retryMs=when(val wait=e.opt("retryMs")){
+                                is Int->wait.toLong()
+                                is Long->wait
+                                else->null
+                            }?.takeIf{it in 1L..86_400_000L},
                             reason=e.optString("reason").takeIf { it.matches(Regex("[a-z0-9_]{1,80}")) }.orEmpty()
                         )
                         when(event.type){
@@ -569,8 +574,9 @@ internal class CherryAiClient {
                                 onEvent(event.copy(type="finish"))
                             }
                             "error"->{
-                                onEvent(event)
-                                throw CherryFailure(e.optString("code","upstream_error").takeIf { it.matches(Regex("[a-z0-9_]{1,80}")) }?:"upstream_error")
+                                val code=e.optString("code","upstream_error").takeIf { it.matches(Regex("[a-z0-9_]{1,80}")) }?:"upstream_error"
+                                onEvent(event.copy(reason=code))
+                                throw CherryFailure(code)
                             }
                             else->throw CherryFailure("invalid_stream")
                         }

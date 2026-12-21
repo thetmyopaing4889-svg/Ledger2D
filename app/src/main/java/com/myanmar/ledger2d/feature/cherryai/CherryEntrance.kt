@@ -34,10 +34,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import kotlin.math.roundToInt
 
-/** Screen coordinates only. Never save a chat, request or owner identity here. */
+/** One launch only. No persistence or ledger content. */
 internal class CherryOrigin {
     var entry:Offset?=null
     var opening=false
+    var page:CherryPage?=null
+    fun takePage():CherryPage?=page.also{page=null}
 }
 internal val LocalCherryOrigin=staticCompositionLocalOf<CherryOrigin?>{null}
 internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
@@ -64,7 +66,7 @@ internal fun cherryRailPosition(fraction:Float,travel:Int):Int =
         IconButton(onClick={
             if(origin?.opening!=true){
                 view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                origin?.opening=true;open()
+                origin?.page=null;origin?.opening=true;open()
             }
         },interactionSource=touch,modifier=Modifier
             .offset{IntOffset(0,cherryRailPosition(fraction,travel))}.size(48.dp)

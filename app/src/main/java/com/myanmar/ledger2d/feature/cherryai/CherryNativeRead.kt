@@ -17,6 +17,16 @@ import org.json.JSONObject
 
 /** Gateway-facing reads are scoped and read-only. Local UI approval is a separate entry point. */
 internal class CherryNativeRead(private val container: AppContainer, private val settingsSource:(()->CherrySettingsSnapshot)?=null) {
+    // Recheck IDs and current ownership locally before sending an explicitly selected page.
+    suspend fun matchesPage(page:CherryPage):Boolean=withContext(Dispatchers.IO){
+        if(!page.valid())return@withContext false
+        container.database.withTransaction{
+            val agent=page.agent?.takeIf{it>0L}?.let{container.agents.get(it)}
+            val customer=page.customer?.takeIf{it>0L}?.let{container.customers.get(it)}
+            page.matches(agent?.id,customer?.id,customer?.agentId)
+        }
+    }
+
     companion object {
         val v5Scopes=setOf("draw_result","working_context")
         val typedScopes=v5Scopes+CherryScopedLedgerRead.scopes

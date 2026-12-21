@@ -2,6 +2,9 @@
 
 package com.myanmar.ledger2d.feature.main
 
+import com.myanmar.ledger2d.feature.cherryai.CherryPage
+import com.myanmar.ledger2d.feature.cherryai.CherryScreen
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -146,6 +149,8 @@ fun CustomerReviewWorkspace(
         onBack = { if (resultPage) resultPage = false else onBack() },
         includeQuickEntryFab = false,
         boldTitle = resultPage && mode == "report",
+        cherryPage=CherryPage(if(mode=="report")CherryScreen.Report else CherryScreen.Analysis,
+            agentId,customerId,range?.start,draw,range?.end),
     ) { padding ->
         if (!resultPage) {
             LazyColumn(

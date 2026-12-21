@@ -1,5 +1,8 @@
 package com.myanmar.ledger2d.feature.main
 
+import com.myanmar.ledger2d.feature.cherryai.CherryPage
+import com.myanmar.ledger2d.feature.cherryai.CherryScreen
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -23,7 +26,8 @@ fun TodayLedgerScreen(vm:LedgerViewModel,onBack:()->Unit,onNavigate:(String)->Un
     LaunchedEffect(l.selectedDate, l.selectedSession) { dateText = l.selectedDate; session = l.selectedSession }
     val date=runCatching{LocalDate.parse(dateText)}.getOrElse{LocalDate.now()}
     val agents by vm.agents.collectAsStateWithLifecycle()
-    OperationalScaffold(l.translate("ယနေ့စာရင်း"),onBack,content={padding->
+    OperationalScaffold(l.translate("ယနေ့စာရင်း"),onBack,
+        cherryPage=CherryPage(CherryScreen.Ledger,date=runCatching{LocalDate.parse(dateText)}.getOrNull(),session=session),content={padding->
         LazyColumn(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground(),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             item {
                 PremiumDateInput(dateText,{dateText=it;l.setDate(it)},"ရက်စွဲ")

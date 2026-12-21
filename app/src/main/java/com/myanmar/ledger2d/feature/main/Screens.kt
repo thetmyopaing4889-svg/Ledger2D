@@ -1,6 +1,9 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.animation.ExperimentalAnimationApi::class)
 package com.myanmar.ledger2d.feature.main
 
+import com.myanmar.ledger2d.feature.cherryai.CherryPage
+import com.myanmar.ledger2d.feature.cherryai.CherryScreen
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -132,10 +135,10 @@ fun transactionDisplayText(format: String, raw: String): String {
     val titlePart=com.myanmar.ledger2d.core.design.UiLabelCatalog.preferredTitlePart(language.code, text)
     Text(language.translate(titlePart), modifier, style=primaryStyle, color=color)
 }
-@Composable fun AppScaffold(title:String,onBack:(()->Unit)?=null,action:(@Composable RowScope.() -> Unit)?=null,fab:(@Composable () -> Unit)?=null,includeQuickEntryFab:Boolean=true,boldTitle:Boolean=false,content:@Composable (PaddingValues) -> Unit){
-    OperationalScaffold(title,onBack,action,fab,content,null,includeQuickEntryFab,boldTitle)
+@Composable fun AppScaffold(title:String,onBack:(()->Unit)?=null,action:(@Composable RowScope.() -> Unit)?=null,fab:(@Composable () -> Unit)?=null,includeQuickEntryFab:Boolean=true,boldTitle:Boolean=false,cherryPage:CherryPage?=null,content:@Composable (PaddingValues) -> Unit){
+    OperationalScaffold(title,onBack,action,fab,content,null,includeQuickEntryFab,boldTitle,cherryPage)
 }
-@Composable fun OperationalScaffold(title:String,onBack:(()->Unit)?=null,action:(@Composable RowScope.() -> Unit)?=null,fab:(@Composable () -> Unit)?=null,content:@Composable (PaddingValues) -> Unit,bottomBar:(@Composable () -> Unit)?=null,includeQuickEntryFab:Boolean=true,boldTitle:Boolean=false){
+@Composable fun OperationalScaffold(title:String,onBack:(()->Unit)?=null,action:(@Composable RowScope.() -> Unit)?=null,fab:(@Composable () -> Unit)?=null,content:@Composable (PaddingValues) -> Unit,bottomBar:(@Composable () -> Unit)?=null,includeQuickEntryFab:Boolean=true,boldTitle:Boolean=false,cherryPage:CherryPage?=null){
     val globalQuickEntry = LocalQuickEntryAction.current
     val quickEntry = globalQuickEntry.takeIf { includeQuickEntryFab }
     val premiumChrome = LocalCherryOperationalChrome.current
@@ -153,7 +156,14 @@ fun transactionDisplayText(format: String, raw: String): String {
                         MaterialTheme.typography.titleLarge.copy(fontWeight=FontWeight.Bold)
                     else MaterialTheme.typography.titleLarge,
                         color=headerInk)},
-                    navigationIcon={if(onBack!=null){ Cherry3DIconButton(onClick=onBack){ Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription=LocalLanguage.current.translate("နောက်သို့")) } }},
+                    navigationIcon={
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            if(onBack!=null)Cherry3DIconButton(onClick=onBack){
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription=LocalLanguage.current.translate("နောက်သို့"))
+                            }
+                            cherryPage?.let { com.myanmar.ledger2d.feature.cherryai.CherryPageEntry(it) }
+                        }
+                    },
                     actions={
                         action?.invoke(this)
                         if (quickEntry != null) Spacer(Modifier.width(QuickEntryBubbleHeaderSlot))
@@ -2308,7 +2318,10 @@ fun AnalysisScreen(vm: LedgerViewModel, id: Long, onBack: () -> Unit) {
         })
     }
     pendingDelete?.let { entry -> AlertDialog(onDismissRequest={pendingDelete=null}, title={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("စာရင်းဖျက်မည်လား"))}, text={Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဒီစာရင်းကို အပြီးဖျက်မလား?"))}, confirmButton={Cherry3DCompactPrimaryButton(onClick={vm.deleteBet(entry){deleteError=it};pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("ဖျက်မည်"))}}, dismissButton={Cherry3DCompactSecondaryButton(onClick={pendingDelete=null}){Text(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("မလုပ်ပါ"))}}) }
-    AppScaffold(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("သွင်းထားသောစာရင်း"), onBack) { padding ->
+    AppScaffold(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("သွင်းထားသောစာရင်း"), onBack,
+        cherryPage=if(voucherMode||pendingDelete!=null||expandedEntry!=null)null else historyCustomer?.let{
+            CherryPage(CherryScreen.History,it.agentId,customerId,runCatching{LocalDate.parse(dateText)}.getOrNull(),session)
+        }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).cherryFinancialBackground(), contentPadding = PaddingValues(AppDimens.screen), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 CherryProfileIdentity(vm, ProfileKind.CUSTOMER, customerId, historyCustomer?.name ?: "ထိုးသား", Modifier.fillMaxWidth())

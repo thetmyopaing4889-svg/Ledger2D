@@ -2,6 +2,9 @@
 
 package com.myanmar.ledger2d.feature.main
 
+import com.myanmar.ledger2d.feature.cherryai.CherryPage
+import com.myanmar.ledger2d.feature.cherryai.CherryScreen
+
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -80,6 +83,7 @@ fun AgentStatementWorkspace(
         onBack = { if (results) results = false else onBack() },
         includeQuickEntryFab = false,
         boldTitle = results,
+        cherryPage=CherryPage(CherryScreen.Statement,agentId,date=range?.start,session=selectedSession,end=range?.end),
     ) { padding ->
         if (!results) {
             LazyColumn(

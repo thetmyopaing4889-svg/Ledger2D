@@ -2,6 +2,9 @@
 
 package com.myanmar.ledger2d.feature.main
 
+import com.myanmar.ledger2d.feature.cherryai.CherryPage
+import com.myanmar.ledger2d.feature.cherryai.CherryScreen
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -132,7 +135,8 @@ fun AgentDigitTotalsWorkspace(
         groups?.let { AgentDigitTotalsAggregator.combine(it) }
     }
 
-    AppScaffold(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကွက်စုစုပေါင်း"), { if (resultPage) resultPage = false else onBack() }, includeQuickEntryFab = false) { padding ->
+    AppScaffold(com.myanmar.ledger2d.core.design.LocalLanguage.current.translate("အကွက်စုစုပေါင်း"), { if (resultPage) resultPage = false else onBack() }, includeQuickEntryFab = false,
+        cherryPage=CherryPage(CherryScreen.Total,selectedAgent,date=date,session=session)) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding).cherryFinancialBackground(),
             state = pageScroll,
