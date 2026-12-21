@@ -15,7 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,7 +32,7 @@ internal val LocalCherryAnimation=compositionLocalOf{false}
 
 internal fun cherryStageHeight(screenHeight:Int,focus:Boolean,ime:Boolean,fontScale:Float):Int = when {
     focus||ime||fontScale>1.55f->0
-    screenHeight<=0->90 // Configuration.SCREEN_HEIGHT_DP_UNDEFINED
+    screenHeight<=0->90 // Window size may be unknown before first layout.
     screenHeight<420->0
     screenHeight<535->76
     else->min(170,screenHeight/5)
@@ -44,7 +44,7 @@ internal fun cherryStageHeight(screenHeight:Int,focus:Boolean,ime:Boolean,fontSc
 ){
     val density=LocalDensity.current
     val ime=WindowInsets.ime.getBottom(density)>0
-    val screenHeight=LocalConfiguration.current.screenHeightDp
+    val screenHeight=(LocalWindowInfo.current.containerSize.height/density.density).toInt()
     val available=cherryStageHeight(screenHeight,false,ime,density.fontScale)
     val extent=if(focus)0.dp else available.dp
     val moving=LocalCherryAnimation.current&&!reduced

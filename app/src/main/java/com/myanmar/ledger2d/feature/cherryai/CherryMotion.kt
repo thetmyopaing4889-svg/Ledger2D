@@ -18,7 +18,8 @@ import androidx.lifecycle.compose.currentStateAsState
 
 /** Decorative work stops when the user leaves the screen or the device needs to conserve power. */
 internal fun cherryCanAnimate(reduced:Boolean,foreground:Boolean,enabled:Boolean,powerSave:Boolean,thermal:Int)=
-    !reduced && foreground && enabled && !powerSave && thermal < PowerManager.THERMAL_STATUS_MODERATE
+    !reduced && foreground && enabled && !powerSave &&
+        (Build.VERSION.SDK_INT<29 || thermal < PowerManager.THERMAL_STATUS_MODERATE)
 
 @RequiresApi(29)
 private fun observeCherryThermals(power:PowerManager,change:(Int)->Unit):()->Unit {
