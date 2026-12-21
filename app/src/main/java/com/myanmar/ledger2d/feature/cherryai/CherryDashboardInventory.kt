@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 /** Bounded directory page and original AgentDigitTotalsWorkspace source. No contacts. */
 internal object CherryDashboardInventory {
-    val views=setOf("AGENT_LIST","CUSTOMER_LIST","AGENT_DIGIT_LEDGER")
+    val views=setOf("AGENT_LIST","CUSTOMER_LIST","AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")
     private const val pageSize=10
     private const val maxAgents=20
     private fun id(v:Any?)=(v as? String)?.let{it.matches(Regex("[1-9][0-9]{0,18}"))&&it.toLongOrNull()!=null}==true
@@ -27,6 +27,9 @@ internal object CherryDashboardInventory {
         return when(a.opt("view")){
             "AGENT_LIST"->keys==setOf("view")+(if(a.has("afterId"))setOf("afterId")else emptySet())
             "CUSTOMER_LIST"->a.has("agentId")&&keys==setOf("view","agentId")+(if(a.has("afterId"))setOf("afterId")else emptySet())
+            "AGENT_DIGIT_GROUPS" -> keys==setOf("view","date","session","digit") &&
+                (a.opt("digit") as? String)?.matches(Regex("[0-9]{2}"))==true &&
+                valid(JSONObject(a.toString()).apply { remove("digit"); put("view","AGENT_DIGIT_LEDGER") })
             "AGENT_DIGIT_LEDGER"->keys==setOf("view","date","session")+(if(a.has("agentId"))setOf("agentId")else emptySet())&&
                 CherryAgentReport.validAction(JSONObject().put("agentId",a.optString("agentId","1"))
                     .put("start",a.opt("date")).put("end",a.opt("date")).put("session",a.opt("session")).put("view","REPORT"))&&
@@ -52,7 +55,8 @@ internal object CherryDashboardInventory {
                 val label=if(a.has("agentId"))"ဒိုင်" else "လက်ရှိဒိုင်အားလုံး (သီးခြားသွင်းထားသောစာရင်းများ ပေါင်းမည်)"
                 val identities=selected.joinToString("\n"){"${it.name} (#${it.id})"}
                 val session=if(a.getString("session")=="MORNING")"မနက်ပွဲ" else "ညနေပွဲ"
-                "$label\n$identities\n${a.getString("date")} · $session · အကွက်စုစုပေါင်းနှင့် သိမ်းထားသည့်ကော်မရှင်"
+                val focus=if(a.has("digit"))"ဂဏန်း ${a.getString("digit")} · ဒိုင်အလိုက်\n" else ""
+                "$focus$label\n$identities\n${a.getString("date")} · $session · အကွက်စုစုပေါင်းနှင့် သိမ်းထားသည့်ကော်မရှင်"
             }
         }
     }
@@ -88,7 +92,9 @@ internal object CherryDashboardInventory {
                 val date=LocalDate.parse(a.getString("date"))
                 val session=DrawSession.valueOf(a.getString("session"))
                 val groups=selected.map{agent->
-                    AgentDigitGroup(agent.id,agent.name,container.bets.observeAgentTotalsWithCommission(agent.id,date,session).first()
+                    val lines=container.bets.observeAgentTotalsWithCommission(agent.id,date,session).first()
+                        .filter{!a.has("digit")||it.digit==a.getString("digit")}
+                    AgentDigitGroup(agent.id,agent.name,lines
                         .map{AgentDigitLine(it.digit,it.amount,it.commission)})
                 }
                 val combined=AgentDigitTotalsAggregator.combine(groups)

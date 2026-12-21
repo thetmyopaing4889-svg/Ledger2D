@@ -16,6 +16,10 @@ import org.json.JSONObject
 internal object CherryDashboardRead {
     const val scope="dashboard_detail"
     private val fields=setOf("agentId","date","session","view")
+    val extendedViews = setOf(
+        "AGENT_PROFILE", "CUSTOMER_PROFILE", "AGENT_DIGIT_GROUPS", "QUICK_REVIEW_ALL_AGENTS",
+        "HISTORY_LONG_STATISTICS", "HISTORY_RESEARCH_ALL", "SUCCESS_RANKING"
+    )
     fun identityAction(a:JSONObject)=JSONObject().put("agentId",a.opt("agentId"))
         .put("start",a.opt("date")).put("end",a.opt("date")).put("session",a.opt("session"))
     fun validAction(a:JSONObject):Boolean {
@@ -35,7 +39,11 @@ internal object CherryDashboardRead {
         if(a.opt("view") in CherryDashboardInventory.views)return CherryDashboardInventory.valid(a)
         val keys=a.keys().asSequence().toSet()
         val quick=a.opt("view")=="QUICK_REVIEW"
-        val detail=a.opt("view")=="QUICK_REVIEW_DETAIL"
+        val detail=a.opt("view") in setOf("QUICK_REVIEW_DETAIL","QUICK_REVIEW_ALL_AGENTS")
+        when(a.opt("view")){
+            "CUSTOMER_PROFILE","QUICK_REVIEW_ALL_AGENTS" -> if(!a.has("customerId"))return false
+            "AGENT_PROFILE" -> if(a.has("customerId"))return false
+        }
         val plan=a.opt("view")==CherryQuickReview.planView
         val warningPage=a.opt("view")==CherryQuickReview.warningPage
         if(warningPage&&(a.has("customerId")||a.has("offset")&&((a.opt("offset") as? Int)?.let{it in 5..100&&it%5==0}!=true||
@@ -46,7 +54,7 @@ internal object CherryDashboardRead {
             (if((quick||plan)&&a.has("lossBudget"))setOf("lossBudget")else emptySet())+(if(detail&&a.has("digit"))setOf("digit")else emptySet())+(if(plan)setOf("planId")else emptySet())+(if(warningPage&&a.has("offset"))setOf("offset","snapshot")else emptySet())
         if(keys!=expected)return false
         if(a.has("lossBudget")&&((a.opt("lossBudget") as? String)?.let{it.matches(Regex("0|[1-9][0-9]{0,18}"))&&it.toLongOrNull()!=null}!=true))return false
-        if(a.opt("view") !in (setOf("TOTALS","TERMS","QUICK_REVIEW")+CherryQuickReview.detailViews)||a.opt("session") !in setOf("MORNING","EVENING"))return false
+        if(a.opt("view") !in (setOf("TOTALS","TERMS","QUICK_REVIEW","AGENT_PROFILE","CUSTOMER_PROFILE")+CherryQuickReview.detailViews)||a.opt("session") !in setOf("MORNING","EVENING"))return false
         val identity=identityAction(a)
         return if(a.has("customerId"))CherryCustomerStatement.validAction(identity.put("customerId",a.opt("customerId")))
             else CherryAgentReport.validAction(identity.put("view","REPORT"))
@@ -82,6 +90,9 @@ internal object CherryDashboardRead {
         val target="ဒိုင် ${agent.name} (#${agent.id})"+ if(customer!=null)
             "\nထိုးသား ${customer.name} (#${customer.id}) · လက်ရှိဒိုင် ID #${customer.agentId}" else if(a.optString("view") in setOf("QUICK_REVIEW","QUICK_REVIEW_DETAIL",CherryQuickReview.planView))"\nဒိုင်၏ မှတ်တမ်းတင်ထားသော ထိုးသားအားလုံး စုစုပေါင်း" else ""
         val view=when(a.getString("view")){
+            "AGENT_PROFILE"->"ဒိုင်၏ လက်ရှိနှုန်း၊ ထိုးသားအရေအတွက်နှင့် ရွေးထားသောပွဲအတွက် နှုန်း"
+            "CUSTOMER_PROFILE"->"လက်ရှိဒိုင်၊ ထိုးသား၏ လက်ရှိကော်မရှင်နှင့် ရွေးထားသောပွဲအတွက် ကော်မရှင်"
+            "QUICK_REVIEW_ALL_AGENTS"->"ထိုးသား၏ ယခင်ဒိုင်များ အပါအဝင် ဒိုင်အားလုံးမှ မှတ်တမ်းများ · လက်ရှိဒိုင်၏ ကန့်သတ်ချက်များ · "+a.optString("digit","00–99")
             "TOTALS"->"သွင်းထားသောဂဏန်းအလိုက် စုစုပေါင်း"
             CherryQuickReview.planView->"အမြန်သုံးသပ်ချက် အစီအစဉ် (ဖတ်ရန်သာ) · "+a.getString("planId")+
                 if(a.has("lossBudget"))" · အရှုံးကန့်သတ် "+a.getString("lossBudget") else ""
@@ -138,7 +149,23 @@ internal object CherryDashboardRead {
         val date=LocalDate.parse(a.getString("date"))
         val session=DrawSession.valueOf(a.getString("session"))
         val out=JSONObject().put("scope",scope).put("status","ok").put("action",a)
-        if(a.getString("view") in CherryQuickReview.detailViews){
+        if(a.getString("view") in setOf("AGENT_PROFILE","CUSTOMER_PROFILE")){
+            val agent=checkNotNull(container.agents.get(aid))
+            out.put("agentName",agent.name)
+            if(cid==null){
+                val rate=container.agents.rateForDraw(aid,date,session)
+                out.put("profileRate",agent.rate.also{require(it>=0)}.toString())
+                    .put("payoutRate",rate?.also{require(it>=0)}?.toString()?:JSONObject.NULL)
+                    .put("customerCount",container.customers.getForAgent(aid).size)
+            }else{
+                val customer=checkNotNull(container.customers.get(cid))
+                check(customer.agentId==aid)
+                val rate=container.commissions.rateForDraw(cid,date,session)
+                out.put("customerName",customer.name)
+                    .put("profileBps",customer.commissionRateBasisPoints.also{require(it in 0..10000)})
+                    .put("commissionBps",rate?.also{require(it in 0..10000)}?:JSONObject.NULL)
+            }
+        }else if(a.getString("view") in CherryQuickReview.detailViews){
             CherryQuickReview.detail(container,aid,cid,date,session,a,out,snapshotKey)
         }else if(a.getString("view")=="QUICK_REVIEW"){
             CherryQuickReview.read(container,aid,cid,date,session,a,out)

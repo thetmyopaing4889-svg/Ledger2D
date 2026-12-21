@@ -28,7 +28,7 @@ internal object CherryQuickReview {
     const val planView="QUICK_REVIEW_PLAN"
     const val warningPage="CUSTOMER_LIMIT_WARNING_PAGE"
     val planIds=setOf("low","balance","middle","growth","guaranteed","budget")
-    val detailViews=setOf("QUICK_REVIEW_DETAIL","CUSTOMER_LIMIT_WARNINGS",planView,warningPage)
+    val detailViews=setOf("QUICK_REVIEW_ALL_AGENTS","QUICK_REVIEW_DETAIL","CUSTOMER_LIMIT_WARNINGS",planView,warningPage)
     suspend fun detail(container:AppContainer,aid:Long,cid:Long?,date:LocalDate,session:DrawSession,a:JSONObject,out:JSONObject,snapshotKey:String?){
         val reader=CustomerRiskReadSource(container)
         if(cid!=null)check(container.customers.get(cid)?.agentId==aid)
@@ -58,7 +58,14 @@ internal object CherryQuickReview {
             }
             return
         }
-        if(cid!=null)check(container.bets.observeCustomerEntries(cid,date,session).first().all{it.entry.agentId==aid})
+        val allAgents=a.getString("view")=="QUICK_REVIEW_ALL_AGENTS"
+        if(allAgents)require(cid!=null)
+        if(cid!=null){
+            val recorded=container.bets.observeCustomerEntries(cid,date,session).first().map{it.entry.agentId}.toSet()
+            if(allAgents){
+                out.put("recordedAgentCount",recorded.size).put("includesOtherAgents",recorded.any{it!=aid})
+            }else check(recorded.all{it==aid})
+        }
         val source=if(cid==null)reader.aggregateAnalysis(aid,date,session) else reader.analysis(cid,date,session)
         if(a.getString("view")==planView){
             val rate=container.agents.rateForDraw(aid,date,session)?:0L
@@ -83,7 +90,7 @@ internal object CherryQuickReview {
         }
         val selected=if(a.has("digit"))source.scenarios.filter{it.digit==a.getString("digit")} else source.scenarios
         require(selected.size==if(a.has("digit"))1 else 100)
-        out.put("scopeKind",if(cid==null)"RECORDED_AGENT" else "CURRENT_CUSTOMER_RECORDED_AGENT")
+        out.put("scopeKind",if(allAgents)"CURRENT_CUSTOMER_ALL_RECORDED_AGENTS" else if(cid==null)"RECORDED_AGENT" else "CURRENT_CUSTOMER_RECORDED_AGENT")
             .put("summary",JSONObject().put("stake",source.totalBet.toString()).put("distinct",source.distinctDigits)
                 .put("limited",source.limitedDigits).put("warning",source.warningDigits).put("near",source.nearDigits).put("full",source.fullDigits))
             .put("rows",JSONArray(selected.map{d->JSONObject().put("digit",d.digit).put("stake",d.stake.toString())

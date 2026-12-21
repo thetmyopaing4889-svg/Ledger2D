@@ -14,14 +14,14 @@ import org.json.JSONObject
 internal object CherryHistoryStatistics {
     const val statistics="HISTORY_STATISTICS"
     const val results="HISTORY_RESULT_ROWS"
-    val views=setOf(statistics,results)
+    val views=setOf(statistics,results,"HISTORY_LONG_STATISTICS")
     fun valid(a:JSONObject):Boolean {
         val view=a.opt("view")
         val keys=setOf("view","start","end","sourceScope")+(if(view==results&&a.has("digit"))setOf("digit")else emptySet())
         if(view !in views||a.keys().asSequence().toSet()!=keys||a.opt("sourceScope") !in setOf("AM","PM","ALL"))return false
         if(a.has("digit")&&(a.opt("digit") as? String)?.matches(Regex("[0-9]{2}"))!=true)return false
         val range=JSONObject().put("agentId","1").put("view","REPORT").put("start",a.opt("start")).put("end",a.opt("end"))
-        if(!CherryAgentReport.validAction(range,maxDays=if(view==results)31L else 366L))return false
+        if(!CherryAgentReport.validAction(range,maxDays=when(view){results->31L; "HISTORY_LONG_STATISTICS"->3653L; else->366L}))return false
         return LocalDate.parse(a.getString("start")).year>=1900&&LocalDate.parse(a.getString("end")).year<=9998
     }
     fun describe(a:JSONObject):String? {

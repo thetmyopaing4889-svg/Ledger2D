@@ -19,7 +19,7 @@ import org.json.JSONArray
 /** Native historical evidence only, with distinct source policies for the two screens. */
 internal object CherryHistoryAnalytics {
     val detailViews=setOf("HISTORY_DETAIL")+CherryRulesRead.views
-    val views=setOf("HISTORY_ANALYSIS","HISTORY_RESEARCH","SUCCESS_ARCHIVE")+detailViews+CherryHistoryStatistics.views+CherryResearchDetail.views+CherrySuccessDetail.views
+    val views=setOf("HISTORY_ANALYSIS","HISTORY_RESEARCH","HISTORY_RESEARCH_ALL","SUCCESS_ARCHIVE")+detailViews+CherryHistoryStatistics.views+CherryResearchDetail.views+CherrySuccessDetail.views
     private val rangeKeys=setOf("view","start","end")
     private val analysisKeys=rangeKeys+setOf("date","session")
     private val researchKeys=rangeKeys+setOf("sourceKind","sourceValue","sourceScope","relation")
@@ -42,6 +42,11 @@ internal object CherryHistoryAnalytics {
         val view=a.opt("view")
         if(view in CherryRulesRead.views)return CherryRulesRead.valid(a)
         if(view=="SUCCESS_ARCHIVE")return keys==setOf("view","period")&&a.opt("period") is Int&&a.optInt("period") in setOf(10,20)
+        if(view=="HISTORY_RESEARCH_ALL"){
+            val allKeys=researchKeys-setOf("start","end")
+            if(keys!=allKeys && keys!=allKeys+targetKeys)return false
+            return validResearch(a)
+        }
         val start=date(a.opt("start"))?:return false
         val end=date(a.opt("end"))?:return false
         if(end.toEpochDay()-start.toEpochDay() !in 0L..365L)return false
@@ -58,6 +63,9 @@ internal object CherryHistoryAnalytics {
             return keys==expected&&a.opt("session") in setOf("MORNING","EVENING")&&end<=target&&DrawSchedule.isWeekday(target)
         }
         if(view!="HISTORY_RESEARCH"||keys!=researchKeys&&keys!=researchKeys+targetKeys)return false
+        return validResearch(a)
+    }
+    private fun validResearch(a:JSONObject):Boolean {
         return criterion(a,"source")!=null&&(!a.has("targetKind")||criterion(a,"target")!=null)&&
             a.opt("sourceScope") in setOf("AM","PM","ALL")&&a.opt("relation") in setOf("SAME_DAY_PM","NEXT_DRAW")&&
             (a.opt("relation")!="SAME_DAY_PM"||a.opt("sourceScope")=="AM")
@@ -72,7 +80,7 @@ internal object CherryHistoryAnalytics {
             "RULE_INDEX"->"Rules Library · "+a.optString("bookId","All books")+" · offset "+a.getInt("offset")+" · ဖတ်ရန်သာ"
             "RULE_EVIDENCE"->"Rules Library · "+a.getString("bookId")+" / "+a.getString("ruleKey")+" · "+a.getInt("period")+" ပွဲ · ဖတ်ရန်သာ"
             "HISTORY_DETAIL","HISTORY_ANALYSIS"->"2D Analysis · ${a.getString("date")} ${a.getString("session")} မတိုင်မီ · ${a.getString("start")} မှ ${a.getString("end")} · အတိတ်စာရင်းသာ"+(if(a.has("check"))" · "+a.getString("check")+(if(a.has("stream"))" · "+a.getString("stream")+" / "+a.getString("value") else "") else "")
-            else->"2D Research · ${a.getString("start")} မှ ${a.getString("end")} · ${a.getString("sourceScope")} · ${a.getString("sourceKind")} ${a.getString("sourceValue")} · ${a.getString("relation")}"+
+            else->"2D Research · "+(if(a.has("start"))"${a.getString("start")} မှ ${a.getString("end")}" else "ရရှိနိုင်သော မှတ်တမ်းအားလုံး")+" · ${a.getString("sourceScope")} · ${a.getString("sourceKind")} ${a.getString("sourceValue")} · ${a.getString("relation")}"+
                 (if(a.has("targetKind"))" · ${a.getString("targetKind")} ${a.getString("targetValue")}" else "")+" · အတိတ်စာရင်းသာ"
         }
     }
@@ -149,7 +157,8 @@ internal object CherryHistoryAnalytics {
                 val target=criterion(a,"target")
                 val q=TwoDResearchQuery(sourcePair="",scope=TwoDResearchScope.valueOf(a.getString("sourceScope")),
                     relationship=TwoDResearchRelationship.valueOf(a.getString("relation")),
-                    range=TwoDHistoryRange(LocalDate.parse(a.getString("start")),LocalDate.parse(a.getString("end"))),
+                    range=if(a.opt("view")=="HISTORY_RESEARCH_ALL")TwoDHistoryRange()
+                        else TwoDHistoryRange(LocalDate.parse(a.getString("start")),LocalDate.parse(a.getString("end"))),
                     sourceCriterion=source,targetCriterion=target)
                 val r=TwoDResearchEngine.search(draws,q,liveCutoff,closed)
                 val summary=JSONObject().put("cutoff",slot(liveCutoff)).put("sources",r.sourceCount).put("observed",r.observedCount)

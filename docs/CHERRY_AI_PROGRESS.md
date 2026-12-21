@@ -439,3 +439,9 @@ From 25e3e2d95ba471e52abdfcbea76d206da83b636c keep a normalized Home position in
 - The owner explained Smart Import and clarified the order of work. Keep that design for later. Resume the outstanding Cherry AI work first. No integration into the original 2205 installation until everything has passed testing, including actual phone use, and the owner accepts the result.
 - Reviewed the Preview 42 checkpoint, §19.8, the eight partial areas and the release review at ee7920ea861fa61b762c01cc663d52356af0b7c8. A link to a native screen gives manual access. It does not prove that Cherry completed a task. Check each area against the approved scope, starting with Agent and Customer workflows, then Quick Review, Live and winning, Analysis, Research and Better Data.
 - Recorded the deferred design in the master plan and corrected the decision register. Documentation only. Check the diff for whitespace and changed paths. No runtime changes, fresh APK, deployment, live provider run or phone acceptance. Preserve main and 2205.
+
+## 2026-12-21 · 66 · Preview 42 route audit and Android candidate
+
+Reviewed the eight rows at 673413034728dbae61da8fe89dfe1b46c7f1831d. Extend the reviewed dashboard contract through a negotiated v54. Keep private contact and photo editing, transfers, clipboard, live refresh, winner changes, locks, archive capture and rule selection in the original screens. Use validated saved-draw evidence for Live reconciliation.
+
+Implemented Android reads for current versus draw rates on both profiles, group totals for one digit, explicit customer-wide Quick Review, long-range statistics, all-history research summaries and native Better Data rankings. Extended Room and archive fixtures. The original single-agent guard still refuses mixed ownership. Android advertises the extra capability only after page resume. No new reads until a matching Gateway negotiates it. Diff whitespace passed. CI and Gateway integration pending.
