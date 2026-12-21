@@ -3385,3 +3385,31 @@ test("v53 a cancellation or an unresolved replacement can end a follow-up withou
   assert.match(c.calls[0].p.messages.map(m=>m.content).join(" "),/Cancellation or a topic change ends the prior task/);
  }
 });
+
+test("v53 Quick Review follows native loss order without merging failed or single-digit scopes",async()=>{
+ const all={view:"QUICK_REVIEW_DETAIL",agentId:"7",date:"2024-02-29",session:"MORNING"};
+ const rows=Array.from({length:100},(_,i)=>{
+  const digit=String(i).padStart(2,"0"),stake=i===99?20:i<10?10:0;
+  return {digit,stake:String(stake),payout:String(stake*80),profitLoss:String(120-stake*80),
+   limit:null,percentUsed:null,closed:false,reject:false};
+ });
+ for(const preference of ["gemma","groq"])for(const mode of ["complete","filtered","unavailable"]){
+  const action=mode==="filtered"?{...all,digit:"00"}:all;
+  const b={...v16,version:53,preference,readDays:[null]};
+  const c=client([agentCall("d","list_cherry_tools",{group:"dashboard"}),requestAgent,agentCall("detail","read_dashboard_detail",action),stop]);
+  const first=await last17(c,b);
+  const review=await last17(c,nextSegment(b,first,recordedAgent));
+  assert.equal(review.reviewScope,true);
+  const result=mode==="unavailable"?unreachable("dashboard_detail"):{
+   scope:"dashboard_detail",status:"ok",action,observedAt:123,scopeKind:"RECORDED_AGENT",
+   summary:{stake:"120",distinct:11,limited:0,warning:0,near:0,full:0},rows:mode==="filtered"?[rows[0]]:rows
+  };
+  assert.equal((await last17(c,nextSegment(b,review,result))).status,"complete");
+  const instructions=c.calls.at(-1).p.messages[0].content;
+  if(mode==="complete")assert.ok(instructions.includes('first eight of 11: ["99","00","01","02","03","04","05","06"]'));
+  else{
+   assert.ok(!instructions.includes("native loss order"));
+   assert.ok(instructions.includes(mode==="filtered"?"No whole-draw ranking":"No ranking from a failed read"));
+  }
+ }
+});

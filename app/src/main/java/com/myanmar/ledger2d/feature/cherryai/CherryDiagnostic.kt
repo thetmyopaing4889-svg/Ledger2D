@@ -209,6 +209,14 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Home weekly summary / Today Ledger: ${protocol?.let{if(it>=26)"available (phone review)" else "not negotiated"}?:"unknown"}")
         appendLine("Saved draw calendar / Home commission: ${protocol?.let{if(it>=25)"available" else "not negotiated"}?:"unknown"}")
         appendLine("Model-first intent / reviewed financial reads: ${protocol?.let{if(it>=24)"available" else "not negotiated"}?:"unknown"}")
+        val features=listOf(45 to "Customer workspace",46 to "Quick Review digit detail",
+            47 to "Quick Review plan and warning pages",48 to "Customer digit view",
+            49 to "Home weekly grid",50 to "History statistics",51 to "Research evidence",
+            52 to "Better Data archive detail",53 to "Reviewed next page")
+        for((minimum,label) in features){
+            val capability=protocol?.let{if(it>=minimum)"available" else "not negotiated"}?:"unknown"
+            appendLine("$label: $capability")
+        }
         appendLine("Deferred tool discovery: ${protocol?.let{if(it>=44)"available" else "not negotiated"}?:"unknown"}")
         appendLine("Agent draw report: ${protocol?.let{if(it>=43)"available" else "not negotiated"}?:"unknown"}")
         appendLine("Commission detail: ${protocol?.let{if(it>=42)"available (customer-draw pages)" else "not negotiated"}?:"unknown"}")
@@ -225,7 +233,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Settlement JPEG preview: ${protocol?.let{if(it>=20)"available (owner export and rebate choice)" else "not negotiated"}?:"unknown"}")
         appendLine("Customer statement read: ${protocol?.let{if(it>=15)"available" else "not negotiated"}?:"unknown"}")
         appendLine("Relative read days: ${protocol?.let{if(it>=16)"available" else "not negotiated"}?:"unknown"}")
-        appendLine("Older chat batch limit: ${protocol?.let{when(it){in 4..20->"6";3->"2";else->"not supported"}}?:"unknown"}")
+        appendLine("Older chat batch limit: ${protocol?.let{when{it>=4->"6";it==3->"2";else->"not supported"}}?:"unknown"}")
         appendLine("Older chat capability: ${protocol?.let{if(it>=3)"available" else "not supported"}?:"unknown"}")
         appendLine("Last reported provider: ${provider.ifBlank{"unknown"}}")
         appendLine("Model: ${model.ifBlank{"unknown"}}")

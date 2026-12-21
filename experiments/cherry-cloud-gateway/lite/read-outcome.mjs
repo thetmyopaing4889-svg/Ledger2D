@@ -155,5 +155,23 @@ export function readGuidance(steps){
  }
  if(/customer_statement=partial/.test(summary))notes.push("Separate completed and pending draws. Payout and customer balance cover completed draws only, never a final balance.");
  if(summary.includes("_zero"))notes.push("Report each confirmed zero for that field alone. Zero payout does not imply zero win/loss. A saved digit 00 is a result.");
+ // Like RiskDigitTable, keep native order for equal losses. Only validated,
+ // complete 00–99 scenarios can support a whole-draw ranking.
+ for(const [i,{action,result:r}] of steps.entries()){
+  if(r?.scope!=="dashboard_detail")continue;
+  if(r.status==="unavailable"&&["QUICK_REVIEW","QUICK_REVIEW_DETAIL","QUICK_REVIEW_PLAN"].includes(action?.view)){
+   notes.push("Quick Review tool "+(i+1)+" unavailable. Do not assume a cause or substitute another agent or customer. Ask to check the selected draw, or offer the native CUSTOMER_REVIEW screen. No ranking from a failed read.");
+  }
+  if(r.status!=="ok"||r.action.view!=="QUICK_REVIEW_DETAIL")continue;
+  if(Object.hasOwn(r.action,"digit")){
+   notes.push("Tool "+(i+1)+" gives a single digit only. No whole-draw ranking from this row.");
+   continue;
+  }
+  if(r.rows?.length!==100)continue;
+  const losses=r.rows.filter(d=>BigInt(d.profitLoss)<0n).sort((a,b)=>
+   BigInt(a.profitLoss)<BigInt(b.profitLoss)?-1:BigInt(a.profitLoss)>BigInt(b.profitLoss)?1:0);
+  notes.push("Tool "+(i+1)+" native loss order, first eight of "+losses.length+": "+
+   JSON.stringify(losses.slice(0,8).map(d=>d.digit))+". Use only this tool's signed scenario figures. Ties keep digit order.");
+ }
  return notes.join(" ");
 }

@@ -407,3 +407,11 @@ The first run ended cancelled. [Preview 39](https://github.com/thetmyopaing4889-
 ## 2026-12-21 · 59 · Review eight bounded routes before the next preview
 
 Verified the GitHub and local tree 32052c97c92121e9107683f71ea6bd525f61acb9. CustomerRiskReviewResults shows the first eight losses in stable ascending profitLoss order. AnalysisCalculator emits 00 through 99. AgentDigitGrid already owns search, filters, sort and empty digits. Reuse those presentations. Keep mixed recorded ownership unavailable for customer-only risk when it cannot be attributed to the approved agent. Preserve manual profile, winning, history and rules actions. See the Preview 41 plan in §19.9.
+
+## 2026-12-21 · 60 · Reuse reviewed dashboard data
+
+Verified the native 00–99 order and stable ascending loss sort. Gateway read guidance now supplies only the first eight loss digit IDs for complete and verified Quick Review details. An unavailable result offers a manual scope check without guessing the cause. Single-digit evidence never supplies a whole-draw ranking. Both scripted adapters and all 537 offline Node tests passed. CherryDigitSheet reuses AgentDigitGrid after the response and archive complete. The in-memory grid checks ordering and totals and is dropped on the next turn, disconnect or archive change. No new native authority.
+
+## 2026-12-21 · 61 · Chat and Diagnostics candidate
+
+Added a shared drawer, Companion and Focus header, local animated cherry, reduced motion, native screen shortcuts and safe styled answer text. Only the two visual preferences persist. Selection and original copy are local. Opening a shortcut still requires the native Open button. Corrected Diagnostics for six older-chat hits at v21–53 and added individually negotiated v45–53 capability labels. No changes to provider routing, quotas, ledger calculations, signers or Smart Import. Android checks and actual visual acceptance pending. The fixed Home entry and header intro do not yet cover full floating placement and return. No current device, Gallery, quota or real provider claims.

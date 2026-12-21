@@ -320,7 +320,7 @@ private fun agentDigitAmountText(row: AgentDigitLine): AnnotatedString = buildAn
 
 /** All three agent scopes share this component; customer UI is intentionally unchanged. */
 @Composable
-private fun AgentDigitGrid(rows: List<AgentDigitLine>) {
+internal fun AgentDigitGrid(rows: List<AgentDigitLine>) {
     val language = LocalLanguage.current
     var filter by rememberSaveable { mutableStateOf(DigitViewFilter.ALL) }
     var sort by rememberSaveable { mutableStateOf(DigitViewSort.STAKE_DESC) }
