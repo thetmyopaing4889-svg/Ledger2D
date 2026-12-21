@@ -56,7 +56,7 @@ import androidx.compose.ui.window.DialogProperties
 @Composable internal fun CherrySettings(
     usage:CherryUsageView,usageFirst:Boolean,close:()->Unit,model:@Composable ()->Unit,
     appearance:@Composable ()->Unit,conversations:@Composable ()->Unit,diagnostics:@Composable ()->Unit,
-    version:String,canDisconnect:Boolean,disconnect:()->Unit
+    family:@Composable ()->Unit,version:String,canDisconnect:Boolean,disconnect:()->Unit
 ){
     var detail by remember{mutableStateOf(usageFirst)}
     var check by remember{mutableStateOf(false)}
@@ -85,6 +85,7 @@ import androidx.compose.ui.window.DialogProperties
                         }
                         CherryPanel("မျက်နှာပြင်"){appearance()}
                         CherryPanel("စကားဝိုင်းနဲ့ မှတ်ဉာဏ်"){conversations()}
+                        family()
                         CherryPanel("ကိုယ်ရေးအချက်အလက်"){
                             Text("မူလစာမျက်နှာက ရွေးထားတဲ့ အချက်တွေကို ထည့်ပို့ဖို့ ရွေးမှသာ မေးခွန်းနဲ့ ပို့ပါမယ်။",
                                 style=MaterialTheme.typography.bodyMedium)

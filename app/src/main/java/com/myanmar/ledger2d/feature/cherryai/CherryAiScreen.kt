@@ -50,6 +50,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 @Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, voucherVm: LedgerViewModel, onHandoff:(CherryScreenDestination)->Unit, onImport:(ImportTarget?)->Unit, onBack:()->Unit) {
     val context=LocalContext.current
     val access=remember(context){CherryAccess(context)}
+    val datesStore=remember(context){CherryDatesStore(context)}
+    var dates by remember{mutableStateOf<CherryDates?>(null)}
+    var savingDates by remember{mutableStateOf(false)}
+    var datesError by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     val archive=remember(context){CherryChatArchive.get(context)}
     var archiveState by remember { mutableStateOf<CherryChatState?>(null) }
@@ -107,6 +111,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 
     LaunchedEffect(access){
         token=withContext(Dispatchers.IO){access.load()}
+        dates=withContext(Dispatchers.IO){runCatching{datesStore.load()}.getOrNull()}
         try{archiveState=withContext(Dispatchers.IO){archive.load()}}
         catch(e:CancellationException){throw e}
         catch(_:Exception){archiveError=true}
@@ -125,6 +130,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var includePage by remember{mutableStateOf(false)}
     var prompt by remember { mutableStateOf("") }
     val history=archiveState?.active?.messages.orEmpty()
+    // This greeting is visual only and never enters history, memory, diagnostic receipts or the wire.
+    val welcome=remember(archiveState?.active?.id,dates,token!=null){
+        cherryGreeting(java.time.LocalDateTime.now(),dates?:CherryDates())
+    }
     var runningQuestion by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -790,7 +799,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(10.dp),
                     contentPadding=PaddingValues(vertical=14.dp)) {
                     if(history.isEmpty()&&runningQuestion.isBlank())item{
-                        Bubble(CherryMessage("assistant","မင်္ဂလာပါရှင့်။ Cherry သုံးနည်းနဲ့ ပတ်သက်ပြီး သိချင်တာ မေးလို့ရပါတယ်နော်။"))
+                        Bubble(CherryMessage("assistant",welcome))
                     }
                     items(history){Bubble(it)}
                     if(runningQuestion.isNotBlank())item{Bubble(CherryMessage("user",runningQuestion))}
@@ -1081,7 +1090,23 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             }else Text(if(token==null)"Cherry ကို အရင်ချိတ်ဆက်ပါ။" else "လက်ရှိအလုပ် ပြီးမှ ပြင်နိုင်ပါမယ်။")
         },diagnostics={
             TextButton({settings=false;diagnostics=true},enabled=!busy&&!connecting&&lastReceipt.isNotBlank()){Text("နောက်ဆုံး AI စမ်းသပ်ချက် (Diagnostics)")}
-        },version=diagnosticBuild,canDisconnect=canChange,disconnect={
+        },family={
+            CherryDatesPanel(dates,savingDates,datesError){next->
+                val expected=dates
+                if(expected!=null&&!savingDates){
+                    datesError=false
+                    savingDates=true
+                    scope.launch{
+                        try{
+                            withContext(Dispatchers.IO){datesStore.replace(expected,next)}
+                            dates=next
+                        }catch(e:CancellationException){throw e}
+                        catch(_:Exception){datesError=true}
+                        finally{savingDates=false}
+                    }
+                }
+            }
+        },version=diagnosticBuild,canDisconnect=canChange&&!savingDates,disconnect={
             if(canChange)scope.launch{
                     try{withContext(Dispatchers.IO){access.clear()};includePage=false;pageContext=null;token=null;usage=CherryUsageView();runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();reportCards=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
                     catch(_:Exception){status="ချိတ်ဆက်မှု ရှင်း၍မရပါ။"}
