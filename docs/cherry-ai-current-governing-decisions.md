@@ -1,6 +1,6 @@
 # Cherry AI — Current governing decisions and acceptance register
 
-**Preview 42 · 2026-12-21** — [Offline checks and device boundaries](CHERRY_AI_PROGRESS.md) · [Build 2205 release direction](CHERRY_2205_RELEASE_REVIEW.md). Await the owner’s Smart Import explanation. No deployment or production promotion has been authorized.
+**Preview 42 · 2026-12-21** — [Offline checks and device boundaries](CHERRY_AI_PROGRESS.md) · [Build 2205 release direction](CHERRY_2205_RELEASE_REVIEW.md). The owner has explained Smart Import for later. Resume the remaining Cherry foundation work as recorded in [step 65](CHERRY_AI_PROGRESS.md). Complete all testing including on a real phone and obtain owner acceptance before any 2205 integration. No deployment or production promotion has been authorized.
 
 **Integration · 2026-12-20** — [§19.9](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#199-cherry-ai-v53-integration--2026-12-20) continues the foundation on a separate branch. Live rollout and phone acceptance remain pending.
 

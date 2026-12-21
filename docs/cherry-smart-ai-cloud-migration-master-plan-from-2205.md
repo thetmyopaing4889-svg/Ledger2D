@@ -1,6 +1,8 @@
 # Cherry Smart AI — Cloud Migration Master Plan (2205)
 
-**Current owner decision · 2026-12-17** — [§19.8](#198-foundation-first) takes priority over older sequencing below. Smart Import is deferred. Read the [progress log](CHERRY_AI_PROGRESS.md) before resuming.
+**Current owner decision · 2026-12-21** — Continue the remaining Preview 42 foundation work first. See [step 65](CHERRY_AI_PROGRESS.md). The Smart Import discussion is recorded below for later. Release integration comes last, after all testing and owner acceptance.
+
+**Foundation order · 2026-12-17** — [§19.8](#198-foundation-first) takes priority over older sequencing below. Smart Import is deferred. Read the [progress log](CHERRY_AI_PROGRESS.md) before resuming.
 
 **Prior scope** — [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) extends §§19.2–19.6. Check the [decision register](cherry-ai-current-governing-decisions.md) for evidence and precedence.
 
@@ -1228,3 +1230,9 @@ Release direction remains a future version of the 2205-derived full application,
 ### Preview 42 checkpoint · 2026-12-21
 
 See [step 64](CHERRY_AI_PROGRESS.md) for CI and artifact verification, the [route inventory](CHERRY_V53_COVERAGE.md) for the eight reviewed boundaries and [Build 2205 review](CHERRY_2205_RELEASE_REVIEW.md) for eventual promotion. The integrated preview now has shared Companion and Focus, a draggable Home avatar, motion controls, structured answers, a scoped native digit viewer and updated temporary diagnostics. Device acceptance and a separately authorized matching Dev rollout are outstanding. The owner intends to explain Smart Import next. Capture that explanation first and keep the current import behavior until the design is agreed.
+
+### Owner clarification after Preview 42 · 2026-12-21
+
+Continue §19.8. Review the partial capabilities, complete the approved work and check the conversation, recovery and UI flows. Preserve manual safeguards. Arrange consolidated testing with both providers and a compatible, separately authorized Dev Gateway. Use an isolated installation and synthetic records. Record failures, fixes and retests. Include Smart Import in final device testing once it is implemented. Only consider a 2205 upgrade after the full set passes on a real phone and the owner accepts it. Keep the signing, data preservation and release checks in the [release review](CHERRY_2205_RELEASE_REVIEW.md).
+
+**Deferred Smart Import design** — Collect the agent, customer, date, session, Viber or Messenger, and chat name before starting. Ask together for just the missing or unclear fields. Resolve ambiguous names before proceeding. Treat customer and chat names independently. Read existing records for the selected identities, date and session. Locate the requested chat and establish the session boundaries before selecting messages. The morning example runs from midnight up to noon. Early submissions and unclear timestamps still need verification. Compare occurrences in order, preserve legitimate repeats and flag uncertain matches for review. Reuse the existing capture, Preview, validation and confirmation flow. Verify actual chat search, scrolling and time visibility on each app before claiming support. This records a design only.
