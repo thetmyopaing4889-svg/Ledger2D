@@ -98,7 +98,7 @@ class SmartCaptureAssistTest {
         assertEquals(0,exclusions())
     }
     @Test fun exactDrawCountOnlyAndNoSilentHandoff()=runBlocking {
-        val app=RuntimeEnvironment.getApplication<Application>()
+        val app=RuntimeEnvironment.getApplication()
         val db=Room.inMemoryDatabaseBuilder(app,LedgerDatabase::class.java).allowMainThreadQueries().build()
         try{
             val c=AppContainer(db)
