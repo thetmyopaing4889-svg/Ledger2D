@@ -1,4 +1,33 @@
-# Cherry AI v53 coverage and integration review
+# Cherry AI v53 handoff and v54 integration review
+
+## Current capability review · 2026-12-21
+
+These are additions to the existing 24-tool catalogue. Android and the Dev Gateway negotiate v54 after v53 page resume. Earlier clients retain their existing scope. A newer APK alone cannot enable a remote capability. See the [progress log](CHERRY_AI_PROGRESS.md) for build status.
+
+| Route | New read path or display | What the result means | Operations kept in the original app |
+| --- | --- | --- | --- |
+| Agent profile | AGENT_PROFILE | Current profile rate, effective rate for the selected draw and current customer count. A missing rate stays unknown. | Phone, address, remarks and other private controls |
+| Agent totals | AGENT_DIGIT_GROUPS and the local sheet | One specified digit across up to 20 current agents in ID order. Each row carries recorded stake and allocated net commission. The combined amount counts forwarded copies. A single-digit result never fills in other digits. | Groups beyond 20 agents |
+| Customer profile | CUSTOMER_PROFILE | Current agent, profile commission and effective draw commission in basis points. Reject a mismatched parent on the Gateway and on Android. | Transfer, private details and photo changes |
+| Quick Review | QUICK_REVIEW_ALL_AGENTS | One current customer, including former agents on the chosen draw, with current limits and the original scenario calculator. The request must explicitly include all recorded agents. Name the scope in the answer. | Clipboard and execution. A single-agent read still refuses mixed ownership. |
+| Live and winning | read_saved_draw and read_draw_calendar | Compare stored, archive and cached evidence. Flag conflicting digits, a closure marker alongside a result, missing saved winners and manual locks independently. Preserve 00 as a digit. | Live refresh, changes to a winner, locks and closed dates |
+| Analysis | HISTORY_LONG_STATISTICS | Existing Insights statistics for a selected date window of at most 3,653 days, with AM, PM or ALL. Earlier last-seen observations stay separate from window counts. | Longer windows and extra reference chains. Detailed result rows retain their 31-day limit. |
+| Research | HISTORY_RESEARCH_ALL | Explicit all-available-history summary with the native cutoff, relationship and criteria. Keep missing, pending, outside and observed counts separate. | Screen presets and all-history detail. Existing evidence pages still require a bounded window. |
+| Better Data | SUCCESS_RANKING | Use the native top-five rankings among eligible rules with at least three evaluated draws. Use the latest 10 or 20 confirmed draws, or explicitly request all available history. Missing snapshots stay unscored. | Capture, editing, selection, raw/cut comparisons and extra weekly details |
+
+### Acceptance cases for the isolated phone session
+
+Use synthetic records with a matching Dev Gateway and repeat the same tasks on each provider. Check the review labels, native screen and actual final answer. A scripted provider test checks the protocol only.
+
+1. Set up agents A and B with different rates. Add C under A. Override the rate for one draw. Ask for both profile rates and that draw. Then move C through the original UI. Confirm that an old A/C request cannot return B/C data. Inspect provider payloads for the absence of contacts and remarks.
+2. Record 101 on 00 and 899 on 42 for each agent. Ask for 42 across all agents. Expect 899 on each row and 1,798 combined. Compare commissions with the native allocation. Reopen a full grid and check that its total is 2,000. Start a new chat and verify that the previous sheet is gone.
+3. Use a separate draw. Place 1,000 at rate 80 and 500 at rate 90 for C under A, then 1,000 at rate 90 under B, all on 42. Restricted review must stop. Explicit customer-wide review must show two recorded agents, stake 2,500, hypothetical payout 215,000 and no overall rank for a one-digit request.
+4. Compare a locked saved 00 with differing archive and cached evidence. Then inspect a row with a raw OFF marker and a digit. Check the lock and conflict separately. Confirm no winner, lock or closed date changes.
+5. Ask for an explicit multi-year statistics window and a narrow result list. Compare both with the original date and session filters. Ask for a research summary across available history, then request bounded evidence. Verify separate missing and observed counts.
+6. Compare rankings with the original native ranking for ten confirmed draws. Check an insufficient sample, a missing snapshot and a late snapshot. Ask for all available history separately. No forecast or selection follows from these reads.
+7. Repeat a correction in Burmese, cancel a review, change chat and restart. Check the working scope, memory permissions, receipts, large text, keyboard, reduced motion and Diagnostics. Record the exact build, Gateway version and failure cases. Never replay a write on resume.
+
+## Original handoff and Preview 42 baseline
 
 The handoff had 43 ordered patches, 97 source and test paths, 24 discoverable tools (5 initially offered for v44+) and 534 local Gateway tests. [Preview 40](CHERRY_AI_PROGRESS.md) verified the integration with 536 Gateway and 1,500 Android tests. The table preserves the original handoff assessment and its per-route gaps. References to unrun tests below describe that earlier assessment. No real device or live provider acceptance has occurred.
 

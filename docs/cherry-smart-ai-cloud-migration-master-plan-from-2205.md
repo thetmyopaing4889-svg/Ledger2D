@@ -1,5 +1,7 @@
 # Cherry Smart AI — Cloud Migration Master Plan (2205)
 
+**Foundation update · 2026-12-21** — [v54 review and phone acceptance cases](CHERRY_V53_COVERAGE.md) map the eight partial areas to the new reads and remaining original-screen actions. See the [progress log](CHERRY_AI_PROGRESS.md) for verification. Device acceptance and live rollout remain outstanding.
+
 **Current owner decision · 2026-12-21** — Continue the remaining Preview 42 foundation work first. See [step 65](CHERRY_AI_PROGRESS.md). The Smart Import discussion is recorded below for later. Release integration comes last, after all testing and owner acceptance.
 
 **Foundation order · 2026-12-17** — [§19.8](#198-foundation-first) takes priority over older sequencing below. Smart Import is deferred. Read the [progress log](CHERRY_AI_PROGRESS.md) before resuming.
@@ -1236,3 +1238,7 @@ See [step 64](CHERRY_AI_PROGRESS.md) for CI and artifact verification, the [rout
 Continue §19.8. Review the partial capabilities, complete the approved work and check the conversation, recovery and UI flows. Preserve manual safeguards. Arrange consolidated testing with both providers and a compatible, separately authorized Dev Gateway. Use an isolated installation and synthetic records. Record failures, fixes and retests. Include Smart Import in final device testing once it is implemented. Only consider a 2205 upgrade after the full set passes on a real phone and the owner accepts it. Keep the signing, data preservation and release checks in the [release review](CHERRY_2205_RELEASE_REVIEW.md).
 
 **Deferred Smart Import design** — Collect the agent, customer, date, session, Viber or Messenger, and chat name before starting. Ask together for just the missing or unclear fields. Resolve ambiguous names before proceeding. Treat customer and chat names independently. Read existing records for the selected identities, date and session. Locate the requested chat and establish the session boundaries before selecting messages. The morning example runs from midnight up to noon. Early submissions and unclear timestamps still need verification. Compare occurrences in order, preserve legitimate repeats and flag uncertain matches for review. Reuse the existing capture, Preview, validation and confirmation flow. Verify actual chat search, scrolling and time visibility on each app before claiming support. This records a design only.
+
+### v54 foundation review · 2026-12-21
+
+Keep the existing dashboard tool and negotiate seven extra views after page resume. Preserve current and recorded ownership as distinct scopes. Present grouped digits only after a reviewed result and archive success. Use stored draw evidence to flag conflicts and missing results. Keep profile contacts, protected writes, live refresh and archive capture in the original app. The [coverage review](CHERRY_V53_COVERAGE.md) lists each supported operation and the synthetic acceptance examples. Continue the foundation checks before Smart Import. Retain the requirement for full real-device acceptance before 2205 integration.

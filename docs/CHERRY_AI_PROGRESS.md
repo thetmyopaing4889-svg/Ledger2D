@@ -2,9 +2,9 @@
 
 Integration branch `feature/cherry-ai-v53-integration-20261220` from `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
 
-**Next step** — Resume the Preview 42 foundation review. Trace the eight partial areas in [v53 coverage](CHERRY_V53_COVERAGE.md) against the original screens and tests. Separate missing approved capabilities from intentional manual controls. Check memory, Burmese follow-ups, task recovery, Living UI and Diagnostics before consolidated device testing. Keep Smart Import implementation on hold. See step 65.
+**Next step** — Continue the Cherry foundation at Preview 44. Review memory and Burmese follow-ups across a fresh chat, restart, correction and cancellation, task receipt recovery, Living UI and temporary Diagnostics. Use the [eight route acceptance cases](CHERRY_V53_COVERAGE.md) for the later consolidated device session. Resolve test installation and signing continuity before any phone update. A matching Dev Gateway requires separate authorization. Keep Smart Import deferred and leave 2205 intact until all testing and owner acceptance.
 
-**Latest verified candidate** — [Preview 42](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50705994911) at `fea2784cfe945edc5ecf2d3211c25474f296cf5b`, v53 offline. Android 1,507 passed, Gateway 537 passed. [Build 2205 upgrade review](CHERRY_2205_RELEASE_REVIEW.md) · [Partial route boundaries](CHERRY_V53_COVERAGE.md). Preview 40 and 42 have different signing certificates. Preserve existing data and installations.
+**Latest verified candidate** — [Preview 44](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50713998088) at `b6d8a1bc2f3b61d14199baac3c40b09492c8c92e`, v54 offline. Android 1,508 passed, Gateway 540 passed. [Build 2205 upgrade review](CHERRY_2205_RELEASE_REVIEW.md). Preview 42 and 44 use different signers. Preserve old installations and data.
 
 Read [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first), the [governing register](cherry-ai-current-governing-decisions.md) and [technical handover](CHERRY_AI_HANDOVER_2026-12-17.md). Follow the current next step above when older instructions conflict. No Dev deployment or owner phone acceptance is implied by a green build.
 
@@ -451,3 +451,25 @@ Implemented Android reads for current versus draw rates on both profiles, group 
 At Android predecessor 86cfa9029c2c8c9b16ee2ee6849bd909b67096bc the Gateway still negotiated v53. Added seven typed variants of read_dashboard_detail with opt-in negotiation after page resume, strict fields, version-bound continuations, verified identities, current-parent checks and result validation. Added derived draw discrepancy labels to the existing read path. The grouped digit sheet presents the selected row per agent without filling the other 99 digits with zeroes.
 
 Local checks passed on Node 24 with the Gateway workflow test glob (540 tests, both providers mocked), knowledge verification (53 documents, 637 chunks), the overlapping hybrid workflow glob (426 tests) and git diff --check. The next preview must pass Android, Gateway and Worker dry-run checks. No activation, real data, device test, Smart Import or release changes.
+
+## 2026-12-21 · 68 · Preview 43 Android result
+
+[Preview 43](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50713313560) at 86cfa9029c2c8c9b16ee2ee6849bd909b67096bc passed Android unit tests, lint, the isolated debug build and signing verification. Compared the checks archive (17401945812) with Preview 42. All 1,507 cases were retained with no failures, errors or skips. Four native fixtures contain extra assertions for v54. Lint remained at 134 warnings and 19 hints. The Gateway in that commit still negotiated v53. Do not use this intermediate build as the combined candidate.
+
+## 2026-12-21 · 69 · Combined protocol and scope checks
+
+At b6d8a1bc2f3b61d14199baac3c40b09492c8c92e the [Gateway job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50713998088/job/156490770664) passed 540 tests and Worker dry run. No rollout. Local supplemental checks used temporary copies of the existing scripted Gateway tests with synthetic data only.
+
+- Compared the actual Android status query with the handler. The complete query negotiated v54. Removing any one of the 52 parameters stopped negotiation at the corresponding predecessor. The seven new dashboard names matched Android exactly.
+- Replayed fourteen selected v45–v53 cases with v54 substitutions, including scoped correction in Burmese, cancellation, earlier feature availability, Quick Review, page recovery and prior-version checks. These overlap the main suite.
+- Both mocked providers accepted 20 ordered agents, a full customer-wide 100-digit scenario and a two-session stored draw conflict. A 21st row, reordered IDs, omitted stake or a 99-row full scenario was rejected.
+- Synthetic help, agent-report and voucher tasks retained five initial tools and 2,877 schema bytes on both v53 and v54. The dashboard schema grows on discovery. Request bytes do not establish actual usage, latency or price.
+- Updated the [coverage matrix and device scenarios](CHERRY_V53_COVERAGE.md) and master plan. Full Android results for the combined candidate follow separately.
+
+## 2026-12-21 · 70 · Preview 44 verified offline
+
+[Android job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50713998088/job/156490770298) passed unit tests, lint, debug packaging and apksigner verification on the same commit as step 69. Compared XML test identities with Preview 42. All 1,507 remained and one grouped-digit sheet test was added. Total 1,508, zero failures, errors or skips. Lint counts unchanged at 134 warnings and 19 hints.
+
+- Verified both downloaded GitHub ZIP digests and CRCs. Checks 17401632497 SHA-256 `a7027c3dc6e379c44046338c40adaf6632ce5e21bde525d11ffed4d44e2b9d5b`. APK archive 17401743215 SHA-256 `77a2dd215f6607c961c4246507e3fb35fcee15d5ff6c66147f4acb8e0d0b732e`.
+- Extracted APK SHA-256 `edc6b56a3d030e60a513260cf7713cfab7a9361cb3ac66700db1df363c2ac2c3` matches CI. Package com.myanmar.ledger2d.cherryailite, version code 44. Signer certificate SHA-256 `f04ed8ad5c81cd7b462acfbec9a87d836c09a8084578f012ce66a2f8a742eb81` differs from Preview 42. Do not uninstall an existing app or clear data to work around this.
+- All eight areas now have the documented reviewed reads or local comparisons. Manual controls remain explicit in the coverage matrix. No live provider session, deployment, physical device check, change to Smart Import or 2205 promotion occurred.
