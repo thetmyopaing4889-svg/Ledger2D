@@ -79,7 +79,7 @@ import java.time.format.ResolverStyle
         snapshot?.let{shown->
             val t=shown.target
             Text(shown.names+"\n"+t.label+"\nသွင်းပြီးသား "+shown.entries.size+" စောင်")
-            Text("App ထဲမှာ Chat ကို ရှာဖွင့်ပါ။ နာမည်တူရင် လူမှန်ကြောင်း အရင်စစ်ပါ။ ရက်နဲ့အချိန်ကို ကြည့်ပြီး 🍒 နှိပ်ဖမ်းပါ။ ပြီးရင် Stop နှိပ်ပြီး Preview မှာ ပြန်စစ်ပါ။")
+            Text("App ထဲက Search အကွက် အလွတ်ကို နှိပ်ပြီး 🍒 အောက်က ရှာ ကိုနှိပ်ပါ။ မရရင် ကိုယ်တိုင်ရှာဖွင့်ပါ။ နာမည်တူရင် လူမှန်ကြောင်း အရင်စစ်ပါ။ ရက်နဲ့အချိန်ကို ကြည့်ပြီး 🍒 နှိပ်ဖမ်းပါ။ ပြီးရင် Stop နှိပ်ပြီး Preview မှာ ပြန်စစ်ပါ။ ၁၅ မိနစ်အတွင်း အတည်ပြုပါ။ ဖုန်းလော့ခ်ကျရင် ပြန်စရပါမယ်။")
             Button(enabled=!busy,onClick={
                 error=""
                 when{

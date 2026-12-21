@@ -44,10 +44,15 @@ public final class CaptureService extends AccessibilityService {
     private int sessionBaseline;
     private String sessionId="", targetPackage="", observedTitle="";
     private boolean screenReceiverRegistered;
+    private int importWindow=-1;
+    private void interruptImport(){
+        SmartCompare.invalidate(this);
+        endSession();
+    }
     private final BroadcastReceiver screenReceiver=new BroadcastReceiver() {
         @Override public void onReceive(Context c,Intent intent) {
             if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
-                endSession();
+                interruptImport();
                 record("screen off; session stopped");
             }
         }
@@ -86,7 +91,9 @@ public final class CaptureService extends AccessibilityService {
         if(!connected() || instance.locked() || !DirectEntryJournal.hasPendingCapture(instance) || !MessengerStructure.previewSupported(pkg) || CapturePermission.status(instance)!=PermissionState.Status.READY) return false;
         endSession();
         if(!pkg.isEmpty() && !CapturePolicy.target(pkg)) return false;
-        instance.targetPackage=pkg;instance.observedTitle="";
+        String token=DirectEntryJournal.captureToken(instance);
+        if(token.startsWith("si_")&&SmartCompare.targetTitle(instance,pkg).isEmpty())return false;
+        instance.targetPackage=pkg;instance.observedTitle="";instance.importWindow=-1;
         instance.sessionId=instance.store.beginBatch(pkg);
         session=true;
         instance.sessionBaseline=instance.store.count();
@@ -100,6 +107,12 @@ public final class CaptureService extends AccessibilityService {
             endSession();
             instance.record("session could not start: overlay unavailable");
             return false;
+        }
+        if(token.startsWith("si_")){
+            CaptureService service=instance;
+            service.handler.postDelayed(()->{
+                if(armed()&&token.equals(DirectEntryJournal.captureToken(service)))service.interruptImport();
+            },15*60*1000L);
         }
         return true;
     }
@@ -222,7 +235,7 @@ public final class CaptureService extends AccessibilityService {
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         // No app detection, tree access, or text collection on events.
-        if((armed() || selfTest) && locked()) endSession();
+        if((armed() || selfTest) && locked()) interruptImport();
     }
     private void show() {
         if(overlay!=null) return;
@@ -294,6 +307,15 @@ public final class CaptureService extends AccessibilityService {
         FrameLayout.LayoutParams countParams=new FrameLayout.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,dp(20),Gravity.TOP|Gravity.END);
         frame.addView(counter,countParams);
         layout.addView(frame,new LinearLayout.LayoutParams(dp(66),dp(62)));
+        if(!SmartCompare.targetTitle(this,targetPackage).isEmpty()){
+            Button find=new Button(this);
+            find.setText("ရှာ");find.setTextSize(12);find.setTextColor(Color.WHITE);
+            find.setContentDescription("Search အကွက်မှာ Chat အမည် ဖြည့်မည်");
+            find.setMinWidth(0);find.setMinimumWidth(0);find.setMinimumHeight(0);find.setMinHeight(0);
+            find.setPadding(0,0,0,0);find.setBackground(round(Color.rgb(82,41,94),14));
+            find.setOnClickListener(v->fillOwnerSearch());
+            layout.addView(find,new LinearLayout.LayoutParams(dp(60),dp(34)));
+        }
         Button stop=new Button(this);stop.setAllCaps(false);stop.setText("Stop");stop.setTextSize(11);
         stop.setMinWidth(0);stop.setMinimumWidth(0);stop.setMinHeight(0);stop.setMinimumHeight(0);
         stop.setPadding(dp(4),0,dp(4),0);stop.setBackground(round(Color.rgb(125,17,45),14));stop.setTextColor(Color.WHITE);
@@ -333,6 +355,34 @@ public final class CaptureService extends AccessibilityService {
         try{manager.addView(layout,params);overlay=layout;refresh();recordOverlay("session orb added");}
         catch(RuntimeException e){orb=null;counter=null;recordOverlay("orb failed: "+e.getClass().getSimpleName());}
     }
+    // An explicit owner gesture fills one empty, focused native search box.
+    // No result clicks, composer access, IME actions, clipboard or message sending.
+    private void fillOwnerSearch(){
+        if(!armed()||locked()||ownActivityVisible||selfTest||importWindow!=-1||
+            CapturePermission.status(this)!=PermissionState.Status.READY)return;
+        String title=SmartCompare.targetTitle(this,targetPackage);
+        if(title.isEmpty()||!SmartCompare.allows(this,targetPackage,title))return;
+        AccessibilityNodeInfo root=getRootInActiveWindow(),field=null;
+        if(root==null)return;
+        try{
+            if(!targetPackage.equals(String.valueOf(root.getPackageName())))return;
+            field=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if(field==null||!field.refresh()||field.getWindowId()!=root.getWindowId()||
+                !targetPackage.equals(String.valueOf(field.getPackageName()))||
+                !field.isVisibleToUser()||!field.isFocused()||!field.isEnabled()||!field.isEditable()||field.isPassword()||
+                !"android.widget.EditText".equals(String.valueOf(field.getClassName()))||
+                !SmartSearchPolicy.permits(targetPackage,field.getViewIdResourceName(),String.valueOf(field.getHintText()))||
+                !android.text.TextUtils.isEmpty(field.getText())&&!field.isShowingHintText()){
+                toast("Search အကွက် အလွတ်ကို နှိပ်ပါ။ မရရင် ကိုယ်တိုင်ရှာပါ။");return;
+            }
+            android.os.Bundle args=new android.os.Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,title);
+            if(armed()&&!locked()&&field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))
+                toast("Chat ပိုင်ရှင် စစ်ပြီး ရွေးပါ။");
+            else toast("ကိုယ်တိုင် ရှာဖွင့်ပါ။");
+        }catch(RuntimeException ex){toast("ကိုယ်တိုင် ရှာဖွင့်ပါ။");}
+        finally{if(field!=null)field.recycle();root.recycle();}
+    }
     private void stopAndReturn(){
         String stopped=sessionId;
         // Close capture first. Request foreground activity from the explicit overlay click
@@ -366,7 +416,7 @@ public final class CaptureService extends AccessibilityService {
             recordCapture(source+": refused; session stopped, locked or test app visible");
             toast("ရွေးထားသော Chat ကို ဖွင့်ပါ"); return;
         }
-        // An explicit tap is the only place where active chat content is accessed.
+        // Only the explicit capture tap scans a message timeline.
         AccessibilityNodeInfo root=getRootInActiveWindow();
         if(root==null) {
             recordCapture(source+": no active root");
@@ -382,6 +432,11 @@ public final class CaptureService extends AccessibilityService {
                 toast("ရွေးထားသော Chat ကို ဖွင့်ပါ"); return;
             }
             if(!MessengerStructure.previewSupported(pkg))return;
+            boolean smart=DirectEntryJournal.captureToken(this).startsWith("si_");
+            if(smart&&(SmartCompare.targetTitle(this,pkg).isEmpty()||root.getWindowId()<0||
+                (importWindow!=-1&&importWindow!=root.getWindowId()))){
+                toast("Chat ပြတင်းပေါက် ပြောင်းသွားပါတယ်။ ပြန်စပါ။");interruptImport();return;
+            }
             JSONArray nodes=new JSONArray();
             JSONObject messengerCaptureDiagnostic=null;
             JSONObject viberCaptureDiagnostic=null;
@@ -391,7 +446,8 @@ public final class CaptureService extends AccessibilityService {
                 JSONArray nodeDump=new JSONArray();
                 int[] budget=new int[]{0,0,0};
                 recordMessenger("Messenger structure: attempt started");
-                collectMessenger(root,nodes,nodeDump,budget,0,"0",evidence,"","",viewport);
+                JSONArray markers=smart?new JSONArray():null;
+                collectMessenger(root,nodes,nodeDump,budget,0,"0",evidence,"","",viewport,markers);
                 MessengerStructure.Result result=MessengerStructure.filter(nodes,viewport.left,viewport.top,viewport.right,viewport.bottom);
                 recordMessenger(evidence.report(result.reason,result.messages.length(),viewport.width(),viewport.height())+"\nexcludedMediaOrLink="+result.excludedMedia);
                 recordCapture(source+": messenger "+result.reason+"; candidates="+result.messages.length());
@@ -401,6 +457,7 @@ public final class CaptureService extends AccessibilityService {
                     .put("node_dump_truncated",budget[2]>0)
                     .put("filter_reason",result.reason).put("filtered_message_count",result.messages.length())
                     .put("excluded_media_or_link",result.excludedMedia);
+                if(markers!=null)messengerCaptureDiagnostic.put("session_markers",markers);
                 if(result.messages.length()==0){toast("Chat စာစောင် အတည်မပြုနိုင်ပါ — မူရင်း Chat ကို ပြန်စစ်ပါ");return;}
                 if(!observedTitle.isEmpty()&&!observedTitle.equals(result.title)){
                     toast("Chat အမည် မတူပါ။ ယခု Chat မှ မဖမ်းပါ");return;
@@ -428,6 +485,9 @@ public final class CaptureService extends AccessibilityService {
                     recordCapture(source+": active window changed before save"); return;
                 }
             } finally {check.recycle();}
+            if(smart&&(!armed()||locked()||CapturePermission.status(this)!=PermissionState.Status.READY)){
+                interruptImport();return;
+            }
             if(ViberStructure.PKG.equals(pkg)){
                 JSONObject snapshot=new JSONObject();snapshot.put("nodes",nodes);
                 ViberStructure.Screen screen=ViberReview.screen(snapshot);
@@ -447,6 +507,7 @@ public final class CaptureService extends AccessibilityService {
                 if(MessengerStructure.PKG.equals(pkg))observedTitle=MessengerStructure.titleFromNodes(nodes);
                 recordCapture(source+": saved "+pkg+"; id="+savedId+"; nodes="+nodes.length());
             }
+            if(smart)importWindow=root.getWindowId();
             refresh();
             if(orb!=null){orb.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);orb.setAlpha(.65f);orb.animate().alpha(1f).setDuration(220).start();}
             if(counter!=null){counter.setText("✓ "+sessionSaved());handler.postDelayed(()->refresh(),850);}
@@ -509,7 +570,7 @@ public final class CaptureService extends AccessibilityService {
     }
     private static void collectMessenger(AccessibilityNodeInfo node,JSONArray out,JSONArray dump,
             int[] budget,int depth,String path,MessengerDiagnostics evidence,String parentId,
-            String parentClass,Rect viewport)throws Exception{
+            String parentClass,Rect viewport,JSONArray markers)throws Exception{
         if(depth>100||++budget[0]>5000)throw new IllegalStateException("Tree limit");
         if(!node.isVisibleToUser()||node.isPassword()||node.getPackageName()==null||
             !MessengerStructure.PKG.contentEquals(node.getPackageName()))return;
@@ -528,6 +589,14 @@ public final class CaptureService extends AccessibilityService {
             String desc=node.getContentDescription()==null?"":node.getContentDescription().toString();
             boolean media=DirectEntryTextPolicy.isMediaNode(viewId,className,text,desc,parentId,parentClass);
             String label=MessengerStructure.relevantLabel(text,desc);
+            if(markers!=null&&!media&&label.isEmpty()&&viewport.contains(b)){
+                String marker=SessionEvidence.marker(viewId,text,desc);
+                if(marker!=null){
+                    if(markers.length()>=200)throw new IllegalStateException("Marker limit");
+                    markers.put(new JSONObject().put("text",marker).put("path",path).put("view_id",viewId)
+                        .put("bounds",new JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)));
+                }
+            }
             evidence.observe(text,desc,false,path,viewId,className,b.left,b.top,b.right,b.bottom);
             if(media){
                 out.put(new JSONObject().put("media_node",true).put("path",path)
@@ -550,7 +619,7 @@ public final class CaptureService extends AccessibilityService {
         for(int i=0;i<node.getChildCount();i++){
             AccessibilityNodeInfo child=node.getChild(i);
             if(child!=null)try{collectMessenger(child,out,dump,budget,depth+1,path+"/"+i,evidence,
-                node.getViewIdResourceName()==null?"":node.getViewIdResourceName(),String.valueOf(node.getClassName()),viewport);}
+                node.getViewIdResourceName()==null?"":node.getViewIdResourceName(),String.valueOf(node.getClassName()),viewport,markers);}
             finally{child.recycle();}
         }
     }
@@ -624,6 +693,7 @@ public final class CaptureService extends AccessibilityService {
         record("feedback interrupted; session "+(session?"armed":"stopped"));
     }
     private void disconnect() {
+        SmartCompare.invalidate(this);
         session=false; closeBatch(); if(selfTest) finishSelfTest("cancelled: service disconnected");
         handler.removeCallbacksAndMessages(null); hide();
         if(screenReceiverRegistered) {
@@ -642,7 +712,7 @@ public final class CaptureService extends AccessibilityService {
         p.edit().putInt(event+"_count",p.getInt(event+"_count",0)+1).putString("lifecycle_last",event+" @ "+System.currentTimeMillis()).apply();
     }
     @Override public void onTaskRemoved(Intent rootIntent){
-        lifecycle("task_removed");endSession();super.onTaskRemoved(rootIntent);
+        lifecycle("task_removed");interruptImport();super.onTaskRemoved(rootIntent);
     }
     @Override public boolean onUnbind(Intent intent) {
         lifecycle("unbind");disconnect(); return super.onUnbind(intent);

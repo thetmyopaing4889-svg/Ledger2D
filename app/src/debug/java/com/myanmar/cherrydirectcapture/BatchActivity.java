@@ -284,9 +284,10 @@ public final class BatchActivity extends Activity {
             boolean usable=viber||MessengerStructure.validBatch(store.batchRaw(batch));
             final boolean smart=DirectEntryJournal.captureToken(this).startsWith("si_");
             final SmartCompare comparison=smart?SmartCompare.create(this,pkg,suggested,store.batchRaw(batch),rows):null;
-            if(smart&&(comparison==null||mixed||!confirmed.isEmpty()&&!confirmed.equals(suggested)))usable=false;
+            if(smart&&(CapturePermission.status(this)!=PermissionState.Status.READY||comparison==null||mixed||!confirmed.isEmpty()&&!confirmed.equals(suggested)))usable=false;
             if(!usable){
-                label("Chat စာစောင် အတည်မပြုနိုင်ပါ။ ယခင်ဖမ်းယူမှုကို ပယ်ဖျက်ပြီး စမ်းသပ် Chat ဖြင့် ပြန်စပါ။",16);
+                if(smart)label("Smart Import ရပ်ထားပါတယ်။ ခွင့်ပြုချက်၊ Chat နဲ့ အချိန်ကို စစ်ပြီး ပြန်စပါ။",16);
+                else label("Chat စာစောင် အတည်မပြုနိုင်ပါ။ ယခင်ဖမ်းယူမှုကို ပယ်ဖျက်ပြီး စမ်းသပ် Chat ဖြင့် ပြန်စပါ။",16);
                 button("မပို့ဘဲ ပယ်ဖျက်မည်",v->onBackPressed());
                 return;
             }
@@ -368,6 +369,7 @@ public final class BatchActivity extends Activity {
             // final review acknowledgment and stale snapshot check for both sources.
             Runnable publish=()->{
                 if(!foreground)return;
+                if(smart&&CapturePermission.status(this)!=PermissionState.Status.READY){SmartCompare.invalidate(this);draw();return;}
                 try{
                     JSONArray current=store.review(batch);
                     if(!reviewedBatch.equals(batch)||!reviewedSnapshot.equals(current.toString())||

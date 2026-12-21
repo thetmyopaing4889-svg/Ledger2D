@@ -46,6 +46,16 @@ internal object SessionEvidence {
     }
     private val dates=setOf("date_header","dateHeader","date_separator","dateDivider","dateView")
     private val times=setOf("message_timestamp","timestampView","message_time")
+    @JvmStatic fun marker(id:String?,text:String,desc:String):String? {
+        if(id==null||!id.startsWith("com.facebook.orca:id/")||text.length>40||desc.length>40)return null
+        if(text.isNotBlank()&&desc.isNotBlank()&&text.trim()!=desc.trim())return null
+        val value=text.ifBlank{desc}.trim()
+        return when(id.substringAfter(":id/")){
+            in dates->value.takeIf{day(it,1)!=null}
+            in times->value.takeIf{time(it)!=null}
+            else->null
+        }
+    }
     private fun JSONArray.items()=(0 until length()).mapNotNull{optJSONObject(it)}
     private fun JSONObject.label()=optString("text").ifEmpty{optString("label")}
     private fun JSONObject.y(i:Int)=optJSONArray("bounds")?.takeIf{it.length()==4}?.optInt(i)
@@ -54,9 +64,9 @@ internal object SessionEvidence {
         for(frame in raw.items()){
             val nodes=frame.getJSONArray("nodes").items()
             val diagnostic=frame.optJSONObject("diagnostic")
-            if(diagnostic?.optBoolean("node_dump_truncated")==true)continue
-            val metadata=if(t.source=="VIBER")nodes else diagnostic?.optJSONArray("node_dump")?.items().orEmpty()
-                .filter{it.optBoolean("visible")&&!it.optBoolean("editable")&&it.optBoolean("intersects_viewport")}
+            if(diagnostic?.optBoolean("node_dump_truncated")==true||diagnostic?.optBoolean("node_metadata_incomplete")==true)continue
+            val metadata=if(t.source=="VIBER")nodes else diagnostic?.optJSONArray("session_markers")?.items().orEmpty()
+            val frequencies=nodes.groupingBy{it.optString("path").substringBeforeLast('/',"")}.eachCount()
             val headers=metadata.filter{it.resource(t.pkg) in dates&&it.y(3)!=null}.sortedBy{it.y(3)}
             val stamps=metadata.filter{it.resource(t.pkg) in times}.groupBy{it.optString("path").substringBeforeLast('/',"")}
             nodes.forEachIndexed{i,node->
@@ -65,7 +75,7 @@ internal object SessionEvidence {
                 val date=header?.let{day(it.label(),frame.optLong("captured_ms"))}
                 val parent=node.optString("path").substringBeforeLast('/',"")
                 val stamp=if(t.source=="MESSENGER"&&parent.count{it=='/'}>=3&&
-                    nodes.count{it.optString("path").substringBeforeLast('/',"")==parent}==1)
+                    frequencies[parent]==1)
                     stamps[parent]?.singleOrNull()?.let{time(it.label())} else null
                 put(frame.getLong("capture").toString()+":"+(i+1),date to stamp)
             }
@@ -89,7 +99,7 @@ internal class SmartCompare(val token:String,val snapshot:ImportSnapshot,raw:JSO
             val at=if(snapshot.target.source=="VIBER")SessionEvidence.time(row.optString("sent_time")) else hint
             val state=SessionEvidence.classify(snapshot.target,day,at)
             val label=when{
-                row.optBoolean("locked_excluded")||row.optString("kind") in setOf("MEDIA_EXCLUDED","SCROLL_OVERLAP")->"မူလ Preview မှ ဖယ်ထားသည်"
+                row.optBoolean("locked_excluded")||row.optString("kind") in setOf("MEDIA_EXCLUDED","SCROLL_OVERLAP","VIBER_UI")->"မူလ Preview မှ ဖယ်ထားသည်"
                 original.isBlank()||original!=row.optString("body")||row.optString("kind")=="UNRECOGNIZED_NODE"->"ပြင်ထားသောစာ / မသေချာပါ"
                 state==SessionEvidence.Timing.OUTSIDE->{skip.add(i);"သတ်မှတ်ချိန် ပြင်ပ"}
                 else->{
@@ -107,7 +117,8 @@ internal class SmartCompare(val token:String,val snapshot:ImportSnapshot,raw:JSO
                     }
                 }
             }
-            labels.add(label)
+            val evidence=listOfNotNull(day?.toString(),at?.toString()).joinToString(" ")
+            labels.add(if(evidence.isEmpty())label else evidence+" · "+label)
         }
     }
     fun status(i:Int)=labels[i]
@@ -123,14 +134,22 @@ internal class SmartCompare(val token:String,val snapshot:ImportSnapshot,raw:JSO
                 val current=runCatching{withContext(Dispatchers.IO){
                     snapshot.target.snapshot((activity.application as LedgerApplication).container)
                 }}.getOrNull()
-                if(activity.isFinishing||activity.isDestroyed||!activity.hasWindowFocus())return@launch
-                if(current==snapshot&&DirectEntryJournal.captureToken(activity)==token&&SmartSession.current(token)?.snapshot==snapshot)
+                if(activity.isFinishing||activity.isDestroyed)return@launch
+                if(current==snapshot&&allows(activity,snapshot.target.pkg,snapshot.target.chat)&&DirectEntryJournal.captureToken(activity)==token&&SmartSession.current(token)?.snapshot==snapshot)
                     submit.run()
                 else Toast.makeText(activity,"စာရင်းပြောင်းထားနိုင်လို့ ပယ်ဖျက်ပြီး ပြန်စစ်ပါ။",Toast.LENGTH_LONG).show()
             }finally{checking=false}
         }
     }
     companion object {
+        @JvmStatic fun invalidate(c:Context){
+            SmartSession.forget(DirectEntryJournal.captureToken(c))
+        }
+        @JvmStatic fun targetTitle(c:Context,pkg:String):String{
+            val token=DirectEntryJournal.captureToken(c)
+            val target=SmartSession.current(token)?.snapshot?.target?:return ""
+            return if(target.pkg==pkg)target.chat else ""
+        }
         @JvmStatic fun allows(c:Context,pkg:String,title:String):Boolean{
             val token=DirectEntryJournal.captureToken(c)
             if(!token.startsWith("si_"))return token.isNotEmpty()
@@ -140,8 +159,19 @@ internal class SmartCompare(val token:String,val snapshot:ImportSnapshot,raw:JSO
         @JvmStatic fun create(c:Context,pkg:String,title:String,raw:JSONArray,rows:JSONArray):SmartCompare?{
             val token=DirectEntryJournal.captureToken(c)
             val current=SmartSession.current(token)?:return null
-            if(!allows(c,pkg,title))return null
+            if(!allows(c,pkg,title)||raw.length() !in 1..30)return null
+            for(i in 0 until raw.length()){
+                if(raw.optJSONObject(i)?.optString("package")!=pkg)return null
+            }
             return SmartCompare(token,current.snapshot,raw,rows)
         }
+    }
+}
+
+internal object SmartSearchPolicy {
+    @JvmStatic fun permits(pkg:String,id:String?,hint:String):Boolean {
+        if(pkg!="com.viber.voip"&&pkg!="com.facebook.orca")return false
+        if(id !in setOf("android:id/search_src_text",pkg+":id/search_src_text",pkg+":id/search_input",pkg+":id/search_field"))return false
+        return hint.trim().lowercase(Locale.ROOT) in setOf("search","search chats","search messenger","ရှာရန်","ရှာဖွေရန်")
     }
 }

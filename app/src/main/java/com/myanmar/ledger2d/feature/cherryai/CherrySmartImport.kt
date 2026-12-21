@@ -62,9 +62,11 @@ internal data class ImportSnapshot(val target:ImportTarget,val names:String,val 
 
 /** Ephemeral comparison evidence. Never serialize ledger text into the journal or Gateway. */
 internal object SmartSession {
-    data class Active(val token:String,val snapshot:ImportSnapshot)
+    data class Active(val token:String,val snapshot:ImportSnapshot,val startedAt:Long=android.os.SystemClock.elapsedRealtime()){
+        fun validAt(now:Long)=now-startedAt in 0L until 15*60*1000L
+    }
     @Volatile private var active:Active?=null
-    fun current(token:String)=active?.takeIf{it.token==token}
+    fun current(token:String)=active?.takeIf{it.token==token&&it.validAt(android.os.SystemClock.elapsedRealtime())}
     fun forget(token:String){if(active?.token==token)active=null}
     fun free(form:DirectForm?)=form==null || (form.captureToken==null && form.saveToken==null &&
         form.reviewed.isEmpty() && form.drafts.size==1 && form.drafts.single().body.isEmpty() &&
