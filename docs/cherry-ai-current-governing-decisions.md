@@ -1,6 +1,8 @@
 # Cherry AI — Current governing decisions and acceptance register
 
-**Preview 44 · 2026-12-21** — See [progress steps 66–70](CHERRY_AI_PROGRESS.md) and [eight area review](CHERRY_V53_COVERAGE.md). The v54 offline candidate passed Android and Gateway checks. Continue foundation verification. Preserve protected local controls. Live provider and phone acceptance remain open. Smart Import is deferred. No deployment or 2205 integration.
+**Current · 2026-12-21** — The owner resumed Smart Import after the foundation review. Continue on the isolated integration branch from the [latest verified candidate](CHERRY_AI_PROGRESS.md). The current test installation is empty. Do not assume future installations are empty. Owner acceptance on a real phone and any separately authorized Dev deployment are still pending. Keep 2205 separate.
+
+**Earlier Preview 44 decision · 2026-12-21** — See [steps 66–70](CHERRY_AI_PROGRESS.md) and the [eight area review](CHERRY_V53_COVERAGE.md). This v54 milestone preceded the return to Smart Import.
 
 **Preview 42 · 2026-12-21** — [Offline checks and device boundaries](CHERRY_AI_PROGRESS.md) · [Build 2205 release direction](CHERRY_2205_RELEASE_REVIEW.md). The owner has explained Smart Import for later. Resume the remaining Cherry foundation work as recorded in [step 65](CHERRY_AI_PROGRESS.md). Complete all testing including on a real phone and obtain owner acceptance before any 2205 integration. No deployment or production promotion has been authorized.
 

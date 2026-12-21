@@ -3,9 +3,9 @@ Date: 2026-12-17
 Language: Burmese-first, with exact English technical names and paths.
 Purpose: hand the current project to another AI/developer without losing owner decisions, verified evidence, protected workflows, or the exact next task.
 
-## Start here · 2026-12-17
+## Start here · updated 2026-12-21
 
-Read [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first) and the [progress log](CHERRY_AI_PROGRESS.md) first. Continue the AI foundation on `feature/cherry-ai-from-2205-20261212`. Check the live branch head. Record every completed step and its verification. Smart Import is deferred by the owner, including Phase C. All older next-step instructions below about Import are historical.
+Read the [current progress log](CHERRY_AI_PROGRESS.md) first. Verify HEAD on `feature/cherry-ai-v53-integration-20261220`. The tool foundation is integrated and the owner has resumed Smart Import. Use the [device matrix](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection). The remainder describes the earlier snapshot. Preserve the later decisions and record each completed step.
 
 > **Source snapshot used for this handover:** `c390fbd0c8553c285406b9c6132682550412a9e4` on `feature/cherry-ai-from-2205-20261212`.
 > This handover file is a documentation-only commit added after that snapshot. On pickup, re-check the branch HEAD and work from the current HEAD containing this file. Do not assume the snapshot SHA is still the branch HEAD.

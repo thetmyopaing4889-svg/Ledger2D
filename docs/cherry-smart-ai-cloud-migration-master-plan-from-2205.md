@@ -2,9 +2,9 @@
 
 **Foundation update · 2026-12-21** — [v54 review and phone acceptance cases](CHERRY_V53_COVERAGE.md) map the eight partial areas to the new reads and remaining original-screen actions. See the [progress log](CHERRY_AI_PROGRESS.md) for verification. Device acceptance and live rollout remain outstanding.
 
-**Current owner decision · 2026-12-21** — Continue the remaining Preview 42 foundation work first. See [step 65](CHERRY_AI_PROGRESS.md). The Smart Import discussion is recorded below for later. Release integration comes last, after all testing and owner acceptance.
+**Current owner decision · 2026-12-21** — The v54 foundation review is complete. Continue v55 foreground Smart Import using the existing tool catalogue. See the [current handover](CHERRY_AI_PROGRESS.md) and [phone checks](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection). Keep 2205 separate until all device checks and owner acceptance.
 
-**Foundation order · 2026-12-17** — [§19.8](#198-foundation-first) takes priority over older sequencing below. Smart Import is deferred. Read the [progress log](CHERRY_AI_PROGRESS.md) before resuming.
+**Earlier sequencing · 2026-12-17** — [§19.8](#198-foundation-first) governed foundation work before the owner resumed Smart Import.
 
 **Prior scope** — [§19.7](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#197-structured-memory-intent-verification-and-retrieval--owner-approval-2026-12-17) extends §§19.2–19.6. Check the [decision register](cherry-ai-current-governing-decisions.md) for evidence and precedence.
 
@@ -1253,3 +1253,9 @@ The owner has moved on from the tool inventory to Smart Import. Keep the existin
 4. Complete the [test matrix](cherry-smart-import-audit-2026-12-17.md) on both apps. Verify actual structural evidence before adding unattended navigation or scroll logic. Separately authorize any Dev rollout. Test the entire preview on an isolated phone installation with the owner before considering an upgrade of 2205. No production merge, deployment or migration in this increment.
 
 [Preview 47 verification](CHERRY_AI_PROGRESS.md) passed offline with 1,514 Android and 541 Gateway tests. The first foreground Smart Import review is ready for isolated device checks. The local menu can be checked without deploying a Gateway. Keep chat-driven v55 live verification pending the separate Dev decision. Confirm session cutoff choices, accessible search and timestamp evidence, cancellation, recovery and the normal app flows on real devices.
+
+### Guided Smart Import · 2026-12-21
+
+Keep v55 and its 24-tool catalogue. Use an explicit local action to open an exact single supported chat result. Verify the owner-selected conversation before allowing session paging. Each tap may check and move one page. Retain native review, manual capture and explicit save confirmation. The [phone checklist](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection) covers visibility, timing, ambiguous evidence and recovery. Keep unattended scrolling and automatic completion pending real phone evidence.
+
+[Step 76](CHERRY_AI_PROGRESS.md) verified Preview 48 offline. Next check the foreground flow on an actual phone with synthetic data. Use the isolated test package and record separate Viber and Messenger results.

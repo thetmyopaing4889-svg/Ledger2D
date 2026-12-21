@@ -1,6 +1,6 @@
 # Cherry AI Smart Import — source audit and first increment
 
-**Deferred by owner · 2026-12-17** — [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first) supersedes the schedule below. Stop at Preview 23 C1. See the [progress log](CHERRY_AI_PROGRESS.md).
+**Resumed · 2026-12-21** — The owner resumed Smart Import after the v54 foundation review. Start with [guided paging](#guided-paging-and-result-selection) and the [progress log](CHERRY_AI_PROGRESS.md). Sections A through C document the earlier audit.
 
 17 Dec 2026 · §19.6, §19.7 · [feature snapshot 14afbf5](https://github.com/thetmyopaing4889-svg/Ledger2D/tree/14afbf511f2e6aec9e8b0410aa78eabbab93660f). The branch was 525 commits ahead of the protected Build 2205 and zero behind. This is a source and package assessment. No real messages, live permission, device capture or production writes were used.
 
@@ -79,3 +79,23 @@ Record app versions, phone model, Android version, language, timezone, expected 
 | Manual regression | Run the pre-existing manual process in its supported variant. | Normal capture, cancellation, review and validation still operate independently. |
 
 Session times are an initial interpretation of the app cutoffs. An explicit time on the wrong side of a cutoff can flag a row even without a date. The known date formats are ISO, day.month.year, Today and Yesterday in English or Burmese. Relative days use the capture timestamp in the device timezone. Only recognized source metadata is used. Message text containing a date is insufficient. No automatic result selection, scrolling, boundary completeness or device reliability is asserted.
+
+## Guided paging and result selection
+
+The following steps extend the v55 foreground review. They supersede the manual-only search and scroll instructions in the earlier matrix. A supported phone screen is still required. The result-list IDs, accessibility tree shape, date headers, timestamp IDs and supported directional actions remain hypotheses until checked on each device. The synthetic cases exercise these contracts. A successful unit test cannot demonstrate live support.
+
+### ဖုန်းမှာ စမ်းရန်
+
+1. စမ်းသပ် App ထဲမှာ ဒိုင် A နဲ့ ထိုးသား B ဖန်တီးပါ။ Chat အမည်ကို B နဲ့ မတူတဲ့အမည် သုံးပါ။ စမ်းသပ်ဖို့ သီးသန့် Chat နဲ့ စာရင်းအတုတွေကိုပဲ သုံးပါ။
+2. Cherry AI မီနူးထဲက Smart Import ကိုဖွင့်ပါ။ ဒိုင်၊ ထိုးသား၊ ရက်၊ အကြိမ်၊ App နဲ့ Chat အမည်ကို ဖြည့်ပါ။ စာရင်းအလွတ်မှာ သွင်းပြီးသား သုညစောင် ပြရပါမယ်။
+3. ရွေးထားတဲ့ App ထဲက Search အကွက်ကို နှိပ်ပြီး **ရှာ** ကိုနှိပ်ပါ။ ရလဒ်မှန်ရင် **ဖွင့်** ကိုနှိပ်ပါ။ နာမည်တူရင် ဒါမှမဟုတ် အကွက်ကို မခွဲနိုင်ရင် ကိုယ်တိုင်ရွေးပါ။
+4. Chat ပိုင်ရှင်ကို စစ်ပြီး နောက်ဆုံးစာဘက်မှာ **ပွဲစစ်** ကိုနှိပ်ပါ။ တစ်ချက်နှိပ်တိုင်း မြင်ရတဲ့ စာမျက်နှာတစ်ခုကို စစ်ပြီး အများဆုံးတစ်မျက်နှာ ရွှေ့ပေးပါတယ်။ မရွှေ့နိုင်ရင် ကိုယ်တိုင်ရွှေ့ပါ။ အချိန်မပေါ်ရင် စာကိုစစ်ပြီး 🍒 နဲ့ ကိုယ်တိုင်ဖမ်းပါ။
+5. **Stop** နှိပ်ပါ။ Preview မှာ အမှန်ခြစ်ဖြုတ်ထားတဲ့ စာတွေကိုပါ ကြည့်ပြီး စစ်ပါ။ ပထမတစ်ခေါက် ပယ်ဖျက်ပါ။ စာရင်းမဝင်ရပါဘူး။ ဒုတိယတစ်ခေါက် စမ်းသပ်စာတစ်စောင်သာ အတည်ပြုပြီး ထပ်ဖမ်းကြည့်ပါ။ စာတူတစ်စောင် ထပ်ပို့ပြီး နှစ်စောင်စလုံး ပြန်ကြည့်နိုင်ကြောင်း စစ်ပါ။
+
+### What the controls do
+
+- **Open** checks a focused native search field, exact query and exact title. A supported single-row chat list and a single direct clickable result are required. No selection by screen position. Opening a chat may mark messages read. Use an authorized dummy chat. Opening a result never triggers capture.
+- **Session check** samples the current foreground screen once. Start at the latest message. If the whole page is earlier than the target it moves toward newer messages. Otherwise it looks toward older messages. A step requests at most one supported vertical scroll on the verified message list. A page wholly outside the requested session is not saved by this control. A boundary page can be stored locally with out-of-session rows initially unchecked. These remain reviewable. Previously edited choices take precedence.
+- Each step checks source package, current window, title, current task, permissions and timing evidence. A repeated or out-of-order page pauses guided capture. A minute containing many messages can appear unchanged. Inspect the overlap and use manual capture as necessary. The guided limit is 30 accepted steps per task in addition to existing capture limits. No background polling or automatic rearming.
+- A boundary is evidence of the visible time range only. A partial scroll, skipped page or equal display name can defeat coverage. Always verify the person and the full interval manually. Do not treat the page count as a message count or a guarantee of completeness.
+- With each app record whether the search field was filled, the unique result opened, the title matched, timestamps were readable, the correct list moved, preview was accurate and the native receipt matched. Include the first failing step and a redacted description. Avoid personal chat text.

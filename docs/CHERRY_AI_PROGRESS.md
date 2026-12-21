@@ -1,12 +1,14 @@
 # Cherry AI progress and handover
 
-Integration branch `feature/cherry-ai-v53-integration-20261220` from `feature/cherry-ai-from-2205-20261212` in `thetmyopaing4889-svg/Ledger2D`. Verify HEAD before editing. Keep main, Build 2205, signing, existing installs and live data intact.
+Integration branch `feature/cherry-ai-v53-integration-20261220` in `thetmyopaing4889-svg/Ledger2D`. Verify remote HEAD before editing. Leave main, 2205 and production signing untouched.
 
-**Next step** — Continue the Cherry foundation at Preview 44. Review memory and Burmese follow-ups across a fresh chat, restart, correction and cancellation, task receipt recovery, Living UI and temporary Diagnostics. Use the [eight route acceptance cases](CHERRY_V53_COVERAGE.md) for the later consolidated device session. Resolve test installation and signing continuity before any phone update. A matching Dev Gateway requires separate authorization. Keep Smart Import deferred and leave 2205 intact until all testing and owner acceptance.
+**Next step** — Test the [guided Smart Import flow](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection) on the isolated preview. Begin with the local menu and synthetic records. Verify both source apps and record unsupported screens. Keep the integrated 24 tools. A matching Dev Gateway requires separate authorization. Include the [eight route checks](CHERRY_V53_COVERAGE.md), Burmese follow-ups, cancellation, restart, receipt recovery, Living UI and temporary diagnostics in consolidated testing. Keep 2205 separate through real-phone acceptance.
 
-**Latest verified candidate** — [Preview 44](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50713998088) at `b6d8a1bc2f3b61d14199baac3c40b09492c8c92e`, v54 offline. Android 1,508 passed, Gateway 540 passed. [Build 2205 upgrade review](CHERRY_2205_RELEASE_REVIEW.md). Preview 42 and 44 use different signers. Preserve old installations and data.
+**Latest verified candidate** — [Preview 48](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50749922591) at `94ef72af0eb88a3d6af03063003b5917cff4e355`, protocol v55 offline. Android 1,521 and Gateway 541 passed. [Preview APK archive](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50749922591/artifacts/17415099592). The signing certificate differs from Preview 47.
 
-Read [§19.8](cherry-smart-ai-cloud-migration-master-plan-from-2205.md#198-foundation-first), the [governing register](cherry-ai-current-governing-decisions.md) and [technical handover](CHERRY_AI_HANDOVER_2026-12-17.md). Follow the current next step above when older instructions conflict. No Dev deployment or owner phone acceptance is implied by a green build.
+**Owner clarification · 2026-12-21** — Development is ongoing. The owner reports no data in the current test app. A clean reinstall is acceptable for that empty preview when test signing changes. This statement does not cover 2205 or future installations containing records.
+
+Read the [master plan](cherry-smart-ai-cloud-migration-master-plan-from-2205.md), [governing register](cherry-ai-current-governing-decisions.md) and [historical handover](CHERRY_AI_HANDOVER_2026-12-17.md). Use the next step above if older instructions conflict. A green build does not establish live deployment or device acceptance.
 
 ## How to continue
 
@@ -501,3 +503,17 @@ Preview 46 hit the same test accessor error as Preview 45. [Preview 47](https://
 - Extracted APK SHA-256 8956f47fcbcc938431dcf3362aae1ea8f4ed8ca12cfb856c1da9843e967f6707 matches CI. Package com.myanmar.ledger2d.cherryailite, version code 47. Only the version code byte changed in the binary manifest since Preview 44. Checked both package queries, CaptureService and BatchActivity, plus the new Smart Import screen, comparison and search policy in DEX.
 - Signer certificate SHA-256 bf93e1bdc2a2d70ae72a9ee92218669bd383fa7bdb743472c620a87185fb92fc differs from Preview 44. Use an isolated test device without that installed package. Keep any installation holding data intact.
 - Automated testing used synthetic data. No live Gateway deployment, live AI call, physical phone acceptance, automatic scrolling, 2205 change or release. The owner still checks the person, date and message boundaries. Follow the [phone matrix](cherry-smart-import-audit-2026-12-17.md).
+
+## 2026-12-21 · 75 · Guided search and paging
+
+[94ef72a](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/94ef72af0eb88a3d6af03063003b5917cff4e355) adds owner-triggered result opening and single-step session paging to the existing overlay. SmartNavigation limits actions to a recognized search result or the verified message list. SmartSessionPage uses existing date and time evidence and original capture indices. CaptureStore intersects the initial selection with existing preview choices only once. No feature changes to the Gateway, ledger writer, provider settings or build variants. The [Gateway job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50749922591/job/156604259791) passed 541 tests, verified 53 knowledge documents and 637 chunks and completed the dry run. Android results follow separately.
+
+The previous top-level handover still pointed to Preview 44 and deferred Smart Import despite steps 71–74. Updated the progress header, decision register, technical handover, master plan and [device checks](cherry-smart-import-audit-2026-12-17.md#guided-paging-and-result-selection). Recorded the owner's empty test installation separately from the 2205 release.
+
+## 2026-12-21 · 76 · Preview 48 offline verification
+
+[Preview 48](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50749922591) passed both jobs for 94ef72af0eb88a3d6af03063003b5917cff4e355. The [Android job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50749922591/job/156604260115) passed packaging, lint and apksigner verification. XML comparison retained all 1,514 Preview 47 tests and added seven SmartSessionPageTest cases. All 1,521 passed with zero skips, failures or errors. The existing 134 warnings and 21 lint hints remain. The tests exercise synthetic Viber and Messenger evidence, identity and ambiguity rules, date edges, time direction, repeated pages and persisted edits. They do not operate live third-party UIs.
+
+- Verified checks ZIP 17415109358 SHA-256 1e18510808604950364d43be56b737571433238bcabc078ce77c7c7d7eabd00f and APK ZIP 17415099592 SHA-256 14bfdef91ecaf54cb60bc78810767e25d243b6d2fc0e415f94c2cf1d55b29328 against GitHub digests and checked CRCs.
+- Extracted app-debug.apk SHA-256 6a788001a987372de0a8158e618a163168410c5c2eaf77551a18d171d6a3983f matches CI. Package com.myanmar.ledger2d.cherryailite, version code 48. Compared the compiled manifests, with only the version byte changed. Confirmed SmartSessionPage, SmartNavigation, session selection and exclusion markers in DEX.
+- V2 certificate SHA-256 31dffda61fde6cc5e8417a9c6feacfc34b961976bc04ede223bc4b5e4f6009b7 differs from Preview 47. Reinstall only the empty test package if needed. No changes to 2205. No live Gateway deployment or phone acceptance.
