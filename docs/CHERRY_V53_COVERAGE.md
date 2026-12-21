@@ -1,10 +1,29 @@
-# Cherry AI v53 coverage and Preview 40 verification
+# Cherry AI v53 coverage and integration review
 
 The handoff had 43 ordered patches, 97 source and test paths, 24 discoverable tools (5 initially offered for v44+) and 534 local Gateway tests. [Preview 40](CHERRY_AI_PROGRESS.md) verified the integration with 536 Gateway and 1,500 Android tests. The table preserves the original handoff assessment and its per-route gaps. References to unrun tests below describe that earlier assessment. No real device or live provider acceptance has occurred.
 
 Coverage inventory: 46 route/task rows; 32 added / extended, 8 partial, 1 existing, 4 native-only / bounded read, 1 deferred. Categories count inventory rows, not percentages of full app functionality.
 
 Residual gaps: native-only protection for account/permission/backup/photo/file and sensitive existing settings/corrections; partial visual and profile controls, Quick Review hedge/clipboard/mixed-scope limits, broader historical/Research queries and Better Data raw/ranking/lifetime/current discovery; no generalized free-text cursor reuse (explicit scoped page button instead). Actual Gallery and process loss, Burmese family voice and real costs are still unverified. Smart Import/Viber automation is explicitly deferred. None of these is silently counted as a successfully executed native operation.
+
+## Integration review · 2026-12-21
+
+The eight partial rows below have a reviewed path to the original app. The menu sets a fixed destination for an explicit Open action. It cannot pass an AI-chosen ID, silently change the active draw or execute a protected action. Recheck the selections on the destination screen.
+
+| Area | Available in Cherry | Use the original screen for |
+| --- | --- | --- |
+| Agent profile | Prepare a name change, confirm locally and verify the receipt | Contacts and other profile controls |
+| Agent totals | Review one or up to 20 agents together, search and sort a verified local digit grid | Grouped display or larger scopes |
+| Customer profile | Prepare creation or rename and verify the current parent | Transfer, photo or contact changes |
+| Quick Review | First eight loss digits use stable native order only with all 100 rows. Single digit and unavailable scopes have no overall rank. | Check mixed recorded ownership or perform clipboard actions |
+| Live and winning | Stored evidence and saved calendar | Refresh, winner correction, locking or closed-day changes |
+| Analysis | Up to 366 days of statistics and 31 days of detail | Broader historical comparisons |
+| Research | Scoped historical evidence with an explicit window | Presets and all-history queries |
+| Better Data | Read archived results and selected rule evidence | Rankings, lifetime evidence, rule selection and capture |
+
+The local grid becomes available only after a completed reviewed read and successful chat archive write. Search and sort reuse the original AgentDigitGrid. A new turn, archive change or disconnect drops the grid. A screen link does not count as full AI automation or device verification.
+
+## Handoff inventory
 
 | Original UI route/task | Prior coverage → proposed status | Final status | Tool / access / patch | Native source or route and evidence | Remaining gap |
 |---|---|---|---|---|---|

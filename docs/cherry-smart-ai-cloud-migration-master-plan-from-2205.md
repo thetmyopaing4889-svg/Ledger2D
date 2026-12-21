@@ -1224,3 +1224,7 @@ The combined candidate passed the full offline preview workflow. See [step 58](C
 Continue from b21ed2d4d898add8ce525fe5f740cec9b8e54cc1. Match the native Quick Review loss order, reuse the original agent digit grid locally and expose owner-controlled access to the eight bounded routes. Add a shared conversation shell with Companion and Focus, safe answer formatting, restrained motion and Settings diagnostics. Verify against Preview 40 before any live work. Leave Smart Import for the owner's explanation.
 
 Release direction remains a future version of the 2205-derived full application, after acceptance and review of differences, signing and data migration. Never overwrite the accepted build, transfer a preview database automatically or activate a live Gateway by building an APK.
+
+### Preview 42 checkpoint · 2026-12-21
+
+See [step 64](CHERRY_AI_PROGRESS.md) for CI and artifact verification, the [route inventory](CHERRY_V53_COVERAGE.md) for the eight reviewed boundaries and [Build 2205 review](CHERRY_2205_RELEASE_REVIEW.md) for eventual promotion. The integrated preview now has shared Companion and Focus, a draggable Home avatar, motion controls, structured answers, a scoped native digit viewer and updated temporary diagnostics. Device acceptance and a separately authorized matching Dev rollout are outstanding. The owner intends to explain Smart Import next. Capture that explanation first and keep the current import behavior until the design is agreed.
