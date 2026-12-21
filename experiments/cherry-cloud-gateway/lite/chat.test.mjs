@@ -3248,6 +3248,7 @@ test("v53 explicit next-page capability is chat-bound, read-only and freshly rev
  const statusClient=client([stop]);
  assert.equal((await(await statusClient.status(secret,params)).json()).version,52);
  assert.equal((await(await statusClient.status(secret,params+"&pageResume=1")).json()).version,53);
+ assert.equal((await(await statusClient.status(secret,params+"&pageResume=1&extendedViews=1&smartImport=1")).json()).version,55);
  assert.equal((await(await statusClient.status(secret,params+"&pageResume=1&extendedViews=1")).json()).version,54);
  assert.equal((await(await statusClient.status(secret,params+"&extendedViews=1")).json()).version,52);
  const a={view:"HISTORY_RESEARCH_EVIDENCE",start:"2024-03-01",end:"2024-05-31",sourceKind:"PAIR",sourceValue:"00",sourceScope:"AM",relation:"SAME_DAY_PM",targetKind:"DOUBLE",targetValue:"",evidenceFilter:"ALL"};
@@ -3501,4 +3502,31 @@ test("saved winner reconciliation separates locked, closure, conflicting and mis
    missingSaved:["2026-12-15 MORNING"],manualLock:["2026-12-15 EVENING"]});
  assert.ok(readGuidance([{result:{scope:"draw_calendar",status:"ok",rows}}]).includes(JSON.stringify(flags)));
  assert.ok(!readGuidance([{result:{scope:"draw_calendar",status:"unavailable"}}]).includes("Saved draw review"));
+});
+
+test("v55 preparation requires the full current pair, explicit source, title and session, returns count only",async()=>{
+ const {validDashboardAction,verifiedDashboard}=await import("./dashboard-read.mjs");
+ const action={view:"SMART_IMPORT",agentId:"7",customerId:"12",...drawAction,sourceApp:"VIBER",chatName:"Other chat"};
+ assert.ok(validDashboardAction(action,true,"smartImport"));
+ assert.ok(!validDashboardAction(action,true,"extendedViews"));
+ assert.ok(!verifiedDashboard([],action));
+ for(const key of Object.keys(action)){
+  const copy={...action};delete copy[key];assert.ok(!validDashboardAction(copy,true,"smartImport"),key);
+ }
+ for(const patch of [{chatName:" "},{chatName:"a\nb"},{sourceApp:"OTHER"},{date:"2026-12-19"},{save:true}])
+  assert.ok(!validDashboardAction({...action,...patch},true,"smartImport"));
+ for(const preference of ["groq","gemma"]){
+  const b={...v16,version:55,preference,readDays:[null]};
+  const c=client([agentCall("d","list_cherry_tools",{group:"dashboard"}),requestAgent,requestCustomer({name:person.name}),
+    agentCall("smart","read_dashboard_detail",action),stop]);
+  let n=await last17(c,b);
+  n=await last17(c,nextSegment(b,n,recordedAgent));
+  n=await last17(c,nextSegment(b,n,{...identityFixture,matches:[{...person,agentId:"7",agentName:"Previous agent"}]}));
+  assert.equal(n.scope,"dashboard_detail",JSON.stringify(n));assert.equal(n.reviewScope,true);
+  const r={scope:"dashboard_detail",status:"ok",action,observedAt:123,existingCount:2};
+  for(const patch of [{messages:["private"]},{existingCount:-1},{existingCount:2001},{action:{...action,sourceApp:"MESSENGER"}}])
+   assert.equal((await c.request(nextSegment(b,n,{...r,...patch}))).status,400);
+  assert.equal((await last17(c,nextSegment(b,n,r))).status,"complete");
+  assert.ok(c.calls.at(-1).p.messages[0].content.includes("Only the existing count"));
+ }
 });

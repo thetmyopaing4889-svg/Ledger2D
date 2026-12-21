@@ -26,6 +26,7 @@ import com.myanmar.ledger2d.core.model.DrawSession
 
 @Composable fun LedgerNav(container:AppContainer,modifier:Modifier=Modifier,startAtWelcome:Boolean=false){
     val nav=rememberNavController()
+    val smart=remember{androidx.compose.runtime.mutableStateOf<com.myanmar.ledger2d.feature.cherryai.ImportTarget?>(null)}
     val language = LocalLanguage.current
     val vm:LedgerViewModel=viewModel { LedgerViewModel(container) }
     LaunchedEffect(Unit) {
@@ -67,6 +68,11 @@ import com.myanmar.ledger2d.core.model.DrawSession
         composable("live"){LiveScreen(container.history.observeAll(),container.liveResults.observeAll(),container.winners.observeAll(),container.database.manualWinnerLockDao().observeAll()){nav.popBackStack()}}
         composable("home"){CompositionLocalProvider(LocalQuickEntryAction provides null) { HomeScreen(vm,onQuickEntry={nav.navigate("quickEntry")},onAgents={nav.navigate("agentDashboard")},onWinning={nav.navigate("winning")},onLive={nav.navigate("live")},onClosedDays={nav.navigate("closedDays")},onSettings={nav.navigate("settings")},onLedger={goTab("todayLedger")},onAddAgent={nav.navigate("agentForm/0")},onAddCustomer={nav.navigate("addCustomerHome")},onAgentDashboard={nav.navigate("agentDashboard")},onCustomerDashboard={nav.navigate("customerDashboard")},onCommissionDetails={nav.navigate("commissionReview")},onAnalysis={nav.navigate("historical2d")},onBetterData={nav.navigate("betterData")},onNavigate={route->when(route){"home"->goTab("home");"agentDashboard"->nav.navigate("agentDashboard");"customerDashboard"->nav.navigate("customerDashboard");"closedDays"->nav.navigate("closedDays");"winning"->nav.navigate("winning");"settings"->nav.navigate("settings")}}) }}
         if (com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) {
+            composable("smartImport") {
+                CompositionLocalProvider(LocalQuickEntryAction provides null) {
+                    SmartEntryScreen(container,vm,smart.value){smart.value=null;nav.popBackStack()}
+                }
+            }
             composable("cherryAi") {
                 CompositionLocalProvider(LocalQuickEntryAction provides null) {
                     com.myanmar.ledger2d.feature.cherryai.CherryAiScreen(
@@ -79,6 +85,7 @@ import com.myanmar.ledger2d.core.model.DrawSession
                             }
                         },
                         voucherVm = vm,
+                        onImport = { target -> smart.value=target; nav.navigate("smartImport"){launchSingleTop=true} },
                         onHandoff = { destination -> nav.navigate(destination.route) { launchSingleTop = true } }
                     ) { nav.popBackStack() }
                 }

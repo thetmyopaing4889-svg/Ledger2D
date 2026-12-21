@@ -35,7 +35,7 @@ const extended={
  SUCCESS_RANKING:a=>Object.hasOwn(a,"period")?["view","period"]:["view"]
 };
 const isExtended=a=>typeof a?.view==="string"&&Object.hasOwn(extended,a.view);
-const actionFields=a=>isExtended(a)?extended[a.view](a):successDetailViews.includes(a.view)?successDetailFields(a):researchDetailViews.includes(a.view)?researchDetailFields(a):historyStatisticsViews.includes(a.view)?historyStatisticsFields(a):a.view===homeWeeklyGridView?homeWeeklyGridFields:a.view===customerDigitView?customerDigitFields(a):a.view===warningPageView?warningPageFields(a):a.view==="QUICK_REVIEW_PLAN"?[...fields(a),"planId",...(Object.hasOwn(a,"lossBudget")?["lossBudget"]:[])]:quickDetailViews.includes(a.view)?quickDetailFields(a):customerWorkspaceViews.includes(a.view)?customerWorkspaceFields(a):a.view===agentDrawView?agentDrawFields(a):a.view===commissionDetailView?commissionDetailFields(a):a.view===agentHistoryView?agentHistoryFields(a):a.view==="SCREEN_HANDOFF"?["view","destination"]:detailViews.includes(a.view)?detailFields(a):analyticsViews.includes(a.view)?analyticsFields(a):settingsViews.includes(a.view)?["view"]:drawOverviewViews.includes(a.view)?drawOverviewFields(a):a.view==="HOME_COMMISSION"?["view","date"]:periodViews.includes(a.view)?periodFields(a):inventoryViews.includes(a.view)?inventoryFields(a):a.view==="QUICK_REVIEW"&&Object.hasOwn(a,"lossBudget")?[...fields(a),"lossBudget"]:fields(a);
+const actionFields=a=>a.view==="SMART_IMPORT"?["view","agentId","customerId","date","session","sourceApp","chatName"]:isExtended(a)?extended[a.view](a):successDetailViews.includes(a.view)?successDetailFields(a):researchDetailViews.includes(a.view)?researchDetailFields(a):historyStatisticsViews.includes(a.view)?historyStatisticsFields(a):a.view===homeWeeklyGridView?homeWeeklyGridFields:a.view===customerDigitView?customerDigitFields(a):a.view===warningPageView?warningPageFields(a):a.view==="QUICK_REVIEW_PLAN"?[...fields(a),"planId",...(Object.hasOwn(a,"lossBudget")?["lossBudget"]:[])]:quickDetailViews.includes(a.view)?quickDetailFields(a):customerWorkspaceViews.includes(a.view)?customerWorkspaceFields(a):a.view===agentDrawView?agentDrawFields(a):a.view===commissionDetailView?commissionDetailFields(a):a.view===agentHistoryView?agentHistoryFields(a):a.view==="SCREEN_HANDOFF"?["view","destination"]:detailViews.includes(a.view)?detailFields(a):analyticsViews.includes(a.view)?analyticsFields(a):settingsViews.includes(a.view)?["view"]:drawOverviewViews.includes(a.view)?drawOverviewFields(a):a.view==="HOME_COMMISSION"?["view","date"]:periodViews.includes(a.view)?periodFields(a):inventoryViews.includes(a.view)?inventoryFields(a):a.view==="QUICK_REVIEW"&&Object.hasOwn(a,"lossBudget")?[...fields(a),"lossBudget"]:fields(a);
 export const dashboardTool={type:"function",function:{
  name:"read_dashboard_detail",description:"One verified agent, optionally one verified customer, one explicit date and session. TOTALS returns nonzero recorded stakes by 00–99 and exact total (customer scoped to recorded agent). TERMS reads draw payout rate, closed digits, agent limits and optional current customer limits/commission basis points; null is unknown/unset. Limits are separate, not remaining balance. Requires local scope approval. No updates, aggregates across agents, predictions or exports.",
  parameters:{type:"object",required:keys,additionalProperties:false,properties:{agentId:{type:"string"},customerId:{type:"string"},date:{type:"string"},session:{type:"string",enum:["MORNING","EVENING"]},view:{type:"string",enum:["TOTALS","TERMS"]}}}
@@ -132,6 +132,12 @@ dashboardToolV54.function.description+=
  " QUICK_REVIEW_ALL_AGENTS only for explicit customer-wide requests including previous agents: both verified IDs, date/session, optional digit; current limits, hypothetical only."+
  " HISTORY_LONG_STATISTICS like HISTORY_STATISTICS up to 3653 days. HISTORY_RESEARCH_ALL like HISTORY_RESEARCH without dates for explicit all-history summary."+
  " SUCCESS_RANKING: top five past rules over period 10 or 20 confirmed draws, omit period only for explicit lifetime. No predictions or edits.";
+export const dashboardToolV55=structuredClone(dashboardToolV54);
+dashboardToolV55.function.parameters.properties.view.enum.push("SMART_IMPORT");
+Object.assign(dashboardToolV55.function.parameters.properties,{
+ sourceApp:{type:"string",enum:["VIBER","MESSENGER"]},chatName:{type:"string",minLength:1,maxLength:200}
+});
+dashboardToolV55.function.description+=" SMART_IMPORT requires current verified agentId and customerId, date, session, sourceApp and exact user-provided chatName. Existing count only. No capture or save.";
 function validExtended(a){
  if(!exact(a,actionFields(a)))return false;
  switch(a.view){
@@ -152,6 +158,12 @@ function validExtended(a){
  }
 }
 export function validDashboardAction(a,quick=false,inventory=false,period=false,operations=false,overview=false,settings=false,analytics=false,details=false,handoff=false){
+ if(a?.view==="SMART_IMPORT")return inventory==="smartImport"&&exact(a,actionFields(a))&&
+   ["VIBER","MESSENGER"].includes(a.sourceApp)&&typeof a.chatName==="string"&&a.chatName===a.chatName.trim()&&
+   a.chatName.length>0&&a.chatName.length<=200&&!/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(a.chatName)&&
+   ["MORNING","EVENING"].includes(a.session)&&validStatementAction({agentId:a.agentId,customerId:a.customerId,start:a.date,end:a.date,session:a.session})&&
+   [1,2,3,4,5].includes(new Date(a.date+"T00:00:00Z").getUTCDay());
+ if(inventory==="smartImport")inventory="extendedViews";
  if(isExtended(a))return inventory==="extendedViews"&&validExtended(a);
  if(inventory==="extendedViews")inventory="successDetail";
  if(successDetailViews.includes(a?.view))return inventory==="successDetail"&&validSuccessDetail(a);
@@ -191,7 +203,7 @@ export function validDashboardAction(a,quick=false,inventory=false,period=false,
 }
 export function verifiedDashboard(steps,a){
  if(["HISTORY_RESEARCH_ALL","HISTORY_LONG_STATISTICS","SUCCESS_RANKING","AGENT_DIGIT_GROUPS"].includes(a.view))return true;
- if(["CUSTOMER_PROFILE","QUICK_REVIEW_ALL_AGENTS"].includes(a.view))return verifiedCustomerWorkspace(steps,a);
+ if(["SMART_IMPORT","CUSTOMER_PROFILE","QUICK_REVIEW_ALL_AGENTS"].includes(a.view))return verifiedCustomerWorkspace(steps,a);
  if(successDetailViews.includes(a.view))return true;
  if(researchDetailViews.includes(a.view))return a.view!==researchEvidenceView||verifiedResearchPage(steps,a);
  if(historyStatisticsViews.includes(a.view))return true; // Historical scope reviewed on phone.
@@ -355,6 +367,7 @@ export function validateDashboardResult(r,a,quick=false,inventory=false,period=f
  if(r.status==="unavailable")return exact(r,["scope","status"])?r:null;
  if(r.status!=="ok"||!validDashboardAction(r.action,quick,inventory,period,operations,overview,settings,analytics,details,handoff)||!actionFields(a).every(k=>a[k]===r.action[k])||actionFields(a).length!==actionFields(r.action).length||
  Object.hasOwn(a,"customerId")!==Object.hasOwn(r.action,"customerId")||!Number.isSafeInteger(r.observedAt)||r.observedAt<=0)return null;
+ if(a.view==="SMART_IMPORT")return exact(r,[...base,"existingCount"])&&nonnegativeCount(r.existingCount)&&r.existingCount<=2000?r:null;
  if(isExtended(a))return validateExtended(r,a)?r:null;
  if(successDetailViews.includes(a.view))return validateSuccessDetail(r,a)?r:null;
  if(researchDetailViews.includes(a.view))return validateResearchDetail(r,a)?r:null;

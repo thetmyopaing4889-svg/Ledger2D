@@ -212,7 +212,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         val features=listOf(45 to "Customer workspace",46 to "Quick Review digit detail",
             47 to "Quick Review plan and warning pages",48 to "Customer digit view",
             49 to "Home weekly grid",50 to "History statistics",51 to "Research evidence",
-            52 to "Better Data archive detail",53 to "Reviewed next page",54 to "Extended dashboard reads")
+            52 to "Better Data archive detail",53 to "Reviewed next page",54 to "Extended dashboard reads",55 to "Smart Import target")
         for((minimum,label) in features){
             val capability=protocol?.let{if(it>=minimum)"available" else "not negotiated"}?:"unknown"
             appendLine("$label: $capability")

@@ -47,7 +47,7 @@ private object CherryEntryProfileExecution {
 internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, voucherVm: LedgerViewModel, onHandoff:(CherryScreenDestination)->Unit, onBack:()->Unit) {
+@Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, voucherVm: LedgerViewModel, onHandoff:(CherryScreenDestination)->Unit, onImport:(ImportTarget?)->Unit, onBack:()->Unit) {
     val context=LocalContext.current
     val access=remember(context){CherryAccess(context)}
     val scope=rememberCoroutineScope()
@@ -73,6 +73,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var settingReceiptId by remember { mutableStateOf<Long?>(null) }
     var settingJournalError by remember { mutableStateOf(false) }
     var settingAcknowledgeDialog by remember { mutableStateOf(false) }
+    var importTarget by remember { mutableStateOf<ImportTarget?>(null) }
     var pendingHandoff by remember { mutableStateOf<CherryScreenDestination?>(null) }
     var localPages by remember { mutableStateOf<List<CherryLocalPage>>(emptyList()) }
     var openLocalPage by remember { mutableStateOf<CherryLocalPage?>(null) }
@@ -225,7 +226,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }catch(_:DirectEntryReviewChangedException){
                     try{
                         withContext(Dispatchers.IO){journal.clear(review)}
-                        actionAttempt=null;pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
+                        actionAttempt=null;pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
                         status="အကြိုစစ်ဆေးထားတဲ့ အချက်အလက် ပြောင်းလဲသွားပါပြီ။ စာရင်း မပြောင်းလဲခဲ့ပါ။ အသစ်ပြန်စစ်ပေးပါ။"
                     }catch(_:Exception){reviewError="အချက်အလက် ပြောင်းလဲသွားပါပြီ။ မှတ်တမ်း ရှင်း၍မရသေးပါ။ ပြန်စစ်ပေးပါ။"}
                     actionDiagnostic("Native revalidation rejected; no ledger change")
@@ -394,7 +395,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     DisposableEffect(Unit){onDispose {client?.cancel();job?.cancel()}}
     fun changeArchive(action:()->CherryChatState, failed:()->Unit={}, done:()->Unit={}){
         if(archiveWorking||busy||archiveError||confirming||settingJournalError||settingApproval!=null||actionAttempt!=null||profileAttempt!=null){failed();return}
-        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
+        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
         archiveWorking=true
         scope.launch {
             try{archiveState=withContext(Dispatchers.IO){action()};stage=CherryActivity.Idle;done()}
@@ -427,7 +428,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             else newChatDialog=true
             return
         }
-        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false;reviewError=""
+        pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false;reviewError=""
         val questionDay = CherryConversation.captureCalendarDay()
         val session=CherryAiClient();client=session;busy=true;prompt="";runningQuestion=q;answer="";status="Cherry စဉ်းစားနေပါတယ်…"
         var terminal="failed"
@@ -442,6 +443,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         var localPayout:CherryPayoutReview?=null
         var localRule:CherryRuleReview?=null
         var localHandoff:CherryScreenDestination?=null
+        var localImport:ImportTarget?=null
         var handoffCalls=0
         stage=CherryActivity.Connecting
         val localDigits=mutableListOf<CherryDigitSheet>()
@@ -493,7 +495,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 },state,
                     {action,bytes,maxHits->CherryHistoryRead.read(archive,state.active.id,action,bytes,maxHits)}, questionDay, reviewedRead={ scope,args ->
                     val destination=if(scope==CherryDashboardRead.scope)CherryScreenDestination.fromAction(args) else null
-                    if(destination!=null)handoffCalls++
+                    val smart=if(scope==CherryDashboardRead.scope&&negotiated>=55)ImportTarget.from(args) else null
+                    if(destination!=null||smart!=null)handoffCalls++
                     val description=nativeRead.describeReview(scope,args,recorded=negotiated>=38,latestExtended=negotiated>=39)
                     val unavailable=org.json.JSONObject().put("scope",scope).put("status","unavailable")
                     if(description==null)unavailable else {
@@ -508,6 +511,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                                 if(negotiated>=44)(if(resumedPage!=null)resumedPage.acceptNext(result,description) else CherryLocalPage.from(result,candidateSnapshotKey,description))?.let{page->
                                     reviewedPages[page.scopeKey]=page
                                 }
+                                if(smart!=null&&result.optString("status")=="ok")localImport=smart
                                 if(destination!=null&&result.optString("status")=="ok"&&result.optString("handoff")==destination.name)localHandoff=destination
                                 result
                             }
@@ -557,7 +561,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 if(negotiated>=44&&draftCalls==0&&handoffCalls==0)localPages=reviewedPages.values.filter{it.next!=null}.map{it.withTicket(receivedPageTickets)}
                 // ask() has verified the native-result receipt and terminal answer.
                 // A partial/canceled/failed or multi-draft turn cannot expose Save.
-                if(negotiated>=30&&handoffCalls==1&&draftCalls==0&&!journalError)pendingHandoff=localHandoff
+                if(negotiated>=30&&handoffCalls==1&&draftCalls==0&&!journalError){pendingHandoff=localHandoff;importTarget=localImport}
                 if(negotiated>=10&&draftCalls==1&&handoffCalls==0&&!journalError){
                     pendingReview=localReview
                     if(negotiated>=14){pendingProfile=localProfile;profileReviewOpen=localProfile!=null}
@@ -647,7 +651,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     val canChange=loaded&&!busy&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&
         actionAttempt==null&&profileAttempt==null&&token!=null&&!connecting
     val canOpen=canChange&&pendingReview==null&&pendingProfile==null&&pendingSettlement==null&&
-        pendingVoucher==null&&pendingCommission==null&&pendingRule==null&&pendingPayout==null&&pendingHandoff==null
+        pendingVoucher==null&&pendingCommission==null&&pendingRule==null&&pendingPayout==null&&pendingHandoff==null&&importTarget==null
     val activity=when{
         connecting->CherryActivity.Connecting
         busy->stage
@@ -661,6 +665,9 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         drawerContent={CherryMenu(canChange&&!archiveError,canOpen,
             onNew={closeMenu();newChatDialog=true},onHistory={closeMenu();historyDialog=true},
             onSettings={closeMenu();settings=true},
+            onImport={closeMenu();onImport(null)},importEnabled=loaded&&!busy&&!archiveWorking&&!confirming&&!connecting&&
+                pendingReview==null&&pendingProfile==null&&pendingHandoff==null&&importTarget==null&&actionAttempt==null&&profileAttempt==null&&
+                pendingVoucher==null&&pendingSettlement==null&&pendingCommission==null&&pendingPayout==null&&pendingRule==null&&settingApproval==null&&!settingJournalError,
             onOpen={destination->if(canOpen){closeMenu();pendingHandoff=destination}})}
     ){
     Scaffold(
@@ -785,6 +792,13 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                         if(page.ticket!=null)TextButton({start(page)},enabled=!archiveError&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null){
                             Text("AI ဖြင့် နောက်စာမျက်နှာဖတ်မည် · ${page.shown+1} / ${page.total}")
                         }
+                    }
+                }
+                importTarget?.takeIf{!busy&&!archiveWorking&&!confirming&&canChange}?.let { target ->
+                    Text(target.label)
+                    Row {
+                        TextButton({if(importTarget==target){importTarget=null;onImport(target)}}){Text("Smart Import ဖွင့်မည်")}
+                        TextButton({importTarget=null}){Text("ပယ်မည်")}
                     }
                 }
                 pendingHandoff?.takeIf{!busy&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null}?.let { destination ->
@@ -1025,7 +1039,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }
                 TextButton({settings=false;memoryDialog=true},enabled=!archiveError){Text("AI မှတ်ဉာဏ် / စကားဝိုင်း Limit")}
                 TextButton({scope.launch{
-                    try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
+                    try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
                     catch(_:Exception){status="ချိတ်ဆက်မှု ရှင်း၍မရပါ။"}
                     settings=false
                 }}){Text("ချိတ်ဆက်မှု ဖြုတ်မည်")}

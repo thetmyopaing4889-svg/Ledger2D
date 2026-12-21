@@ -1411,7 +1411,7 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
 }
 
 /** Isolated preview. Existing single-entry and edit paths remain unchanged. */
-@Composable private fun DirectQuickEntryScreen(vm:LedgerViewModel,onBack:()->Unit){
+@Composable internal fun DirectQuickEntryScreen(vm:LedgerViewModel,onBack:()->Unit){
     val language=LocalLanguage.current
     val context=androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner=androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -1507,8 +1507,8 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
     }
     androidx.activity.compose.BackHandler(enabled=saving){}
     if(form.reviewed.isNotEmpty()){
-        var selectedAgent by remember(form.captureToken){mutableStateOf(0L)}
-        var selectedCustomer by remember(form.captureToken){mutableStateOf(0L)}
+        var selectedAgent by remember(form.captureToken){mutableStateOf(if(form.captureToken?.startsWith("si_")==true)form.agent else 0L)}
+        var selectedCustomer by remember(form.captureToken){mutableStateOf(if(form.captureToken?.startsWith("si_")==true)form.customer else 0L)}
         var mismatch by remember(form.captureToken){mutableStateOf(false)}
         val targetCustomers by remember(selectedAgent){vm.customers(selectedAgent)}.collectAsStateWithLifecycle(initialValue=emptyList())
         val valid=agents.any{it.id==selectedAgent}&&targetCustomers.any{it.id==selectedCustomer&&it.agentId==selectedAgent}
@@ -1528,7 +1528,9 @@ fun BettingScreen(vm: LedgerViewModel, initialAgentId: Long, initialCustomerId: 
                 Text("${form.reviewedChat} • ${form.reviewed.size} စောင်")
                 Text("${form.date} • ${form.session.label}")
                 Text("မူလ • $oldAgent / $oldCustomer")
-                if(mismatch){
+                if(form.captureToken?.startsWith("si_")==true){
+                    Text("Smart Import · မူလ ဒိုင်နဲ့ ထိုးသားအတွက်သာ")
+                }else if(mismatch){
                     Text("အသစ် • $newAgent / $newCustomer")
                     Text("Input Box ရှိ မူလစာများပါ ဒိုင်/ထိုးသားအသစ်သို့ ပြောင်းမည်။")
                 }else{

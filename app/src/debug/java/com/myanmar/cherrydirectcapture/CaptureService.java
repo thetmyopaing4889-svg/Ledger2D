@@ -435,11 +435,13 @@ public final class CaptureService extends AccessibilityService {
                 if(!observedTitle.isEmpty()&&!screen.title.isEmpty()&&!observedTitle.equals(screen.title)){
                     toast("Chat မတူပါ။ Stop နှိပ်ပြီး ပြန်စပါ");return;
                 }
+                if(!SmartCompare.allows(this,pkg,screen.title)){toast("ရွေးထားတဲ့ Chat အမည်နဲ့ မကိုက်ပါ။ မဖမ်းပါ။");return;}
                 if(!store.canAppendCapture(sessionId,nodes,viberCaptureDiagnostic)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
                 long savedId=store.saveBatchCapture(sessionId,pkg,nodes,viberCaptureDiagnostic);
                 if(!screen.title.isEmpty())observedTitle=screen.title;
                 recordCapture(source+": saved "+pkg+"; id="+savedId+"; nodes="+nodes.length());
             }else{
+                if(!SmartCompare.allows(this,pkg,MessengerStructure.titleFromNodes(nodes))){toast("ရွေးထားတဲ့ Chat အမည်နဲ့ မကိုက်ပါ။ မဖမ်းပါ။");return;}
                 if(!store.canAppendCapture(sessionId,nodes,messengerCaptureDiagnostic)){toast("ဖမ်းယူမှု အကန့်အသတ်ပြည့်ပါပြီ။ Stop နှိပ်ပါ");return;}
                 long savedId=store.saveBatchCapture(sessionId,pkg,nodes,messengerCaptureDiagnostic);
                 if(MessengerStructure.PKG.equals(pkg))observedTitle=MessengerStructure.titleFromNodes(nodes);

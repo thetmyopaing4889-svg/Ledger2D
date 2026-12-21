@@ -116,12 +116,13 @@ internal val cherryManualViews=listOf(
 
 @Composable internal fun CherryMenu(
     canChange:Boolean, canOpen:Boolean, onNew:()->Unit, onHistory:()->Unit,
-    onSettings:()->Unit, onOpen:(CherryScreenDestination)->Unit
+    onSettings:()->Unit, onImport:()->Unit, importEnabled:Boolean, onOpen:(CherryScreenDestination)->Unit
 ){
     ModalDrawerSheet(Modifier.widthIn(max=340.dp)){
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)){
             Text("Cherry AI",style=MaterialTheme.typography.headlineSmall)
             TextButton(onNew,enabled=canChange){Text("စကားဝိုင်းအသစ်")}
+            TextButton(onImport,enabled=importEnabled){Text("Smart Import · Viber / Messenger")}
             TextButton(onHistory,enabled=canChange){Text("စကားဝိုင်းမှတ်တမ်း")}
             HorizontalDivider()
             Spacer(Modifier.height(14.dp))

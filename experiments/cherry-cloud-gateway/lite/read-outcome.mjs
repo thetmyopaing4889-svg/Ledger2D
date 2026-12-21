@@ -61,6 +61,7 @@ function state(r){
    case "QUICK_REVIEW_ALL_AGENTS":return "quick_review_detail+all_recorded_agents";
    case "HISTORY_RESEARCH_ALL":return "history_research+all_history";
    case "HISTORY_LONG_STATISTICS":return "native_history_statistics";
+   case "SMART_IMPORT":return "smart_import_ready";
    case "SUCCESS_RANKING":return "native_archive_ranking";
   }
  }
@@ -139,6 +140,7 @@ export function readGuidance(steps){
  if(summary.includes("grouped_digit"))notes.push("Per-agent groups for the selected digit only. Include zero groups. Forwarded copies count independently.");
  if(summary.includes("all_recorded_agents"))notes.push("Explicit customer-wide scenario across all recorded agents. Name the scope and flag includesOtherAgents. Current agent limits apply. Never attribute the combined total to one agent.");
  if(summary.includes("all_history"))notes.push("All available research history through the native cutoff. No exact calendar coverage claim.");
+ if(summary.includes("smart_import_ready"))notes.push("Only the existing count was checked. Open Smart Import locally to verify the actual chat and review the session. No capture or ledger change yet.");
  if(summary.includes("native_archive_ranking"))notes.push("Native ranking of up to five historical rules with at least three scored observations each. Preserve rank order and evaluated counts. Absences are unscored. Empty rankings do not mean zero success. No forecasts.");
  for(const [i,{result:r}] of steps.entries()){
   if(r?.status!=="ok"||!["draw_result","draw_calendar"].includes(r.scope))continue;

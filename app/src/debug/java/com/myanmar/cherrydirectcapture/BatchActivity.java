@@ -282,6 +282,9 @@ public final class BatchActivity extends Activity {
             CaptureApps.App style=CaptureApps.find(pkg);boolean viber=CaptureApps.observed(pkg),mixed=store.mixedChats(batch);
             String suggested=store.suggestedChat(batch),confirmed=store.batchChat(batch);
             boolean usable=viber||MessengerStructure.validBatch(store.batchRaw(batch));
+            final boolean smart=DirectEntryJournal.captureToken(this).startsWith("si_");
+            final SmartCompare comparison=smart?SmartCompare.create(this,pkg,suggested,store.batchRaw(batch),rows):null;
+            if(smart&&(comparison==null||mixed||!confirmed.isEmpty()&&!confirmed.equals(suggested)))usable=false;
             if(!usable){
                 label("Chat စာစောင် အတည်မပြုနိုင်ပါ။ ယခင်ဖမ်းယူမှုကို ပယ်ဖျက်ပြီး စမ်းသပ် Chat ဖြင့် ပြန်စပါ။",16);
                 button("မပို့ဘဲ ပယ်ဖျက်မည်",v->onBackPressed());
@@ -300,6 +303,11 @@ public final class BatchActivity extends Activity {
             header.addView(text("စာသားတိုက်စစ်ရန်",21,Color.WHITE));
             header.addView(text(CaptureApps.name(pkg)+"  •  "+count+" စောင်",14,Color.WHITE));
             panel.addView(header);
+            if(comparison!=null){
+                label(comparison.summary(),15);
+                if(comparison.exclusions()>0)button("အချိန်ပြင်ပနဲ့ သွင်းပြီးစာတူ "+comparison.exclusions()+" စောင် အမှန်ခြစ်ဖြုတ်မည်",
+                    v->{excluded=true;mutate(rows,()->comparison.applyTo(rows));});
+            }
             // Shared source identity card: identical visual treatment for Viber and Messenger.
             LinearLayout source=new LinearLayout(this);source.setGravity(Gravity.CENTER_VERTICAL);
             source.setPadding(dp(14),dp(10),dp(8),dp(10));
@@ -326,6 +334,7 @@ public final class BatchActivity extends Activity {
                 LinearLayout bubble=new LinearLayout(this);bubble.setOrientation(LinearLayout.VERTICAL);
                 bubble.setBackground(rounded(style==null?0xff262630:style.darkBubble(),style==null?14:style.radius));
                 bubble.setPadding(dp(12),dp(10),dp(12),dp(8));
+                if(comparison!=null)bubble.addView(text(comparison.status(index),13,0xffffbc8a));
                 TextView body=text(r.getString("body"),17,0xfff1f1f6);body.setTextIsSelectable(true);bubble.addView(body);
                 if(r.optBoolean("clip_overlap_candidate")&&!r.optBoolean("possible_overlap_reviewed"))
                     bubble.addView(text("ထပ်နိုင်ခြေ",11,0xffb9bac7));
@@ -357,7 +366,8 @@ public final class BatchActivity extends Activity {
             final String reviewedBatch=batch;
             // A single explicit confirmation replaces the extra checkbox. Keep the
             // final review acknowledgment and stale snapshot check for both sources.
-            Runnable submit=()->{
+            Runnable publish=()->{
+                if(!foreground)return;
                 try{
                     JSONArray current=store.review(batch);
                     if(!reviewedBatch.equals(batch)||!reviewedSnapshot.equals(current.toString())||
@@ -367,10 +377,11 @@ public final class BatchActivity extends Activity {
                     try{store.clear();}finally{finish();}
                 }catch(Exception e){error(e);}
             };
+            Runnable submit=()->{if(comparison==null)publish.run();else comparison.recheck(this,publish);};
             Button confirm=make("အတည်ပြုမည်",v->{
-                if(needsAcknowledgement)dialog()
+                if(smart||needsAcknowledgement)dialog()
                     .setTitle("မူရင်း Chat နှင့် တိုက်စစ်ပြီးပြီလား?")
-                    .setMessage(legacy?"ယခင် Review ကို မဖျက်ဘဲ ထိန်းထားသည်။ မူရင်းနှင့် တိုက်စစ်ပြီးမှ စာ "+total+" စောင် ထည့်ပါ။":"မူရင်း Chat နှင့် စာစောင်အစီအစဉ်ကို တိုက်စစ်ပြီး စာ "+total+" စောင် ထည့်ရန် အတည်ပြုပါ။")
+                    .setMessage(smart?"Chat ပိုင်ရှင်၊ ရက်၊ အချိန်နဲ့ စာတူတွေကို စစ်ပြီး ရွေးထားတဲ့ "+total+" စောင်ကို Preview ဆီ ပို့မလား?":legacy?"ယခင် Review ကို မဖျက်ဘဲ ထိန်းထားသည်။ မူရင်းနှင့် တိုက်စစ်ပြီးမှ စာ "+total+" စောင် ထည့်ပါ။":"မူရင်း Chat နှင့် စာစောင်အစီအစဉ်ကို တိုက်စစ်ပြီး စာ "+total+" စောင် ထည့်ရန် အတည်ပြုပါ။")
                     .setNegativeButton("မလုပ်သေးပါ",null)
                     .setPositiveButton("အတည်ပြုမည်",(di,w)->submit.run()).show();
                 else submit.run();

@@ -23,6 +23,7 @@ internal object CherryDashboardRead {
     fun identityAction(a:JSONObject)=JSONObject().put("agentId",a.opt("agentId"))
         .put("start",a.opt("date")).put("end",a.opt("date")).put("session",a.opt("session"))
     fun validAction(a:JSONObject):Boolean {
+        if(a.opt("view")==ImportTarget.VIEW)return ImportTarget.from(a)!=null
         if(a.opt("view")==CherryHomeWeeklyGrid.view)return CherryHomeWeeklyGrid.valid(a)
         if(a.opt("view")==CherryCustomerDigitView.view)return CherryCustomerDigitView.valid(a)
         if(a.opt("view") in CherryCustomerWorkspaceReport.views)return CherryCustomerWorkspaceReport.valid(a)
@@ -72,6 +73,11 @@ internal object CherryDashboardRead {
 
     suspend fun describe(container:AppContainer,a:JSONObject):String? {
         if(!validAction(a))return null
+        if(a.opt("view")==ImportTarget.VIEW){
+            val target=ImportTarget.from(a)?:return null
+            val names=target.names(container)?:return null
+            return "Smart Import · သွင်းပြီးသားစာရင်း စစ်ရန်\n$names\n${target.label}\nအရေအတွက်သာ AI ဆီပို့မည်။ Chat မဖွင့်သေးပါ။"
+        }
         if(a.opt("view")==CherryHomeWeeklyGrid.view)return CherryHomeWeeklyGrid.describe(a)
         if(a.opt("view")==CherryCustomerDigitView.view)return CherryCustomerDigitView.describe(container,a)
         if(a.opt("view") in CherryCustomerWorkspaceReport.views)return CherryCustomerWorkspaceReport.describe(container,a)
@@ -108,6 +114,11 @@ internal object CherryDashboardRead {
     suspend fun read(container:AppContainer,a:JSONObject,snapshotKey:String?=null):JSONObject=container.database.withTransaction {
         require(validAction(a))
         checkNotNull(describe(container,a))
+        if(a.opt("view")==ImportTarget.VIEW){
+            val snapshot=checkNotNull(ImportTarget.from(a)).snapshot(container)
+            return@withTransaction JSONObject().put("scope",scope).put("status","ok").put("action",a)
+                .put("observedAt",System.currentTimeMillis()).put("existingCount",snapshot.entries.size)
+        }
         if(a.opt("view")==CherryHomeWeeklyGrid.view)return@withTransaction CherryHomeWeeklyGrid.read(container,a)
         if(a.opt("view")==CherryCustomerDigitView.view)return@withTransaction CherryCustomerDigitView.read(container,a)
         if(a.opt("view") in CherryCustomerWorkspaceReport.views)return@withTransaction CherryCustomerWorkspaceReport.read(container,a)

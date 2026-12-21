@@ -1,6 +1,7 @@
 package com.myanmar.ledger2d.feature.main
 
 import android.content.Context
+import com.myanmar.ledger2d.feature.cherryai.SmartSession
 import android.util.AtomicFile
 import com.myanmar.ledger2d.core.domain.QuickFormat
 import com.myanmar.ledger2d.core.model.DrawSession
@@ -70,12 +71,16 @@ object DirectEntryJournal {
         runCatching{load(c)?.takeIf{it.reviewed.isEmpty()&&it.saveToken==null}?.captureToken.orEmpty()}.getOrDefault("")
     /** Discard only the uncommitted Quick Entry journal after a successful restore. */
     @JvmStatic @Synchronized internal fun clear(c:Context) {
+        runCatching{load(c)?.captureToken?.let(SmartSession::forget)}
         file(c).delete()
     }
     @JvmStatic fun hasPendingCapture(c:Context):Boolean=captureToken(c).isNotEmpty()
     @JvmStatic @Synchronized fun cancelCapture(c:Context){
         val f=load(c)?:return
-        if(f.captureToken!=null)save(c,f.copy(captureToken=null,reviewed=emptyList(),reviewedChat=""))
+        if(f.captureToken!=null){
+            save(c,f.copy(captureToken=null,reviewed=emptyList(),reviewedChat=""))
+            SmartSession.forget(f.captureToken)
+        }
     }
     @JvmStatic fun acceptReview(c:Context,batch:String,chat:String,rows:JSONArray):Boolean = acceptSourceReview(c,batch,chat,rows,"com.viber.voip")
     @JvmStatic fun requiresViberReview(row:JSONObject):Boolean =
@@ -94,6 +99,11 @@ object DirectEntryJournal {
         } && !explicitUncertainReview)return false
         val f=load(c)?:return false
         val token=f.captureToken?:return false
+        if(token.startsWith("si_")){
+            val t=SmartSession.current(token)?.snapshot?.target?:return false
+            if(!explicitUncertainReview||t.chat!=chat||t.pkg!=pkg||t.agent!=f.agent||t.customer!=f.customer||
+                t.date.toString()!=f.date||t.session!=f.session)return false
+        }
         if(f.reviewed.isNotEmpty()||f.saveToken!=null||!batch.matches(Regex("[A-Za-z0-9_-]{1,100}"))||
             chat.isBlank()||chat.length>200||!pkg.matches(Regex("[a-zA-Z0-9_.]{1,100}")))return false
         val accepted=(0 until rows.length()).mapNotNull{i->
@@ -112,6 +122,7 @@ object DirectEntryJournal {
         }
         if(accepted.isEmpty()||accepted.any{it.body.isBlank()})return false
         save(c,f.copy(reviewed=accepted,reviewedChat=chat))
+        SmartSession.forget(token)
         return true
     }
 }
