@@ -306,6 +306,12 @@ public final class BatchActivity extends Activity {
             panel.addView(header);
             if(comparison!=null){
                 label(comparison.summary(),15);
+                int outside=0;
+                for(int k=0;k<rows.length();k++){
+                    JSONObject r=rows.getJSONObject(k);
+                    if(r.optBoolean("outside_session")&&!r.optBoolean("include"))outside++;
+                }
+                if(outside>0)label("ပွဲချိန်ပြင်ပ "+outside+" စောင် အမှန်ခြစ်ဖြုတ်ထားပါတယ်။ ⋮ မှာ ပြန်ကြည့်နိုင်ပါတယ်။",14);
                 if(comparison.exclusions()>0)button("အချိန်ပြင်ပနဲ့ သွင်းပြီးစာတူ "+comparison.exclusions()+" စောင် အမှန်ခြစ်ဖြုတ်မည်",
                     v->{excluded=true;mutate(rows,()->comparison.applyTo(rows));});
             }

@@ -45,6 +45,8 @@ public final class CaptureService extends AccessibilityService {
     private String sessionId="", targetPackage="", observedTitle="";
     private boolean screenReceiverRegistered;
     private int importWindow=-1;
+    private SmartSessionPage pageCursor=new SmartSessionPage();
+    private long lastPageTap=-2000L;
     private void interruptImport(){
         SmartCompare.invalidate(this);
         endSession();
@@ -94,6 +96,8 @@ public final class CaptureService extends AccessibilityService {
         String token=DirectEntryJournal.captureToken(instance);
         if(token.startsWith("si_")&&SmartCompare.targetTitle(instance,pkg).isEmpty())return false;
         instance.targetPackage=pkg;instance.observedTitle="";instance.importWindow=-1;
+        instance.pageCursor=new SmartSessionPage();
+        instance.lastPageTap=-2000L;
         instance.sessionId=instance.store.beginBatch(pkg);
         session=true;
         instance.sessionBaseline=instance.store.count();
@@ -315,6 +319,13 @@ public final class CaptureService extends AccessibilityService {
             find.setPadding(0,0,0,0);find.setBackground(round(Color.rgb(82,41,94),14));
             find.setOnClickListener(v->fillOwnerSearch());
             layout.addView(find,new LinearLayout.LayoutParams(dp(60),dp(34)));
+            smartButton(layout,"ဖွင့်","တစ်ခုတည်း ကိုက်ညီသော Chat ဖွင့်မည်",v->openOwnerResult());
+            smartButton(layout,"ပွဲစစ်","ယခုပွဲ စာကိုရွေးပြီး တစ်မျက်နှာ ရွှေ့မည်",v->{
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(now-lastPageTap<1000L)return;
+                lastPageTap=now;
+                captureOnce(true);
+            });
         }
         Button stop=new Button(this);stop.setAllCaps(false);stop.setText("Stop");stop.setTextSize(11);
         stop.setMinWidth(0);stop.setMinimumWidth(0);stop.setMinHeight(0);stop.setMinimumHeight(0);
@@ -355,6 +366,52 @@ public final class CaptureService extends AccessibilityService {
         try{manager.addView(layout,params);overlay=layout;refresh();recordOverlay("session orb added");}
         catch(RuntimeException e){orb=null;counter=null;recordOverlay("orb failed: "+e.getClass().getSimpleName());}
     }
+    private void smartButton(LinearLayout layout,String label,String description,View.OnClickListener action){
+        Button button=new Button(this);
+        button.setText(label);button.setTextSize(12);button.setTextColor(Color.WHITE);
+        button.setContentDescription(description);button.setMinWidth(0);button.setMinimumWidth(0);
+        button.setMinimumHeight(0);button.setMinHeight(0);button.setPadding(0,0,0,0);
+        button.setBackground(round(Color.rgb(87,32,76),14));button.setOnClickListener(action);
+        layout.addView(button,new LinearLayout.LayoutParams(dp(60),dp(36)));
+    }
+    private boolean smartReady(String pkg,String title,int window){
+        if(!armed()||locked()||ownActivityVisible||selfTest||!targetPackage.equals(pkg)||
+           CapturePermission.status(this)!=PermissionState.Status.READY||
+           title.isEmpty()||!title.equals(SmartCompare.targetTitle(this,pkg))||
+           !SmartCompare.allows(this,pkg,title))return false;
+        AccessibilityNodeInfo fresh=getRootInActiveWindow();
+        if(fresh==null)return false;
+        try{return fresh.getWindowId()==window&&pkg.contentEquals(String.valueOf(fresh.getPackageName()));}
+        finally{fresh.recycle();}
+    }
+    private void openOwnerResult(){
+        if(!armed()||locked()||ownActivityVisible||selfTest||importWindow!=-1)return;
+        final String pkg=targetPackage,title=SmartCompare.targetTitle(this,pkg);
+        AccessibilityNodeInfo root=getRootInActiveWindow();
+        if(root==null)return;
+        try{
+            int window=root.getWindowId();
+            if(smartReady(pkg,title,window)&&SmartNavigation.openResult(root,pkg,title,()->smartReady(pkg,title,window))){
+                toast("Chat ပိုင်ရှင် စစ်ပြီး ပွဲစစ် ကိုနှိပ်ပါ။");return;
+            }
+        }catch(RuntimeException ignored){}finally{root.recycle();}
+        toast("တစ်ခုတည်း ကိုက်ညီကြောင်း မစစ်နိုင်ပါ။ ကိုယ်တိုင် ရွေးပါ။");
+    }
+    private void handlePage(SmartSessionPage.Page page,String pkg,String title,int window){
+        pageCursor.commit(page);
+        importWindow=window;
+        observedTitle=title;
+        String summary="ဖမ်းထားသော မျက်နှာ "+sessionSaved()+" · ";
+        if(page.getDecision().getMove()==SmartSessionPage.Move.STOP){
+            toast(summary+page.getDecision().getReason());return;
+        }
+        AccessibilityNodeInfo active=getRootInActiveWindow();
+        boolean moved=false;
+        if(active!=null)try{
+            moved=SmartNavigation.move(active,pkg,title,window,page,()->smartReady(pkg,title,window));
+        }catch(RuntimeException ignored){}finally{active.recycle();}
+        toast(summary+(moved?"ရွှေ့ပြီးရင် ပွဲစစ် ထပ်နှိပ်ပါ။":"ကိုယ်တိုင်ရွှေ့ပြီး ပြန်စစ်ပါ။"));
+    }
     // An explicit owner gesture fills one empty, focused native search box.
     // No result clicks, composer access, IME actions, clipboard or message sending.
     private void fillOwnerSearch(){
@@ -378,7 +435,7 @@ public final class CaptureService extends AccessibilityService {
             android.os.Bundle args=new android.os.Bundle();
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,title);
             if(armed()&&!locked()&&field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args))
-                toast("Chat ပိုင်ရှင် စစ်ပြီး ရွေးပါ။");
+                toast("ရလဒ်စစ်ပြီး ဖွင့် ကိုနှိပ်ပါ။");
             else toast("ကိုယ်တိုင် ရှာဖွင့်ပါ။");
         }catch(RuntimeException ex){toast("ကိုယ်တိုင် ရှာဖွင့်ပါ။");}
         finally{if(field!=null)field.recycle();root.recycle();}
@@ -410,7 +467,8 @@ public final class CaptureService extends AccessibilityService {
         }
         overlay=null; capture=null; orb=null; counter=null;
     }
-    private void captureOnce() {
+    private void captureOnce(){captureOnce(false);}
+    private void captureOnce(boolean guided) {
         String source="overlay";
         if(!armed() || locked() || ownActivityVisible || selfTest || !DirectEntryJournal.hasPendingCapture(this) || CapturePermission.status(this)!=PermissionState.Status.READY) {
             recordCapture(source+": refused; session stopped, locked or test app visible");
@@ -433,6 +491,7 @@ public final class CaptureService extends AccessibilityService {
             }
             if(!MessengerStructure.previewSupported(pkg))return;
             boolean smart=DirectEntryJournal.captureToken(this).startsWith("si_");
+            if(guided&&!smart)return;
             if(smart&&(SmartCompare.targetTitle(this,pkg).isEmpty()||root.getWindowId()<0||
                 (importWindow!=-1&&importWindow!=root.getWindowId()))){
                 toast("Chat ပြတင်းပေါက် ပြောင်းသွားပါတယ်။ ပြန်စပါ။");interruptImport();return;
@@ -488,6 +547,28 @@ public final class CaptureService extends AccessibilityService {
             if(smart&&(!armed()||locked()||CapturePermission.status(this)!=PermissionState.Status.READY)){
                 interruptImport();return;
             }
+            SmartSessionPage.Page page=null;
+            final String targetTitle=guided?SmartCompare.targetTitle(this,pkg):"";
+            if(guided){
+                JSONObject diagnostic=ViberStructure.PKG.equals(pkg)?viberCaptureDiagnostic:messengerCaptureDiagnostic;
+                page=pageCursor.inspect(this,pkg,targetTitle,nodes,diagnostic);
+                if(page==null){
+                    toast("Chat၊ ရက်နဲ့အချိန် သို့မဟုတ် စာမျက်နှာ မသေချာပါ။ စစ်ပြီး 🍒 နဲ့ ကိုယ်တိုင်ဖမ်းပါ။");return;
+                }
+                int window=root.getWindowId();
+                AccessibilityNodeInfo current=getRootInActiveWindow();
+                if(current==null)return;
+                try{
+                    if(!smartReady(pkg,targetTitle,window)||!SmartNavigation.sameChat(current,pkg,targetTitle,window))return;
+                }finally{current.recycle();}
+                SmartSessionPage.Decision decision=page.getDecision();
+                if(decision.getIndices().isEmpty()){
+                    if(decision.getMove()==SmartSessionPage.Move.STOP)toast(decision.getReason());
+                    else handlePage(page,pkg,targetTitle,window);
+                    return;
+                }
+                diagnostic.put("session_indices",new JSONArray(decision.getIndices()));
+            }
             if(ViberStructure.PKG.equals(pkg)){
                 JSONObject snapshot=new JSONObject();snapshot.put("nodes",nodes);
                 ViberStructure.Screen screen=ViberReview.screen(snapshot);
@@ -511,7 +592,8 @@ public final class CaptureService extends AccessibilityService {
             refresh();
             if(orb!=null){orb.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);orb.setAlpha(.65f);orb.animate().alpha(1f).setDuration(220).start();}
             if(counter!=null){counter.setText("✓ "+sessionSaved());handler.postDelayed(()->refresh(),850);}
-            toast("သိမ်းပြီး — ယခုအကြိမ် "+sessionSaved()+" ကြိမ်");
+            if(page!=null)handlePage(page,pkg,targetTitle,root.getWindowId());
+            else toast("သိမ်းပြီး — ယခုအကြိမ် "+sessionSaved()+" ကြိမ်");
         } catch(Exception e) { recordCapture(source+": failed "+e.getClass().getSimpleName()); toast("မသိမ်းနိုင်ပါ — ထပ်စမ်းပါ"); }
         finally { root.recycle(); }
     }

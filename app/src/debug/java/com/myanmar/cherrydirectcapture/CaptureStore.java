@@ -118,6 +118,7 @@ final class CaptureStore extends SQLiteOpenHelper {
         }
         JSONArray raw=batchRaw(id);
         JSONArray rows=MessengerStructure.PKG.equals(pkg)?MessengerStructure.review(raw):BatchCandidates.build(raw);
+        SmartSessionPage.narrowInitialSelection(raw,rows);
         saveReview(id,rows,true);return rows;
     }
     /** Read only an existing stopped review. Unlike review(), never builds or saves missing rows. */

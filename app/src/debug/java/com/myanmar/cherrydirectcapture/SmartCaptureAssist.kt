@@ -45,6 +45,7 @@ internal object SessionEvidence {
         else->Timing.INSIDE
     }
     private val dates=setOf("date_header","dateHeader","date_separator","dateDivider","dateView")
+    fun dateHeader(node:JSONObject,pkg:String)=node.resource(pkg) in dates
     private val times=setOf("message_timestamp","timestampView","message_time")
     @JvmStatic fun marker(id:String?,text:String,desc:String):String? {
         if(id==null||!id.startsWith("com.facebook.orca:id/")||text.length>40||desc.length>40)return null
