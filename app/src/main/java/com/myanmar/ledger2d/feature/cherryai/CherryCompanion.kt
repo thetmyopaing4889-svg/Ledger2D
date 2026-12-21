@@ -92,23 +92,17 @@ internal enum class CherryActivity(val label:String) {
 }
 
 @Composable internal fun CherryHeader(
-    focus:Boolean, reduced:Boolean, activity:CherryActivity, canLeave:Boolean,
+    focus:Boolean, reduced:Boolean, activity:CherryActivity, canLeave:Boolean,avatar:Modifier,
     menu:()->Unit, toggle:()->Unit, back:()->Unit
 ) {
     val compact=focus || WindowInsets.ime.getBottom(LocalDensity.current)>0
     val animate= !reduced && ValueAnimator.areAnimatorsEnabled()
-    val intro=remember{Animatable(if(animate)0f else 1f)}
-    var skip by remember{mutableStateOf(false)}
-    LaunchedEffect(skip,animate){
-        if(skip||!animate)intro.snapTo(1f)
-        else intro.animateTo(1f,tween(1250,easing=FastOutSlowInEasing))
-    }
     Surface(color=MaterialTheme.colorScheme.surface){
         Column(Modifier.fillMaxWidth().statusBarsPadding()){
             Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                 IconButton(menu,enabled=canLeave){Icon(Icons.Outlined.Menu,"စကားဝိုင်း မီနူး")}
                 Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
-                    if(compact)CherryFruit(activity,Modifier.size(35.dp),animate)
+                    if(compact)CherryFruit(activity,avatar.size(35.dp),animate)
                     Text("Cherry AI",style=MaterialTheme.typography.titleMedium,maxLines=1)
                 }
                 IconButton(toggle){Icon(if(focus)Icons.Outlined.UnfoldMore else Icons.Outlined.UnfoldLess,
@@ -116,15 +110,8 @@ internal enum class CherryActivity(val label:String) {
                 IconButton(back,enabled=canLeave){Icon(Icons.Outlined.ArrowBack,"နောက်သို့")}
             }
             if(!compact){
-                val t=intro.value
                 Box(Modifier.fillMaxWidth().height(90.dp),contentAlignment=Alignment.Center){
-                    CherryFruit(activity,Modifier.size(86.dp).graphicsLayer{
-                        val s=if(t<.6f).48f+t*1.1f else 1.14f-(t-.6f)*.35f
-                        scaleX=s;scaleY=s
-                        translationY=(1f-t)*22.dp.toPx()
-                    }.clickable(onClickLabel=if(t<1)"ကျော်မည်" else "အဖြေအပြည့် ဖတ်မည်"){
-                        if(t<1)skip=true else toggle()
-                    },animate,t)
+                    CherryFruit(activity,avatar.size(86.dp).clickable(onClickLabel="အဖြေအပြည့် ဖတ်မည်",onClick=toggle),animate)
                 }
             }
         }

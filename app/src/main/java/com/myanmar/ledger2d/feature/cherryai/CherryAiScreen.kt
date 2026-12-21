@@ -46,13 +46,6 @@ private object CherryEntryProfileExecution {
 
 internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 
-@Composable internal fun CherryAiHomeEntry(modifier: Modifier = Modifier) {
-    val open=LocalCherryAiAction.current ?: return
-    IconButton(open,modifier.size(48.dp).semantics { contentDescription="Cherry AI" }) {
-        CherryFruit(CherryActivity.Idle,Modifier.size(42.dp),motion=false)
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, voucherVm: LedgerViewModel, onHandoff:(CherryScreenDestination)->Unit, onBack:()->Unit) {
     val context=LocalContext.current
@@ -404,7 +397,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false
         archiveWorking=true
         scope.launch {
-            try{archiveState=withContext(Dispatchers.IO){action()};done()}
+            try{archiveState=withContext(Dispatchers.IO){action()};stage=CherryActivity.Idle;done()}
             catch(e:CancellationException){throw e}
             catch(_:Exception){status="စကားဝိုင်း သိမ်းဆည်းမှု မအောင်မြင်ပါ။ ထပ်စမ်းကြည့်ပါ။";failed()}
             finally{archiveWorking=false}
@@ -662,6 +655,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         else->stage
     }
     fun closeMenu(){scope.launch{drawer.close()}}
+    CherryStage(reduced,canBack=!confirming,back={stop();onBack()}){avatar,leave->
     ModalNavigationDrawer(
         drawerState=drawer,gesturesEnabled=drawer.isOpen,
         drawerContent={CherryMenu(canChange&&!archiveError,canOpen,
@@ -670,8 +664,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             onOpen={destination->if(canOpen){closeMenu();pendingHandoff=destination}})}
     ){
     Scaffold(
-        topBar={CherryHeader(focus,reduced,activity,!confirming,
-            menu={scope.launch{drawer.open()}},toggle={toggleFocus()},back={stop();onBack()})},
+        topBar={CherryHeader(focus,reduced,activity,!confirming,avatar,
+            menu={scope.launch{drawer.open()}},toggle={toggleFocus()},back={stop();leave()})},
         containerColor=MaterialTheme.colorScheme.background
     ){ padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal=16.dp)) {
@@ -837,6 +831,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }
             }
         }
+    }
     }
     }
     missingReceiptDialog?.let{kind->AlertDialog(onDismissRequest={missingReceiptDialog=null},
@@ -1023,19 +1018,19 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(deep,{deep=it},enabled=canChange);Text("အသေးစိတ် စဉ်းစားမယ်")}
             TextButton({settings=false;diagnostics=true},enabled=!busy&&!connecting&&lastReceipt.isNotBlank()){Text("နောက်ဆုံး AI စမ်းသပ်ချက် (Diagnostics)")}
             if(canChange){
-            TextButton({settings=false;newChatDialog=true},enabled=!archiveError){Text("စကားဝိုင်းအသစ်")}
-            TextButton({settings=false;historyDialog=true},enabled=!archiveError){Text("စကားဝိုင်းမှတ်တမ်း")}
-            TextButton({settings=false;checkpointsOpen=true},enabled=!archiveError&&archiveState!=null){
-                Text("လုပ်လက်စနဲ့ ဆုံးဖြတ်ချက်များ")
+                TextButton({settings=false;newChatDialog=true},enabled=!archiveError){Text("စကားဝိုင်းအသစ်")}
+                TextButton({settings=false;historyDialog=true},enabled=!archiveError){Text("စကားဝိုင်းမှတ်တမ်း")}
+                TextButton({settings=false;checkpointsOpen=true},enabled=!archiveError&&archiveState!=null){
+                    Text("လုပ်လက်စနဲ့ ဆုံးဖြတ်ချက်များ")
+                }
+                TextButton({settings=false;memoryDialog=true},enabled=!archiveError){Text("AI မှတ်ဉာဏ် / စကားဝိုင်း Limit")}
+                TextButton({scope.launch{
+                    try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
+                    catch(_:Exception){status="ချိတ်ဆက်မှု ရှင်း၍မရပါ။"}
+                    settings=false
+                }}){Text("ချိတ်ဆက်မှု ဖြုတ်မည်")}
             }
-            TextButton({settings=false;memoryDialog=true},enabled=!archiveError){Text("AI မှတ်ဉာဏ် / စကားဝိုင်း Limit")}
-            TextButton({scope.launch{
-                try{withContext(Dispatchers.IO){access.clear()};token=null;runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;digitSheets=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
-                catch(_:Exception){status="ချိတ်ဆက်မှု ရှင်း၍မရပါ။"}
-                settings=false
-            }}){Text("ချိတ်ဆက်မှု ဖြုတ်မည်")}
         }
-            }
     },confirmButton={TextButton({settings=false}){Text("ပြီးပြီ")}})
     if(newChatDialog)AlertDialog(onDismissRequest={newChatDialog=false},
         title={Text("စကားဝိုင်း အပိုင်းသစ် စမလား?")},

@@ -415,3 +415,7 @@ Verified the native 00–99 order and stable ascending loss sort. Gateway read g
 ## 2026-12-21 · 61 · Chat and Diagnostics candidate
 
 Added a shared drawer, Companion and Focus header, local animated cherry, reduced motion, native screen shortcuts and safe styled answer text. Only the two visual preferences persist. Selection and original copy are local. Opening a shortcut still requires the native Open button. Corrected Diagnostics for six older-chat hits at v21–53 and added individually negotiated v45–53 capability labels. No changes to provider routing, quotas, ledger calculations, signers or Smart Import. Android checks and actual visual acceptance pending. The fixed Home entry and header intro do not yet cover full floating placement and return. No current device, Gallery, quota or real provider claims.
+
+## 2026-12-21 · 62 · Home position and transitions
+
+From 25e3e2d95ba471e52abdfcbea76d206da83b636c keep a normalized Home position in the free leading header gutter. This replaces the fixed entry mentioned in step 61. Clamp after resize, support drag and accessibility actions and use separate preferences from Quick Entry. Animate from the measured entry to the center and measured header and back, with a skip target and reduced-motion path. Do not start model calls for transitions. Added a Robolectric Compose layout test for a Burmese response, light and dark modes and reduced-motion Focus switching. Recheck the exact candidate before accepting.

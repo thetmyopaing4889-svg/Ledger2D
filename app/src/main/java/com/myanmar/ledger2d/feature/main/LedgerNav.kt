@@ -47,6 +47,9 @@ import com.myanmar.ledger2d.core.model.DrawSession
             }
         }
     CompositionLocalProvider(
+        com.myanmar.ledger2d.feature.cherryai.LocalCherryOrigin provides remember(nav) {
+            com.myanmar.ledger2d.feature.cherryai.CherryOrigin()
+        },
         com.myanmar.ledger2d.feature.cherryai.LocalCherryAiAction provides
             if (com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) ({ nav.navigate("cherryAi") }) else null
     ) {

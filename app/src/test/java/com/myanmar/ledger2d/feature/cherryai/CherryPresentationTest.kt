@@ -14,6 +14,13 @@ import com.myanmar.ledger2d.feature.main.agentDigitGridRows
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[33],manifest=Config.NONE,application=android.app.Application::class)
 class CherryPresentationTest {
+    @Test fun homeRailClampsStoredPlacementAfterResize(){
+        assertEquals(0,cherryRailPosition(Float.NaN,120))
+        assertEquals(0,cherryRailPosition(-.2f,120))
+        assertEquals(120,cherryRailPosition(1.4f,120))
+        assertEquals(45,cherryRailPosition(.5f,90))
+        assertEquals(0,cherryRailPosition(1f,-12))
+    }
     @Test fun streamedBurmeseTextNeverExecutesMarkup(){
         val raw="## စာရင်း\n- **မနက်**\n1. ညနေ\n\n| ဂဏန်း | ငွေ |\n|---|---:|\n| 00 | 100 |\n| 42 | 50 |"
         for(i in 0..raw.length)cherryBlocks(raw.take(i)).forEach{cherryInline(it.text)}
