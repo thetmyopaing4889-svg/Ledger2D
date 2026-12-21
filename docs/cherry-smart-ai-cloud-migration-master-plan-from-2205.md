@@ -1242,3 +1242,14 @@ Continue §19.8. Review the partial capabilities, complete the approved work and
 ### v54 foundation review · 2026-12-21
 
 Keep the existing dashboard tool and negotiate seven extra views after page resume. Preserve current and recorded ownership as distinct scopes. Present grouped digits only after a reviewed result and archive success. Use stored draw evidence to flag conflicts and missing results. Keep profile contacts, protected writes, live refresh and archive capture in the original app. The [coverage review](CHERRY_V53_COVERAGE.md) lists each supported operation and the synthetic acceptance examples. Continue the foundation checks before Smart Import. Retain the requirement for full real-device acceptance before 2205 integration.
+
+### v55 · Smart Import foreground review · 2026-12-21
+
+The owner has moved on from the tool inventory to Smart Import. Keep the existing 24 tools. Add SMART_IMPORT to read_dashboard_detail after v54 and leave earlier peers on their negotiated capabilities. Keep the on-device menu available for independent testing. [Steps 71 onward](CHERRY_AI_PROGRESS.md) record the candidates.
+
+1. Require the agent, customer under that agent, date, morning/evening session, source app and exact chat title. Request missing information together in Burmese. Never substitute a profile name for the chat title. Review the current identity pair and local count before opening another app.
+2. Keep the authorized capture visible and interruptible. The owner focuses Search, selects the right chat, positions the session and explicitly captures visible messages. Verify title, source, window and session validity. Date and time evidence may be unavailable. Flag uncertain rows and require manual review. Compare only the specified draw and preserve legitimate repeats.
+3. Use the native parser and ledger confirmation. No write authority for the model. Do not claim a complete conversation or an automatic session boundary from a few captured screens.
+4. Complete the [test matrix](cherry-smart-import-audit-2026-12-17.md) on both apps. Verify actual structural evidence before adding unattended navigation or scroll logic. Separately authorize any Dev rollout. Test the entire preview on an isolated phone installation with the owner before considering an upgrade of 2205. No production merge, deployment or migration in this increment.
+
+[Preview 47 verification](CHERRY_AI_PROGRESS.md) passed offline with 1,514 Android and 541 Gateway tests. The first foreground Smart Import review is ready for isolated device checks. The local menu can be checked without deploying a Gateway. Keep chat-driven v55 live verification pending the separate Dev decision. Confirm session cutoff choices, accessible search and timestamp evidence, cancellation, recovery and the normal app flows on real devices.

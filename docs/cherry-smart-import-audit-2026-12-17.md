@@ -54,3 +54,28 @@ APK artifact 17123097395 matched the CI SHA-256 `3a52532a6441280984d1f72ac460c2e
 ### Next increment
 
 Build the foreground owner selection and cancellable task lifecycle in isolation, using a fake source before any live service connection. Bind the owner-selected target and message boundary before gathering evidence, derive identity state from explicit evidence and reject ambiguous names. Invalidate stale results on lock, cancellation, changed permissions, service loss, changed scope and interrupted return. Keep the manual path separate and do not use an app-wide allowlist change. Native source comparison, final confirmation and recoverable save still require integration and real phone acceptance per §19.
+
+## Foreground owner review · 2026-12-21 · v55
+
+Use the isolated Cherry AI preview with an empty or synthetic database and dummy chats. Keep existing installations and data intact. The local flow is available from the Cherry AI menu. A matching v55 Dev Gateway will be required for chat-driven preparation. Neither the existing manual route allowlist nor the original ledger calculations have changed.
+
+The new comparison operates on the existing review rows. The earlier debug verifier is a stricter experiment for batches with independent evidence of identity and boundaries. Its assumptions cannot establish a complete session from visible messages. The foreground path requires the owner to check the actual person and confirm the selected rows. It never submits an unreviewed batch through that experiment.
+
+### Phone acceptance matrix
+
+Record app versions, phone model, Android version, language, timezone, expected and actual counts, pass or failure and retest. Use dummy data only. Never attach personal chat dumps, credentials or a live ledger.
+
+| Check | Action with synthetic data | Required observation |
+| --- | --- | --- |
+| Missing details | Ask in Burmese for a Viber import with no other fields. Supply only some answers. | Ask for the remaining fields together. No capture or ledger action. Verify with both providers when enabled. |
+| Identity | Create duplicate names, use a different chat title, and move a customer to another agent. | No guessing. Mismatched current agent or closed date blocks the request. The owner verifies name and ID at launch. |
+| Existing entries | Save one exact text in the chosen draw, one under a different owner and one in the other session. | Only one counted. The scoped read returns no saved message bodies. An existing unfinished draft stays available. |
+| Search | Open Viber and Messenger separately. Tap Search, then the overlay search button. Repeat on a nonempty field, composer, unrelated app and unsupported UI. | Only an empty focused native search field with recognized ID and hint may be filled. Choose the chat manually. No message is sent. Use manual search if unavailable. |
+| Identity during capture | Try a missing title, a different title and another window. Repeat with two same-name contacts. | Missing or different title blocks capture. A changed window after the first successful capture ends the task. The owner must check same-name contacts. |
+| Session edge | Use 2026-01-01 as a synthetic weekday with no closure. Compare 00:00, 11:59:59, 12:00, 16:29 and 16:30. Hide the header and then the timestamp. | Morning ends before noon. Evening starts at noon and ends before 16:30. Inspect early submissions manually. Missing evidence remains uncertain unless another known field rules the row out. |
+| Repetition | Show two separate identical messages, one saved occurrence, one overlapping viewport, a media item and an edited row. | Both independent messages remain reviewable. Apply suggestions explicitly and restore the repeat. Native structural media locks remain. Uncertain or edited data requires review. |
+| Interruptions | Cancel, lock, disconnect, wait 15 minutes, restart the process or change the local draw before handoff. | Stale pre-review evidence cannot authorize handoff. Cancel the interrupted capture and start fresh. An already confirmed review follows journal recovery. |
+| Final review | Check the original chat, confirm source, inspect native preview, try a parser error, a closed digit and an over-limit amount. Cancel and retry with valid input. | No ledger changes before native save confirmation. Verify the receipt and re-open the recorded draw. Confirm no duplicate on interrupted return. |
+| Manual regression | Run the pre-existing manual process in its supported variant. | Normal capture, cancellation, review and validation still operate independently. |
+
+Session times are an initial interpretation of the app cutoffs. An explicit time on the wrong side of a cutoff can flag a row even without a date. The known date formats are ISO, day.month.year, Today and Yesterday in English or Burmese. Relative days use the capture timestamp in the device timezone. Only recognized source metadata is used. Message text containing a date is insufficient. No automatic result selection, scrolling, boundary completeness or device reliability is asserted.

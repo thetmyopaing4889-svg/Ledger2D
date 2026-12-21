@@ -473,3 +473,31 @@ At b6d8a1bc2f3b61d14199baac3c40b09492c8c92e the [Gateway job](https://github.com
 - Verified both downloaded GitHub ZIP digests and CRCs. Checks 17401632497 SHA-256 `a7027c3dc6e379c44046338c40adaf6632ce5e21bde525d11ffed4d44e2b9d5b`. APK archive 17401743215 SHA-256 `77a2dd215f6607c961c4246507e3fb35fcee15d5ff6c66147f4acb8e0d0b732e`.
 - Extracted APK SHA-256 `edc6b56a3d030e60a513260cf7713cfab7a9361cb3ac66700db1df363c2ac2c3` matches CI. Package com.myanmar.ledger2d.cherryailite, version code 44. Signer certificate SHA-256 `f04ed8ad5c81cd7b462acfbec9a87d836c09a8084578f012ce66a2f8a742eb81` differs from Preview 42. Do not uninstall an existing app or clear data to work around this.
 - All eight areas now have the documented reviewed reads or local comparisons. Manual controls remain explicit in the coverage matrix. No live provider session, deployment, physical device check, change to Smart Import or 2205 promotion occurred.
+
+## 2026-12-21 · 71 · Smart Import preparation and review
+
+[Candidate 14466db](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/14466dba6e4ab63bdd25d5abc6c92d2f1e1c4fbd) continues the completed v54 foundation. The 24-tool registry gains a view on the existing dashboard read. The Android menu also has a local entry point. Six fields, current parent membership, a working date, local owner approval for the requested read and an explicit app-open action scope the proposed import. Only the request and existing count go back through that read. A Smart Import request does not authorize saving.
+
+- Reused CaptureService, CaptureStore, the two existing review builders, BatchActivity, DirectEntryJournal and the Quick Entry preview and writer. The scoped comparison is temporary and advisory. Retain every occurrence, show uncertainty and only uncheck proposed exclusions on a separate user action.
+- [Preview 45](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50743343670) passed 541 Gateway tests and the Worker dry run. The Android test compiler rejected an extra type argument on Robolectric getApplication. No APK acceptance for this run.
+
+## 2026-12-21 · 72 · Foreground search and invalidation
+
+[Candidate d1b456b](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/d1b456bbfa96b230d17da8ccc531426ea003a7b7) added an owner-triggered search-field helper, time marker tests, first-capture window binding, permission checks, lock and disconnect invalidation and a 15-minute local lifetime. Only the owner chooses a result and taps to capture. [Preview 46](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50744277922) started before the first compiler result arrived. [Candidate 9222dea](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/9222dea6ef1a8f6e1ef3fdf0cf5830ac61a3e9c1) corrects the test accessor for the combined changes.
+
+## 2026-12-21 · 73 · Compatibility and payload checks
+
+Local Node 24 runs passed the 541-test Gateway workflow and the overlapping 426-test hybrid workflow. A temporary nine-case probe exercised the actual Android status URL, the restored v54 dashboard scenarios on v55, existing follow-up cases, count-only Smart Import handoff and a synthetic cost comparison. All passed. Removing each of the 53 status query parameters in turn stopped negotiation at the corresponding predecessor.
+
+For both mocked providers the initial tool set remained five schemas totalling 2,877 bytes. Compared with v54 the v55 instruction added 499 serialized input bytes on each call for these scripts. Help used one call, agent report four and voucher preview six. This does not establish billing, actual token usage, latency or reliable interpretation of Burmese instructions on a live provider. See the [owner test matrix](cherry-smart-import-audit-2026-12-17.md) for device work.
+
+An additional scripted check on both provider paths rejected attempts to combine a Smart Import handoff with a draft in either order, a second chat in one turn, and an unverified or transferred pair. It also exercised a valid Messenger request with zero prior records and an unavailable review. The [Preview 47 Gateway job](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50744401386/job/156586774474) verified the 53-document, 637-chunk knowledge index, passed 541 tests and completed the Worker dry run without deploying.
+
+## 2026-12-21 · 74 · Preview 47 offline verification
+
+Preview 46 hit the same test accessor error as Preview 45. [Preview 47](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50744401386) passed both jobs on commit 9222dea6ef1a8f6e1ef3fdf0cf5830ac61a3e9c1. Android tests, lint, packaging, application ID and apksigner verification passed. Compared with Preview 44, all 1,508 test identities remained. Six new SmartCaptureAssistTest cases passed, giving 1,514 total, zero failures, errors or skips. Lint retained 134 warnings and now reports 21 hints, including two new AutoboxingStateCreation hints in SmartEntryScreen.
+
+- Downloaded and checked both artifact digests and ZIP CRCs. Checks 17413532847 SHA-256 1d0370477f415044965d6be5f56986da4d26d37c818909c4478dff065f7e7f8d. [APK archive 17412904390](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50744401386/artifacts/17412904390) SHA-256 0ac63681939960e0490eac72e51110ea538b9a7b63bffdab2e08f2ca3f714524.
+- Extracted APK SHA-256 8956f47fcbcc938431dcf3362aae1ea8f4ed8ca12cfb856c1da9843e967f6707 matches CI. Package com.myanmar.ledger2d.cherryailite, version code 47. Only the version code byte changed in the binary manifest since Preview 44. Checked both package queries, CaptureService and BatchActivity, plus the new Smart Import screen, comparison and search policy in DEX.
+- Signer certificate SHA-256 bf93e1bdc2a2d70ae72a9ee92218669bd383fa7bdb743472c620a87185fb92fc differs from Preview 44. Use an isolated test device without that installed package. Keep any installation holding data intact.
+- Automated testing used synthetic data. No live Gateway deployment, live AI call, physical phone acceptance, automatic scrolling, 2205 change or release. The owner still checks the person, date and message boundaries. Follow the [phone matrix](cherry-smart-import-audit-2026-12-17.md).

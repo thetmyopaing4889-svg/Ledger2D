@@ -546,3 +546,7 @@ Finish the Cherry AI foundation first. Defer Smart Import after Preview 23 C1 an
 ## §19.8 — Read-only customer period statements, Preview 26 (2026-12-17)
 
 [Steps 08–10](CHERRY_AI_PROGRESS.md) record the v15 candidate, 31-day per-read bound, two independently matched identities, synthetic cases, native calculator and artifact verification. [Preview 26](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/50084989087) passed 1,451 Android tests and 385 Gateway tests at `92bfb5dae1d4423d8bae3df205f646c9ebc5fa74`. No deployment, phone acceptance, exports, settlement writes or Import changes. Preserve installed data because the preview signing certificate changed.
+
+## §19 · Smart Import resumes after the v54 foundation review · 2026-12-21
+
+The owner approved continuing the next stage. Preserve the existing tool integration. The [master plan](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) and [progress log](CHERRY_AI_PROGRESS.md) track the scoped v55 review. Automated chat selection and full-session coverage remain unverified. Keep physical acceptance, separately authorized Dev rollout and any later 2205 integration distinct.

@@ -1,6 +1,10 @@
 # Cherry AI v53 handoff and v54 integration review
 
-## Current capability review · 2026-12-21
+## v55 continuation · 2026-12-21
+
+The former deferred Smart Import row now has a partial foreground implementation. See the [source audit and phone checks](cherry-smart-import-audit-2026-12-17.md). The following v54 counts and the original handoff table retain their historical scope.
+
+## v54 capability review · 2026-12-21
 
 These are additions to the existing 24-tool catalogue. Android and the Dev Gateway negotiate v54 after v53 page resume. Earlier clients retain their existing scope. A newer APK alone cannot enable a remote capability. See the [progress log](CHERRY_AI_PROGRESS.md) for build status.
 
