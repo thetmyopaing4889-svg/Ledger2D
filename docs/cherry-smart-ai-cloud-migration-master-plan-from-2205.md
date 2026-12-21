@@ -1,5 +1,7 @@
 # Cherry Smart AI — Cloud Migration Master Plan (2205)
 
+**2026-12-21 · Character review** — [Living Cherry motion study 01](cherry-smart-ai-ui-ux-master-plan-from-2204.md#living-cherry-motion-study-01) is an offline visual trial. Preview 54 remains the Android baseline. Await owner feedback before wiring the new artwork to the app.
+
 **Current UI work · 2026-12-21** — The owner approved the next premium UI step. See [entry, page selection and usage](cherry-smart-ai-ui-ux-master-plan-from-2204.md#page-entry-and-usage) and [progress](CHERRY_AI_PROGRESS.md). Continue with the existing v55 tools and assisted import. Offline checks and physical acceptance are recorded separately.
 
 **Foundation update · 2026-12-21** — [v54 review and phone acceptance cases](CHERRY_V53_COVERAGE.md) map the eight partial areas to the new reads and remaining original-screen actions. See the [progress log](CHERRY_AI_PROGRESS.md) for verification. Device acceptance and live rollout remain outstanding.

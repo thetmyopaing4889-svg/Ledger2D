@@ -1,5 +1,7 @@
 # Cherry Smart AI — UI/UX Master Plan
 
+**2026-12-21 · Latest visual trial** — [Living Cherry motion study 01](#living-cherry-motion-study-01) is ready for owner review outside the APK.
+
 **Implementation update · 2026-12-21** — On `feature/cherry-ai-v53-integration-20261220` see [page entry and usage](#page-entry-and-usage), [local dates](#local-greeting-and-family-dates), the [Living Cherry implementation](#living-cherry-and-chat-implementation) and [progress](CHERRY_AI_PROGRESS.md). Earlier approval and checkpoint notes remain historical where superseded.
 
 > **2026-12-13 cloud migration amendment (owner review):** Read [Cloud Migration Master Plan](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) first. It explicitly supersedes local E4B/LiteRT inference, model management, offline AI and local-runtime gates for the proposed cloud-only product. All other approved requirements remain binding; original text below is retained for traceability, not an instruction to resume local AI. Build 2205 remains the protected baseline. No implementation/release authorized by this document revision.
@@ -147,3 +149,12 @@ Settings supports a month and day for each of three annual occasions. Reminders 
 3. Review model preference without bypassing router policy. Check a fallback limit, a provider with no receipt, zero valid output and repeated tool turns. Verify that cache is included in input and unknown windows have no invented values.
 4. Use synthetic occasions only. Review Burmese and Western digits, leap years, three-day boundary, opt-out, clear, restart, unreadable storage and Keystore availability. Confirm no new message is persisted or sent on entry.
 5. Keep Smart Import and the eight route acceptance cases in the full phone pass. Review AI-only backup, consent and local memory protection separately before introducing private records.
+
+## Living Cherry motion study 01
+
+The owner found the installed character too cartoon-like and the oversize Home zoom distracting. Preserve the warm red ceramic pair, a single curved black display, slender light eyes, champagne metal bridge, leaf and one blossom. Draw attention through gaze and response timing. Follow the [rebuild instructions](../tools/cherry-companion/living/README.md) to compare the interactive study against Preview 54. The desk is a lighting demonstration. Keep the existing chat layout until review.
+
+- Five cropped Blender layers plus a separate small Home asset. The scripted demo shows idle, typing, thinking, response, completion and a greeting on touch. It uses no ledger or model data.
+- After owner review, adapt the existing native drawing code. Keep Home compact, transition directly into the final chat position and avoid overshoot. Preserve scroll, draft and page context. Pause offscreen, respect motion settings and keep success tied to the real receipt.
+- Provisional targets are below 5 MB incremental APK size and 15 MB incremental resident memory for the character. Test lower idle cadence and smooth active motion on device. Compare with Preview 54 using the same device and scenario. Record peak and retained memory, missed frames, battery, heat and ledger responsiveness. The layer arithmetic in the [progress log](CHERRY_AI_PROGRESS.md) only estimates decoded pixels.
+- No change to v55, Smart Import, phone acceptance requirements or the protection of 2205.
