@@ -1,5 +1,7 @@
 # Cherry Smart AI — Cloud Migration Master Plan (2205)
 
+**Current · 2026-12-26** — Owner accepted the Preview 56 visuals provisionally and approved isolated Dev testing. Dev version 35 uses protocol 55, the existing 24 tools and the current Android preview. The [verification record](CHERRY_AI_PROGRESS.md) separates 545 automated Gateway checks, live Gemma samples and local replay from device testing. Use the [phone checklist](CHERRY_AI_DEV_PHONE_CHECKS.md) for activation, actual provider routing, latest diagnostics, native data and confirmation. Keep Smart Import capture, real records and the 2205 integration outside this pass.
+
 **2026-12-21 · Character review** — [Living Cherry motion study 01](cherry-smart-ai-ui-ux-master-plan-from-2204.md#living-cherry-motion-study-01) was approved for preview. Its native version uses the existing request state and no new provider call. Compare against Preview 54 on physical devices. See the [verification record](CHERRY_AI_PROGRESS.md).
 
 **Current UI work · 2026-12-21** — The owner approved the next premium UI step. See [entry, page selection and usage](cherry-smart-ai-ui-ux-master-plan-from-2204.md#page-entry-and-usage) and [progress](CHERRY_AI_PROGRESS.md). Continue with the existing v55 tools and assisted import. Offline checks and physical acceptance are recorded separately.
