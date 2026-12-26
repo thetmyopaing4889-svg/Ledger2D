@@ -57,3 +57,17 @@ export function readyAnswer(hint,r) {
 export const claimsSaved=s=>/(?:သိမ်း|ပြင်|ဖျက်|ထုတ်|ဖန်တီး|သွင်း|ဖွင့်|ဖွင့်)(?:ဆည်း)?(?:ပေး)?(?:လိုက်|ထား|ပြီး)(?:ပါ)?ပြီ|(?:saved|updated|deleted|exported) successfully|(?:have|has|was) (?:been )?(?:saved|updated|deleted|exported)/iu.test(s);
 export const actionText=q=>/(?:ဖွင့်ပေး|ဖွင့်ပေး|ဖန်တီး|အတည်ပြု|ပြင်ဆင်ပေး|သတ်မှတ်ပေး|အကြိုစစ်ဆေး|သိမ်း|ဖျက်|ထည့်ပေး|ပြင်ပေး|သွင်းပေး|ပြောင်းပေး|ထုတ်ပေး|preview|confirm|save|delete|create|export)/iu.test(q);
 export const claimsReady=s=>/(?:prepared|created|ready).{0,28}preview|(?:preview|အကြိုစစ်ဆေး|အကြိုပြင်ဆင်|ကြိုတင်ပြင်ဆင်|ပြင်ဆင်ပေး|အဆင်သင့်).{0,90}(?:ပေါ်လာ|ပြင်ပြီး|ပြင်ပေး|ထွက်လာ|ပြီးပါ|ထားပါ|ပြီးပြီ|လိုက်ပါပြီ|ဖြစ်ပါပြီ|အတည်ပြုပေး|နှိပ်|ready|prepared|created)/iu.test(s.replace(/[\s*_]/gu," "));
+
+// A self-contained request for a new agent with a named payout term can
+// use one schema. Caller still applies the normal v55 policy and grant.
+const asciiDigits=s=>s.replace(/[၀-၉]/gu,c=>String(c.charCodeAt(0)-0x1040));
+export function agentTerms(text){
+ if(!/ဒိုင်\s*အသစ်/u.test(text)||/(?:ထိုးသား|သိမ်း|ဖျက်|ကော်မရှင်|ရှာပေး|စစ်ပေး|အတည်မပြု|ပြောင်း)/u.test(text))return null;
+ const rates=[...asciiDigits(text).matchAll(/ပေါက်ကြေး(?:နှုန်း)?(?:ကို|က)?\s*[:=၊]?\s*([1-9][0-9]{0,18})(?![0-9.,%])/gu)];
+ return rates.length===1?rates[0][1]:null;
+}
+export const agentInstruction="Select one function call. Parse the last Burmese message for a new agent (ဒိုင်အသစ်) and opening payout rate (အဖွင့်ပေါက်ကြေး). Convert Myanmar digits to ASCII. Example: မိုး ဒိုင်အသစ် ပေါက်ကြေး ၇၅ ဖွင့်ပေးပါ → prepare_directory_profile(kind='agent',operation='create',name='မိုး',rate='75'). Use only user-provided fields. If missing or unclear ask briefly in Burmese. If cancelled stop. Never execute a save. Tool calls prepare an unsaved draft for owner review only. No text preview or simulated results.";
+export function groundedAgent(action,text,rate){
+ return action.kind==="agent"&&action.operation==="create"&&action.rate===rate&&
+  text.normalize("NFC").includes(action.name.normalize("NFC"));
+}

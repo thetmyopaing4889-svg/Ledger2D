@@ -1,4 +1,4 @@
-import {workHint,offeredFor,scopedPersona,advice,agentSpelling,focusedDashboard,readyAnswer,actionText,claimsReady,claimsSaved} from "./work-routing.mjs";
+import {workHint,agentTerms,agentInstruction,groundedAgent,offeredFor,scopedPersona,advice,agentSpelling,focusedDashboard,readyAnswer,actionText,claimsReady,claimsSaved} from "./work-routing.mjs";
 import {openPageTicket,pageTickets,resumeGuidance,resumeSummaryMatches} from "./page-resume.mjs";
 import {compactContext} from "./context-compaction.mjs";
 import {pageGuidance} from "./page-coverage.mjs";
@@ -368,12 +368,15 @@ export function createLite({env,open,search}){
      const matched=hint==="rate"&&identities.some(x=>x.result?.kind==="agent");
      const focused=hint&&!agentState.steps.some(s=>s.scope==="knowledge"||s.scope==="history"||
        (s.scope==="catalogue"&&!(s.action.group===(hint==="rate"?"dashboard":"profiles"))));
-     const fixed=focused?scopedPersona:cherryInstruction;
-     const stablePrefix=focused?fixed+advice(hint,matched):fixed+capabilityInstructions;
+     const question=r.messages.at(-1).content;
+     const term=hint==="create"&&!continuity.memory.length&&agentState.steps.length===0&&agentTerms(question);
+     const fixed=term?agentInstruction:focused?scopedPersona:cherryInstruction;
+     const stablePrefix=term?fixed:focused?fixed+advice(hint,matched):fixed+capabilityInstructions;
      p.messages[0].content=deferredTools?stablePrefix+currentInstructions+trailingInstructions:
        cherryInstruction+currentInstructions+capabilityInstructions+trailingInstructions;
      if(focused)p.messages[0].content=stablePrefix+currentInstructions+
        " Each list_cherry_tools group must be one string. Use already available tools directly. Do not claim a preview was shown."+(hint==="rate"&&!matched?agentSpelling(r.messages.at(-1).content):"");
+     if(term)p.messages[0].content=agentInstruction;
      const compacted=deferredTools?compactContext(initial,history):{history,guidance:"",repeated:0,savedBytes:0};
      if(compacted.guidance)p.messages[0].content+=compacted.guidance;
      if(compacted.history.length)p.messages.push(...compacted.history);
@@ -383,6 +386,7 @@ export function createLite({env,open,search}){
      // Leave unrelated reads available and allow a fresh request to try again.
      let tools=deferredTools&&agentState.steps.some(s=>s.result?.scope==="both"&&s.result.status==="unavailable")
       ?selected.filter(t=>t.function.name!=="read_directory_count"):selected;
+     if(term)tools=tools.filter(t=>t.function.name==="prepare_directory_profile");
      if(focused&&hint==="rate"){
       // A unique phone match completes identification. Do not ask the
       // model to discover or look up the same profile again.
@@ -463,6 +467,9 @@ export function createLite({env,open,search}){
      if(!next){await finish({type:"error",code:"interrupted_stream",partial:visible});return;}
      if(agentEnabled){
       const entry={call:next.call,action:next.action,scope:parseAction(next.call.function.name,next.action,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange,deferredTools)?.scope};
+      if(term&&(entry.scope!=="directory_profile"||!groundedAgent(entry.action,question,term))){
+       await finish({type:"error",code:"preview_unverified",partial:visible});return;
+      }
       if(focused&&hint==="rate"&&entry.scope==="dashboard_detail"&&entry.action.view!=="AGENT_PROFILE"){
        await finish({type:"error",code:"invalid_tool_arguments",partial:visible});return;
       }

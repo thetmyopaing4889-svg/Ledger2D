@@ -3687,3 +3687,25 @@ test("v55 possessive hints preserve quotes and do not change native arguments",a
  const c=client([agentCall("id","read_directory_identity",{kind:"agent",name:"မိုးဒိုင်"})]);
  assert.equal((await last17(c,rate55)).action.name,"မိုးဒိုင်");
 });
+
+test("v55 a complete new agent retry uses a single schema, fresh name and rate",async()=>{
+ const b=turn55("Preview မပေါ်လာဘူးလေ။ ရွှေချယ်ရီ နာမည်နဲ့ အဖွင့်ပေါက်ကြေး ၈၀ ထားပြီး ဒိုင်အသစ်ဖွင့်ဖို့ တကယ်လုပ်ပေးပါ။");
+ for(const preference of ["auto","gemma"]){
+  const c=client([agentCall("create","prepare_directory_profile",profile55)]);
+  const body={...b,preference,continuity:{...b.continuity,memory:[]}};
+  const n=await last17(c,body);
+  assert.deepEqual(n.action,profile55);
+  assert.deepEqual(c.calls[0].p.tools.map(t=>t.function.name),["prepare_directory_profile"]);
+  assert.equal((await last17(c,nextSegment(body,n,verified55))).status,"complete");
+  assert.equal(c.calls.length,1);
+ }
+ for(const action of [{...profile55,name:"မိုး"},{...profile55,rate:"75"}]){
+  const c=client([agentCall("create","prepare_directory_profile",action)]);
+  assert.equal((await last17(c,{...b,continuity:{...b.continuity,memory:[]}})).code,"preview_unverified");
+ }
+});
+test("v55 narrow profile terms skip decimals, ambiguous rates and other operations",async()=>{
+ const {agentTerms}=await import("./work-routing.mjs");
+ for(const tail of ["၈၀.၅","၈၀%","၈၀ ပေါက်ကြေး ၉၀","၈၀ သိမ်းပေး","၈၀ ထိုးသား"])assert.equal(agentTerms("ဒိုင်အသစ် ပေါက်ကြေး "+tail),null);
+ assert.equal(agentTerms("ဒိုင်အသစ် ပေါက်ကြေးနှုန်း ၈၀ ပါ"),"80");
+});
