@@ -18,6 +18,7 @@ plugins {
 // CI uses this workflow's run number; a local release builder can supply
 // a higher version explicitly. Local development without either stays at 1.
 val cherryAiPreview = providers.gradleProperty("cherryAiPreview").orNull == "true"
+val sidePreview = cherryAiPreview && providers.gradleProperty("cherryAiSideBySide").orNull == "true"
 val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.let { raw ->
     requireNotNull(raw.toIntOrNull()) { "Invalid CI build number." }
 }
@@ -78,7 +79,8 @@ android {
             // Do not overwrite production, rulespreview, 15s or 3s probe APKs.
             // Isolated phone-only evidence APK; keep production and the earlier preview installed.
             applicationIdSuffix = ".messengerevidence"
-            if (cherryAiPreview) applicationIdSuffix = ".cherryailite"
+            if (cherryAiPreview) applicationIdSuffix = if (sidePreview) ".cherryailite.trial" else ".cherryailite"
+            manifestPlaceholders["cherryDebugLabel"] = if (sidePreview) "Cherry AI Trial" else "@string/app_name"
             buildConfigField("boolean", "CHERRY_AI_PREVIEW", cherryAiPreview.toString())
             versionNameSuffix = if (cherryAiPreview) "-cherry-ai-preview" else "-messenger-evidence-test"
             buildConfigField("String", "SOURCE_REVISION", "\"${System.getenv("GITHUB_SHA") ?: "unknown"}\"")

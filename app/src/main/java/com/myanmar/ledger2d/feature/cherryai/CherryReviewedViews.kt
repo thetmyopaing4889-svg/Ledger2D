@@ -126,11 +126,17 @@ internal val cherryManualViews=listOf(
             TextButton(onHistory,enabled=canChange){Text("စကားဝိုင်းမှတ်တမ်း")}
             HorizontalDivider()
             Spacer(Modifier.height(14.dp))
-            Text("မူလစာမျက်နှာများ",style=MaterialTheme.typography.titleMedium)
+            var showPages by remember { mutableStateOf(false) }
+            TextButton({showPages=!showPages},modifier=Modifier.fillMaxWidth()){
+                Text("မူလစာမျက်နှာများ",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                Text(if(showPages)"−" else "+",style=MaterialTheme.typography.titleLarge)
+            }
+            if(showPages){
             Text("ဒိုင်၊ ထိုးသား၊ ရက်နဲ့ ပွဲကို မူလစာမျက်နှာမှာ ပြန်စစ်ပါ။ ဖွင့်ရုံနဲ့ စာရင်းမပြောင်းပါ။",
                 style=MaterialTheme.typography.bodySmall)
             cherryManualViews.forEach{(destination,label)->
                 TextButton({onOpen(destination)},enabled=canOpen){Text(label)}
+            }
             }
         }
         HorizontalDivider()

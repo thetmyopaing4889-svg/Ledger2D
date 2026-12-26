@@ -79,7 +79,7 @@ internal fun cherryStageHeight(screenHeight:Int,focus:Boolean,ime:Boolean,fontSc
                     val fade=Brush.verticalGradient(listOf(base,Color.Transparent,Color.Transparent,base))
                     onDrawBehind{drawRect(veil);drawRect(fade)}
                 },contentAlignment=Alignment.Center){
-                    CherryFruit(activity,avatar.size(height).clickable(onClickLabel="အဖြေအပြည့် ဖတ်မည်",onClick=toggle),moving)
+                    CherryFruit(activity,avatar.size(height).clickable(interactionSource=remember { androidx.compose.foundation.interaction.MutableInteractionSource() },indication=null,onClickLabel="အဖြေအပြည့် ဖတ်မည်",onClick=toggle),moving)
                 }
             }
         }

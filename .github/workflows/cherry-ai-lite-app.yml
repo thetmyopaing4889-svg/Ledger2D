@@ -69,6 +69,22 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Side-by-side preview without replacing existing app data
+        run: |
+          ./gradlew --no-daemon -PcherryAiPreview=true -PcherryAiSideBySide=true assembleDebug
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
+          signer="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          cp app/build/outputs/apk/debug/app-debug.apk Cherry-AI-Trial.apk
+          "$aapt" dump badging Cherry-AI-Trial.apk | grep -F "package: name='com.myanmar.ledger2d.cherryailite.trial'"
+          "$signer" verify Cherry-AI-Trial.apk
+          sha256sum Cherry-AI-Trial.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cherry-AI-Trial-${{ github.sha }}
+          path: Cherry-AI-Trial.apk
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:

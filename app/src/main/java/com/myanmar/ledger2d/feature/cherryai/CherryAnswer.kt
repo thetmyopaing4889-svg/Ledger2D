@@ -15,6 +15,7 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 // Render only static text. Unclosed fences and incomplete table rows stay readable
 // during streaming. There is no WebView, URL handler, HTML or remote image loader.
@@ -88,7 +89,7 @@ internal fun cherryInline(text:String):AnnotatedString=buildAnnotatedString {
     val clipboard=LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()){
         SelectionContainer {
-            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(11.dp)){
                 for(b in blocks){
                     when{
                         b.table.isNotEmpty()->Column(Modifier.cherryGlass(16).horizontalScroll(rememberScrollState())){
@@ -105,7 +106,7 @@ internal fun cherryInline(text:String):AnnotatedString=buildAnnotatedString {
                         }
                         b.code->Text(b.text,fontFamily=FontFamily.Monospace)
                         else->Text(cherryInline(b.text),style=when(b.level){
-                            0->MaterialTheme.typography.bodyLarge
+                            0->MaterialTheme.typography.bodyLarge.copy(lineHeight=27.sp)
                             1->MaterialTheme.typography.titleLarge
                             else->MaterialTheme.typography.titleMedium
                         },fontWeight=if(b.level>0)FontWeight.Bold else FontWeight.Normal)

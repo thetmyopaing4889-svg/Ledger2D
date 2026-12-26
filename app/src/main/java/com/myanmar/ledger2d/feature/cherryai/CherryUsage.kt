@@ -74,6 +74,12 @@ private fun localStamp(ms:Long)=DateTimeFormatter.ofPattern("dd MMM · HH:mm:ss 
             UsageNumber("အဝင် Token",reports.takeIf{it.isNotEmpty()}?.sumOf{it.input},Modifier.weight(1f))
             UsageNumber("အထွက် Token",reports.takeIf{it.isNotEmpty()}?.sumOf{it.output},Modifier.weight(1f))
         }
+        if(!groq) estimateGemmaNeurons(reports)?.let { value ->
+            Text("ခန့်မှန်းသုံးစွဲမှု · "+String.format(Locale.US,"%,.2f Neurons",value),
+                style=MaterialTheme.typography.titleSmall)
+            Text("ရရှိတဲ့ Gemma Token တွေနဲ့ တွက်ထားပါတယ်။ အကောင့်လက်ကျန်ကို မဖော်ပြပါ။",
+                style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+        }
         if(groq&&reports.isNotEmpty()){
             val cache=if(reports.all{it.cached!=null})reports.sumOf{it.cached?:0L}.toString() else "မသိရသေးပါ"
             Text("အဝင်ထဲက Cache · $cache",style=MaterialTheme.typography.bodySmall)

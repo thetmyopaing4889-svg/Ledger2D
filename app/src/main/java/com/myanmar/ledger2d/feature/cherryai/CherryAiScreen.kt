@@ -49,6 +49,18 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, voucherVm: LedgerViewModel, onHandoff:(CherryScreenDestination)->Unit, onImport:(ImportTarget?)->Unit, onBack:()->Unit) {
     val context=LocalContext.current
+    // Prevent Android's automatic pan from moving the whole window a second time.
+    // Confine this to Cherry and restore the previous host policy when leaving.
+    DisposableEffect(context) {
+        val activity=generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()
+        val window=activity?.window
+        val saved=window?.attributes?.softInputMode
+        val resize=saved?.let { (it and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE }
+        if(resize!=null)window?.setSoftInputMode(resize)
+        onDispose { if(saved!=null && window?.attributes?.softInputMode==resize)window?.setSoftInputMode(saved) }
+    }
     val access=remember(context){CherryAccess(context)}
     val datesStore=remember(context){CherryDatesStore(context)}
     var dates by remember{mutableStateOf<CherryDates?>(null)}
@@ -146,7 +158,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var usageFirst by remember{mutableStateOf(false)}
     var settings by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf(false) }
-    var lastReceipt by remember { mutableStateOf("") }
+    val attempts = remember { CherryAttemptHistory() }
+    var receiptIndex by remember { mutableIntStateOf(0) }
     val feedbackView=androidx.compose.ui.platform.LocalView.current
     val clipboard=LocalClipboardManager.current
     val list=rememberLazyListState()
@@ -205,14 +218,13 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     else->"ချိတ်ဆက်မှု အဆင်မပြေသေးပါ။ စမ်းသပ်ချက်ကို ကြည့်ပေးပါ။"
                 }
             }finally{
-                lastReceipt=trace.receipt(connectionTerminal,diagnosticNow(),connectionError)
+                attempts.record(trace.receipt(connectionTerminal,diagnosticNow(),connectionError))
                 connecting=false
             }
         }
     }
     fun actionDiagnostic(value:String){
-        val base=lastReceipt.substringBefore("\n\nLOCAL ENTRY ACTION")
-        lastReceipt=base+"\n\nLOCAL ENTRY ACTION\n"+value
+        attempts.annotateLatest("ENTRY",value)
     }
     fun confirmReview(review:CherryEntryReview){
         if(confirming||journalError||settingJournalError||settingApproval!=null||busy||archiveWorking||profileAttempt!=null||actionAttempt?.savedId!=null)return
@@ -272,7 +284,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         }
     }
     fun profileDiagnostic(value:String){
-        lastReceipt=lastReceipt.substringBefore("\n\nLOCAL DIRECTORY ACTION")+"\n\nLOCAL DIRECTORY ACTION\n"+value
+        attempts.annotateLatest("DIRECTORY",value)
     }
     fun confirmProfile(review:CherryProfileReview){
         if(confirming||journalError||settingJournalError||settingApproval!=null||busy||archiveWorking||actionAttempt!=null||profileAttempt?.savedId!=null)return
@@ -451,7 +463,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 else->"transport_limit"
             }
             trace.observe(CherryEvent("preflight_blocked"),diagnosticNow())
-            lastReceipt=trace.receipt("blocked",diagnosticNow(),reason)
+            attempts.record(trace.receipt("blocked",diagnosticNow(),reason))
             if(q.toByteArray().size>8000||history.isEmpty())status="မေးခွန်းကို အပိုင်းခွဲပြီး မေးပေးပါနော်။"
             else newChatDialog=true
             return
@@ -641,6 +653,9 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     "read_identity_unclear"->"ဘယ်သူ့စာရင်းကို ကြည့်မလဲ မသေချာသေးပါဘူးရှင့်။ စာရင်းတင်ခဲ့တဲ့ ဒိုင်နဲ့ ထိုးသားနာမည်ကို ပြောပေးပါနော်။ နာမည်တူရင် ဒိုင် #၃၊ ထိုးသား #၁၂ လိုမျိုး သက်ဆိုင်ရာ နံပါတ်နဲ့ ပြောပေးပါရှင့်။"
                     "read_context_only"->"အရင်စာရင်းကို ဆက်ကြည့်ဖို့ပဲ နားလည်ထားပါတယ်ရှင့်။ စာရင်းပြင်ချင်ရင် ပြင်မယ့်အချက်ကို သီးသန့်ပြောပေးပါနော်။"
                     "statement_scope_invalid"->"ဒိုင်နဲ့ ထိုးသားတစ်ဦးစီအတွက် စမယ့်ရက်နဲ့ ဆုံးမယ့်ရက်ကို ၃၁ ရက်အတွင်း သတ်မှတ်ပေးပါနော်။"
+                    "invalid_tool","invalid_tool_group","invalid_tool_slot","invalid_tool_arguments","invalid_tool_name"->"AI ရွေးထားတဲ့ လုပ်ဆောင်ချက်ကို စစ်ဆေးလို့ မအောင်မြင်ပါ။ စာရင်း မပြောင်းခဲ့ပါ။"
+                    "preview_unverified"->"ဖုန်းက အကြိုစစ်ဆေးချက် မရသေးပါ။ မသိမ်းရသေးပါ။"
+                    "upstream_capacity","upstream_unavailable","provider_timeout"->"AI ဝန်ဆောင်မှု ခဏ မရသေးပါ။ နောက်မှ ပြန်စမ်းပါ။"
                     "repeat_tool"->"လုပ်ဆောင်ချက် ထပ်နေတဲ့အတွက် ရပ်ထားပါတယ်။ မေးခွန်းကို ပြန်မေးနိုင်ပါတယ်နော်။"
                     "agent_transport_limit"->"လုပ်ဆောင်ချက်ရဲ့ သတ်မှတ်ချက် ပြည့်သွားပါတယ်။ မပြီးသေးတဲ့အပိုင်းကို သီးသန့်မေးနိုင်ပါတယ်နော်။"
                     "canceled"->"ရပ်ထားပါတယ်။"
@@ -650,7 +665,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }
                 prompt=if(attached==null)q else draft
             }finally{
-                lastReceipt=trace.receipt(terminal,SystemClock.elapsedRealtime(),diagnosticError)
+                attempts.record(trace.receipt(terminal,SystemClock.elapsedRealtime(),diagnosticError))
                 usage=usage.copy(running=false,interrupted=terminal!="complete")
                 stage=when(terminal){
                     "complete"->CherryActivity.Done
@@ -718,11 +733,13 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             onOpen={destination->if(canOpen){closeMenu();pendingHandoff=destination}})}
     ){
     Scaffold(
+        modifier=Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)),
+        contentWindowInsets=WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         topBar={CherryHeader(focus,reduced,activity,!confirming,avatar,
             menu={scope.launch{drawer.open()}},toggle={toggleFocus()},back={stop();leave()})},
         containerColor=MaterialTheme.colorScheme.background
     ){ padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal=16.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal=16.dp)) {
             if(!loaded){CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally));return@Column}
             if(journalError)Text("အတည်ပြုချက်မှတ်တမ်း မဖတ်နိုင်သေးပါ။ သိမ်းဆည်းခွင့်ကို ယာယီပိတ်ထားပါသည်။",color=MaterialTheme.colorScheme.error)
             if(settingJournalError)Column{
@@ -796,8 +813,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 if(status.isNotEmpty())Text(status,color=MaterialTheme.colorScheme.error)
 
             }else{
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(10.dp),
-                    contentPadding=PaddingValues(vertical=14.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(16.dp),
+                    contentPadding=PaddingValues(top=12.dp,bottom=18.dp)) {
                     if(history.isEmpty()&&runningQuestion.isBlank())item{
                         Bubble(CherryMessage("assistant",welcome))
                     }
@@ -1050,15 +1067,22 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     val displayedProfile=profileAttempt?.takeIf{it.savedId==null}?.review?:pendingProfile
     if(profileReviewOpen&&displayedProfile!=null&&!journalError)AlertDialog(
         onDismissRequest={if(!confirming)profileReviewOpen=false},
-        title={Text(if(displayedProfile.operation=="create")"စာရင်းအသစ် အတည်ပြုရန်" else "နာမည်ပြင်ရန် အတည်ပြုပါ")},
+        title={Text(when {
+            displayedProfile.operation!="create"->"နာမည်ပြင်ရန်"
+            displayedProfile.kind=="agent"->"ဒိုင်အသစ်"
+            else->"ထိုးသားအသစ်"
+        },style=MaterialTheme.typography.titleLarge)},
         text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text(if(displayedProfile.kind=="agent")"ဒိုင်" else "ထိုးသား")
+            if(displayedProfile.operation!="create")Text(if(displayedProfile.kind=="agent")"ဒိုင်" else "ထိုးသား")
             displayedProfile.parentName?.let{Text("ဒိုင် — "+it)}
             displayedProfile.targetId?.let{Text("စာရင်း #"+it)}
             displayedProfile.previousName?.let{Text("နာမည်ဟောင်း — "+it)}
-            Text("နာမည် — "+displayedProfile.name)
+            Column(Modifier.fillMaxWidth().cherryGlass(16).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(displayedProfile.name,style=MaterialTheme.typography.titleMedium)
+            HorizontalDivider()
             displayedProfile.rate?.let{Text("ပေါက်ကြေးနှုန်း — "+it)}
             displayedProfile.commissionBasisPoints?.let{Text("ကော်မရှင် — "+java.math.BigDecimal.valueOf(it.toLong(),2).stripTrailingZeros().toPlainString()+"%")}
+            }
             Text(if(profileAttempt!=null)"ယခင် အတည်ပြုမှုမှတ်တမ်းကိုသာ ဖတ်စစ်မည်။ ထပ်မလုပ်ပါ။" else "အချက်အလက်မှန်ကန်မှ အတည်ပြုပေးပါ။")
             if(reviewError.isNotBlank())Text(reviewError,color=MaterialTheme.colorScheme.error)
         }},
@@ -1068,6 +1092,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         dismissButton={TextButton({profileReviewOpen=false},enabled=!confirming){Text("ပိတ်မည်")}})
     if(settings)CherrySettings(usage,usageFirst,close={settings=false},
         model={
+            Text("အလိုအလျောက် ရွေးထားရင် Cherry က အလုပ်အလိုက် ရွေးပေးပါတယ်။ ရွေးထားတဲ့ AI မရချိန်မှာ အခြား AI ကို ပြောင်းသုံးနိုင်ပါတယ်။",style=MaterialTheme.typography.bodySmall)
             CherryModelOptions(preference,canChange){preference=it}
             Row(verticalAlignment=Alignment.CenterVertically){Checkbox(deep,{deep=it},enabled=canChange);Text("အသေးစိတ် စဉ်းစားမယ်")}
         },appearance={
@@ -1089,7 +1114,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 TextButton({settings=false;memoryDialog=true},enabled=!archiveError){Text("AI မှတ်ဉာဏ် / စကားဝိုင်း Limit")}
             }else Text(if(token==null)"Cherry ကို အရင်ချိတ်ဆက်ပါ။" else "လက်ရှိအလုပ် ပြီးမှ ပြင်နိုင်ပါမယ်။")
         },diagnostics={
-            TextButton({settings=false;diagnostics=true},enabled=!busy&&!connecting&&lastReceipt.isNotBlank()){Text("နောက်ဆုံး AI စမ်းသပ်ချက် (Diagnostics)")}
+            TextButton({settings=false;receiptIndex=0;diagnostics=true},enabled=!busy&&!connecting&&attempts.size>0){Text("AI စမ်းသပ်ချက်များ (Diagnostics) · ${attempts.size}")}
         },family={
             CherryDatesPanel(dates,savingDates,datesError){next->
                 val expected=dates
@@ -1108,7 +1133,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             }
         },version=diagnosticBuild,canDisconnect=canChange&&!savingDates,disconnect={
             if(canChange)scope.launch{
-                    try{withContext(Dispatchers.IO){access.clear()};includePage=false;pageContext=null;token=null;usage=CherryUsageView();runningQuestion="";answer="";prompt="";status="";lastReceipt="";pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();reportCards=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
+                    try{withContext(Dispatchers.IO){access.clear()};includePage=false;pageContext=null;token=null;usage=CherryUsageView();runningQuestion="";answer="";prompt="";status="";attempts.clear();pendingRule=null;pendingPayout=null;pendingCommission=null;pendingHandoff=null;importTarget=null;digitSheets=emptyList();reportCards=emptyList();localPages=emptyList();openLocalPage=null;pendingReview=null;reviewOpen=false;pendingProfile=null;profileReviewOpen=false;pendingVoucher=null;voucherOpen=false;pendingSettlement=null;settlementOpen=false}
                     catch(_:Exception){status="ချိတ်ဆက်မှု ရှင်း၍မရပါ။"}
                     settings=false
             }
@@ -1147,11 +1172,20 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         {id->changeArchive({archive.removeMemory(id)})},
         {budget,enabled->changeArchive({archive.configure(budget,enabled)})},
         archiveWorking)
-    if(diagnostics)AlertDialog(onDismissRequest={diagnostics=false},title={Text("AI စမ်းသပ်ချက်")},text={
-        Column(Modifier.heightIn(max=500.dp).verticalScroll(rememberScrollState())){
-            Text("ပြထားသော သုံးစွဲမှုသည် နောက်ဆုံးအကြိမ်အတွက်သာ ဖြစ်သည်။ လက်ကျန်ခွဲတမ်းနှင့် ကုန်ကျငွေကို မတွက်ထားပါ။",style=MaterialTheme.typography.bodySmall)
+    if(diagnostics) {
+        val selectedReceipt=attempts.at(receiptIndex)
+        AlertDialog(onDismissRequest={diagnostics=false},title={Text("AI စမ်းသပ်ချက်")},text={
+        Column(Modifier.heightIn(max=500.dp)){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                TextButton({receiptIndex--},enabled=receiptIndex>0){Text("ပိုသစ်")}
+                Text("${receiptIndex+1} / ${attempts.size}",style=MaterialTheme.typography.labelLarge)
+                TextButton({receiptIndex++},enabled=receiptIndex+1<attempts.size){Text("ပိုဟောင်း")}
+            }
+            key(receiptIndex){
+            Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())){
+            Text("၁ က နောက်ဆုံးအကြိမ်ပါ။ ဒီစာမျက်နှာက ထွက်ရင် မှတ်တမ်းတွေ ပျောက်ပါမယ်။",style=MaterialTheme.typography.bodySmall)
             HorizontalDivider()
-            lastReceipt.split("\n\n").forEachIndexed{index,section->
+            selectedReceipt.split("\n\n").forEachIndexed{index,section->
                 if(index==0)Text(section,style=MaterialTheme.typography.bodySmall)
                 else{
                     Spacer(Modifier.height(12.dp))
@@ -1162,8 +1196,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }
             }
         }
-    },confirmButton={TextButton({clipboard.setText(AnnotatedString(lastReceipt))}){Text("ကူးယူမည်")}},
+        } }
+    },confirmButton={TextButton({clipboard.setText(AnnotatedString(selectedReceipt))}){Text("ကူးယူမည်")}},
         dismissButton={TextButton({diagnostics=false}){Text("ပိတ်မည်")}})
+    }
 }
 
 @Composable private fun Bubble(message:CherryMessage,streaming:Boolean=false) {
