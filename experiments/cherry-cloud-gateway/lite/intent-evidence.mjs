@@ -10,19 +10,25 @@ export const cancelledTurn=text=>/^(?:(?:တော့|အခု|ဒါဆို|
 const amended=s=>s.replace(/^.*?မဟုတ်(?:ဘူး|ပါဘူး|ပါ)?[၊။,\s]*/u,"");
 function unambiguous(s){
  const value=s?.trim();
- return value&&!/(?:နဲ့|သို့မဟုတ်|နှင့်|၊|[“”"။?]|ဒိုင်အသစ်|ပေါက်ကြေး|^[0-9၀-၉]+$)/u.test(value)?value:null;
+ return value&&!/(?:နဲ့|သို့မဟုတ်|နှင့်|၊|[“”"။?]|ဒိုင်အသစ်|ပေါက်ကြေး|^(?:အဖွင့်|နာမည်|အမည်|တစ်ယောက်|တယောက်|[0-9၀-၉]+)$)/u.test(value)?value:null;
 }
 function nameFrom(text,create){
  const s=clean(text).split(/[။!]/u).findLast(x=>/ဒိုင်|နာမည်|အမည်/u.test(x))?.trim()
   .replace(/^(?:ဒါဆို|အခု|ငါ့|ကျွန်မ|ကျွန်တော့်|app\s*ထဲမှာ|ကျေးဇူးပြုပြီး|အဲဒါဆို|\s)+/iu,"")??"";
  const quoted=[...s.matchAll(/[“"‘]([^”"’]+)[”"’]/gu)];
  if(quoted.length)return quoted.length===1?quoted[0][1].trim():null;
- const newName=create&&s.match(/^ဒိုင်\s*အသစ်\s*(?:နာမည်|အမည်)?\s*(.+?)\s*(?=(?:အဖွင့်)?ပေါက်ကြေး|နှုန်း|ဖွင့်ပေး)/u);
- if(newName)return unambiguous(newName[1].replace(/(?:ဆိုတဲ့)?(?:နာမည်|အမည်)နဲ့$/u,""));
- const before=s.match(/^(.+?)\s*(?:ဆိုတဲ့\s*(?:ဒိုင်|နာမည်|အမည်)|(?:နာမည်|အမည်)နဲ့|ဒိုင်\s*(?:ရဲ့|၏|အောက်|အသစ်|မှာ))/u);
+ // Never backtrack through a field label to manufacture a missing name.
+ const labelled=s.match(/(?:^|[၊,\s]|ဒိုင်)(?:နာမည်|အမည်)(?:က|ကို|[:=])\s*([^၊,]+?)(?=\s*(?:[၊,]|(?:အဖွင့်)?ပေါက်ကြေး|နှုန်း|ဖွင့်ပေး|$))/u);
+ if(labelled)return unambiguous(labelled[1]);
+ if(create&&/^ဒိုင်\s*အသစ်/u.test(s)){
+  const rest=s.replace(/^ဒိုင်\s*အသစ်\s*(?:တစ်ယောက်|တယောက်)?\s*(?:နာမည်|အမည်)?\s*/u,"");
+  const field=rest.split(/(?:အဖွင့်\s*)?ပေါက်ကြေး|နှုန်း|ဖွင့်|ဖန်တီး|သိမ်း|ထည့်|လုပ်ပေး|[၊,]/u,1)[0].trim();
+  return unambiguous(field.replace(/(?:ဆိုတဲ့)?(?:နာမည်|အမည်)နဲ့$/u,""));
+ }
+ const before=s.match(/^(.+?)(?:ဆိုတဲ့\s*(?:ဒိုင်|နာမည်|အမည်)|(?:နာမည်|အမည်)နဲ့|ဒိုင်\s*(?:ရဲ့|၏|အောက်|အသစ်|မှာ))/u);
  if(before)return unambiguous(before[1].replace(/^ဒိုင်(?:\s*အသစ်\s*|\s+)/u,""));
  if(create)return null;
- const after=/^ဒိုင်\s*(?:နာမည်|အမည်)?\s*(.+?)\s*(?=ရှိ|တကယ်|ရဲ့|၏|အောက်|ပေါက်ကြေး)/u;
+ const after=/^ဒိုင်\s*(?:နာမည်|အမည်)?(.+?)(?=ရှိ|တကယ်|ရဲ့|၏|အောက်|ပေါက်ကြေး)/u;
  return unambiguous(s.match(after)?.[1]);
 }
 // Free-standing numbers are meaningful only in an active opening-rate exchange.
@@ -85,16 +91,17 @@ export function evidence(messages,days,hint){
   return {name:nameFrom(source,true),rate:rateFrom(q,short)};
  }
  if(hint==="members"||hint==="rate"||hint==="identity"){
-  const short=hint==="rate"&&prior&&drawReply(q);
+  const turns=hint==="rate"&&prior&&drawReply(q)?(drawReply(prior)?2:1):0;
   const pronoun=hint==="members"&&/သူ့အောက်|အဲဒီဒိုင်|အဲ့ဒီဒိုင်/u.test(q.replace(/\s+/gu,""));
-  const source=short||pronoun?prior:q;
+  const source=pronoun?prior:messages.at(-1-2*turns)?.content;
   const name=source&&!cancelledTurn(source)&&(!pronoun||/ဒိုင်/u.test(source)&&!/ထိုးသား/u.test(source))?nameFrom(source,false):null;
   if(hint!=="rate")return {name};
-  const scope=scopeFrom(short?amended(q):q,days.at(-1));
-  if(short){
-   const original=scopeFrom(prior,days.at(-2));
-   if(/^(?:မနက်(?!ဖြန်)|ညနေ|နံနက်)/u.test(amended(q).trim()))scope.date=original.date;
-   else scope.session=original.session;
+  const scope=scopeFrom(source,days.at(-1-turns));
+  for(let i=turns-1;i>=0;i--){
+   const correction=amended(messages.at(-1-2*i).content).trim();
+   const replacement=scopeFrom(correction,days.at(-1-i));
+   if(/^(?:မနက်(?!ဖြန်)|ညနေ|နံနက်)/u.test(correction))scope.session=replacement.session;
+   else scope.date=replacement.date;
   }
   return {name,...scope};
  }

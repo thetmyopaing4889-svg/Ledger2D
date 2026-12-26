@@ -3919,3 +3919,41 @@ test("v55 catalogue cannot revive a cancelled agent draft in an unrelated turn",
  const c=client([agentCall("discover","list_cherry_tools",{group:"profiles"}),draft55({})]);
  assert.equal((await last17(c,b)).code,"preview_unverified");
 });
+test("v55 an opening-rate label cannot become a missing agent name",async()=>{
+ for(const prefix of ["ဒိုင်အသစ်","ဒိုင်အသစ်တစ်ယောက်"]){
+  const b=turn55(prefix+" အဖွင့်ပေါက်ကြေး ၈၀ ထားပြီး ဖွင့်ပေးပါ");
+  const out=await events(await client([draft55({name:"အဖွင့်"})]).request(b));
+  assert.ok(!out.some(e=>e.type==="native_read"));
+  assert.match(out.find(e=>e.type==="text_delta").text,/နာမည်/);
+  const clarified=reply55(b,"ဒိုင်နာမည်အတိအကျကို ပြောပေးပါနော်။",profile55.name);
+  assert.deepEqual((await last17(client([draft55({})]),clarified)).action,profile55);
+ }
+});
+test("v55 named fields and corrected opening terms still allow the exact action",async()=>{
+ for(const q of ["ဒိုင်အသစ် ဖွင့်ပေးပါ။ နာမည်က ရွှေချယ်ရီ၊ ပေါက်ကြေးက ၈၀ ပါ။",
+  "ဒိုင်အသစ် ရွှေချယ်ရီ အဖွင့်ပေါက်ကြေး ၉၀ မဟုတ်ဘူး ၈၀ ထားပြီး ဖွင့်ပေးပါ။"]){
+  const b=turn55(q);
+  assert.deepEqual((await last17(client([draft55({})]),b)).action,profile55);
+  assert.equal((await last17(client([draft55({rate:"90"})]),b)).code,"preview_unverified");
+ }
+});
+test("v55 tomorrow evening is one draw with the next calendar day",async()=>{
+ const b=turn55("ရွှေချယ်ရီဒိုင်ရဲ့ မနက်ဖြန် ညနေ ပေါက်ကြေး စစ်ပေးပါ");
+ const expected={...view55,date:"2026-12-27",session:"EVENING"};
+ for(const action of [expected,view55]){
+  const c=client([identify55,agentCall("rate","read_dashboard_detail",action)]);
+  const id=await last17(c,b);
+  const next=await last17(c,nextSegment(b,id,found55));
+  if(action===expected)assert.deepEqual(next.action,expected);
+  else assert.equal(next.type,"finish");
+ }
+});
+test("v55 separate day and session answers preserve the day captured at clarification",async()=>{
+ const initial=turn55("ရွှေချယ်ရီဒိုင်ရဲ့ ပေါက်ကြေး စစ်ပေးပါ");
+ const dated=reply55(initial,"ဘယ်ရက်လဲ။","ဒီနေ့");
+ const b=reply55(dated,"မနက်လား ညနေလား။","မနက်ပွဲ","2026-12-27");
+ const c=client([identify55,agentCall("draw","read_dashboard_detail",view55)]);
+ const first=await last17(c,b);
+ assert.deepEqual((await last17(c,nextSegment(b,first,found55))).action,view55);
+ assert.equal(c.calls[0].p.tools.length,1);
+});

@@ -19,16 +19,21 @@ export function workHint(messages) {
   if(/(?:ပေါက်ကြေး|နှုန်း|rate)/iu.test(reply.content)&&rateReply(q)&&
      (agentRequest(prior)||agentRequest(messages.at(-5))&&nameReply(messages.slice(0,-2))))return "create";
  }
- if(prior?.role==="user"&&reply?.role==="assistant"&&drawReply(q)&&workHint([prior])==="rate")return "rate";
+ if(prior?.role==="user"&&reply?.role==="assistant"&&drawReply(q)){
+  const origin=drawReply(prior.content)?messages.at(-5):prior;
+  if(origin?.role==="user"&&workHint([origin])==="rate")return "rate";
+ }
+ // An explicit numeric replacement is a correction, not a negation of the task.
+ const corrected=q.replace(/[၀-၉0-9]+မဟုတ်(?:ပါဘူး|ဘူး|ပါ)?[၊။,]*(?=[၀-၉0-9])/gu,"");
+ if(corrected!==q&&creation(corrected)&&rates.test(q)&&!q.includes("ထိုးသား"))return "create";
  if(explain.test(q)||mixed.test(q))return "";
  if(/အောက်/u.test(q)&&/ထိုးသား(?:တွေ)?(?:ဘယ်နှ(?:ယောက်|ဦး)|အရေအတွက်)/u.test(q)&&
     !/(?:ပွဲ|ရက်|ထိုးကြေး|သွင်း|စာရင်း|နာမည်|အမည်|ကော်မရှင်|ပြောင်း|ဖွင့်|ဖျက်)/u.test(q))return "members";
  if(creation(q))return "create";
- const last=reply,prev=prior;
- if(last?.role==="assistant"&&prev?.role==="user"&&creation(compact(prev.content))&&
-   /(?:ပေါက်ကြေး|ကော်မရှင်|rate|commission)/iu.test(last.content)&&
+ if(reply?.role==="assistant"&&prior?.role==="user"&&creation(compact(prior.content))&&
+   /(?:ပေါက်ကြေး|ကော်မရှင်|rate|commission)/iu.test(reply.content)&&
    /^(?:(?:အဖွင့်)?ပေါက်ကြေး(?:နှုန်း)?|ကော်မရှင်|rate)?[0-9၀-၉]{1,18}(?:[.][0-9၀-၉]{1,2})?%?(?:ပါ|ပဲ|နဲ့|ထား|ထားမယ်|ထားပေး|ထားပေးပါ|ထားလိုက်)(?:ကွာ|နော်|ပါ)?[။!]*$|^[0-9၀-၉]{1,18}%?[။!]*$/u.test(q))return "create";
- if(!/(?:နဲ့|နှင့်|နဲ့အတူ).{1,32}ဒိုင်(?:ရဲ့|၏)/u.test(q)&&/ဒိုင်/u.test(q)&&rates.test(q)&&profileRead.test(q)&&!changes.test(q)&&!/(?:ထိုးသား|ကော်မရှင်|ဘယ်နှ|စာရင်းပေါင်း|စုစုပေါင်း|နှိုင်းယှဉ်|နှစ်ပွဲ|ပွဲနှစ်ပွဲ|မနက်.*ညနေ|ညနေ.*မနက်)/u.test(q))return "rate";
+ if(!/(?:နဲ့|နှင့်|နဲ့အတူ).{1,32}ဒိုင်(?:ရဲ့|၏)/u.test(q)&&/ဒိုင်/u.test(q)&&rates.test(q)&&profileRead.test(q)&&!changes.test(q)&&!/(?:ထိုးသား|ကော်မရှင်|ဘယ်နှ|စာရင်းပေါင်း|စုစုပေါင်း|နှိုင်းယှဉ်|နှစ်ပွဲ|ပွဲနှစ်ပွဲ|မနက်(?!ဖြန်).*ညနေ|ညနေ.*မနက်(?!ဖြန်))/u.test(q))return "rate";
  if(/(?:ဒိုင်|ထိုးသား)/u.test(q)&&/(?:ဘယ်နှ(?:ယောက်|ဦး)|အရေအတွက်)/u.test(q)&&
     !/(?:ပွဲ|ရက်|အောက်|ထိုးငွေ|ထိုးကြေး|ပေါက်ကြေး|ဖွင့်|ပြင်ဆင်|ဖျက်|အများဆုံး)/u.test(q))return "count";
  // A single named agent's existence is a fresh directory check. It does
