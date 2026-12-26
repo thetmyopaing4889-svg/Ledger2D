@@ -3530,3 +3530,38 @@ test("v55 preparation requires the full current pair, explicit source, title and
   assert.ok(c.calls.at(-1).p.messages[0].content.includes("Only the existing count"));
  }
 });
+
+const slotStream=(i,j=i,name="list_cherry_tools",args='{"group":"profiles"}')=>
+ frame({tool_calls:[{index:i,id:"call_probe_"+i,type:"function",function:{name,arguments:""}}]})+
+ frame({tool_calls:[{index:j,id:null,type:"function",function:{name:null,arguments:args}}]})+
+ frame({},"tool_calls")+'data: {"response":"","usage":{"prompt_tokens":4783,"completion_tokens":17}}\n\ndata: [DONE]\n\n';
+const probe55={...v16,version:55,preference:"gemma",readDays:[null]};
+test("Gemma deferred discovery accepts a single stable schema slot and never saves",async()=>{
+ const c=client([slotStream(4),stop]);
+ const out=await last17(c,probe55);
+ assert.equal(c.calls[0].p.tools[4].function.name,"list_cherry_tools");
+ assert.equal(out.status,"complete");
+ assert.equal(c.calls.length,2);
+ assert.ok(c.calls[1].p.tools.some(t=>t.function.name==="read_directory_count"));
+ assert.ok(!c.calls[1].p.tools.some(t=>t.function.name==="prepare_entry_draft"));
+});
+test("Indexed tool calls reject shifted, wrong, unoffered and non-Gemma slots",async()=>{
+ for(const [s,preference] of [[slotStream(4,0)],[slotStream(0,4)],[slotStream(2)],[slotStream(5)],
+    [slotStream(-1)],[slotStream("4")],[slotStream(4,4,"read_directory_count",'{"scope":"both"}')],
+    [slotStream(4),"groq"]]){
+  const c=client([s,stop]);
+  const out=await last17(c,{...probe55,preference:preference??"gemma"});
+  assert.equal(out.code,"invalid_tool");assert.equal(c.calls.length,1);
+ }
+});
+test("Gemma discovery and count slots lead to a native read and unavailable guidance",async()=>{
+ const c=client([slotStream(4),slotStream(1,1,"read_directory_count",'{"scope":"both"}'),stop]);
+ const n=await last17(c,probe55);
+ assert.equal(n.type,"native_read");
+ assert.equal(n.scope,"both");
+ const out=await last17(c,{...probe55,grant:n.grant,nativeResult:{scope:"both",status:"unavailable"}});
+ assert.equal(out.status,"complete");
+ assert.ok(c.calls[2].p.messages[0].content.includes("Do not retry that count"));
+ assert.ok(!c.calls[2].p.tools.some(t=>t.function.name==="read_directory_count"));
+ assert.ok(c.calls[2].p.tools.some(t=>t.function.name==="search_cherry"));
+});

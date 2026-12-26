@@ -149,6 +149,7 @@ export function readGuidance(steps){
    ". Separate lock, missing winner, conflicting digits and closure markers. Report discrepancies for manual review. Do not refresh, correct, or infer a winner.");
  }
  if(/unavailable|blocked/.test(summary))notes.push("unavailable means the phone could not verify it. blocked was not run. Explain the gap. Keep independent results separate. Never substitute a prior value, zero or a partial total. A fresh request must recheck identities.");
+ if(/ (agents|customers|both)=unavailable/.test(summary))notes.push("Directory count unavailable. Tell the user the requested count could not be verified. Do not retry that count, split it into smaller reads, or estimate it from lists.");
  if(/not_found|ambiguous/.test(summary))notes.push("not_found means no exact identity for this lookup. Check the spelling or labelled ID. For ambiguous ask which labelled ID. Never guess, combine, or treat either outcome as zero.");
  if(hasCommission)notes.push("Session commission is saved ကော်မရှင် before customer rebates. This also applies to sums of that field. It cannot establish ပြန်ပေးကော်မရှင် or အသားတင်ကော်မရှင်. Do not infer either from a current rate, memory or zero payout. Ask which figure is meant if unclear. Use the separate commission review for rebate-adjusted net. A stored allocation does not prove payment.");
  if(summary.includes("no_entries"))notes.push("no_entries means the person was verified but this period has no entries. Do not report a settled zero.");

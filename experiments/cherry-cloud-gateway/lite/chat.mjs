@@ -44,7 +44,7 @@ async function readBody(request){
  try{for(;;){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;valid(size<=MAX_AGENT_BODY,"invalid_body");s+=d.decode(r.value,{stream:true});}s+=d.decode();return {body:JSON.parse(s),size};}
  finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-function collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentTools=null,extendedPeriod=false,offeredTools=agentTools,deferred=false){
+function collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentTools=null,extendedPeriod=false,offeredTools=agentTools,deferred=false,provider=null){
  const names=agentTools?.map(t=>t.function.name);
  const offeredNames=offeredTools?.map(t=>t.function.name);
  const compoundOffered=!!names?.includes("run_cherry_compound");
@@ -54,15 +54,23 @@ function collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agen
  const mutationOffered=!!names?.includes("prepare_entry_mutation");
  const batchOffered=!!names?.includes("prepare_entry_batch");
  const typedNames=typedAllowed?(directoryEnabled?typedReadToolsV6:typedReadTools).map(t=>t.function.name):[];
- let id="",name="",args="";
+ let id="",name="",args="",slot=null;
  return {add(calls){
   valid(Array.isArray(calls)&&calls.length===1,"invalid_tool");
-  const c=calls[0];valid(c&&(c.index??0)===0&&(!c.type||c.type==="function")&&c.function,"invalid_tool");
+  const c=calls[0];valid(c&&(!c.type||c.type==="function")&&c.function,"invalid_tool");
+  // Gemma may identify a single call by the offered schema position. Pin it
+  // throughout the stream. Zero remains the ordinary first-call index.
+  const index=c.index??0;
+  valid(index===0||(provider==="cloudflare"&&deferred&&Number.isSafeInteger(index)&&
+    index>0&&index<(offeredNames?.length??0)),"invalid_tool");
+  if(slot===null)slot=index;
+  valid(slot===index,"invalid_tool");
   if(c.id!=null){valid(typeof c.id==="string"&&/^[A-Za-z0-9_-]{1,160}$/.test(c.id)&&(!id||c.id===id),"invalid_tool");id=c.id;}
   for(const k of ["name","arguments"])valid(c.function[k]==null||typeof c.function[k]==="string","invalid_tool");
   name+=c.function.name??"";args+=c.function.arguments??"";
   valid((names?offeredNames.some(n=>n.startsWith(name)):("search_cherry".startsWith(name)||(nativeAllowed&&"read_directory_count".startsWith(name))||(historyAllowed&&"search_chat_history".startsWith(name))||typedNames.some(n=>n.startsWith(name))))&&args.length<=((compoundOffered||batchOffered)?4200:2000),"invalid_tool");
  },finish(){
+  valid(slot===0||(slot!==null&&offeredNames?.[slot]===name),"invalid_tool");
   valid(id&&(names?offeredNames.includes(name):(name==="search_cherry"||(nativeAllowed&&name==="read_directory_count")||(historyAllowed&&name==="search_chat_history")||typedNames.includes(name))),"invalid_tool");let a;try{a=JSON.parse(args)}catch{throw fail("invalid_tool")}
   if(names){
    const dashboard=agentTools?.find(t=>t.function.name==="read_dashboard_detail")?.function.parameters.properties;
@@ -317,7 +325,7 @@ export function createLite({env,open,search}){
        (deferredTools?" Some tools are deferred; use list_cherry_tools with the relevant group before calling them. Load only needed groups per request. The returned names become available; loading is not permission or execution. If a group is absent ask or load the relevant group. Do not guess hidden tools. ":"") +
        (reportEnabled?" For an explicit agent report or commission review use read_agent_report once per verified agent. Only compare two when explicitly linked. Otherwise resolve one exact agent afresh. Ask for a specific agent, dates and view when unclear. Use REPORT for ဒိုင်အစီရင်ခံစာ, COMMISSION for rebate and adjusted net. Never substitute a customer statement, a session summary or an all-agent default. No payments or export.":"")+
        (statementEnabled?" For customer period totals use read_customer_statement. Resolve both exact IDs independently in this turn first. Clarify duplicate names, unknown recorded agent or dates. Never assume a customer's current parent was the recorded agent. Use at most 31 inclusive days per read. ထိုးသားရဲ့ စာရင်းရှင်းတမ်းမှာ ဒိုင်၊ ထိုးသား၊ ရက်အပိုင်းအခြားနဲ့ ပွဲကို ဖော်ပြပါ။ စုစုပေါင်းထိုးကြေးနဲ့ ရလဒ်ထွက်ပြီးသားပွဲတွေရဲ့ ထိုးကြေးကို ခွဲပြပါ။ ရလဒ်မထွက်သေးတဲ့ပွဲတွေကို အရှုံးလို့ မတွက်ပါနဲ့။ customerWinLoss က ထိုးသားဘက်က အနိုင်အရှုံးဖြစ်ပြီး အပေါင်းဆို နိုင်၊ အနုတ်ဆို ရှုံးပါတယ်။ ပွဲကျန်ရင် အပြီးသတ်စာရင်းလို့ မပြောပါနဲ့။ draws=0 means no entries. Null payout is unknown, zero is confirmed. Never include agent finances or claim payment.":"")+
-       (profileEnabled?" prepare_directory_profile can preview a new agent or customer or rename one verified existing profile. Obtain explicit opening payout rate or commission as applicable; never guess. "+(profileConfirmEnabled?"A ready directory preview is not a saved profile. Only the owner on the phone can confirm one ready directory preview after the completed reply is archived. Never claim a profile was saved or confirm on the owner’s behalf. Do not combine profile and entry previews or multiple profile previews in one request.":"A ready directory preview is not a saved profile and this protocol cannot confirm or save directory changes. Do not suggest a confirmation control exists for directory previews.")+" Rate schedules, contacts, photos, ownership moves and deletion are not supported here.":"") +
+       (profileEnabled?" prepare_directory_profile can preview a new agent or customer or rename one verified existing profile. New agent (ဒိုင်): ask only for name and opening payout rate, never commission. New customer (ထိုးသား): verify parent agent, name and commission. Never guess. "+(profileConfirmEnabled?"A ready directory preview is not a saved profile. Only the owner on the phone can confirm one ready directory preview after the completed reply is archived. Never claim a profile was saved or confirm on the owner’s behalf. Do not combine profile and entry previews or multiple profile previews in one request.":"A ready directory preview is not a saved profile and this protocol cannot confirm or save directory changes. Do not suggest a confirmation control exists for directory previews.")+" Rate schedules, contacts, photos, ownership moves and deletion are not supported here.":"") +
        (sessionRuleChange?" For explicit limit or closed-digit changes use prepare_session_rule_change; verify exact agent and current customer if applicable, date/session, operation, digits and amount. Model proposes only; never claim saved before native owner confirmation. ":"")+(payoutChange?" For explicit payout-rate changes use prepare_payout_change after verifying agent, mode DRAW or FORWARD and date/session/rate. No saved change until local owner confirmation. ":"")+(commissionSchedule==="bulk"?" Only when user explicitly requests ALL current customers of one agent, verify agent and use BULK_DRAW or BULK_FORWARD without customerId. Never widen a single customer request. ":"")+(commissionChange?(commissionSchedule?" Use prepare_commission_change for explicit selected-draw override or FORWARD normal rate schedule after fresh current pair verification. Confirm start date, session and rate; clarify the mode if unclear. No saved change before local confirmation; no other draft.":" Use prepare_commission_change only for an explicit single customer draw override after fresh current agent/customer verification and exact date, session and rate. It prepares a local confirmation, not a saved change. Do not combine with another draft."):"")+
        (periodBreakdown?" Period report uses saved native draw results, separate account balances, full summary and bounded detail page. Pending amounts unknown. For next page preserve snapshot and scope; changed data means restart, never stitch inconsistent pages.":"")+(periodBreakdown==="year"?" For longer period totals use AGENT_PERIOD or CUSTOMER_PERIOD directly over 1–366 days, if within the native 2000 account-draw bound. Never add monthly directional dues or silently shorten the period. If unavailable, explain and ask for a narrower scope.":"")+
        (dashboardInventory?" Directory pages contain current registered IDs only; fresh exact identity verification is required for further reads. Only use all-agent digit ledger when explicitly requested and phone-approved. Its stored entry commission excludes rebates; repeated forwarded copies are not de-duplicated.":"")+
@@ -349,7 +357,11 @@ export function createLite({env,open,search}){
      if(compacted.guidance)p.messages[0].content+=compacted.guidance;
      if(compacted.history.length)p.messages.push(...compacted.history);
      const fullTools=agentEnabled&&offer?fullRegistry(historyAllowed):[];
-     const tools=agentEnabled?(pageResume?[]:deferredTools?selectTools(fullTools,agentState.steps):fullTools):[...(offer?[tool]:[]),...(nativeAllowed?[nativeTool]:[]),...(historyAllowed?[historyTool]:[]),...(typedAllowed?(directoryEnabled?typedReadToolsV6:typedReadTools):[])];
+     const selected=agentEnabled?(pageResume?[]:deferredTools?selectTools(fullTools,agentState.steps):fullTools):[...(offer?[tool]:[]),...(nativeAllowed?[nativeTool]:[]),...(historyAllowed?[historyTool]:[]),...(typedAllowed?(directoryEnabled?typedReadToolsV6:typedReadTools):[])];
+     // A failed combined count covers both subscopes for the current request.
+     // Leave unrelated reads available and allow a fresh request to try again.
+     const tools=deferredTools&&agentState.steps.some(s=>s.result?.scope==="both"&&s.result.status==="unavailable")
+      ?selected.filter(t=>t.function.name!=="read_directory_count"):selected;
      if(tools.length){p.tools=tools;p.tool_choice="auto";p.parallel_tool_calls=false;}
      if(provider==="groq")p.reasoning_effort=deep?"medium":"low";
      else p.chat_template_kwargs={enable_thinking:deep};
@@ -384,7 +396,7 @@ export function createLite({env,open,search}){
       await finish({type:"error",code,partial:visible,retryMs});return;
      }
      let next=null;
-     for await(const e of normalizeStream(provider,r,readStream(stream,abort.signal),tools.length?collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentEnabled?fullTools:null,periodBreakdown==="year",agentEnabled?tools:null,deferredTools):null,deferredTools)){
+     for await(const e of normalizeStream(provider,r,readStream(stream,abort.signal),tools.length?collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentEnabled?fullTools:null,periodBreakdown==="year",agentEnabled?tools:null,deferredTools,provider):null,deferredTools)){
       if(e.type==="start"){if(!diagnostic)await send({type:"route"});continue;}
       if(e.type==="text_delta"){visible=true;await send({type:e.type,text:e.text});continue;}
       if(e.type==="usage"){await send({type:"usage",status:e.status,inputTokens:e.inputTokens,outputTokens:e.outputTokens,...(deferredTools&&provider==="groq"&&e.cachedInputTokens!==undefined?{cachedInputTokens:e.cachedInputTokens}:{}),...(diagnostic?{attempt}:{})});continue;}
