@@ -3709,3 +3709,46 @@ test("v55 narrow profile terms skip decimals, ambiguous rates and other operatio
  for(const tail of ["၈၀.၅","၈၀%","၈၀ ပေါက်ကြေး ၉၀","၈၀ သိမ်းပေး","၈၀ ထိုးသား"])assert.equal(agentTerms("ဒိုင်အသစ် ပေါက်ကြေး "+tail),null);
  assert.equal(agentTerms("ဒိုင်အသစ် ပေါက်ကြေးနှုန်း ၈၀ ပါ"),"80");
 });
+
+const existence55=turn55("အခု ငါ့ App ထဲမှာ ရွှေချယ်ရီဆိုတဲ့ ဒိုင် တကယ်ရှိနေပြီလား။ ရှာပြီး စစ်ပေးပါ။");
+test("v55 agent existence needs one exact read, no discovery, explanation inference or invented history",async()=>{
+ for(const preference of ["auto","gemma"]){
+  const b={...existence55,preference,messages:[...follow55.messages,{role:"assistant",content:"Preview ပြင်ထားပါတယ်။"},...existence55.messages],readDays:[null,null,null]};
+  const c=client([identify55]);
+  const opening=await events(await c.request(b));
+  assert.deepEqual(c.calls[0].p.tools.map(x=>x.function.name),["read_directory_identity"]);
+  assert.equal(c.calls[0].provider,preference==="auto"?"groq":"cloudflare");
+  assert.ok(!opening.some(e=>e.type==="search"||e.type==="tool_discovery"));
+  const read=opening.at(-1);assert.equal(read.scope,"directory_identity");
+  const out=await events(await c.request(nextSegment(b,read,found55)));
+  assert.deepEqual(out.map(e=>e.type),["native_result","text_delta","finish"]);
+  assert.match(out[1].text,/ရွှေချယ်ရီ.*ID 7/);
+  assert.doesNotMatch(out[1].text,/အသစ်|အဟောင်း|သိမ်း/);
+  assert.equal(c.calls.length,1);
+ }
+});
+test("v55 existence keeps missing, duplicate and unavailable distinct",async()=>{
+ for(const [result,expected] of [
+  [{...found55,matches:[],matchCount:0},/မတွေ့/],
+  [{...found55,matches:[...found55.matches,{name:profile55.name,id:"8"}],matchCount:2},/နာမည်တူ/],
+  [{scope:"directory_identity",status:"unavailable"},/အတည်မပြုနိုင်/]
+ ]){
+  const c=client([identify55]);
+  const n=await last17(c,existence55);
+  const out=await events(await c.request(nextSegment(existence55,n,result)));
+  assert.match(out[1].text,expected);assert.equal(c.calls.length,1);
+ }
+});
+test("v55 existence never accepts ungrounded prose, another name or a guessed ID",async()=>{
+ for(const payload of [stop,requestAgent,agentCall("wrong","read_directory_identity",{kind:"agent",id:"7"})]){
+  const out=await events(await client([payload]).request(existence55));
+  assert.ok(!out.some(e=>e.type==="native_read"));
+  assert.match(out.find(e=>e.type==="text_delta").text,/အတိအကျ/);
+ }
+});
+test("v55 different tasks stay outside the single existence route",async()=>{
+ const {workHint}=await import("./work-routing.mjs");
+ for(const text of ["မိုးဆိုတဲ့ဒိုင်ရှိလား။ ပေါက်ကြေးဘယ်လောက်လဲ","မိုးဆိုတဲ့ဒိုင်မှာ ထိုးသားရှိလား","မိုးဆိုတဲ့ဒိုင်ရှိလား။ မရှိရင် အသစ်ဖွင့်ပေးပါ","မိုးဆိုတဲ့ဒိုင်ရှိမရှိ မစစ်ပါနဲ့"]){
+  assert.notEqual(workHint(turn55(text).messages),"identity");
+ }
+});

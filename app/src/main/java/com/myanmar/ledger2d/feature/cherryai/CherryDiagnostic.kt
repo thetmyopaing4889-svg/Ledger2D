@@ -16,6 +16,9 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
     private var toolDiscoveryCount=0
     private var nativeReadCount=0
     private var knowledgeToolCount=0
+    private var reviewStart:Long?=null
+    private var reviewWait=0L
+    private var readWait=0L
     private var localReadStarted:Long?=null
     private var archiveState="not attempted"
     private var modelFinish=false
@@ -122,9 +125,20 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
                 nativeEvents.add("Requested: ${event.nativeScope}"+(event.historyBytes?.let{" / allowance $it bytes"}?:""))
                 stage("Read requested",nowMs,event.nativeScope)
             }
-            "local_read_started"->{localReadStarted=nowMs;stage("Phone read started",nowMs,event.nativeScope)}
+            "review_wait_started"->{reviewStart=nowMs;stage("Phone review pending",nowMs,event.nativeScope)}
+            "review_wait_ended"->{
+                reviewStart?.let {
+                    val wait=(nowMs-it).coerceAtLeast(0)
+                    reviewWait+=wait
+                    readWait+=wait
+                    stage("Phone review ended",nowMs,event.nativeScope+" / $wait ms")
+                }
+                reviewStart=null
+            }
+            "local_read_started"->{readWait=0L;localReadStarted=nowMs;stage("Phone read started",nowMs,event.nativeScope)}
             "local_read_finished"->{
-                val duration=localReadStarted?.let{(nowMs-it).coerceAtLeast(0)}
+                val duration=localReadStarted?.let{(nowMs-it-readWait).coerceAtLeast(0)}
+                if(readWait>0)nativeEvents.add("Phone review wait: $readWait ms (excluded from phone read)")
                 nativeEvents.add("Phone read: ${event.nativeScope} / ${outcome(event)} / ${duration?.let{"$it ms"}?:"duration unknown"}")
                 stage("Phone read finished",nowMs,event.nativeScope+" / "+outcome(event))
             }
@@ -183,6 +197,10 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         appendLine("Partial output: ${if(status!="complete"&&!answerReceived&&firstTextMs!=null)"yes" else "no"}")
         appendLine("First answer text received (device): ${firstTextMs?.let{"$it ms"}?:"not received"}")
         appendLine("Total elapsed (device): ${elapsed(nowMs)} ms")
+        if(reviewWait>0){
+            appendLine("Owner review wait (device): $reviewWait ms")
+            appendLine("Elapsed excluding review: ${(elapsed(nowMs)-reviewWait).coerceAtLeast(0)} ms")
+        }
         appendLine()
         appendLine("CONNECTION & ROUTING")
         appendLine("Negotiated protocol: ${protocol?:"unknown"}")

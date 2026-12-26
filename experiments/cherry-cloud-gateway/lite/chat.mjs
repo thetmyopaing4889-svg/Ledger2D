@@ -1,4 +1,4 @@
-import {workHint,agentTerms,agentInstruction,groundedAgent,offeredFor,scopedPersona,advice,agentSpelling,focusedDashboard,readyAnswer,actionText,claimsReady,claimsSaved} from "./work-routing.mjs";
+import {workHint,identityClarification,agentTerms,agentInstruction,groundedAgent,offeredFor,scopedPersona,advice,agentSpelling,focusedDashboard,readyAnswer,actionText,claimsReady,claimsSaved} from "./work-routing.mjs";
 import {openPageTicket,pageTickets,resumeGuidance,resumeSummaryMatches} from "./page-resume.mjs";
 import {compactContext} from "./context-compaction.mjs";
 import {pageGuidance} from "./page-coverage.mjs";
@@ -386,6 +386,7 @@ export function createLite({env,open,search}){
      // Leave unrelated reads available and allow a fresh request to try again.
      let tools=deferredTools&&agentState.steps.some(s=>s.result?.scope==="both"&&s.result.status==="unavailable")
       ?selected.filter(t=>t.function.name!=="read_directory_count"):selected;
+     if(hint==="identity")tools=tools.filter(t=>t.function.name==="read_directory_identity");
      if(term)tools=tools.filter(t=>t.function.name==="prepare_directory_profile");
      if(focused&&hint==="rate"){
       // A unique phone match completes identification. Do not ask the
@@ -444,7 +445,7 @@ export function createLite({env,open,search}){
       await finish({type:"error",code,partial:visible,retryMs});return;
      }
      // Hold proposals until terminal validation. Ordinary conversation still streams.
-     const hold=dashboardInventory==="smartImport"&&(hint==="create"||actionText(r.messages.at(-1).content)||
+     const hold=dashboardInventory==="smartImport"&&(hint==="identity"||hint==="create"||actionText(r.messages.at(-1).content)||
        agentState.steps.some(s=>s.result?.state==="ready"||s.result?.state==="rejected"));
      let next=null,held="";
      for await(const e of normalizeStream(provider,r,readStream(stream,abort.signal),tools.length?collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentEnabled?fullTools:null,periodBreakdown==="year",agentEnabled?tools:null,deferredTools,provider):null,deferredTools)){
@@ -454,6 +455,7 @@ export function createLite({env,open,search}){
       if(e.type==="finish"&&e.status==="search"){next=e;continue;}
       if(e.type==="finish"){
        if(held&&e.status==="complete"){
+        if(hint==="identity")held=identityClarification;
         const ready=agentState.steps.some(s=>s.result?.status==="ok"&&s.result.state==="ready");
         if(claimsSaved(held)||(!ready&&claimsReady(held))){
          await finish({type:"error",code:"preview_unverified",partial:false});return;
@@ -467,6 +469,11 @@ export function createLite({env,open,search}){
      if(!next){await finish({type:"error",code:"interrupted_stream",partial:visible});return;}
      if(agentEnabled){
       const entry={call:next.call,action:next.action,scope:parseAction(next.call.function.name,next.action,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange,deferredTools)?.scope};
+      if(hint==="identity"&&(entry.scope!=="directory_identity"||entry.action.kind!=="agent"||
+         !entry.action.name||!question.normalize("NFC").includes(entry.action.name.normalize("NFC")))){
+       await send({type:"text_delta",text:identityClarification});
+       await finish({type:"finish",status:"complete",reason:"stop"});return;
+      }
       if(term&&(entry.scope!=="directory_profile"||!groundedAgent(entry.action,question,term))){
        await finish({type:"error",code:"preview_unverified",partial:visible});return;
       }

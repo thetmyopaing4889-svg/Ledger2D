@@ -76,7 +76,7 @@ jobs:
           aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
           signer="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
           cp app/build/outputs/apk/debug/app-debug.apk Cherry-AI-Trial.apk
-          "$aapt" dump badging Cherry-AI-Trial.apk | grep -F "package: name='com.myanmar.ledger2d.cherryailite.trial'"
+          "$aapt" dump badging Cherry-AI-Trial.apk | grep -F "package: name='com.myanmar.ledger2d.cherryailite.check'"
           "$signer" verify Cherry-AI-Trial.apk
           sha256sum Cherry-AI-Trial.apk
       - uses: actions/upload-artifact@v4

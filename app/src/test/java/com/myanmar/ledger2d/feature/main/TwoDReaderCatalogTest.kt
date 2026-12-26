@@ -165,9 +165,9 @@ class TwoDReaderCatalogTest {
             // The phone-only diagnostic APK is a separate install, not the ledger or the prior preview.
             assertTrue(debugManifest.contains("<application android:label=\"\${cherryDebugLabel}\""))
             assertTrue(debugManifest.contains("""android:label="@string/app_name" """))
-            assertTrue(gradle.contains("""manifestPlaceholders["cherryDebugLabel"] = if (sidePreview) "Cherry AI Trial" else "@string/app_name""""))
+            assertTrue(gradle.contains("""manifestPlaceholders["cherryDebugLabel"] = if (sidePreview) "Cherry AI Check" else "@string/app_name""""))
             assertTrue(gradle.contains("""val sidePreview = cherryAiPreview && providers.gradleProperty("cherryAiSideBySide").orNull == "true""""))
-            assertTrue(gradle.contains("""if (cherryAiPreview) applicationIdSuffix = if (sidePreview) ".cherryailite.trial" else ".cherryailite""""))
+            assertTrue(gradle.contains("""if (cherryAiPreview) applicationIdSuffix = if (sidePreview) ".cherryailite.check" else ".cherryailite""""))
             assertFalse(debugManifest.contains("Cherry Messenger Evidence Test"))
             assertTrue(!debugManifest.contains("android.intent.action.MAIN"))
             assertTrue(debugManifest.contains("android.permission.WRITE_SECURE_SETTINGS"))

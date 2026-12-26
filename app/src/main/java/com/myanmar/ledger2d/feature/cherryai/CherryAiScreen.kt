@@ -49,18 +49,6 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun CherryAiScreen(nativeRead: CherryNativeRead, voucherVm: LedgerViewModel, onHandoff:(CherryScreenDestination)->Unit, onImport:(ImportTarget?)->Unit, onBack:()->Unit) {
     val context=LocalContext.current
-    // Prevent Android's automatic pan from moving the whole window a second time.
-    // Confine this to Cherry and restore the previous host policy when leaving.
-    DisposableEffect(context) {
-        val activity=generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
-            .filterIsInstance<android.app.Activity>().firstOrNull()
-        val window=activity?.window
-        val saved=window?.attributes?.softInputMode
-        val resize=saved?.let { (it and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
-            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE }
-        if(resize!=null)window?.setSoftInputMode(resize)
-        onDispose { if(saved!=null && window?.attributes?.softInputMode==resize)window?.setSoftInputMode(saved) }
-    }
     val access=remember(context){CherryAccess(context)}
     val datesStore=remember(context){CherryDatesStore(context)}
     var dates by remember{mutableStateOf<CherryDates?>(null)}
@@ -553,8 +541,19 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     if(description==null)unavailable else {
                         val decision=CompletableDeferred<Boolean>()
                         try{
-                            withContext(Dispatchers.Main.immediate){reviewIsHandoff=destination!=null;reportReadReview=description to decision}
-                            if(kotlinx.coroutines.withTimeoutOrNull(85000){decision.await()}==true){
+                            withContext(Dispatchers.Main.immediate){
+                                reviewIsHandoff=destination!=null
+                                reportReadReview=description to decision
+                                trace.observe(CherryEvent("review_wait_started",nativeScope=scope),diagnosticNow())
+                            }
+                            val allowed=try {
+                                kotlinx.coroutines.withTimeoutOrNull(85000){decision.await()}==true
+                            }finally{
+                                withContext(NonCancellable+Dispatchers.Main.immediate){
+                                    trace.observe(CherryEvent("review_wait_ended",nativeScope=scope),diagnosticNow())
+                                }
+                            }
+                            if(allowed){
                                 val result=if(resumedPage!=null)resumedPage.readForAi(nativeRead,args,description) else nativeRead.readReviewed(scope,args,description,voucherEvidence,recorded=negotiated>=38,snapshotKey=candidateSnapshotKey,latestExtended=negotiated>=39)
                                 if(scope==CherryAgentReport.scope)CherryReportCard.from(result,description)?.let{localReports.add(it)}
                                 if(scope==CherryDashboardRead.scope && args.optString("view") in setOf("AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")){
@@ -733,7 +732,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             onOpen={destination->if(canOpen){closeMenu();pendingHandoff=destination}})}
     ){
     Scaffold(
-        modifier=Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)),
+        modifier=cherryViewport(),
         contentWindowInsets=WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         topBar={CherryHeader(focus,reduced,activity,!confirming,avatar,
             menu={scope.launch{drawer.open()}},toggle={toggleFocus()},back={stop();leave()})},
@@ -1056,7 +1055,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     }
     reportReadReview?.let { (description,decision) ->
         AlertDialog(onDismissRequest={decision.complete(false)},
-            title={Text(if(reviewIsHandoff)"စာမျက်နှာ ဖွင့်ရန် ပြင်ဆင်မည်" else "ဖတ်မည့်စာရင်း အတည်ပြုရန်")},
+            title={Text(if(reviewIsHandoff)"စာမျက်နှာဖွင့်ရန်" else "ဖတ်ခွင့်ပြုမလား",style=MaterialTheme.typography.titleLarge)},
             text={Text(description+if(reviewIsHandoff)"\nဖွင့်ရန် ခလုတ် ပြင်ဆင်မလား။" else "\nဤစာရင်းကို Cherry ဖတ်ပြီး AI ဆီ ပြန်ပေးရန် ခွင့်ပြုမလား။")},
             confirmButton={Button({decision.complete(true)},enabled=!decision.isCompleted){Text(if(reviewIsHandoff)"ပြင်ဆင်မည်" else "ဖတ်မည်")}},
             dismissButton={TextButton({decision.complete(false)}){Text(if(reviewIsHandoff)"ပယ်မည်" else "မဖတ်တော့ပါ")}})
