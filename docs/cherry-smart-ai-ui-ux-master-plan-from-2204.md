@@ -1,6 +1,6 @@
 # Cherry Smart AI — UI/UX Master Plan
 
-**2026-12-21 · Latest visual trial** — [Living Cherry motion study 01](#living-cherry-motion-study-01) is ready for owner review outside the APK.
+**2026-12-21 · Preview integration** — The owner accepted [Living Cherry motion study 01](#living-cherry-motion-study-01). The native implementation is on the AI preview branch. The phone review is still open.
 
 **Implementation update · 2026-12-21** — On `feature/cherry-ai-v53-integration-20261220` see [page entry and usage](#page-entry-and-usage), [local dates](#local-greeting-and-family-dates), the [Living Cherry implementation](#living-cherry-and-chat-implementation) and [progress](CHERRY_AI_PROGRESS.md). Earlier approval and checkpoint notes remain historical where superseded.
 
@@ -99,9 +99,10 @@ Commit 0fafd13a9570da74e6c88919a34a182283ec3a29 creates a standalone Android lib
 
 ### Design and runtime · 2026-12-21
 
-[Living Cherry artwork study](../tools/cherry-companion/living-cherry-study.png) shows the same five rendered layers used in the app, with example expressions drawn for review. It is an illustration. The Android view adds its own face and motion in Compose. [Blender source](../tools/cherry-companion/render.py) includes the render command. To regenerate the study, run `node study.mjs` in `tools/cherry-companion` with ImageMagick installed, then run `inkscape /tmp/living-cherry-study.svg --export-filename=living-cherry-study.png`.
+The [original artwork study](../tools/cherry-companion/living-cherry-study.png) and its five WebPs totaling 113,096 bytes describe Preview 54. Use that revision when running its original renderer. The current [Blender and animation sources](../tools/cherry-companion/living/README.md) document the approved ceramic character and its standalone review.
 
-- Use the original dark-red main cherry, black display, smaller plain fruit, stem, leaf and flowers. The five transparent WebP crops total 113,096 bytes. Package size alone cannot establish runtime memory, battery cost or frame pacing.
+- The static Home, page and settings icon is a 160 × 160 transparent WebP. Chat acquires five separate layers off the UI thread. The opening overlay and header share one set for the lifetime of the chat stage. The compact header retains the expressions when typing. The standalone studio background, video, JS and scripted playback stay outside Android.
+- Entry travels from the measured icon center to the actual chat slot in 345 ms at normal speed. Diameter changes directly between endpoints, including the smaller Focus target. Back travels in reverse in 205 ms. Respect system duration settings and skip the transition under reduced motion.
 - Animate the face, fruit, leaf, bloom and entrance in Compose. No Rive asset was supplied. This implementation adds no animation runtime or network round trips. Typing uses the text field. Speech and microphone access remain outside this phase.
 - The Home target and chat use one visual identity. The companion scales down for Focus Mode, the keyboard, short windows and large font settings. Device theme follows Android within the Cherry route. Respect reduced motion, window focus, lifecycle, battery saver and thermal limits.
 - Glass styling uses gradients and an optional hardware shader on the active status outline on API 33+. Preserve the status text without shader support. No live backdrop blur or refraction. Send/stop uses the existing client and cancellation path. Show text events as received.
@@ -109,7 +110,7 @@ Commit 0fafd13a9570da74e6c88919a34a182283ec3a29 creates a standalone Android lib
 
 ### Physical acceptance still open
 
-1. Check Home tap versus drag, alignment, skip, Back and return. Verify all expressions during real work including cancellation, error and successful archive. Check no duplicate requests on toggling focus or opening the drawer.
+1. Check Home tap versus drag, alignment, skip, Back and return. Look for a clipped leaf at maximum thinking tilt, a flash during image loading, duplicate images and a jump when the keyboard opens. Verify all expressions during real work including cancellation, error and successful archive. Check no duplicate requests on toggling focus or opening the drawer.
 2. Check Burmese line breaks, keyboard, landscape, large font, TalkBack, light and dark system themes, and contrast of system bars. Check that send and stop remain reachable. Confirm reduced motion, power saver, background and haptic preferences.
 3. On older supported Android and Android 13+ compare status borders, readability and interaction with a long answer. Measure jank, memory, battery and heat on the target 8 GB and 12 GB devices. No refresh-rate target is certified.
 4. On synthetic records compare the two native card views to the app for a date range and a single session. Include zero, pending draws, missing payout, conflicting commissions and an empty day. Confirm a canceled request, failed save, new chat or switch of archive leaves no stale card.
@@ -152,9 +153,9 @@ Settings supports a month and day for each of three annual occasions. Reminders 
 
 ## Living Cherry motion study 01
 
-The owner found the installed character too cartoon-like and the oversize Home zoom distracting. Preserve the warm red ceramic pair, a single curved black display, slender light eyes, champagne metal bridge, leaf and one blossom. Draw attention through gaze and response timing. Follow the [rebuild instructions](../tools/cherry-companion/living/README.md) to compare the interactive study against Preview 54. The desk is a lighting demonstration. Keep the existing chat layout until review.
+The owner found the installed character too cartoon-like and the oversize Home zoom distracting. Preserve the warm red ceramic pair, a single curved black display, slender light eyes, champagne metal bridge, leaf and one blossom. Draw attention through gaze and response timing. Follow the [rebuild instructions](../tools/cherry-companion/living/README.md) to compare the interactive study against Preview 54. The desk is a lighting demonstration. Keep the existing conversation and composer layout.
 
 - Five cropped Blender layers plus a separate small Home asset. The scripted demo shows idle, typing, thinking, response, completion and a greeting on touch. It uses no ledger or model data.
-- After owner review, adapt the existing native drawing code. Keep Home compact, transition directly into the final chat position and avoid overshoot. Preserve scroll, draft and page context. Pause offscreen, respect motion settings and keep success tied to the real receipt.
+- Native drawing follows the existing request state. Keep Home compact and transition directly into the final chat position. Preserve scroll, draft and page context. Pause offscreen, respect motion settings and keep success tied to the real receipt.
 - Provisional targets are below 5 MB incremental APK size and 15 MB incremental resident memory for the character. Test lower idle cadence and smooth active motion on device. Compare with Preview 54 using the same device and scenario. Record peak and retained memory, missed frames, battery, heat and ledger responsiveness. The layer arithmetic in the [progress log](CHERRY_AI_PROGRESS.md) only estimates decoded pixels.
 - No change to v55, Smart Import, phone acceptance requirements or the protection of 2205.
