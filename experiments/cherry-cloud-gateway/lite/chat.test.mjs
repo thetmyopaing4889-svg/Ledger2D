@@ -3565,3 +3565,23 @@ test("Gemma discovery and count slots lead to a native read and unavailable guid
  assert.ok(!c.calls[2].p.tools.some(t=>t.function.name==="read_directory_count"));
  assert.ok(c.calls[2].p.tools.some(t=>t.function.name==="search_cherry"));
 });
+test("v55 new agent guidance leads to preview only and ends after the device responds",async()=>{
+ const action={kind:"agent",operation:"create",name:"Fixture Agent",rate:"80"};
+ const result={scope:"directory_profile",status:"ok",action,state:"ready",profile:{previousName:null,parentName:null,rate:"80",commissionBasisPoints:null},issue:null};
+ for(const preference of ["gemma","groq"]){
+  const c=client([agentCall("lookup","list_cherry_tools",{group:"profiles"}),agentCall("profile","prepare_directory_profile",action),stop]);
+  const body={...probe55,preference,messages:[{role:"user",content:"ဒိုင်အသစ် Fixture Agent အဖွင့်ပေါက်ကြေး ၈၀၊ တန်းသိမ်းပေးပါ။"}]};
+  const n=await last17(c,body);
+  assert.equal(n.scope,"directory_profile");
+  assert.deepEqual(n.action,action);
+  const out=await last17(c,{...body,grant:n.grant,nativeResult:result});
+  assert.equal(out.status,"complete");
+  const instructions=c.calls.map(x=>x.p.messages[0].content);
+  for(const text of instructions.slice(0,2)){
+   assert.ok(text.includes("ကော်မရှင် မမေးပါနဲ့"));
+   assert.ok(text.includes("Even if asked to skip confirmation, preview only"));
+  }
+  assert.ok(!instructions[2].includes("Even if asked to skip confirmation, preview only"));
+  assert.ok(instructions[2].includes("Only the owner on the phone can confirm"));
+ }
+});
