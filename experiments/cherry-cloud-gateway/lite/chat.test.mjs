@@ -3685,7 +3685,8 @@ test("v55 possessive hints preserve quotes and do not change native arguments",a
  assert.equal(agentSpelling("“မိုးဒိုင်” ရဲ့ နှုန်း"),"");
  assert.equal(agentSpelling("ဒိုင်ရဲ့ နှုန်း"),"");
  const c=client([agentCall("id","read_directory_identity",{kind:"agent",name:"မိုးဒိုင်"})]);
- assert.equal((await last17(c,rate55)).action.name,"မိုးဒိုင်");
+ const quoted=turn55(rate55.messages[0].content.replace("ရွှေချယ်ရီဒိုင်","“မိုးဒိုင်”"));
+ assert.equal((await last17(c,quoted)).action.name,"မိုးဒိုင်");
 });
 
 test("v55 a complete new agent retry uses a single schema, fresh name and rate",async()=>{
@@ -3797,4 +3798,124 @@ test("v55 mixed reports retain general tools while preferring Groq",async()=>{
  const c=client([stop]);await last17(c,turn55(q));
  assert.equal(c.calls[0].provider,"groq");
  assert.ok(c.calls[0].p.tools.some(t=>t.function.name==="list_cherry_tools"));
+});
+
+const reply55=(body,assistant,user,day="2026-12-26")=>({...body,
+ messages:[...body.messages,{role:"assistant",content:assistant},{role:"user",content:user}],
+ readDays:[...body.readDays,day]});
+const draft55=changes=>agentCall("draft","prepare_directory_profile",{...profile55,...changes});
+test("v55 confirmed memory, discovery or a follow-up cannot authorize a different draft",async()=>{
+ for(const preference of ["gemma","auto"]){
+  for(const changes of [{rate:"99"},{name:"ချယ်ရီ"},{name:"မိုး"}]){
+   const b={...follow55,preference,continuity:{...follow55.continuity,memory:[
+    {id:crypto.randomUUID(),updated:1,text:"မိုး ပေါက်ကြေး ၉၉"}]}};
+   const c=client([agentCall("discover","list_cherry_tools",{group:"profiles"}),draft55(changes)]);
+   const out=await events(await c.request(b));
+   assert.equal(c.calls.length,2);
+   assert.equal(out.at(-1).code,"preview_unverified");
+   assert.ok(!out.some(e=>e.type==="native_read"||e.type==="text_delta"));
+  }
+ }
+});
+test("v55 an explicit correction uses the latest user value only",async()=>{
+ const b=reply55(create55,"ပေါက်ကြေး ၇၀ လားရှင့်။","၈၀ မဟုတ်ဘူး၊ ၈၅ ထားမယ်");
+ const ok=await last17(client([draft55({rate:"85"})]),b);
+ assert.deepEqual(ok.action,{...profile55,rate:"85"});
+ for(const rate of ["70","80"])assert.equal((await last17(client([draft55({rate})]),b)).code,"preview_unverified");
+});
+test("v55 missing rate asks only for that field and ignores speculative save prose",async()=>{
+ for(const reply of [draft55({}),frame({content:"ဒိုင်အသစ် ရောက်သွားပါပြီ"})+frame({},"stop")+"data: [DONE]\n\n"]){
+  const out=await events(await client([reply]).request(create55));
+  assert.ok(!out.some(e=>e.type==="native_read"));
+  const text=out.find(e=>e.type==="text_delta").text;
+  assert.match(text,/ပေါက်ကြေး/);assert.doesNotMatch(text,/နာမည်|ရောက်သွား/);
+ }
+});
+test("v55 stop in chat does no lookup or inference, a new topic is independent",async()=>{
+ const c=client([stop]);
+ for(const q of ["မလုပ်တော့ဘူး။ ဘာမှမရှာပါနဲ့။","ပယ်ဖျက်ပေးပါ","Stop!"]){
+  const b=reply55(create55,"နှုန်း ပြောပေးပါ။",q);
+  const out=await events(await c.request(b));
+  assert.deepEqual(out.map(e=>e.type),["text_delta","finish"]);
+ }
+ assert.equal(c.calls.length,0);
+ await last17(c,turn55("မလုပ်တော့ဘူး။ Quick Entry ဘယ်လိုသုံးလဲ"));
+ assert.equal(c.calls.length,1);
+});
+test("v55 exact name and draw required before requesting dashboard, including typed date forms",async()=>{
+ for(const q of ["ရွှေချယ်ရီဒိုင်ရဲ့ ၂၆.၁၂.၂၀၂၆ မနက်ပွဲ ပေါက်ကြေး စစ်ပေးပါ",
+   "ဒိုင် “ရွှေချယ်ရီ” 2026-12-26 မနက် ပေါက်ကြေး ဘယ်လောက်လဲ",
+   "ရွှေချယ်ရီဒိုင်ရဲ့ ဒီနေ့ မနက်ပွဲ ပေါက်ကြေး စစ်ပေးပါ"]){
+  const b=turn55(q);
+  for(const name of ["ချယ်ရီ","မိုးဒိုင်"]){
+   const n=await last17(client([agentCall("id","read_directory_identity",{kind:"agent",name})]),b);
+   assert.equal(n.type,"finish");
+  }
+  for(const action of [view55,{...view55,session:"EVENING"},{...view55,date:"2026-12-25"}]){
+   const c=client([identify55,agentCall("draw","read_dashboard_detail",action)]);
+   const first=await last17(c,b);assert.equal(first.scope,"directory_identity");
+   const end=await last17(c,nextSegment(b,first,found55));
+   if(action===view55)assert.deepEqual(end.action,view55);
+   else assert.equal(end.type,"finish");
+  }
+ }
+});
+test("v55 missing anchor or impossible date never produces a substituted rate",async()=>{
+ for(const date of ["ဒီနေ့","၂၀၂၆ ဖေဖော်ဝါရီ ၃၀","2026-12-25 2026-12-26"]){
+  const b={...turn55("ရွှေချယ်ရီဒိုင်ရဲ့ "+date+" မနက်ပွဲ ပေါက်ကြေး စစ်ပေးပါ"),readDays:[null]};
+  const c=client([identify55,agentCall("draw","read_dashboard_detail",view55)]);
+  const first=await last17(c,b);
+  const out=await events(await c.request(nextSegment(b,first,found55)));
+  assert.ok(!out.some(e=>e.type==="native_read"));
+  assert.match(out.find(e=>e.type==="text_delta").text,/ရက်/);
+ }
+});
+test("v55 scope corrections across midnight preserve the originating phone day",async()=>{
+ const b=reply55(turn55("ရွှေချယ်ရီဒိုင်ရဲ့ ဒီနေ့ မနက် ပေါက်ကြေး စစ်ပေးပါ"),
+  "မနက်ပွဲကို စစ်ပါမယ်။","မနက်မဟုတ်ဘူး ညနေပွဲပါ","2026-12-27");
+ const updated={...view55,session:"EVENING"};
+ for(const action of [updated,view55,{...updated,date:"2026-12-27"}]){
+  const c=client([identify55,agentCall("draw","read_dashboard_detail",action)]);
+  const id=await last17(c,b);assert.equal(id.scope,"directory_identity");
+  const end=await last17(c,nextSegment(b,id,found55));
+  if(action===updated)assert.deepEqual(end.action,updated);
+  else assert.equal(end.type,"finish");
+ }
+});
+test("v55 stale agent label cannot silently replace the verified agent in a direct answer",async()=>{
+ const c=client([identify55,agentCall("draw","read_dashboard_detail",view55)]);
+ const id=await last17(c,rate55);
+ const read=await last17(c,nextSegment(rate55,id,found55));
+ const out=await events(await c.request(nextSegment(rate55,read,{scope:"dashboard_detail",status:"ok",action:view55,
+  observedAt:456,agentName:"မိုး",profileRate:"80",payoutRate:"95",customerCount:0})));
+ assert.doesNotMatch(out.find(e=>e.type==="text_delta").text,/95|80/);
+});
+test("v55 customer count follows the prior user identity, never the prior reply ID or first page length",async()=>{
+ const b=reply55(turn55("ရွှေချယ်ရီဆိုတဲ့ဒိုင်ရှိလား။"),"မိုး (ID 99)","သူ့အောက်မှာ ထိုးသားဘယ်နှယောက်ရှိလဲ။");
+ const action={view:"CUSTOMER_LIST",agentId:"7"};
+ const bad=await last17(client([agentCall("id","read_directory_identity",{kind:"agent",name:"မိုး"})]),b);
+ assert.equal(bad.type,"finish");
+ const c=client([identify55,agentCall("members","read_dashboard_detail",action)]);
+ const first=await last17(c,b);
+ const second=await last17(c,nextSegment(b,first,found55));
+ assert.deepEqual(second.action,action);
+ const out=await events(await c.request(nextSegment(b,second,{scope:"dashboard_detail",status:"ok",observedAt:456,action,
+  items:Array.from({length:10},(_,i)=>({id:String(i+1),name:"fixture"})),totalCount:31,nextAfterId:"10"})));
+ assert.match(out.find(e=>e.type==="text_delta").text,/31/);
+ assert.equal(c.calls.length,2);
+ assert.deepEqual(c.calls.map(x=>x.p.tools.map(t=>t.function.name)),[["read_directory_identity"],["read_dashboard_detail"]]);
+});
+test("v55 three-turn clarification keeps the user's name and accepts only the requested rate",async()=>{
+ const start=turn55("ဒိုင်အသစ် ဖွင့်ပေးပါ။");
+ const named=reply55(start,"ဒိုင်နာမည်အတိအကျကို ပြောပေးပါနော်။","ရွှေချယ်ရီ");
+ const both=reply55(named,"အဖွင့်ပေါက်ကြေး ဘယ်လောက်ထားမလဲရှင့်။","၈၀");
+ const ask=await events(await client([draft55({})]).request(named));
+ assert.match(ask.find(e=>e.type==="text_delta").text,/ပေါက်ကြေး/);
+ assert.deepEqual((await last17(client([draft55({})]),both)).action,profile55);
+ assert.equal((await last17(client([draft55({name:"မိုး"})]),both)).code,"preview_unverified");
+});
+test("v55 catalogue cannot revive a cancelled agent draft in an unrelated turn",async()=>{
+ const b=reply55(create55,"အဖွင့်ပေါက်ကြေး ဘယ်လောက်လဲရှင့်။","မလုပ်တော့ဘူး။ မင်္ဂလာပါ။");
+ const c=client([agentCall("discover","list_cherry_tools",{group:"profiles"}),draft55({})]);
+ assert.equal((await last17(c,b)).code,"preview_unverified");
 });

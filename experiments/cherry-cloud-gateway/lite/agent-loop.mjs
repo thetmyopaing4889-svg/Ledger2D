@@ -116,7 +116,7 @@ export function canAdd(steps,entry,compound=false,draft=false,batch=false,mutati
   (!deferred||loadedTool(steps,entry.call.function.name)||
    (deferred.preload===entry.call.function.name&&(
     entry.scope==="directory_profile"&&entry.action.operation==="create"||
-    entry.scope==="dashboard_detail"&&entry.action.view==="AGENT_PROFILE"||
+    entry.scope==="dashboard_detail"&&(deferred.members?entry.action.view==="CUSTOMER_LIST"&&!Object.hasOwn(entry.action,"afterId"):entry.action.view==="AGENT_PROFILE")||
     ["agents","customers","both"].includes(entry.scope))))&&
   (entry.scope!=="commission_change"||verifiedCommissionPair(steps,entry.action)&&!steps.some(isDraft))&&
   (entry.scope!=="payout_change"||verifiedAgent(steps,entry.action)&&!steps.some(isDraft))&&

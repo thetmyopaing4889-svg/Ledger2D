@@ -99,6 +99,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     val profileJournal=remember(context){CherryProfileJournal(context)}
     var pendingProfile by remember { mutableStateOf<CherryProfileReview?>(null) }
     var profileAttempt by remember { mutableStateOf<CherryProfileAttempt?>(null) }
+    var continuingCustomer by remember { mutableStateOf(false) }
+    var continuationError by remember { mutableStateOf("") }
     var profileReviewOpen by remember { mutableStateOf(false) }
     var entryMissing by remember { mutableStateOf(false) }
     var profileMissing by remember { mutableStateOf(false) }
@@ -785,6 +787,12 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                             Text(if(attempt.review.operation=="create")"စာရင်းအသစ် သိမ်းပြီးပါပြီ" else "နာမည်ပြင်ပြီးပါပြီ",style=MaterialTheme.typography.titleMedium)
                             Text(attempt.review.name+" #"+attempt.savedId)
                             if(reviewError.isNotBlank())Text(reviewError)
+                            if (attempt.review.kind == "customer" && attempt.review.operation == "create" &&
+                                !settingJournalError && settingApproval == null && actionAttempt == null &&
+                                pendingReview == null && reviewError.isBlank()) {
+                                TextButton({ continuationError = ""; continuingCustomer = true },
+                                    enabled = !confirming && !journalError) { Text("စာရင်းဆက်သွင်းမည်") }
+                            }
                             TextButton({acknowledgeProfile()},enabled=!confirming&&!journalError){Text("ပြီးပါပြီ")}
                         }else{
                             Text("ယခင် ဒိုင်၊ ထိုးသားလုပ်ဆောင်ချက်၏ ပြီးစီးမှုမှတ်တမ်းကိုသာ ပြန်စစ်မည်။ ထပ်မလုပ်ပါ။")
@@ -1057,6 +1065,48 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             text={Text(description+if(isPageHandoff)"\nဖွင့်ရန် ခလုတ် ပြင်ဆင်မလား။" else "\nရွေးထားတဲ့ စာရင်းကို စစ်ပြီး Smart Import အတွက် ပြင်ဆင်မလား။")},
             confirmButton={Button({decision.complete(true)},enabled=!decision.isCompleted){Text("ပြင်ဆင်မည်")}},
             dismissButton={TextButton({decision.complete(false)}){Text("ပယ်မည်")}})
+    }
+    profileAttempt?.takeIf { continuingCustomer }?.let { attempt ->
+        CherryCustomerEntry(attempt, confirming, continuationError, { continuingCustomer = false }) { day, session, raw ->
+            if (!confirming && !journalError && !settingJournalError && settingApproval == null &&
+                actionAttempt == null && pendingReview == null && profileAttempt == attempt) {
+                confirming = true
+                continuationError = ""
+                scope.launch {
+                    if (!CherryEntryProfileExecution.enter()) {
+                        confirming = false
+                        continuationError = "ခဏနေမှ ထပ်စစ်ပေးပါ။"
+                        return@launch
+                    }
+                    try {
+                        val preview = nativeRead.previewForCreatedCustomer(attempt, day, session, raw)
+                        if (preview.review == null) {
+                            continuationError = if (preview.response.optString("state") == "blocked")
+                                "ပိတ်ထားတဲ့ဂဏန်း သို့မဟုတ် ကန့်သတ်ချက်ကို စစ်ပေးပါ။"
+                            else preview.response.optString("issue", "စာရင်းစာသား ပြန်စစ်ပေးပါ။")
+                        } else {
+                            withContext(Dispatchers.IO) {
+                                check(profileJournal.load() == attempt && journal.load() == null)
+                                profileJournal.clear(attempt.review)
+                            }
+                            profileAttempt = null
+                            continuingCustomer = false
+                            pendingReview = preview.review
+                            reviewError = ""
+                            reviewOpen = true
+                            profileDiagnostic("Verified customer receipt and prepared local entry preview only")
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        continuationError = "စာရင်း မသွင်းရသေးပါ။ ဒိုင်၊ ထိုးသားနဲ့ စာရင်းအချက်အလက်တွေ ပြန်စစ်ပေးပါ။"
+                    } finally {
+                        CherryEntryProfileExecution.leave()
+                        confirming = false
+                    }
+                }
+            }
+        }
     }
     val displayedReview=actionAttempt?.takeIf{it.savedId==null}?.review?:pendingReview
     if(reviewOpen&&displayedReview!=null&&!journalError)CherryEntryConfirmation(displayedReview,confirming,actionAttempt!=null,reviewError,

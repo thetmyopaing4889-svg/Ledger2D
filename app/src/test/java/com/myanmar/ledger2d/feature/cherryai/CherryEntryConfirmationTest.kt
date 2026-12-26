@@ -28,6 +28,53 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[33],manifest=Config.NONE,application=Application::class)
 class CherryEntryConfirmationTest {
+    @Test fun createdCustomerNeedsVerifiedReceiptAndSeparateEntryApproval() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, LedgerDatabase::class.java).allowMainThreadQueries().build()
+        val journal = CherryProfileJournal(context)
+        try {
+            val container = AppContainer(db)
+            val reader = CherryNativeRead(container)
+            val agent = db.agentDao().upsert(AgentEntity(name="A", rate=80, createdAt=1, updatedAt=1))
+            val profile = checkNotNull(reader.prepareProfileReview(JSONObject()
+                .put("kind","customer").put("operation","create").put("name","C")
+                .put("agentId",agent.toString()).put("commissionBasisPoints",1500)).review)
+            val day = LocalDate.of(2099,1,5)
+            val session = DrawSession.MORNING
+            suspend fun preview(attempt: CherryProfileAttempt) =
+                reader.previewForCreatedCustomer(attempt, day, session, "00 1000")
+            assertTrue(runCatching { preview(CherryProfileAttempt(profile)) }.isFailure)
+            assertTrue(runCatching { preview(CherryProfileAttempt(profile, 1L)) }.isFailure)
+            assertTrue(container.customers.getForAgent(agent).isEmpty())
+            journal.begin(profile)
+            val id = reader.confirmProfileReview(profile)
+            // Crash between database commit and journal update. Only recover via the receipt.
+            val resumed = checkNotNull(CherryProfileJournal(context).load())
+            assertNull(resumed.savedId)
+            val recovered = checkNotNull(reader.readProfileReceipt(resumed.review))
+            assertEquals(id, recovered)
+            journal.saved(profile, recovered)
+            val saved = checkNotNull(journal.load())
+            assertTrue(runCatching { preview(saved.copy(savedId = id + 1)) }.isFailure)
+            assertTrue(runCatching { preview(saved.copy(review = profile.copy(requestId = java.util.UUID.randomUUID().toString()))) }.isFailure)
+            val review = checkNotNull(preview(saved).review)
+            assertEquals(id, review.target.customerId)
+            assertEquals(agent, review.target.agentId)
+            assertEquals(1000L, review.terms.total)
+            journal.clear(profile)
+            assertTrue(container.bets.observeAgentEntries(agent,day,session).first().isEmpty())
+            val committed = reader.confirmEntryReview(review)
+            assertEquals(committed, reader.readEntryReceipt(review))
+            assertEquals(1, container.bets.observeAgentEntries(agent,day,session).first().size)
+            val current = container.customers.getForAgent(agent).single()
+            container.customers.save(current.copy(name="Renamed"))
+            assertTrue(runCatching { preview(saved) }.isFailure)
+        } finally {
+            journal.load()?.let { journal.clear(it.review) }
+            db.close()
+        }
+    }
+
     @Test fun reviewedSaveUsesNativeWriterAndSameTokenAfterJournalRecovery()=runBlocking{
         val context=RuntimeEnvironment.getApplication()
         val db=Room.inMemoryDatabaseBuilder(context,LedgerDatabase::class.java).allowMainThreadQueries().build()

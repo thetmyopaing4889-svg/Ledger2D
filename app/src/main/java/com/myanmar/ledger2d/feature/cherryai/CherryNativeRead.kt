@@ -226,6 +226,27 @@ internal class CherryNativeRead(private val container: AppContainer, private val
         return result
     }
 
+    // Local continuation only. A profile preview, archived reply or unverified journal ID
+    // cannot start this path. The normal entry confirmation still owns the only write.
+    suspend fun previewForCreatedCustomer(
+        attempt: CherryProfileAttempt, day: LocalDate, session: DrawSession, raw: String,
+    ): CherryPreparedEntry = withContext(Dispatchers.IO) {
+        val review = attempt.review
+        val id = checkNotNull(attempt.savedId)
+        require(review.kind == "customer" && review.operation == "create")
+        val parent = review.action.getString("agentId")
+        val action = JSONObject().put("agentId", parent).put("customerId", id.toString())
+            .put("date", day.toString()).put("session", session.name).put("format", "MANUAL").put("raw", raw)
+        require(CherryEntryDraft.validAction(action))
+        container.database.withTransaction {
+            check(CherryProfileConfirmation.readReceipt(container, review) == id)
+            val customer = checkNotNull(container.customers.get(id))
+            check(customer.agentId == parent.toLong() && customer.name == review.name)
+            check(container.agents.get(customer.agentId)?.name == review.parentName)
+            CherryEntryDraft.prepare(container, action)
+        }
+    }
+
     /** Both the review and gateway preview derive from the same native transaction. */
     suspend fun prepareEntryReview(action:JSONObject,scope:String=CherryEntryDraft.scope):CherryPreparedEntry {
         require(when(scope){CherryEntryDraft.scope->CherryEntryDraft.validAction(action);CherryEntryBatch.scope->CherryEntryBatch.validAction(action);CherryEntryMutation.scope->CherryEntryMutation.validAction(action);else->false})
