@@ -113,7 +113,11 @@ const isDraft=e=>["entry_draft","entry_batch","entry_mutation","directory_profil
 export function canAdd(steps,entry,compound=false,draft=false,batch=false,mutation=false,profile=false,statement=false,report=false,reviewed=false,voucher=false,settlement=false,quick=false,inventory=false,period=false,intent=false,operations=false,overview=false,settings=false,analytics=false,details=false,handoff=false,commission=false,forward=false,payout=false,rules=false,deferred=false,pageResume=null){
  if(pageResume)return steps.length===0&&resumeMatches(pageResume,entry)&&validAgentEntry(entry,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,deferred);
  return steps.length<MAX_AGENT_TOOLS&&validAgentEntry(entry,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,deferred)&&
-  (!deferred||loadedTool(steps,entry.call.function.name))&&
+  (!deferred||loadedTool(steps,entry.call.function.name)||
+   (deferred.preload===entry.call.function.name&&(
+    entry.scope==="directory_profile"&&entry.action.operation==="create"||
+    entry.scope==="dashboard_detail"&&entry.action.view==="AGENT_PROFILE"||
+    ["agents","customers","both"].includes(entry.scope))))&&
   (entry.scope!=="commission_change"||verifiedCommissionPair(steps,entry.action)&&!steps.some(isDraft))&&
   (entry.scope!=="payout_change"||verifiedAgent(steps,entry.action)&&!steps.some(isDraft))&&
   (entry.scope!=="session_rule_change"||verifiedRule(steps,entry.action)&&!steps.some(isDraft))&&

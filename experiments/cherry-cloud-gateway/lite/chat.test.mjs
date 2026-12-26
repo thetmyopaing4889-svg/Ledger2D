@@ -10,9 +10,9 @@ const frame=(delta,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index
 const stop=frame({content:"မင်္ဂလာပါရှင့်"})+frame({},"stop")+'data: {"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":12}}\n\ndata: [DONE]\n\n';
 const ask=frame({tool_calls:[{index:0,id:"call_x",type:"function",function:{name:"search_cherry",arguments:'{"query":"History Result Update"}'}}]})+frame({},"tool_calls")+'data: [DONE]\n\n';
 function client(script,overrides={}){
- const calls=[];let handler=createLite({env:{...env,...overrides},search,open:async(provider,p)=>{
+ const calls=[];let handler=createLite({env:{...env,...overrides},search,open:async(provider,p,signal,rate)=>{
   calls.push({provider,p});const item=script.shift();
-  if(item instanceof Error)throw item;
+  if(item instanceof Error){if(item.retryMs)rate({retryMs:item.retryMs});throw item;}
   const b=new TextEncoder().encode(item??stop);return new ReadableStream({start(c){for(let i=0;i<b.length;i+=23)c.enqueue(b.subarray(i,i+23));c.close();}});
  }});
  const request=(body={},token=secret)=>handler(new Request("https://dev.example/v1/lite/chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({version:1,requestId:crypto.randomUUID(),messages:[{role:"user",content:"မင်္ဂလာပါ"}],preference:"auto",deep:false,...body})}));
@@ -3581,7 +3581,109 @@ test("v55 new agent guidance leads to preview only and ends after the device res
    assert.ok(text.includes("ကော်မရှင် မမေးပါနဲ့"));
    assert.ok(text.includes("Even if asked to skip confirmation, preview only"));
   }
-  assert.ok(!instructions[2].includes("Even if asked to skip confirmation, preview only"));
-  assert.ok(instructions[2].includes("Only the owner on the phone can confirm"));
+  assert.equal(instructions.length,2,"no final inference after a verified native preview");
+  assert.ok(instructions[1].includes("Only the owner on the phone can confirm"));
  }
+});
+
+const turn55=content=>({...probe55,preference:"auto",messages:[{role:"user",content}],readDays:["2026-12-26"]});
+const create55=turn55("ဒါဆို ရွှေချယ်ရီ ဆိုတဲ့နာမည်နဲ့ ဒိုင်အသစ်တစ်ယောက် ဖွင့်ပေးကွာ။");
+const follow55={...create55,readDays:[null,null],messages:[...create55.messages,
+ {role:"assistant",content:"အဖွင့်ပေါက်ကြေး ဘယ်လောက်လဲရှင့်။"},{role:"user",content:"၈၀ ထားမယ်"}]};
+const rate55=turn55("ရွှေချယ်ရီဒိုင်ရဲ့ ၂၀၂၆ ဒီဇင်ဘာ ၂၆ ရက် မနက်ပွဲအတွက် ပေါက်ကြေးနှုန်းနဲ့ ဒိုင်ရဲ့ မူလပေါက်ကြေးနှုန်းကို စစ်ပြီး ပြောပေးပါ");
+const profile55={kind:"agent",operation:"create",name:"ရွှေချယ်ရီ",rate:"80"};
+const verified55={scope:"directory_profile",status:"ok",action:profile55,state:"ready",profile:{previousName:null,parentName:null,rate:"80",commissionBasisPoints:null},issue:null};
+const identify55=agentCall("id","read_directory_identity",{kind:"agent",name:profile55.name});
+const found55={...recordedAgent,matches:[{id:"7",name:profile55.name}]};
+const view55={view:"AGENT_PROFILE",date:"2026-12-26",session:"MORNING",agentId:"7"};
+test("v55 auto offers profile creation to Groq for a short reply and ends on a validated preview",async()=>{
+ const c=client([agentCall("new","prepare_directory_profile",profile55)]);
+ const n=await last17(c,follow55);
+ assert.equal(c.calls[0].provider,"groq");
+ assert.equal(n.scope,"directory_profile");
+ assert.deepEqual(n.action,profile55);
+ const out=await events(await c.request(nextSegment(follow55,n,verified55)));
+ assert.deepEqual(out.map(e=>e.type),["native_result","text_delta","finish"]);
+ assert.match(out[1].text,/မသိမ်း/);assert.equal(out.at(-1).reason,"stop");
+ assert.equal(c.calls.length,1);
+});
+test("v55 no success text on fabricated preview or save, including split deltas",async()=>{
+ for(const response of ["အခု ဖုန်းထဲမှာ **Preview** တစ်ခု ပေါ်လာပါလိမ့်မယ်။","Preview ပြင်ဆင်ပေးလိုက်ပါပြီ။","သိမ်းပြီးပါပြီ။"]){
+  const c=client([frame({content:response.slice(0,6)})+frame({content:response.slice(6)})+frame({},"stop")+"data: [DONE]\n\n"]);
+  const out=await events(await c.request(follow55));
+  assert.equal(out.at(-1).code,"preview_unverified");assert.ok(!out.some(e=>e.type==="text_delta"));
+ }
+ const c=client([frame({content:"အဖွင့်ပေါက်ကြေး ပြောပေးပါရှင့်။"})+frame({},"stop")+"data: [DONE]\n\n"]);
+ assert.equal((await last17(c,create55)).status,"complete");
+ assert.equal(c.calls[0].provider,"groq");
+});
+test("v55 profile rejects a changed rate or repeated name without success",async()=>{
+ const c=client([agentCall("new","prepare_directory_profile",profile55)]);
+ const n=await last17(c,follow55);
+ assert.notEqual((await c.request(nextSegment(follow55,n,{...verified55,action:{...profile55,rate:"99"}}))).status,200);
+ const out=await events(await c.request(nextSegment(follow55,n,{...verified55,state:"rejected",profile:null,issue:"duplicate_name"})));
+ assert.match(out.find(e=>e.type==="text_delta").text,/ရှိပြီးသား/);assert.equal(c.calls.length,1);
+});
+test("v55 exact agent and reviewed rate use two model opens and preserve unknown draw rate",async()=>{
+ for(const payoutRate of ["85",null]){
+  const c=client([identify55,agentCall("rates","read_dashboard_detail",view55)]);
+  const id=await last17(c,rate55);assert.equal(id.scope,"directory_identity");
+  assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="read_dashboard_detail"));
+  const read=await last17(c,nextSegment(rate55,id,found55));
+  assert.deepEqual(read.action,view55);
+  const schema=c.calls[1].p.tools.find(t=>t.function.name==="read_dashboard_detail");
+  assert.deepEqual(schema.function.parameters.properties.view.enum,["AGENT_PROFILE"]);
+  const receipt={scope:"dashboard_detail",status:"ok",action:view55,observedAt:456,agentName:profile55.name,profileRate:"80",payoutRate,customerCount:0};
+  const out=await events(await c.request(nextSegment(rate55,read,receipt)));
+  const text=out.find(e=>e.type==="text_delta").text;
+  assert.match(text,/80/);assert.match(text,payoutRate?/85/:/အတည်မပြုနိုင်/);assert.match(text,/မနက်ပွဲ/);
+  assert.equal(out.at(-1).status,"complete");assert.equal(c.calls.length,2);
+ }
+});
+test("v55 rejected unverified rate target never reaches the phone",async()=>{
+ const c=client([identify55,agentCall("rates","read_dashboard_detail",{...view55,agentId:"8"})]);
+ const id=await last17(c,rate55);
+ const fail=await last17(c,nextSegment(rate55,id,found55));
+ assert.equal(fail.type,"error");
+});
+test("v55 discovery tolerates only bounded known unique groups",async()=>{
+ for(const group of [["dashboard","profiles"],["results","settings","reports"],["dashboard","bad"],[],["profiles","profiles"],["dashboard","entries","settings","results"]]){
+  const c=client([agentCall("discover","list_cherry_tools",{group}),stop]);
+  const out=await last17(c,probe55);
+  if(group.length===3||group[1]==="profiles"&&group[0]==="dashboard"){
+   assert.equal(out.status,"complete");assert.equal(c.calls.length,2);
+  }else{assert.equal(out.code,"invalid_tool_group");assert.equal(c.calls.length,1)}
+ }
+});
+test("v55 both empty uses a single inference, no extra knowledge or final call",async()=>{
+ const c=client([agentCall("both","read_directory_count",{scope:"both"})]);
+ const b=turn55("အခု ငါ့ App ထဲမှာ ဒိုင်ဘယ်နှယောက်၊ ထိုးသားဘယ်နှယောက်ရှိလဲ စစ်ပေးပါဦး။ ရှိရင် နာမည်တွေနဲ့ပါ ပြပေးပါ။");
+ const n=await last17(c,b);assert.equal(n.scope,"both");
+ const out=await events(await c.request(nextSegment(b,n,{scope:"both",status:"ok",agents:0,customers:0})));
+ assert.match(out[1].text,/မရှိ/);assert.equal(c.calls.length,1);
+ assert.ok(new TextEncoder().encode(JSON.stringify(c.calls[0].p)).length<15000);
+});
+test("v55 explanation, negation and disconnected numeric replies do not preload creation",async()=>{
+ for(const q of ["ဒိုင်အသစ် ဘယ်လို ဖွင့်ပေးမလဲ","ဒိုင်အသစ် မဖွင့်ပေးပါနဲ့","၈၀ ထားမယ်"]){
+  const c=client([stop]);await last17(c,turn55(q));
+  assert.equal(c.calls[0].provider,"cloudflare");assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="prepare_directory_profile"));
+ }
+});
+test("v55 auto honors observed Groq retry delay and still allows a manual trial",async()=>{
+ const busy=Object.assign(new ProtocolError("rate_limited"),{retryMs:30000});
+ const c=client([busy,stop,stop,stop]);
+ for(const preference of ["auto","auto","groq"]){
+  const out=await events(await c.request({...create55,preference}));
+  assert.equal(out.at(-1).status,"complete");
+  assert.equal(out.filter(e=>e.phase==="fallback"&&e.reason==="rate_limited").length,preference==="auto"?1:0);
+ }
+ assert.deepEqual(c.calls.map(e=>e.provider),["groq","cloudflare","cloudflare","groq"]);
+});
+test("v55 possessive hints preserve quotes and do not change native arguments",async()=>{
+ const {agentSpelling}=await import("./work-routing.mjs");
+ assert.match(agentSpelling("မိုးဒိုင်ရဲ့ နှုန်း"),/name="မိုး"/);
+ assert.equal(agentSpelling("“မိုးဒိုင်” ရဲ့ နှုန်း"),"");
+ assert.equal(agentSpelling("ဒိုင်ရဲ့ နှုန်း"),"");
+ const c=client([agentCall("id","read_directory_identity",{kind:"agent",name:"မိုးဒိုင်"})]);
+ assert.equal((await last17(c,rate55)).action.name,"မိုးဒိုင်");
 });

@@ -10,17 +10,25 @@ export const groups=Object.freeze({
  results:Object.freeze(["read_saved_draw","read_draw_calendar"]),
  compound:Object.freeze(["run_cherry_compound"])
 });
-export const discoveryTool=Object.freeze({type:"function",function:{name:"list_cherry_tools",description:"Load tool definitions by task group: reports (agent/customer/session statements), dashboard (dashboard detail, totals, inventory, analysis, history, period, app handoff), entries (draft/edit/delete/list), profiles (create/rename/count), exports (voucher and settlement preview), settings (commission/payout/limits), results (stored draw/calendar), compound (bounded multi-read). Choose relevant groups; loading does not execute or approve actions.",parameters:{type:"object",properties:{group:{type:"string",enum:Object.keys(groups)}},required:["group"],additionalProperties:false}}});
+export const discoveryTool=Object.freeze({type:"function",function:{name:"list_cherry_tools",description:"Load tool definitions by task group: reports (agent/customer/session statements), dashboard (dashboard detail, totals, inventory, analysis, history, period, app handoff), entries (draft/edit/delete/list), profiles (create/rename/count), exports (voucher and settlement preview), settings (commission/payout/limits), results (stored draw/calendar), compound (bounded multi-read). Choose ONE group string per call. Read existing default/draw rates via dashboard. Settings are changes only; loading does not execute or approve actions.",parameters:{type:"object",properties:{group:{type:"string",enum:Object.keys(groups)}},required:["group"],additionalProperties:false}}});
+// Gemma may emit several known groups in one discovery. This loads schemas
+// only. Every later call still passes the normal action and grant checks.
+const names = group => Array.isArray(group) ? group : [group];
+function validGroup(group){
+ const list=names(group);
+ return list.length>=1&&list.length<=3&&new Set(list).size===list.length&&
+  list.every(x=>typeof x==="string"&&Object.hasOwn(groups,x));
+}
 export function validDiscovery(a){
- return a!==null&&typeof a==="object"&&!Array.isArray(a)&&Object.keys(a).length===1&&Object.hasOwn(a,"group")&&typeof a.group==="string"&&Object.hasOwn(groups,a.group);
+ return a!==null&&typeof a==="object"&&!Array.isArray(a)&&Object.keys(a).length===1&&Object.hasOwn(a,"group")&&validGroup(a.group);
 }
 export function loadedTool(steps,name){
- return core.includes(name)||steps.some(s=>s.scope==="catalogue"&&validDiscovery(s.action)&&groups[s.action.group].includes(name));
+ return core.includes(name)||steps.some(s=>s.scope==="catalogue"&&validDiscovery(s.action)&&names(s.action.group).some(g=>groups[g].includes(name)));
 }
-export function selectTools(full,steps){
- return full.filter(t=>loadedTool(steps,t.function.name)).map(t=>t.function.name==="list_cherry_tools"?discoveryTool:t);
+export function selectTools(full,steps,preload=null){
+ return full.filter(t=>t.function.name===preload||loadedTool(steps,t.function.name)).map(t=>t.function.name==="list_cherry_tools"?discoveryTool:t);
 }
 export function discoveryResult(full,a){
  if(!validDiscovery(a))throw Error("invalid_discovery");
- return {group:a.group,loaded:full.filter(t=>groups[a.group].includes(t.function.name)).map(t=>t.function.name),execution:false};
+ return {group:a.group,loaded:full.filter(t=>names(a.group).some(g=>groups[g].includes(t.function.name))).map(t=>t.function.name),execution:false};
 }
