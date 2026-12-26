@@ -1,5 +1,7 @@
 # Cherry Smart AI — UI/UX Master Plan
 
+**2026-12-26 · Check 62** — Trial 60 phone evidence still showed an empty band above the keyboard. Test a full-height painted host with only the remaining keyboard overlap removed at measure time. Compare compact and expanded layouts in English and Burmese. Verify the short permission heading and separate owner review timing. Preserve all existing phone confirmations. [Checks](CHERRY_AI_DEV_PHONE_CHECKS.md) remain open on a real device.
+
 **2026-12-26 · Trial 60** — Keep both owner-selected character sizes. The chat screen owns soft-keyboard resizing while visible and applies the bottom inset once. Retain the header, anchor the composer above the keyboard, space answers and separate optional page shortcuts. A shorter profile title and grouped details precede the existing owner action. Show clearer tool errors, provider samples, an estimated Gemma Neuron count and up to ten recent temporary receipts. Check both sizes with a Myanmar keyboard, large text, long replies, navigation, a canceled preview and an actual confirmation on the [phone](CHERRY_AI_DEV_PHONE_CHECKS.md). Visual polish and physical performance review remain open.
 
 **2026-12-21 · Preview integration** — The owner accepted [Living Cherry motion study 01](#living-cherry-motion-study-01). The native implementation is on the AI preview branch. The phone review is still open.
