@@ -15,6 +15,38 @@ class CherryViewportTest {
         assertEquals(64,cherryBottomOverlap(2048,2048,44,64))
         assertEquals(320,cherryBottomOverlap(320,320,740,0))
     }
+    @Test fun legacyResizeAndModernWindowBoundsDoNotDoubleApplyIme(){
+        val h=CherryWindowHeight()
+        assertEquals(2048,h.resolve(null,2048,2048,0,64))
+        for(visible in listOf(1800,1600,1300)){
+            val keyboard=2048-visible
+            val full=h.resolve(null,visible,visible,keyboard,64)
+            assertEquals(0,cherryBottomOverlap(full,visible,keyboard,64))
+        }
+        assertEquals(1300,h.resolve(1300,2048,1300,340,64))
+        assertEquals(1400,h.resolve(null,1400,1400,0,64))
+    }
+
+    @Test fun scopedReadsNeverWaitForATapAndCannotAuthorizeWrites(){
+        kotlinx.coroutines.runBlocking {
+            var prompted=0
+            suspend fun permit(scope:String,view:String="")=cherryPermitScopedRead(scope,view){prompted++;false}
+            for(scope in listOf("agent_report","customer_statement","session_summary","entry_candidates")){
+                assertTrue(permit(scope))
+            }
+            for(view in listOf("AGENT_PROFILE","CUSTOMER_PROFILE","AGENT_DIGIT_GROUPS","QUICK_REVIEW")){
+                assertTrue(permit("dashboard_detail",view))
+            }
+            for(scope in listOf("entry_mutation","directory_profile","payout_change","unknown")){
+                assertTrue(!permit(scope))
+            }
+            assertEquals(0,prompted)
+            assertTrue(!permit("dashboard_detail","SCREEN_HANDOFF"))
+            assertTrue(!permit("dashboard_detail","SMART_IMPORT"))
+            assertEquals(2,prompted)
+        }
+    }
+
     @Test fun ownerWaitIsSeparateFromReadAndDoesNotLeakIntoNextCall(){
         val d=CherryDiagnostic(0,"auto",false)
         fun event(name:String,ms:Long,scope:String="dashboard_detail")=

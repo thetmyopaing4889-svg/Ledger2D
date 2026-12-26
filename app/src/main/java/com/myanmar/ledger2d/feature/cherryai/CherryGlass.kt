@@ -110,8 +110,12 @@ private fun edgeLight(): (android.graphics.Canvas,Float,Float,Float,Float)->Unit
 
 @Composable internal fun RowScope.CherryComposerField(value:String,enabled:Boolean,update:(String)->Unit){
     val clear=Color.Transparent
+    val configuration=androidx.compose.ui.platform.LocalConfiguration.current
+    val density=androidx.compose.ui.platform.LocalDensity.current
+    val short=configuration.screenHeightDp<480 || density.fontScale>1.4f
+    val typing=WindowInsets.ime.getBottom(density)>0
     OutlinedTextField(value,update,shape=RoundedCornerShape(26.dp),placeholder={Text("Cherry ကို မေးပါ…")},
-        modifier=Modifier.weight(1f).cherryGlass(26),enabled=enabled,maxLines=4,
+        modifier=Modifier.weight(1f).cherryGlass(26),enabled=enabled,maxLines=if(short&&typing)2 else 4,
         colors=OutlinedTextFieldDefaults.colors(unfocusedBorderColor=clear,disabledBorderColor=clear,
             focusedBorderColor=MaterialTheme.colorScheme.secondary.copy(.48f)))
 }

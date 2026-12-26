@@ -120,12 +120,25 @@ internal val cherryManualViews=listOf(
 ){
     ModalDrawerSheet(Modifier.widthIn(max=340.dp)){
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)){
-            Text("Cherry AI",style=MaterialTheme.typography.headlineSmall)
-            TextButton(onNew,enabled=canChange){Text("စကားဝိုင်းအသစ်")}
-            TextButton(onImport,enabled=importEnabled){Text("Smart Import · Viber / Messenger")}
-            TextButton(onHistory,enabled=canChange){Text("စကားဝိုင်းမှတ်တမ်း")}
-            HorizontalDivider()
+            Text("Cherry AI",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(vertical=12.dp))
+            Button(onNew,enabled=canChange,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                Text("စကားဝိုင်းအသစ်")
+            }
             Spacer(Modifier.height(14.dp))
+            Column(Modifier.fillMaxWidth().cherryGlass(18).padding(horizontal=6.dp)){
+                TextButton(onHistory,enabled=canChange,modifier=Modifier.fillMaxWidth()){
+                    Text("စကားဝိုင်းမှတ်တမ်း",Modifier.weight(1f),color=LocalContentColor.current)
+                }
+                HorizontalDivider(Modifier.padding(horizontal=10.dp))
+                TextButton(onImport,enabled=importEnabled,modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.weight(1f)){
+                        Text("Smart Import")
+                        Text("Viber / Messenger",style=MaterialTheme.typography.bodySmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             var showPages by remember { mutableStateOf(false) }
             TextButton({showPages=!showPages},modifier=Modifier.fillMaxWidth()){
                 Text("မူလစာမျက်နှာများ",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
@@ -135,7 +148,9 @@ internal val cherryManualViews=listOf(
             Text("ဒိုင်၊ ထိုးသား၊ ရက်နဲ့ ပွဲကို မူလစာမျက်နှာမှာ ပြန်စစ်ပါ။ ဖွင့်ရုံနဲ့ စာရင်းမပြောင်းပါ။",
                 style=MaterialTheme.typography.bodySmall)
             cherryManualViews.forEach{(destination,label)->
-                TextButton({onOpen(destination)},enabled=canOpen){Text(label)}
+                TextButton({onOpen(destination)},enabled=canOpen,modifier=Modifier.fillMaxWidth()){
+                    Text(label,Modifier.weight(1f),color=if(canOpen)MaterialTheme.colorScheme.onSurface else LocalContentColor.current)
+                }
             }
             }
         }

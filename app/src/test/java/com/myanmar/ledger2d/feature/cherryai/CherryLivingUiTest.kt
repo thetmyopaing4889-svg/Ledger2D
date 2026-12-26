@@ -37,6 +37,8 @@ class CherryLivingUiTest {
             var appliedFocus:Boolean?=null
             var height=0
             var leaves=0
+            var exit:(()->Unit)?=null
+            val reduced=mutableStateOf(true)
             val looper=shadowOf(Looper.getMainLooper())
             // Deliver changed state to Compose explicitly, then verify that the requested
             // mode has committed before reading measured bounds from the same conversation.
@@ -53,7 +55,8 @@ class CherryLivingUiTest {
             controller.get().setContent{
                 val requested=focus.value
                 MaterialTheme(colorScheme=if(requested)darkColorScheme() else lightColorScheme()){
-                    CherryStage(reduced=true,canBack=true,back={leaves++}){avatar,leave->
+                    CherryStage(reduced=reduced.value,canBack=true,back={leaves++}){avatar,leave->
+                        SideEffect{exit=leave}
                         Column{
                             // Measure the same header at layout time, independent of window-position dispatch.
                             Column(Modifier.fillMaxWidth().onSizeChanged{height=it.height}){
@@ -88,6 +91,20 @@ class CherryLivingUiTest {
             settle(false)
             assertEquals(full,height)
             assertEquals(0,leaves)
+            // Keep the outgoing composition alive while lifecycle and motion change.
+            if(android.os.Build.VERSION.SDK_INT>=33){
+                controller.get().onBackPressedDispatcher.onBackPressed()
+            }else checkNotNull(exit).invoke()
+            checkNotNull(exit).invoke()
+            settle(false)
+            assertEquals(1,leaves)
+            reduced.value=false
+            settle(false)
+            controller.pause()
+            looper.idleFor(100,TimeUnit.MILLISECONDS)
+            controller.resume()
+            settle(false)
+            assertEquals(1,leaves)
         } finally {controller.pause().stop().destroy()}
     }
 }

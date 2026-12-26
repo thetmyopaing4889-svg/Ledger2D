@@ -52,7 +52,7 @@ import com.myanmar.ledger2d.core.model.DrawSession
             com.myanmar.ledger2d.feature.cherryai.CherryOrigin()
         },
         com.myanmar.ledger2d.feature.cherryai.LocalCherryAiAction provides
-            if (com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) ({ nav.navigate("cherryAi") }) else null
+            if (com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) ({ if(nav.currentDestination?.route!="cherryAi") nav.navigate("cherryAi"){launchSingleTop=true} }) else null
     ) {
     CompositionLocalProvider(LocalQuickEntryAction provides quickEntryAction) {
     NavHost(
@@ -73,7 +73,7 @@ import com.myanmar.ledger2d.core.model.DrawSession
                     SmartEntryScreen(container,vm,smart.value){smart.value=null;nav.popBackStack()}
                 }
             }
-            composable("cherryAi") {
+            composable("cherryAi") { cherryEntry ->
                 CompositionLocalProvider(LocalQuickEntryAction provides null) {
                     com.myanmar.ledger2d.core.design.LedgerTheme(
                         darkTheme = androidx.compose.foundation.isSystemInDarkTheme(), languageCode = language.code
@@ -90,7 +90,17 @@ import com.myanmar.ledger2d.core.model.DrawSession
                             voucherVm = vm,
                             onImport = { target -> smart.value=target; nav.navigate("smartImport"){launchSingleTop=true} },
                             onHandoff = { destination -> nav.navigate(destination.route) { launchSingleTop = true } }
-                        ) { nav.popBackStack() }
+                        ) {
+                            // An outgoing composition must never pop Home or another caller.
+                            if(nav.currentBackStackEntry === cherryEntry){
+                                if(nav.previousBackStackEntry==null || !nav.popBackStack()){
+                                    nav.navigate("home"){
+                                        popUpTo("cherryAi"){inclusive=true}
+                                        launchSingleTop=true
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

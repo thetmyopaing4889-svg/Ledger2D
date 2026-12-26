@@ -123,7 +123,7 @@ internal class CherryNativeRead(private val container: AppContainer, private val
             "ဒိုင် ${agent.name} (#${agent.id})\n${action.getString("start")} / ${action.getString("end")}\n$session · $view"
         }
     }
-    /** Never hold the transaction during review. Recheck the exact scope after approval. */
+    /** Recheck the resolved scope inside the read transaction, including after any handoff prompt. */
     suspend fun readReviewed(scope:String,action:JSONObject,description:String,evidence:MutableMap<Long,String>?=null,recorded:Boolean=false,snapshotKey:String?=null,latestExtended:Boolean=false):JSONObject {
         val unavailable=JSONObject().put("scope",scope).put("status","unavailable")
         if(scope !in setOf(CherryAgentReport.scope,CherryCustomerStatement.scope,"session_summary",CherryEntryMutation.readScope,CherryDashboardRead.scope))return unavailable
@@ -320,4 +320,32 @@ internal class CherryNativeRead(private val container: AppContainer, private val
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { unavailable() }
     }
+}
+
+// Called only after describeReview has validated this native action. Unknown
+// operations cannot inherit read access. Previews and commits are separate paths.
+internal suspend fun cherryPermitScopedRead(
+    scope:String, view:String, confirmHandoff:suspend ()->Boolean
+):Boolean=when(scope){
+    CherryDashboardRead.scope -> when(view){
+        CherryScreenHandoff.view, ImportTarget.VIEW -> confirmHandoff()
+        "" -> false
+        else -> true
+    }
+    CherryAgentReport.scope, CherryCustomerStatement.scope,
+    "session_summary", CherryEntryMutation.readScope -> true
+    else -> false
+}
+
+internal fun cherryReadStatus(scope:String?):String=when(scope){
+    "history" -> "စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…"
+    "directory_identity", "agents", "customers", "both" -> "ဒိုင်နဲ့ ထိုးသားစာရင်း စစ်နေပါတယ်…"
+    "session_summary", CherryDashboardRead.scope -> "ရွေးထားတဲ့ စာရင်းကို စစ်နေပါတယ်…"
+    CherryAgentReport.scope -> "ဒိုင်အစီရင်ခံစာ ဖတ်နေပါတယ်…"
+    CherryCustomerStatement.scope -> "ထိုးသားစာရင်း ဖတ်နေပါတယ်…"
+    "draw_result", "draw_calendar" -> "ဖုန်းထဲက ပေါက်ဂဏန်း မှတ်တမ်းကို စစ်နေပါတယ်…"
+    CherryCompoundRead.scope -> "အချက်အလက်တွေ ပေါင်းစပ်စစ်ဆေးနေပါတယ်…"
+    CherryDirectoryProfile.scope -> "ဒိုင်၊ ထိုးသား အချက်အလက် အကြိုစစ်ဆေးနေပါတယ်…"
+    CherryEntryDraft.scope, CherryEntryBatch.scope, CherryEntryMutation.scope -> "စာရင်း အကြိုစစ်ဆေးနေပါတယ်…"
+    else -> "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
 }

@@ -3752,3 +3752,49 @@ test("v55 different tasks stay outside the single existence route",async()=>{
   assert.notEqual(workHint(turn55(text).messages),"identity");
  }
 });
+
+test("v55 simple nonempty counts finish on the scoped phone read, never model prose",async()=>{
+ for(const [q,scope,values] of [
+  ["ဒိုင်ဘယ်နှယောက်ရှိလဲ","agents",{agents:4}],
+  ["ထိုးသားအရေအတွက်ပြပါ","customers",{customers:12}],
+  ["ဒိုင်နဲ့ထိုးသားဘယ်နှယောက်ရှိလဲ","both",{agents:4,customers:12}]
+ ]){
+  const b=turn55(q);
+  const c=client([agentCall("c","read_directory_count",{scope})]);
+  const n=await last17(c,b);
+  assert.equal(n.scope,scope);
+  assert.equal(c.calls[0].provider,"groq");
+  assert.deepEqual(c.calls[0].p.tools.map(t=>t.function.name),["read_directory_count"]);
+  const out=await events(await c.request(nextSegment(b,n,{scope,status:"ok",...values})));
+  for(const value of Object.values(values))assert.ok(out[1].text.includes(String(value)));
+  assert.equal(out.at(-1).status,"complete");assert.equal(c.calls.length,1);
+ }
+});
+test("v55 count scope cannot be widened, prose cannot invent a count",async()=>{
+ const b=turn55("ဒိုင်ဘယ်နှယောက်ရှိလဲ");
+ const c=client([agentCall("c","read_directory_count",{scope:"both"})]);
+ assert.equal((await last17(c,b)).type,"error");
+ const fake=client([frame({content:"ဒိုင် 123 ယောက်"})+frame({},"stop")+"data: [DONE]\n\n"]);
+ const out=await events(await fake.request(b));
+ assert.match(out.find(e=>e.type==="text_delta").text,/အတည်မပြု/);
+ assert.ok(!JSON.stringify(out).includes("123 ယောက်"));
+});
+test("v55 no invented payout after ambiguous identity or missing native results",async()=>{
+ const c=client([identify55]);
+ const n=await last17(c,rate55);
+ const out=await events(await c.request(nextSegment(rate55,n,{...found55,matchCount:0,matches:[]})));
+ assert.match(out[1].text,/မတွေ့/);
+ assert.equal(c.calls.length,1);
+ const fake=client([frame({content:"ပေါက်ကြေး 999"})+frame({},"stop")+"data: [DONE]\n\n"]);
+ const answer=await events(await fake.request(rate55));
+ assert.match(answer.find(e=>e.type==="text_delta").text,/အတည်မပြု/);
+});
+test("v55 mixed reports retain general tools while preferring Groq",async()=>{
+ const {workHint,countOnly}=await import("./work-routing.mjs");
+ const q="မိုးဒိုင်ရဲ့ ကော်မရှင်နဲ့ ပေါက်ကြေး စစ်ပေးပါ";
+ assert.equal(workHint(turn55(q).messages),"");
+ assert.equal(countOnly("ဒိုင်ဘယ်နှယောက်ရှိလဲ နာမည်ပါပြပါ"),"");
+ const c=client([stop]);await last17(c,turn55(q));
+ assert.equal(c.calls[0].provider,"groq");
+ assert.ok(c.calls[0].p.tools.some(t=>t.function.name==="list_cherry_tools"));
+});

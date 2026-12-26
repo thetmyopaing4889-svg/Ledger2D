@@ -25,8 +25,19 @@ internal fun cherryBottomOverlap(full:Int, measured:Int, keyboard:Int, navigatio
     return (maxOf(keyboard,navigation)-excluded).coerceIn(0,measured)
 }
 
+// On older devices adjustResize can reduce both the host and the decor view.
+// Remember the unobscured height for this configuration, not the largest IME.
+internal class CherryWindowHeight {
+    private var unobscured=0
+    fun resolve(bounds:Int?, root:Int, measured:Int, ime:Int, nav:Int):Int {
+        if(bounds!=null && bounds>0)return bounds
+        if(ime<=nav)unobscured=maxOf(root,measured)
+        return maxOf(unobscured,root,measured)
+    }
+}
+
 @Composable
-internal fun cherryViewport():Modifier {
+internal fun Modifier.cherryViewport():Modifier {
     val context=LocalContext.current
     val view=LocalView.current
     val window=remember(context) {
@@ -46,6 +57,7 @@ internal fun cherryViewport():Modifier {
         }
     }
     val config=LocalConfiguration.current
+    val height=remember(window,config.orientation,config.screenWidthDp){CherryWindowHeight()}
     val bounds=remember(window,config) {
         if(Build.VERSION.SDK_INT>=30) window?.windowManager?.currentWindowMetrics?.bounds?.height() else null
     }
@@ -53,9 +65,11 @@ internal fun cherryViewport():Modifier {
     val navigation=WindowInsets.navigationBars
     // Paint the whole host, including the gesture area. Read animated insets
     // at measurement time. No additional imePadding on the composer.
-    return Modifier.background(MaterialTheme.colorScheme.background).layout { measurable,c ->
-        val full=bounds?:view.rootView.height
-        val overlap=cherryBottomOverlap(full,c.maxHeight,keyboard.getBottom(this),navigation.getBottom(this))
+    return this.background(MaterialTheme.colorScheme.background).layout { measurable,c ->
+        val ime=keyboard.getBottom(this)
+        val nav=navigation.getBottom(this)
+        val full=height.resolve(bounds,view.rootView.height,c.maxHeight,ime,nav)
+        val overlap=cherryBottomOverlap(full,c.maxHeight,ime,nav)
         val child=measurable.measure(c.copy(minHeight=(c.minHeight-overlap).coerceAtLeast(0),maxHeight=c.maxHeight-overlap))
         layout(child.width,child.height+overlap){child.placeRelative(0,0)}
     }

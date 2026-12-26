@@ -67,8 +67,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var loaded by remember { mutableStateOf(false) }
     var connecting by remember { mutableStateOf(false) }
     val journal=remember(context){CherryEntryJournal(context)}
-    var reportReadReview by remember { mutableStateOf<Pair<String,CompletableDeferred<Boolean>>?>(null) }
-    var reviewIsHandoff by remember { mutableStateOf(false) }
+    var handoffReview by remember { mutableStateOf<Pair<String,CompletableDeferred<Boolean>>?>(null) }
+    var isPageHandoff by remember { mutableStateOf(false) }
     var pendingRule by remember { mutableStateOf<CherryRuleReview?>(null) }
     var pendingPayout by remember { mutableStateOf<CherryPayoutReview?>(null) }
     var pendingCommission by remember { mutableStateOf<CherryCommissionReview?>(null) }
@@ -539,39 +539,36 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     val description=nativeRead.describeReview(scope,args,recorded=negotiated>=38,latestExtended=negotiated>=39)
                     val unavailable=org.json.JSONObject().put("scope",scope).put("status","unavailable")
                     if(description==null)unavailable else {
-                        val decision=CompletableDeferred<Boolean>()
-                        try{
+                        // The signed request and native description have already been checked.
+                        // Only handoffs need a choice here. Writes keep their own native confirmations.
+                        val allowed=cherryPermitScopedRead(scope,args.optString("view")) {
+                            val decision=CompletableDeferred<Boolean>()
                             withContext(Dispatchers.Main.immediate){
-                                reviewIsHandoff=destination!=null
-                                reportReadReview=description to decision
+                                isPageHandoff=destination!=null
+                                handoffReview=description to decision
                                 trace.observe(CherryEvent("review_wait_started",nativeScope=scope),diagnosticNow())
                             }
-                            val allowed=try {
+                            try {
                                 kotlinx.coroutines.withTimeoutOrNull(85000){decision.await()}==true
                             }finally{
                                 withContext(NonCancellable+Dispatchers.Main.immediate){
                                     trace.observe(CherryEvent("review_wait_ended",nativeScope=scope),diagnosticNow())
+                                    if(handoffReview?.second===decision){handoffReview=null;isPageHandoff=false}
                                 }
-                            }
-                            if(allowed){
-                                val result=if(resumedPage!=null)resumedPage.readForAi(nativeRead,args,description) else nativeRead.readReviewed(scope,args,description,voucherEvidence,recorded=negotiated>=38,snapshotKey=candidateSnapshotKey,latestExtended=negotiated>=39)
-                                if(scope==CherryAgentReport.scope)CherryReportCard.from(result,description)?.let{localReports.add(it)}
-                                if(scope==CherryDashboardRead.scope && args.optString("view") in setOf("AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")){
-                                    CherryDigitSheet.from(result,description)?.let{localDigits.add(it)}
-                                }
-                                if(negotiated>=44)(if(resumedPage!=null)resumedPage.acceptNext(result,description) else CherryLocalPage.from(result,candidateSnapshotKey,description))?.let{page->
-                                    reviewedPages[page.scopeKey]=page
-                                }
-                                if(smart!=null&&result.optString("status")=="ok")localImport=smart
-                                if(destination!=null&&result.optString("status")=="ok"&&result.optString("handoff")==destination.name)localHandoff=destination
-                                result
-                            }
-                            else throw CherryFailure("canceled")
-                        }finally{
-                            withContext(NonCancellable+Dispatchers.Main.immediate){
-                                if(reportReadReview?.second===decision){reportReadReview=null;reviewIsHandoff=false}
                             }
                         }
+                        if(!allowed)throw CherryFailure("canceled")
+                        val result=if(resumedPage!=null)resumedPage.readForAi(nativeRead,args,description) else nativeRead.readReviewed(scope,args,description,voucherEvidence,recorded=negotiated>=38,snapshotKey=candidateSnapshotKey,latestExtended=negotiated>=39)
+                        if(scope==CherryAgentReport.scope)CherryReportCard.from(result,description)?.let{localReports.add(it)}
+                        if(scope==CherryDashboardRead.scope && args.optString("view") in setOf("AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")){
+                            CherryDigitSheet.from(result,description)?.let{localDigits.add(it)}
+                        }
+                        if(negotiated>=44)(if(resumedPage!=null)resumedPage.acceptNext(result,description) else CherryLocalPage.from(result,candidateSnapshotKey,description))?.let{page->
+                            reviewedPages[page.scopeKey]=page
+                        }
+                        if(smart!=null&&result.optString("status")=="ok")localImport=smart
+                        if(destination!=null&&result.optString("status")=="ok"&&result.optString("handoff")==destination.name)localHandoff=destination
+                        result
                     }
                 },pageResume=resumedPage?.ticket,onPageTickets={receivedPageTickets=it}){ event ->
                     withContext(Dispatchers.Main.immediate){
@@ -587,7 +584,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                             "status_ready"->negotiated=event.protocol?:0
                             "search"->status="လိုအပ်တဲ့ အချက်အလက်တွေ ရှာနေပါတယ်…"
                             "tool_discovery"->status="လိုအပ်တဲ့ လုပ်ဆောင်ချက်တွေ စစ်နေပါတယ်…"
-                            "native_read"->status=if(event.nativeScope=="history")"စကားဝိုင်းအဟောင်းတွေ ရှာနေပါတယ်…" else if(event.nativeScope==CherryCompoundRead.scope)"အချက်အလက်တွေ ပေါင်းစပ်စစ်ဆေးနေပါတယ်…" else if(event.nativeScope==CherryDirectoryProfile.scope)"ဒိုင်၊ ထိုးသား အချက်အလက် အကြိုစစ်ဆေးနေပါတယ်…" else if(event.nativeScope in setOf(CherryEntryDraft.scope,CherryEntryBatch.scope,CherryEntryMutation.scope))"စာရင်း အကြိုစစ်ဆေးနေပါတယ်…" else "App ထဲက အချက်အလက်တွေ စစ်နေပါတယ်…"
+                            "native_read"->status=cherryReadStatus(event.nativeScope)
+                            "local_read_finished"->status="ရလဒ်ကို စစ်ဆေးနေပါတယ်…"
                             "route"->status="Cherry စဉ်းစားနေပါတယ်…"
                             "text"->{answer+=event.text;status=""}
                         }
@@ -732,10 +730,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             onOpen={destination->if(canOpen){closeMenu();pendingHandoff=destination}})}
     ){
     Scaffold(
-        modifier=cherryViewport(),
+        modifier=Modifier.cherryViewport(),
         contentWindowInsets=WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         topBar={CherryHeader(focus,reduced,activity,!confirming,avatar,
-            menu={scope.launch{drawer.open()}},toggle={toggleFocus()},back={stop();leave()})},
+            menu={scope.launch{drawer.open()}},toggle={toggleFocus()},back=leave)},
         containerColor=MaterialTheme.colorScheme.background
     ){ padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal=16.dp)) {
@@ -1053,12 +1051,12 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             },enabled=page.next!=null&&!localPageBusy&&!localPageError){Text(if(localPageBusy)"ဖတ်နေသည်…" else "နောက်စာမျက်နှာ")}},
             dismissButton={TextButton({openLocalPage=null},enabled=!localPageBusy){Text("ပိတ်မည်")}})
     }
-    reportReadReview?.let { (description,decision) ->
+    handoffReview?.let { (description,decision) ->
         AlertDialog(onDismissRequest={decision.complete(false)},
-            title={Text(if(reviewIsHandoff)"စာမျက်နှာဖွင့်ရန်" else "ဖတ်ခွင့်ပြုမလား",style=MaterialTheme.typography.titleLarge)},
-            text={Text(description+if(reviewIsHandoff)"\nဖွင့်ရန် ခလုတ် ပြင်ဆင်မလား။" else "\nဤစာရင်းကို Cherry ဖတ်ပြီး AI ဆီ ပြန်ပေးရန် ခွင့်ပြုမလား။")},
-            confirmButton={Button({decision.complete(true)},enabled=!decision.isCompleted){Text(if(reviewIsHandoff)"ပြင်ဆင်မည်" else "ဖတ်မည်")}},
-            dismissButton={TextButton({decision.complete(false)}){Text(if(reviewIsHandoff)"ပယ်မည်" else "မဖတ်တော့ပါ")}})
+            title={Text(if(isPageHandoff)"စာမျက်နှာဖွင့်ရန်" else "Smart Import",style=MaterialTheme.typography.titleLarge)},
+            text={Text(description+if(isPageHandoff)"\nဖွင့်ရန် ခလုတ် ပြင်ဆင်မလား။" else "\nရွေးထားတဲ့ စာရင်းကို စစ်ပြီး Smart Import အတွက် ပြင်ဆင်မလား။")},
+            confirmButton={Button({decision.complete(true)},enabled=!decision.isCompleted){Text("ပြင်ဆင်မည်")}},
+            dismissButton={TextButton({decision.complete(false)}){Text("ပယ်မည်")}})
     }
     val displayedReview=actionAttempt?.takeIf{it.savedId==null}?.review?:pendingReview
     if(reviewOpen&&displayedReview!=null&&!journalError)CherryEntryConfirmation(displayedReview,confirming,actionAttempt!=null,reviewError,
@@ -1204,10 +1202,12 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 @Composable private fun Bubble(message:CherryMessage,streaming:Boolean=false) {
     if(message.role=="user"){
         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){
-            Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.primaryContainer,
-                modifier=Modifier.widthIn(max=340.dp)){
+            Surface(shape=RoundedCornerShape(22.dp,22.dp,6.dp,22.dp),color=MaterialTheme.colorScheme.primaryContainer,
+                modifier=Modifier.padding(start=28.dp).widthIn(max=380.dp)){
                 androidx.compose.foundation.text.selection.SelectionContainer{
-                    Text(message.content,Modifier.padding(14.dp),color=MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(message.content,Modifier.padding(horizontal=16.dp,vertical=12.dp),
+                        style=MaterialTheme.typography.bodyLarge.copy(lineHeight=28.sp),
+                        color=MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
         }

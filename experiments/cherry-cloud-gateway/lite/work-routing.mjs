@@ -17,7 +17,7 @@ export function workHint(messages) {
  if(last?.role==="assistant"&&prev?.role==="user"&&creation(compact(prev.content))&&
    /(?:ပေါက်ကြေး|ကော်မရှင်|rate|commission)/iu.test(last.content)&&
    /^(?:(?:အဖွင့်)?ပေါက်ကြေး(?:နှုန်း)?|ကော်မရှင်|rate)?[0-9၀-၉]{1,18}(?:[.][0-9၀-၉]{1,2})?%?(?:ပါ|ပဲ|နဲ့|ထား|ထားမယ်|ထားပေး|ထားပေးပါ|ထားလိုက်)(?:ကွာ|နော်|ပါ)?[။!]*$|^[0-9၀-၉]{1,18}%?[။!]*$/u.test(q))return "create";
- if(!/(?:နဲ့|နှင့်|နဲ့အတူ).{1,32}ဒိုင်(?:ရဲ့|၏)/u.test(q)&&/ဒိုင်/u.test(q)&&rates.test(q)&&profileRead.test(q)&&!changes.test(q)&&!q.includes("ထိုးသား"))return "rate";
+ if(!/(?:နဲ့|နှင့်|နဲ့အတူ).{1,32}ဒိုင်(?:ရဲ့|၏)/u.test(q)&&/ဒိုင်/u.test(q)&&rates.test(q)&&profileRead.test(q)&&!changes.test(q)&&!/(?:ထိုးသား|ကော်မရှင်|ဘယ်နှ|စာရင်းပေါင်း|စုစုပေါင်း|နှိုင်းယှဉ်|နှစ်ပွဲ|ပွဲနှစ်ပွဲ|မနက်.*ညနေ|ညနေ.*မနက်)/u.test(q))return "rate";
  if(/(?:ဒိုင်|ထိုးသား)/u.test(q)&&/(?:ဘယ်နှ(?:ယောက်|ဦး)|အရေအတွက်)/u.test(q)&&
     !/(?:ပွဲ|ရက်|အောက်|ထိုးငွေ|ထိုးကြေး|ပေါက်ကြေး|ဖွင့်|ပြင်ဆင်|ဖျက်|အများဆုံး)/u.test(q))return "count";
  // A single named agent's existence is a fresh directory check. It does
@@ -45,11 +45,22 @@ export function agentSpelling(text){
 }
 export function focusedDashboard(t){
  const f=t.function,props=f.parameters.properties;
- return {type:"function",function:{name:f.name,description:"Read only this verified agent's default and draw-specific payout rates. Requires phone review.",parameters:{type:"object",additionalProperties:false,required:["agentId","date","session","view"],properties:{agentId:props.agentId,date:props.date,session:props.session,view:{type:"string",enum:["AGENT_PROFILE"]}}}}};
+ return {type:"function",function:{name:f.name,description:"Read only this verified agent's default and draw-specific payout rates. The phone validates scope. Do not request approval in chat.",parameters:{type:"object",additionalProperties:false,required:["agentId","date","session","view"],properties:{agentId:props.agentId,date:props.date,session:props.session,view:{type:"string",enum:["AGENT_PROFILE"]}}}}};
 }
-export function readyAnswer(hint,r) {
+// Restrict direct counts to a plain directory question. Lists, filters and
+// comparisons still need the full agent loop even when they mention a count.
+export function countOnly(text){
+ const q=compact(text);
+ if(!/^(?:အခု)?(?:ငါ့|ကျွန်တော့်|ကျွန်မ)?(?:appထဲမှာ)?(?:ဒိုင်|ထိုးသား)(?:နဲ့|၊|နှင့်)?(?:ဒိုင်|ထိုးသား)?(?:ဘယ်နှ(?:ယောက်|ဦး)|အရေအတွက်)(?:ရှိလဲ|ရှိသလဲ|ရှိပါသလဲ|ပြောပေးပါ|စစ်ပေးပါ|ပြပါ)?[။?]*$/u.test(q))return "";
+ return q.includes("ဒိုင်")?(q.includes("ထိုးသား")?"both":"agents"):"customers";
+}
+export function readyAnswer(hint,r,question="") {
  if(!hint||!r)return "";
- if(hint==="identity"&&r.scope==="directory_identity"){
+ if(hint==="count"&&r.scope===countOnly(question)&&r.scope){
+  if(r.status!=="ok")return "ဖုန်းထဲက စာရင်းကို ဖတ်မရသေးလို့ အရေအတွက် အတည်မပြုနိုင်သေးပါဘူးရှင့်။";
+  return [r.agents!==undefined?"ဒိုင် "+r.agents+" ယောက်":"",r.customers!==undefined?"ထိုးသား "+r.customers+" ယောက်":""].filter(Boolean).join("၊ ")+" ရှိပါတယ်ရှင့်။";
+ }
+ if((hint==="identity"||hint==="rate"&&(r.status!=="ok"||r.kind==="agent"&&r.matchCount!==1))&&r.scope==="directory_identity"){
   if(r.status!=="ok")return "ဖုန်းထဲက ဒိုင်စာရင်းကို ဖတ်မရသေးလို့ ရှိမရှိ အတည်မပြုနိုင်သေးပါဘူးရှင့်။";
   if(r.matchCount===0)return "ဒီနာမည်နဲ့ အတိအကျကိုက်ညီတဲ့ ဒိုင်ကို မတွေ့ပါဘူးရှင့်။ နာမည်ကို ပြန်စစ်ပေးပါနော်။";
   if(r.matchCount>1)return "နာမည်တူ ဒိုင် "+r.matchCount+" ယောက် တွေ့ပါတယ်ရှင့်။ ဘယ်ဒိုင်လဲဆိုတာ ID နဲ့ ပြောပေးပါနော်။";
@@ -58,12 +69,13 @@ export function readyAnswer(hint,r) {
  }
  if(hint==="create"&&r.scope==="directory_profile"&&r.status==="ok"&&r.state==="rejected"&&r.issue==="duplicate_name")
   return "ဒီနာမည်နဲ့ စာရင်းရှိပြီးသားပါရှင့်။ အသစ်မသိမ်းထားပါဘူး။ နာမည်ကို ပြန်စစ်ပေးပါနော်။";
+ if(hint==="rate"&&r.scope==="dashboard_detail"&&r.status==="unavailable")return "ဒီပွဲအတွက် ဖုန်းထဲက နှုန်းကို ဖတ်မရသေးပါဘူးရှင့်။";
  if(r.status!=="ok")return "";
  if(hint==="create"&&r.scope==="directory_profile"&&r.state==="ready"&&r.action.operation==="create")
   return "အကြိုစစ်ဆေးချက် အဆင်သင့်ဖြစ်ပါပြီရှင့်။ မသိမ်းရသေးပါဘူး။ ဖုန်းမှာ အချက်အလက်တွေ စစ်ပြီး မှန်မှသာ အတည်ပြုပေးပါနော်။";
  if(hint==="rate"&&r.scope==="dashboard_detail"&&r.action.view==="AGENT_PROFILE"){
   const {date,session}=r.action;
-  return r.agentName+"\n\n• မူလပေါက်ကြေးနှုန်း — "+r.profileRate+"\n• "+date+" "+(session==="MORNING"?"မနက်ပွဲ":"ညနေပွဲ")+" — "+(r.payoutRate??"နှုန်းကို အတည်မပြုနိုင်သေးပါ");
+  return r.agentName+"\n\n| ပေါက်ကြေး | နှုန်း |\n| --- | --- |\n| မူလနှုန်း | "+r.profileRate+" |\n| "+date+" "+(session==="MORNING"?"မနက်ပွဲ":"ညနေပွဲ")+" | "+(r.payoutRate??"အတည်မပြုနိုင်သေးပါ")+" |";
  }
  if(hint==="count"&&r.scope==="both"&&r.agents===0&&r.customers===0)return "အခု App ထဲမှာ ဒိုင်နဲ့ ထိုးသား တစ်ယောက်မှ မရှိသေးပါဘူးရှင့်။";
  return "";

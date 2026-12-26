@@ -88,10 +88,34 @@ internal fun cherryInline(text:String):AnnotatedString=buildAnnotatedString {
     val blocks=remember(raw){cherryBlocks(raw)}
     val clipboard=LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("Cherry AI",style=MaterialTheme.typography.labelLarge,
+                color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.width(12.dp))
+            HorizontalDivider(Modifier.weight(1f),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.52f))
+        }
+        Spacer(Modifier.height(10.dp))
         SelectionContainer {
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(11.dp)){
                 for(b in blocks){
                     when{
+                        b.table.firstOrNull()?.size==2->Column(Modifier.fillMaxWidth().cherryGlass(18)){
+                            b.table.forEachIndexed { index,row ->
+                                if(index>0)HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.48f))
+                                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=10.dp),
+                                    verticalAlignment=Alignment.CenterVertically){
+                                    row.forEachIndexed { col,value ->
+                                        Text(cherryInline(value),Modifier.weight(if(col==0)1.25f else 1f),
+                                            style=MaterialTheme.typography.bodyMedium.copy(lineHeight=25.sp),
+                                            textAlign=if(col==0)androidx.compose.ui.text.style.TextAlign.Start
+                                                else androidx.compose.ui.text.style.TextAlign.End,
+                                            color=if(index==0)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            fontWeight=if(index==0||col==1)FontWeight.SemiBold else FontWeight.Normal)
+                                        if(col==0)Spacer(Modifier.width(10.dp))
+                                    }
+                                }
+                            }
+                        }
                         b.table.isNotEmpty()->Column(Modifier.cherryGlass(16).horizontalScroll(rememberScrollState())){
                             b.table.forEachIndexed{n,row->
                                 Surface(color=if(n==0)MaterialTheme.colorScheme.secondaryContainer
@@ -105,8 +129,14 @@ internal fun cherryInline(text:String):AnnotatedString=buildAnnotatedString {
                             }
                         }
                         b.code->Text(b.text,fontFamily=FontFamily.Monospace)
+                        b.level==0&&b.text.startsWith("• ")->Row(Modifier.fillMaxWidth()){
+                            Text("•",Modifier.width(18.dp),color=MaterialTheme.colorScheme.primary,
+                                style=MaterialTheme.typography.bodyLarge.copy(lineHeight=28.sp))
+                            Text(cherryInline(b.text.drop(2)),Modifier.weight(1f),
+                                style=MaterialTheme.typography.bodyLarge.copy(lineHeight=28.sp))
+                        }
                         else->Text(cherryInline(b.text),style=when(b.level){
-                            0->MaterialTheme.typography.bodyLarge.copy(lineHeight=27.sp)
+                            0->MaterialTheme.typography.bodyLarge.copy(lineHeight=28.sp)
                             1->MaterialTheme.typography.titleLarge
                             else->MaterialTheme.typography.titleMedium
                         },fontWeight=if(b.level>0)FontWeight.Bold else FontWeight.Normal)

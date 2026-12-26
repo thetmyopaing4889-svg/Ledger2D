@@ -115,13 +115,17 @@ internal fun cherryTravelDiameter(source:Float,destination:Float,progress:Float)
     val latestBack by rememberUpdatedState(back)
     fun leave(){if(canBack&&!leaving)leaving=true}
     BackHandler(enabled=canBack){leave()}
-    LaunchedEffect(leaving,enabled,skipped,life,motion){
-        origin?.opening=false
-        if(leaving){
-            if(motion&&origin?.entry!=null&&life.isAtLeast(Lifecycle.State.RESUMED))
+    // Once exit starts, lifecycle/focus changes must not replay the navigation.
+    // Capture motion for this exit only. The latest callback is entry-guarded.
+    if(leaving){
+        LaunchedEffect(Unit){
+            if(motion && !skipped && origin?.entry!=null && life.isAtLeast(Lifecycle.State.RESUMED))
                 progress.animateTo(0f,tween(205))
             latestBack()
-        }else if(skipped||!enabled)progress.snapTo(1f)
+        }
+    }else LaunchedEffect(enabled,skipped,life,motion){
+        origin?.opening=false
+        if(skipped||!enabled)progress.snapTo(1f)
         else if(!life.isAtLeast(Lifecycle.State.RESUMED))return@LaunchedEffect
         else if(!motion)progress.snapTo(1f)
         else if(progress.value<1f)progress.animateTo(1f,tween(345))
