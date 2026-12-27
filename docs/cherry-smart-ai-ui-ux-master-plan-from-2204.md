@@ -1,5 +1,7 @@
 # Cherry Smart AI — UI/UX Master Plan
 
+**2026-12-27 · Navigation and page requests** — Retain unsent composer text in memory for the same active chat across Back and explicit screen handoffs within one navigation host. Restore once without sending, inheriting page selection or restoring a pending action. This is shared-device text visible to whoever reopens the same chat. Do not persist it to disk for navigation recovery. A new host, process restart, different active chat on return or disconnect has no automatic draft recovery. Preserve the existing explicit new-chat rollover choice. When reading the next AI page, keep the draft separate unless the user chooses the button that includes it. See [step 113](CHERRY_AI_PROGRESS.md) and the [combined phone pass](CHERRY_AI_DEV_PHONE_CHECKS.md).
+
 ## 2026-12-27 · Combined UI candidate
 
 Read the [current decisions](cherry-ai-current-governing-decisions.md) and [step 112](CHERRY_AI_PROGRESS.md) before changing this candidate. Preserve model choice of tools. An owner request for a supported scoped read can proceed after app validation without a second approval dialog. Showing a page, exporting or making a change retains its own review. These decisions supersede earlier instructions to approve every read.
