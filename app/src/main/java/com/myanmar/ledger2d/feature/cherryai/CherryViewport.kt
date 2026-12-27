@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ContextWrapper
 import android.os.Build
 import android.view.WindowManager.LayoutParams
+import android.view.ViewTreeObserver
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -24,6 +26,12 @@ internal fun cherryBottomOverlap(full:Int, measured:Int, keyboard:Int, navigatio
     val excluded=(full-measured).coerceAtLeast(0)
     return (maxOf(keyboard,navigation)-excluded).coerceIn(0,measured)
 }
+
+// A host may keep its full measured height but move above the window when
+// Android scrolls the focused editor into view. The IME is in window space.
+// Keep the visible chat height and move its origin down by the observed pan.
+internal fun cherryViewportTop(reserved:Int, windowY:Int):Int =
+    -windowY.coerceIn(-reserved,0)
 
 // On older devices adjustResize can reduce both the host and the decor view.
 // Remember the unobscured height for this configuration, not the largest IME.
@@ -46,14 +54,30 @@ internal fun Modifier.cherryViewport():Modifier {
     }
     DisposableEffect(window) {
         val saved=window?.attributes?.softInputMode
-        // On Android 11+ the host stays fixed. Older Android needs resize
-        // to dispatch keyboard insets through WindowInsetsCompat.
-        val mode=if(Build.VERSION.SDK_INT>=30) LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-            else LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        // Request resize for this destination only. With edge-to-edge the
+        // host may still get the entire window and an animated IME inset.
+        val mode=LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         val applied=saved?.let { (it and LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or mode }
         if(applied!=null)window?.setSoftInputMode(applied)
         onDispose {
             if(saved!=null && window?.attributes?.softInputMode==applied)window?.setSoftInputMode(saved)
+        }
+    }
+    val windowY=remember(view){ mutableIntStateOf(0) }
+    DisposableEffect(view) {
+        val xy=IntArray(2)
+        val observer=view.viewTreeObserver
+        // System panning may occur after Compose measured, without a new
+        // size or inset event. Sample the host (never the adjusted child).
+        val listener=ViewTreeObserver.OnPreDrawListener {
+            view.getLocationInWindow(xy)
+            windowY.intValue=xy[1]
+            true
+        }
+        observer.addOnPreDrawListener(listener)
+        onDispose {
+            val live=if(observer.isAlive)observer else view.viewTreeObserver
+            if(live.isAlive)live.removeOnPreDrawListener(listener)
         }
     }
     val config=LocalConfiguration.current
@@ -65,12 +89,25 @@ internal fun Modifier.cherryViewport():Modifier {
     val navigation=WindowInsets.navigationBars
     // Paint the whole host, including the gesture area. Read animated insets
     // at measurement time. No additional imePadding on the composer.
-    return this.background(MaterialTheme.colorScheme.background).layout { measurable,c ->
-        val ime=keyboard.getBottom(this)
-        val nav=navigation.getBottom(this)
-        val full=height.resolve(bounds,view.rootView.height,c.maxHeight,ime,nav)
-        val overlap=cherryBottomOverlap(full,c.maxHeight,ime,nav)
-        val child=measurable.measure(c.copy(minHeight=(c.minHeight-overlap).coerceAtLeast(0),maxHeight=c.maxHeight-overlap))
-        layout(child.width,child.height+overlap){child.placeRelative(0,0)}
+    return this.background(MaterialTheme.colorScheme.background).cherryWindowLayout(
+        keyboard,navigation,{ measured,ime,nav -> height.resolve(bounds,view.rootView.height,measured,ime,nav) },
+        { windowY.intValue }
+    )
+}
+
+internal fun Modifier.cherryWindowLayout(
+    keyboard:WindowInsets,
+    navigation:WindowInsets,
+    fullHeight:(Int,Int,Int)->Int,
+    hostY:()->Int,
+):Modifier = layout { measurable,c ->
+    val ime=keyboard.getBottom(this)
+    val nav=navigation.getBottom(this)
+    val full=fullHeight(c.maxHeight,ime,nav)
+    val overlap=cherryBottomOverlap(full,c.maxHeight,ime,nav)
+    val child=measurable.measure(c.copy(minHeight=(c.minHeight-overlap).coerceAtLeast(0),maxHeight=c.maxHeight-overlap))
+    layout(child.width,child.height+overlap){
+        val top=if(ime>nav)cherryViewportTop(overlap,hostY()) else 0
+        child.placeRelative(0,top)
     }
 }

@@ -300,3 +300,13 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
         append("Observed events only; answer correctness must be checked separately.")
     }
 }
+
+// Protocol errors only. Never display rejected input, credentials or raw responses.
+internal fun cherryProviderFailure(code:String?):String? = when(code) {
+    "groq_http_413" -> "Groq က မေးခွန်းနဲ့ တွဲပို့တဲ့ အချက်အလက်ပမာဏကို လက်မခံပါ။ Auto နဲ့ ပြန်စမ်းနိုင်ပါတယ်။"
+    "groq_http_400","groq_http_422" -> "Groq က တောင်းဆိုချက်ကို လက်မခံပါ။ Auto နဲ့ ပြန်စမ်းနိုင်ပါတယ်။"
+    "upstream_rejected" -> "AI ဝန်ဆောင်မှုက တောင်းဆိုချက်ကို လက်မခံပါ။ အသေးစိတ်ကို Diagnostics မှာ ကြည့်နိုင်ပါတယ်။"
+    "upstream_auth","groq_key_format","groq_key_missing" -> "AI ဝန်ဆောင်မှုဘက်က ချိတ်ဆက်ခွင့်ကို စစ်ဆေးဖို့ လိုပါတယ်။"
+    "upstream_timeout" -> "AI ဝန်ဆောင်မှုကို စောင့်ချိန် ကျော်သွားပါတယ်။"
+    else -> null
+}

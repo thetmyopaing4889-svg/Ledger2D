@@ -4204,3 +4204,41 @@ test("v55 a missing model date never borrows the working date for an evening rat
   assert.equal(responseText67(out),"");
  }
 });
+
+const phone69Count={...turn55("အခု ငါ့ App ထဲမှာ ဒိုင်ဘယ်နှယောက်၊ ထိုးသားဘယ်နှယောက်ရှိလဲ။ စစ်ပေးပါ။"),readDays:["2026-12-27"],continuity:{active,previous:null,memory:[],limit:6000}};
+async function groqRefusal69(status){
+ const {providers}=await import("../gateway.mjs");
+ const adapter=providers({GROQ_API_KEY:"fixture"},async()=>new Response("sensitive response",{status}));
+ return adapter("groq",{},new AbortController().signal).then(()=>assert.fail(),error=>error);
+}
+test("v55 Auto handles explicit Groq rejections once and still requires a signed count",async()=>{
+ for(const status of [400,413,422]){
+  const refusal=await groqRefusal69(status);
+  assert.equal(refusal.code,"upstream_rejected");
+  assert.equal(refusal.upstreamStatus,status);
+  const c=client([refusal,agentCall("both","read_directory_count",{scope:"both"})]);
+  const start=await events(await c.request(phone69Count));
+  const n=start.at(-1);
+  assert.equal(n.scope,"both");
+  assert.deepEqual(start.filter(x=>x.phase==="fallback").map(x=>x.reason),["groq_http_"+status]);
+  assert.doesNotMatch(JSON.stringify(start),/sensitive response/);
+  assert.deepEqual(c.calls.map(x=>x.provider),["groq","cloudflare"]);
+  assert.deepEqual(c.calls[0].p.tools,c.calls[1].p.tools);
+  assert.deepEqual(c.calls[0].p.messages,c.calls[1].p.messages);
+  const finish=await events(await c.request(nextSegment(phone69Count,n,{scope:"both",status:"ok",agents:0,customers:0})));
+  assert.equal(finish.at(-1).status,"complete");
+  assert.match(responseText67(finish),/မရှိ/);
+  assert.equal(c.calls.length,2);
+ }
+});
+test("v55 Groq refusals preserve manual diagnosis, access failures and uncertain outcomes",async()=>{
+ for(const [status,preference,code] of [[413,"groq","groq_http_413"],[401,"auto","upstream_auth"],
+  [403,"auto","upstream_auth"],[404,"auto","upstream_rejected"],[null,"auto","upstream_transport_unknown"]]){
+  const c=client([status?await groqRefusal69(status):new ProtocolError(code),stop]);
+  const end=await last17(c,{...phone69Count,preference});
+  assert.equal(end.code,code);assert.equal(c.calls.length,1);
+ }
+ const c=client([await groqRefusal69(400),new ProtocolError("upstream_capacity"),stop]);
+ assert.equal((await last17(c,phone69Count)).code,"upstream_capacity");
+ assert.equal(c.calls.length,2);
+});

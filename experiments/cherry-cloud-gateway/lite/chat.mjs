@@ -503,12 +503,17 @@ export function createLite({env,open,search}){
       const code=e instanceof ProtocolError?e.code:"upstream_transport_unknown";
       if(provider==="groq"&&code==="rate_limited"&&retryMs>0)
        quotaHints.set(env,{until:Date.now()+Math.min(retryMs,86400000),reset:0});
-      if(!visible&&!switched&&!abort.signal.aborted&&eligible.has(code)){
+      // These are explicit pre-stream request rejections. Never retry an
+      // unknown transport outcome, authorization failure or a partial reply.
+      const rejection=provider==="groq"&&dashboardInventory==="smartImport"&&
+       code==="upstream_rejected"&&[400,413,422].includes(e.upstreamStatus)
+       ? "groq_http_"+e.upstreamStatus : null;
+      if(!visible&&!switched&&!abort.signal.aborted&&(eligible.has(code)||(preference==="auto"&&rejection))){
        const previous=provider;provider=provider==="cloudflare"?"groq":"cloudflare";switched=true;
        // Read-only tool messages are already validated and compatible with both adapters.
-       await send({type:"route",from:previous,reason:code,retryMs,...(diagnostic?{attempt,phase:"fallback"}:{})});continue;
+       await send({type:"route",from:previous,reason:rejection??code,retryMs,...(diagnostic?{attempt,phase:"fallback"}:{})});continue;
       }
-      await finish({type:"error",code,partial:visible,retryMs});return;
+      await finish({type:"error",code:rejection??code,partial:visible,retryMs});return;
      }
      // Hold proposals until terminal validation. Ordinary conversation still streams.
      const hold=dashboardInventory==="smartImport"&&(requestedCount||detail||hint==="identity"||hint==="create"||actionText(r.messages.at(-1).content)||

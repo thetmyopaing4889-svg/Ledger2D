@@ -252,7 +252,12 @@ export function providers(env,fetcher=(url,init)=>globalThis.fetch(url,init)){
       try{await onGroqRate(rate);}
       catch{void result.body?.cancel().catch(()=>{});throw err("upstream_transport_unknown");}
     }
-    if(!result.ok){void result.body?.cancel().catch(()=>{});throw err(classifyHttp(result.status));}
+    if(!result.ok){
+      void result.body?.cancel().catch(()=>{});
+      // Keep the legacy classification. Only pass the HTTP status internally,
+      // never the provider response, headers, credentials or failed generation.
+      throw Object.assign(err(classifyHttp(result.status)),{upstreamStatus:result.status});
+    }
     requireOk(result.body&&(result.headers.get("Content-Type")??"").includes("text/event-stream"),"unsupported_stream");
     return result.body;
   };

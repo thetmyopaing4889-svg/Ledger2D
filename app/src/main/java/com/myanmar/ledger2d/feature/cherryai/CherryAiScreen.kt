@@ -645,7 +645,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             }catch(e:Exception){
                 diagnosticError=(e as? CherryFailure)?.code ?: "transport_or_client_error"
                 if(diagnosticError=="canceled")terminal="canceled"
-                status=when((e as? CherryFailure)?.code){
+                status=cherryProviderFailure(diagnosticError) ?: when((e as? CherryFailure)?.code){
                     "unauthorized"->"ချိတ်ဆက်မှု မမှန်တော့ပါ။ ဆက်တင်ထဲ ချိတ်ဆက်မှုဖြုတ်ပြီး ပြန်ချိတ်ပါ။"
                     "disabled"->"Cherry AI ကို Server မှာ ဖွင့်ပေးဖို့ လိုသေးပါတယ်။"
                     "status_timeout","status_transport_error"->"AI ဆီ မေးခွန်း မပို့ရသေးပါ။ ချိတ်ဆက်မှု စစ်ဆေးလို့ မရသေးပါဘူး။"
