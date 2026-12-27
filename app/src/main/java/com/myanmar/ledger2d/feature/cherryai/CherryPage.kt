@@ -132,3 +132,8 @@ internal fun cherryQuestion(text:String,page:CherryPage?):String {
         }},
         dismissButton={TextButton({show=false}){Text("ပိတ်မယ်")}})
 }
+
+// A next-page shortcut never includes an unrelated draft implicitly.
+internal fun cherryNextPageQuestion(text:String,sendDraft:Boolean):String =
+    if(sendDraft&&text.isNotBlank())text.trim()
+    else "အရင်ဖတ်ထားတဲ့ စာရင်းရဲ့ နောက်စာမျက်နှာကို ပြပေးပါ။"

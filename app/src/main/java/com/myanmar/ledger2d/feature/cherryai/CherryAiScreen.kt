@@ -111,6 +111,11 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var reviewError by remember { mutableStateOf("") }
     BackHandler(enabled=confirming){}
 
+    val launch=LocalCherryOrigin.current
+    var prompt by remember { mutableStateOf("") }
+    fun holdDraft(){
+        if(loaded)launch?.unsent?.hold(archiveState?.active?.id?.takeIf{token!=null&&!archiveError},prompt)
+    }
     LaunchedEffect(access){
         token=withContext(Dispatchers.IO){access.load()}
         dates=withContext(Dispatchers.IO){runCatching{datesStore.load()}.getOrNull()}
@@ -125,12 +130,11 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             settingReceiptId=settingApproval?.let{nativeRead.readSettingReceipt(it)}
         }catch(e:CancellationException){throw e}
         catch(_:Exception){settingJournalError=true}
+        prompt=launch?.unsent?.take(archiveState?.active?.id?.takeIf{token!=null&&!archiveError}).orEmpty()
         loaded=true
     }
-    val launch=LocalCherryOrigin.current
     var pageContext by remember{mutableStateOf(launch?.takePage())}
     var includePage by remember{mutableStateOf(false)}
-    var prompt by remember { mutableStateOf("") }
     val history=archiveState?.active?.messages.orEmpty()
     // This greeting is visual only and never enters history, memory, diagnostic receipts or the wire.
     val welcome=remember(archiveState?.active?.id,dates,token!=null){
@@ -431,13 +435,14 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             finally{archiveWorking=false}
         }
     }
-    fun start(resumedPage:CherryLocalPage?=null){
+    fun start(resumedPage:CherryLocalPage?=null,sendDraft:Boolean=false){
         val key=token ?: return
         if(resumedPage!=null&&(resumedPage.ticket==null||localPages.none{it===resumedPage}))return
         if(includePage&&resumedPage!=null){status="မူလစာမျက်နှာကို ဖယ်ပြီးမှ ဆက်ဖတ်ပါ။";return}
         val attached=pageContext?.takeIf{includePage&&resumedPage==null}
+        val keepDraft=resumedPage!=null&&!sendDraft
         val draft=prompt.trim()
-        val q=if(resumedPage==null)cherryQuestion(draft,attached) else prompt.trim().ifBlank{"အရင်ဖတ်ထားတဲ့ စာရင်းရဲ့ နောက်စာမျက်နှာကို ပြပေးပါ။"}
+        val q=if(resumedPage==null)cherryQuestion(draft,attached) else cherryNextPageQuestion(draft,sendDraft)
         val state=archiveState?:return
         if(busy||archiveWorking||archiveError||confirming||settingJournalError||settingApproval!=null||actionAttempt!=null||profileAttempt!=null||q.isBlank())return
         val memories=state.enabledNotes
@@ -462,7 +467,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         val questionDay = CherryConversation.captureCalendarDay()
         includePage=false
         usage=CherryUsageView(running=true)
-        val session=CherryAiClient();client=session;busy=true;prompt="";runningQuestion=q;answer="";status="Cherry စဉ်းစားနေပါတယ်…"
+        val session=CherryAiClient();client=session;busy=true;if(!keepDraft)prompt="";runningQuestion=q;answer="";status="Cherry စဉ်းစားနေပါတယ်…"
         var terminal="failed"
         var diagnosticError=""
         var draftCalls=0
@@ -636,7 +641,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 else if(negotiated>=10&&(draftCalls>1||handoffCalls>1||draftCalls>0&&handoffCalls>0))status=if(negotiated>=13)"လုပ်ဆောင်ချက် အကြိုစစ်ဆေးမှု တစ်ခုထက်ပိုနေပါတယ်။ တစ်ခုချင်း ပြန်မေးပေးပါ။" else "စာရင်းအကြိုစစ်ဆေးချက် တစ်ခုထက်ပိုနေပါတယ်။ ဒိုင်၊ ထိုးသား၊ ရက်နှင့် အချိန်တူသော စာရင်းများကို တစ်စုတည်း ပြန်မေးပေးပါ။"
             }catch(e:CancellationException){
                 terminal="canceled";diagnosticError="client_canceled"
-                status="ရပ်ထားပါတယ်။ ထပ်မေးနိုင်ပါတယ်။";prompt=if(attached==null)q else draft
+                status="ရပ်ထားပါတယ်။ ထပ်မေးနိုင်ပါတယ်။";if(!keepDraft)prompt=if(attached==null)q else draft
             }catch(e:Exception){
                 diagnosticError=(e as? CherryFailure)?.code ?: "transport_or_client_error"
                 if(diagnosticError=="canceled")terminal="canceled"
@@ -662,7 +667,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     "archive_save_failed"->"အဖြေ သိမ်းဆည်း၍ မရပါ။ ဒီအဖြေကို မပိတ်ခင် ကူးယူထားပါ။"
                     else->"ဆက်သွယ်မှု အဆင်မပြေသေးပါ။ ထပ်မေးကြည့်ပါနော်။"
                 }
-                prompt=if(attached==null)q else draft
+                if(!keepDraft)prompt=if(attached==null)q else draft
             }finally{
                 attempts.record(trace.receipt(terminal,SystemClock.elapsedRealtime(),diagnosticError))
                 usage=usage.copy(running=false,interrupted=terminal!="complete")
@@ -713,14 +718,14 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         else->stage
     }
     fun closeMenu(){scope.launch{drawer.close()}}
-    CherryStage(reduced||drawer.isOpen,canBack=!confirming,back={stop();onBack()}){avatar,leave->
+    CherryStage(reduced||drawer.isOpen,canBack=!confirming,back={holdDraft();stop();onBack()}){avatar,leave->
     ModalNavigationDrawer(
         drawerState=drawer,gesturesEnabled=drawer.isOpen,
         drawerContent={CherryMenu(canChange&&!archiveError,canOpen,
             onNew={closeMenu();newChatDialog=true},onHistory={closeMenu();historyDialog=true},
             onSettings={closeMenu();usageFirst=false;settings=true},
             onUsage={closeMenu();usageFirst=true;settings=true},
-            onImport={closeMenu();onImport(null)},importEnabled=loaded&&!busy&&!archiveWorking&&!confirming&&!connecting&&
+            onImport={holdDraft();closeMenu();onImport(null)},importEnabled=loaded&&!busy&&!archiveWorking&&!confirming&&!connecting&&
                 pendingReview==null&&pendingProfile==null&&pendingHandoff==null&&importTarget==null&&actionAttempt==null&&profileAttempt==null&&
                 pendingVoucher==null&&pendingSettlement==null&&pendingCommission==null&&pendingPayout==null&&pendingRule==null&&settingApproval==null&&!settingJournalError,
             onOpen={destination->if(canOpen){closeMenu();pendingHandoff=destination}})}
@@ -857,22 +862,28 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                         TextButton({openLocalPage=page;localPageError=false}){
                             Text("ဖုန်းထဲတွင် ဆက်ကြည့်မည် · ${page.shown}/${page.total}\n${page.description.lineSequence().first()}")
                         }
-                        if(page.ticket!=null)TextButton({start(page)},enabled=!archiveError&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null){
-                            Text("AI ဖြင့် နောက်စာမျက်နှာဖတ်မည် · ${page.shown+1} / ${page.total}")
+                        if(page.ticket!=null){
+                            val allowed=!archiveError&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null
+                            TextButton({start(page)},enabled=allowed){
+                                Text("AI ဖြင့် နောက်စာမျက်နှာဖတ်မည် · ${page.shown+1} / ${page.total}")
+                            }
+                            if(prompt.isNotBlank())TextButton({start(page,sendDraft=true)},enabled=allowed){
+                                Text("ရေးထားတဲ့ မေးခွန်းပါ ပို့ပြီး နောက်စာမျက်နှာ ဖတ်မယ်")
+                            }
                         }
                     }
                 }
                 importTarget?.takeIf{!busy&&!archiveWorking&&!confirming&&canChange}?.let { target ->
                     Text(target.label)
                     Row {
-                        TextButton({if(importTarget==target){importTarget=null;onImport(target)}}){Text("Smart Import ဖွင့်မည်")}
+                        TextButton({if(importTarget==target){holdDraft();importTarget=null;onImport(target)}}){Text("Smart Import ဖွင့်မည်")}
                         TextButton({importTarget=null}){Text("ပယ်မည်")}
                     }
                 }
                 pendingHandoff?.takeIf{!busy&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null}?.let { destination ->
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Text(destination.label+" · ဖွင့်ရန် အသင့်ရှိပါသည်။",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
-                        TextButton({if(pendingHandoff==destination){pendingHandoff=null;onHandoff(destination)}}){Text("ဖွင့်မည်")}
+                        TextButton({if(pendingHandoff==destination){holdDraft();pendingHandoff=null;onHandoff(destination)}}){Text("ဖွင့်မည်")}
                         TextButton({pendingHandoff=null}){Text("ပယ်မည်")}
                     }
                 }

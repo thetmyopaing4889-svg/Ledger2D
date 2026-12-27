@@ -5,6 +5,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CherryViewportTest {
+    @Test fun unsentTextReturnsOnceToTheSameChatOnly(){
+        val nav=CherryOrigin()
+        val question="  မပို့ရသေးတဲ့ မေးခွန်း  "
+        nav.unsent.hold("a",question)
+        assertEquals(question,nav.unsent.take("a"))
+        assertEquals("",nav.unsent.take("a"))
+        for(target in listOf("b",null)){
+            nav.unsent.hold("a",question)
+            assertEquals("",nav.unsent.take(target))
+            assertEquals("",nav.unsent.take("a"))
+        }
+        nav.unsent.hold("a",question)
+        nav.unsent.hold("a","")
+        assertEquals("",nav.unsent.take("a"))
+        assertEquals("",CherryOrigin().unsent.take("a"))
+    }
+    @Test fun nextPageRequiresASeparateChoiceToIncludeADraft(){
+        val text="  ကိန်းဂဏန်းတွေ ရှင်းပြပေးပါ  "
+        val page=cherryNextPageQuestion("",false)
+        assertTrue(page.isNotBlank())
+        assertEquals(page,cherryNextPageQuestion(text,false))
+        assertEquals(page,cherryNextPageQuestion(" ",true))
+        assertEquals(text.trim(),cherryNextPageQuestion(text,true))
+    }
+
     @Test fun keyboardConsumesOnlyItsRemainingOverlap(){
         // Same keyboard, edge-to-edge vs partially and fully resized hosts.
         for(height in listOf(2048,1984,1700,1300)){

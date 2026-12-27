@@ -5,6 +5,7 @@ const digits=s=>s.replace(/[၀-၉]/gu,c=>String(c.charCodeAt(0)-0x1040));
 const same=(a,b)=>Boolean(a&&b)&&clean(a)===clean(b);
 const monthNames="ဇန်နဝါရီ ဖေဖော်ဝါရီ မတ် ဧပြီ မေ ဇွန် ဇူလိုင် ဩဂုတ် စက်တင်ဘာ အောက်တိုဘာ နိုဝင်ဘာ ဒီဇင်ဘာ".split(" ");
 const namedDate=new RegExp("(\\d{4})\\s*(?:ခုနှစ်)?\\s*("+monthNames.join("|")+")\\s*(?:လ)?\\s*(\\d{1,2})(?!\\d)","gu");
+const dayFirst=new RegExp("(?<!\\d)(\\d{1,2})\\s*(?:ရက်)?\\s*("+monthNames.join("|")+")\\s*(?:လ)?\\s*(\\d{4})(?!\\d)","gu");
 const rateLabel=/(?:အဖွင့်)?(?:ပေါက်ကြေး(?:နှုန်း)?|နှုန်း|rate)(?:ကို|က)?\s*[:=၊]?\s*/iu;
 export const cancelledTurn=text=>/^(?:(?:တော်ပြီ|တော့|အခု|ဒါဆို|အဲဒါ|အဲ့ဒါ|ဘာမှ|အရင်ဟာ|ဆက်)*(?:မ(?:လုပ်|ရှာ|စစ်)(?:တော့)?(?:ဘူး|(?:ပါ)?နဲ့)(?:တော့)?|ရပ်(?:လိုက်|ပေး)?ပါ|ပယ်ဖျက်(?:လိုက်|ပေး)?ပါ|cancel|stop)(?:နော်|ကွာ)?[၊။.!]*)+$/iu.test(text.replace(/\s+/gu,""));
 const amended=s=>s.replace(/^.*?မဟုတ်(?:ဘူး|ပါဘူး|ပါ)?[၊။,\s]*/u,"");
@@ -48,21 +49,30 @@ export function rateReply(text){
 }
 function scopeFrom(text,anchor){
  const q=digits(clean(text)).replace(/သြဂုတ်/gu,"ဩဂုတ်").replace(/[“"‘][^”"’]+[”"’]/gu,"");
- const days=[];
- function add(y,m,d){
+ // Parse only explicit calendar values. An unlinked pair (or one bad
+ // date) stays ambiguous. Do not pick the first value or expand a range.
+ const spans=[];
+ function add(match,y,m,d){
   const day=[y,String(+m).padStart(2,"0"),String(+d).padStart(2,"0")].join("-");
   const date=new Date(day+"T00:00:00Z");
-  days.push(Number.isFinite(+date)&&date.toISOString().slice(0,10)===day?day:null);
+  spans.push({start:match.index,end:match.index+match[0].length,
+   day:Number.isFinite(+date)&&date.toISOString().slice(0,10)===day?day:null});
  }
- for(const [,y,m,d] of q.matchAll(/(?<!\d)(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/gu))add(y,m,d);
- for(const [,d,m,y] of q.matchAll(/(?<!\d)(\d{1,2})[-./](\d{1,2})[-./](\d{4})(?!\d)/gu))add(y,m,d);
- for(const [,y,m,d] of q.matchAll(namedDate))add(y,monthNames.indexOf(m)+1,d);
- for(const [relative] of q.matchAll(/ဒီနေ့|ယနေ့|မနေ့က?|မနက်ဖြန်/gu)){
-  const offset=relative==="မနက်ဖြန်"?1:relative.startsWith("မနေ့")?-1:0;
-  days.push(anchor?new Date(Date.parse(anchor+"T00:00:00Z")+offset*86400000).toISOString().slice(0,10):null);
+ for(const m of q.matchAll(/(?<!\d)(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/gu))add(m,m[1],m[2],m[3]);
+ for(const m of q.matchAll(/(?<!\d)(\d{1,2})[-./](\d{1,2})[-./](\d{4})(?!\d)/gu))add(m,m[3],m[2],m[1]);
+ for(const m of q.matchAll(namedDate))add(m,m[1],monthNames.indexOf(m[2])+1,m[3]);
+ for(const m of q.matchAll(dayFirst))add(m,m[3],monthNames.indexOf(m[2])+1,m[1]);
+ for(const m of q.matchAll(/ဒီနေ့|ယနေ့|မနေ့က?|မနက်ဖြန်/gu)){
+  const offset=m[0]==="မနက်ဖြန်"?1:m[0].startsWith("မနေ့")?-1:0;
+  spans.push({start:m.index,end:m.index+m[0].length,
+    day:anchor?new Date(Date.parse(anchor+"T00:00:00Z")+offset*86400000).toISOString().slice(0,10):null});
  }
+ spans.sort((a,b)=>a.start-b.start);
+ const linked=spans.every((s,i)=>s.day&&(i===0||s.start>=spans[i-1].end&&
+   ["နဲ့","နှင့်","နှင့်","၊",",","and"].includes(q.slice(spans[i-1].end,s.start).trim().toLowerCase())));
+ const days=linked?[...new Set(spans.map(s=>s.day))]:[];
  const am=/မနက်(?!ဖြန်)|နံနက်|\bAM\b/iu.test(q),pm=/ညနေ|ညပွဲ|\bPM\b/iu.test(q);
- return {date:days.length===1?days[0]:null,session:am===pm?null:am?"MORNING":"EVENING"};
+ return {date:days.length===1?days[0]:null,dates:days,session:am===pm?null:am?"MORNING":"EVENING"};
 }
 // A short correction may replace just the session or the date. Resolve an
 // inherited relative day against the original user turn, even across midnight.
@@ -101,7 +111,7 @@ export function evidence(messages,days,hint){
    const correction=amended(messages.at(-1-2*i).content).trim();
    const replacement=scopeFrom(correction,days.at(-1-i));
    if(/^(?:မနက်(?!ဖြန်)|ညနေ|နံနက်)/u.test(correction))scope.session=replacement.session;
-   else scope.date=replacement.date;
+   else {scope.date=replacement.date;scope.dates=replacement.dates;}
   }
   return {name,source,...scope};
  }
@@ -181,7 +191,7 @@ export function missingAgent(expected){
 export function readClarification(hint,expected){
  if(!expected.name)return "ဒိုင်နာမည်အတိအကျကို ပြောပေးပါနော်။";
  if(hint==="rate"){
-  if(!expected.date)return "ဘယ်ရက်အတွက်လဲရှင့်။ ရက်၊ လ၊ နှစ် ပြောပေးပါနော်။";
+  if(!expected.dates?.length&&!expected.date)return "ဘယ်ရက်အတွက်လဲရှင့်။ ရက်၊ လ၊ နှစ် ပြောပေးပါနော်။";
   if(!expected.session)return "မနက်ပွဲလား၊ ညနေပွဲလားရှင့်။";
   return "မေးထားတဲ့ ဒိုင်နဲ့ပွဲအတွက် နှုန်းကို အတည်မပြုနိုင်သေးပါဘူးရှင့်။";
  }

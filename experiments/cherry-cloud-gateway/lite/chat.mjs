@@ -292,6 +292,35 @@ export function createLite({env,open,search}){
    !["catalogue","directory_identity","dashboard_detail","agents","customers","both","directory_profile"].includes(e.scope)||
    e.scope==="dashboard_detail"&&!["CUSTOMER_LIST","AGENT_PROFILE"].includes(e.action.view)||
    e.scope==="catalogue"&&!["profiles","dashboard"].includes(e.action.group));
+  // Discovery and permission to continue are never evidence of a phone fact.
+  // Check only completed observations from this request, including compound
+  // reads. This does not change which tools are offered or when they run.
+  function checkedFact(text,question,requestedCount){
+   const rows=agentState.steps.flatMap(({result:r})=>r?.scope==="compound_read"&&r.status==="ok"?
+     r.steps.map(s=>s.result):[r]).filter(r=>r?.status==="ok");
+   if(requestedCount){
+    const count=rows.findLast(r=>r.scope===requestedCount);
+    if(count)return readyAnswer("count",count,question);
+    const all=rows.findLast(r=>r.scope==="dashboard_detail"&&r.action.view==="AGENT_LIST");
+    if(requestedCount==="agents"&&all)return readyAnswer("count",{scope:"agents",status:"ok",agents:all.totalCount},question);
+    return "ဖုန်းထဲက စာရင်းအရေအတွက်ကို အတည်မပြုနိုင်သေးပါဘူးရှင့်။";
+   }
+   if(!detail&&hint!=="identity")return text;
+   const named=id=>namedSpan(expected.source,parentFor(identities,id)?.name);
+   if(hint==="identity")return identities.some(({result:r})=>r.kind==="agent"&&named(r.matches[0].id))?
+    text:identityClarification;
+   const data=rows.filter(r=>r.scope==="dashboard_detail"&&named(r.action.agentId));
+   if(hint==="members")return data.some(r=>["CUSTOMER_LIST","AGENT_PROFILE"].includes(r.action.view))?
+    text:readClarification(hint,expected);
+   const profiles=data.filter(r=>r.action.view==="AGENT_PROFILE"&&r.action.session===expected.session&&
+     expected.dates.includes(r.action.date));
+   if(!profiles.length)return readClarification(hint,expected);
+   const missing=expected.dates.filter(day=>!profiles.some(r=>r.action.date===day));
+   const rendered=profiles.map(r=>readyAnswer("rate",r)).join("\n\n");
+   if(missing.length)return rendered+"\n\n"+
+    missing.join("၊ ")+" အတွက် နှုန်းကို အတည်မပြုနိုင်သေးပါဘူးရှင့်။";
+   return text||rendered;
+  }
   async function run(){
    try{
     if(cancelled){await answer("ဒီအလုပ်ကို ဆက်မလုပ်တော့ပါဘူးရှင့်။");return;}
@@ -354,8 +383,19 @@ export function createLite({env,open,search}){
     const profile=modelLed&&nativeResult?.scope==="directory_profile"&&resume.action.operation==="create";
     // A profile draft pauses for the owner's local review. A model-requested
     // continuation takes priority over every ordinary direct read renderer.
-    const direct=profile?readyAnswer("create",nativeResult):
-      needsReasoning()?"":readyAnswer(hint,nativeResult,r.messages.at(-1).content);
+    let direct="";
+    if(profile)direct=readyAnswer("create",nativeResult);
+    else if(!needsReasoning()){
+     if(hint==="rate"&&expected.dates.length>1&&nativeResult?.action?.view==="AGENT_PROFILE"){
+      // Wait for the other explicitly named days. Only the model requests
+      // the next read. Never synthesize a missing day or execute it here.
+      const {agentId}=nativeResult.action;
+      const complete=expected.dates.every(day=>agentState.steps.some(({result:r})=>
+       r?.scope==="dashboard_detail"&&r.status==="ok"&&r.action.view==="AGENT_PROFILE"&&
+       r.action.agentId===agentId&&r.action.date===day&&r.action.session===expected.session));
+      if(complete)direct=checkedFact("",r.messages.at(-1).content,"");
+     }else direct=readyAnswer(hint,nativeResult,r.messages.at(-1).content);
+    }
     if(direct){
      await send({type:"text_delta",text:direct});
      await finish({type:"finish",status:"complete",reason:"stop"});return;
@@ -481,10 +521,7 @@ export function createLite({env,open,search}){
       if(e.type==="finish"&&e.status==="search"){next=e;continue;}
       if(e.type==="finish"){
        if(held&&e.status==="complete"){
-        const continuing=needsReasoning();
-        if(!continuing&&hint==="identity")held=identityClarification;
-        if(!continuing&&requestedCount)held="ဖုန်းထဲက စာရင်းအရေအတွက်ကို အတည်မပြုနိုင်သေးပါဘူးရှင့်။";
-        if(!continuing&&detail)held=readClarification(hint,expected);
+        if(modelLed&&(requestedCount||detail||hint==="identity"))held=checkedFact(held,question,requestedCount);
         const ready=agentState.steps.some(s=>s.result?.status==="ok"&&s.result.state==="ready");
         if(claimsSaved(held)||(!ready&&claimsReady(held))){
          await finish({type:"error",code:"preview_unverified",partial:false});return;
@@ -519,7 +556,7 @@ export function createLite({env,open,search}){
       }
       if(modelLed&&entry.scope==="dashboard_detail"&&entry.action.view==="AGENT_PROFILE"){
        const requested=evidence(r.messages,readDays,"rate");
-       if((hint==="rate"||requested.date)&&entry.action.date!==requested.date||
+       if((hint==="rate"||requested.dates.length)&&!requested.dates.includes(entry.action.date)||
           (hint==="rate"||requested.session)&&entry.action.session!==requested.session){
         await answer(readClarification("rate",requested));return;
        }

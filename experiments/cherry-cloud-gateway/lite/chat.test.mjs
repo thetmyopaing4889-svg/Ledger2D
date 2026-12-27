@@ -4079,3 +4079,93 @@ test("v55 alternative phrasing works without a task hint and never widens a quot
  const rename=agentCall("new","prepare_directory_profile",{kind:"agent",operation:"rename",name:"Fixture Agent",targetId:"7"});
  assert.notEqual((await last17(client([rename]),b)).type,"native_read");
 });
+
+test("v55 every discovery group remains available on both routes with the full instruction",async()=>{
+ const {groups}=await import("./deferred-tools.mjs");
+ const catalogue=new Set();
+ for(const preference of ["auto","gemma"]){
+  for(const b of [create55,follow55,rate55,turn55("ဒိုင်ဘယ်နှယောက်ရှိလဲ"),turn55("မင်္ဂလာပါ"),turn55("Quick Entry သုံးနည်း ပြောပြပါ")]){
+   const reached=new Set();
+   for(const [group,names] of Object.entries(groups)){
+    const c=client([agentCall("list","list_cherry_tools",{group}),stop]);
+    const end=await last17(c,{...b,preference});
+    assert.equal(end.type,"finish",group);
+    assert.equal(c.calls.length,2);
+    c.calls.forEach(checkMenu);
+    const menu=c.calls[1].p.tools.map(t=>t.function.name);
+    for(const name of names)assert.ok(menu.includes(name),name);
+    for(const name of menu)reached.add(name);
+   }
+   assert.equal(reached.size,24);
+   for(const name of reached)catalogue.add(name);
+  }
+ }
+ assert.equal(catalogue.size,24);
+});
+const rateReceipt67=(action,payoutRate)=>({scope:"dashboard_detail",status:"ok",action,observedAt:456,
+ agentName:profile55.name,profileRate:"80",payoutRate,customerCount:0});
+const responseText67=out=>out.filter(e=>e.type==="text_delta").map(e=>e.text).join("");
+test("v55 discovery, Knowledge and unfinished reasoning never prove a count, identity or rate",async()=>{
+ for(const preference of ["auto","gemma"]){
+  for(const b of [turn55("ဒိုင်ဘယ်နှယောက်ရှိလဲ"),existence55,rate55]){
+   for(const lookup of [agentCall("kb","search_cherry",{query:"ဒိုင်"}),agentCall("l","list_cherry_tools",{group:"entries"})]){
+    const c=client([lookup,prose55("၉၉၉")]);
+    const out=await events(await c.request({...b,preference}));
+    assert.equal(out.at(-1).status,"complete");
+    assert.doesNotMatch(responseText67(out),/၉၉၉/);
+    assert.ok(responseText67(out).length);
+   }
+  }
+  const c=client([agentCall("id","read_directory_identity",{kind:"agent",name:profile55.name,continueAfterRead:true}),prose55("ပေါက်ကြေး ၉၉၉ ပါ။")]);
+  const b={...rate55,preference};
+  const id=await last17(c,b);
+  const out=await events(await c.request(nextSegment(b,id,found55)));
+  assert.doesNotMatch(responseText67(out),/၉၉၉/);
+  assert.match(responseText67(out),/အတည်မပြု/);
+ }
+});
+test("v55 simple count remains bound to actual receipt after a model continuation",async()=>{
+ for(const preference of ["auto","gemma"]){
+  const b={...turn55("ဒိုင်ဘယ်နှယောက်ရှိလဲ"),preference};
+  const c=client([agentCall("a","read_directory_count",{scope:"agents",continueAfterRead:true}),prose55("ဒိုင် ၉၉၉ ယောက်")]);
+  const n=await last17(c,b);
+  const out=await events(await c.request(nextSegment(b,n,{scope:"agents",status:"ok",agents:4})));
+  assert.match(responseText67(out),/4 ယောက်/);
+  assert.doesNotMatch(responseText67(out),/၉၉၉/);
+  assert.equal(c.calls.length,2);
+ }
+});
+test("v55 named day first and invalid calendar dates remain distinct",async()=>{
+ for(const [date,ok] of [["၂၆ ဒီဇင်ဘာ ၂၀၂၆",true],["26 ရက် ဒီဇင်ဘာလ 2026",true],
+   ["၃၀ ဖေဖော်ဝါရီ ၂၀၂၆",false],["2026-02-30 နဲ့ 2026-12-26",false]]){
+  const b=turn55("ရွှေချယ်ရီဒိုင်ရဲ့ "+date+" မနက်ပွဲ ပေါက်ကြေး စစ်ပေးပါ");
+  const c=client([identify55,agentCall("d","read_dashboard_detail",view55)]);
+  const id=await last17(c,b);
+  const n=await last17(c,nextSegment(b,id,found55));
+  assert.equal(n.type==="native_read",ok,date);
+ }
+});
+test("v55 linked dates allow only requested draws and never invent a missing result",async()=>{
+ const other={...view55,date:"2026-12-25"};
+ for(const preference of ["auto","gemma"]){
+  const b={...turn55("ရွှေချယ်ရီဒိုင်ရဲ့ ၂၀၂၆-၁၂-၂၆ နဲ့ ၂၀၂၆-၁၂-၂၅ မနက်ပေါက်ကြေးနှုန်းတွေ စစ်ပေးပါ။"),preference};
+  for(const second of [null,other,{...other,date:"2026-12-24"},{...other,session:"EVENING"}]){
+   const c=client([identify55,agentCall("d1","read_dashboard_detail",view55),
+    second?agentCall("d2","read_dashboard_detail",second):prose55("၂၅ ရက် ၉၉၉")]);
+   const id=await last17(c,b);
+   const one=await last17(c,nextSegment(b,id,found55));
+   assert.deepEqual(one.action,view55);
+   const next=await events(await c.request(nextSegment(b,one,rateReceipt67(view55,"85"))));
+   if(second===other){
+    assert.deepEqual(next.at(-1).action,other);
+    const out=await events(await c.request(nextSegment(b,next.at(-1),rateReceipt67(other,"88"))));
+    assert.match(responseText67(out),/2026-12-26.*85[\s\S]*2026-12-25.*88/);
+    assert.equal(c.calls.length,3);
+   }else{
+    assert.equal(next.at(-1).type,"finish");
+    assert.doesNotMatch(responseText67(next),/၉၉၉/);
+    if(!second)assert.match(responseText67(next),/85[\s\S]*2026-12-25.*အတည်မပြု/);
+   }
+  }
+ }
+});

@@ -34,8 +34,25 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import kotlin.math.roundToInt
 
-/** One launch only. No persistence or ledger content. */
+// Scoped to the current navigation host. Never saved to a Bundle, archive,
+// page ticket or preferences. A different chat or disconnect discards it.
+internal class CherryUnsentDraft {
+    private var active:String?=null
+    private var text=""
+    fun hold(chatId:String?,value:String){
+        active=chatId?.takeIf{it.isNotBlank()&&value.isNotBlank()}
+        text=if(active!=null)value else ""
+    }
+    fun take(chatId:String?):String{
+        val value=if(chatId!=null&&chatId==active)text else ""
+        hold(null,"")
+        return value
+    }
+}
+
+/** In-memory navigation state only. No automatic page inclusion. */
 internal class CherryOrigin {
+    val unsent=CherryUnsentDraft()
     var entry:Offset?=null
     var entryDp=46
     var opening=false
