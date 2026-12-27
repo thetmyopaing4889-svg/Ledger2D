@@ -1,7 +1,7 @@
 import {resumeMatches,resumeResultMatches} from "./page-resume.mjs";
 import {researchPageMatches} from "./research-detail.mjs";
 import {warningPageMatches} from "./quick-review-detail.mjs";
-import {validDiscovery,loadedTool} from "./deferred-tools.mjs";
+import {validDiscovery,loadedTool,nativeArgs} from "./deferred-tools.mjs";
 import {agentDrawPageMatches} from "./agent-draw-report.mjs";
 import {commissionPageMatches} from "./commission-detail.mjs";
 import {ruleTool,validRuleAction,validateRuleResult} from "./session-rule.mjs";
@@ -104,20 +104,22 @@ export function validAgentEntry(e,compound=false,draft=false,batch=false,mutatio
  const call=e?.call;
  if(!call||typeof call.id!=="string"||!/^[A-Za-z0-9_-]{1,160}$/.test(call.id)||call.type!=="function"||typeof call.function?.arguments!=="string")return false;
  const descriptor=parseAction(call.function.name,e.action,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,deferred);
- try{return !!descriptor&&descriptor.scope===e.scope&&stable(JSON.parse(call.function.arguments))===stable(e.action)}catch{return false}
+ try{return !!descriptor&&descriptor.scope===e.scope&&stable(nativeArgs(call.function.name,JSON.parse(call.function.arguments),inventory==="smartImport"))===stable(e.action)}catch{return false}
 }
 const verifiedCommissionPair=(steps,a)=>bulkCommission(a)?verifiedAgent(steps,a):verifiedPair(currentMatches(steps),a)&&currentMatches(steps).some(({result:r})=>r.kind==="customer"&&r.matches[0].id===a.customerId&&r.matches[0].agentId===a.agentId);
 const verifiedRule=(steps,a)=>Object.hasOwn(a,"customerId")?verifiedCommissionPair(steps,a):verifiedAgent(steps,a);
+function verifiedProfileTarget(steps,a){
+ if(a.operation==="create")return a.kind==="agent"||verifiedAgent(steps,a);
+ return currentMatches(steps).some(({result:r})=>r.kind===a.kind&&r.matches[0].id===a.targetId&&
+  (a.kind==="agent"||r.matches[0].agentId===a.agentId));
+}
 const isHandoff=e=>e?.scope==="dashboard_detail"&&["SCREEN_HANDOFF","SMART_IMPORT"].includes(e.action?.view);
 const isDraft=e=>["entry_draft","entry_batch","entry_mutation","directory_profile","voucher_preview","commission_change","payout_change","session_rule_change",...settlementScopes].includes(e?.scope);
 export function canAdd(steps,entry,compound=false,draft=false,batch=false,mutation=false,profile=false,statement=false,report=false,reviewed=false,voucher=false,settlement=false,quick=false,inventory=false,period=false,intent=false,operations=false,overview=false,settings=false,analytics=false,details=false,handoff=false,commission=false,forward=false,payout=false,rules=false,deferred=false,pageResume=null){
  if(pageResume)return steps.length===0&&resumeMatches(pageResume,entry)&&validAgentEntry(entry,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,deferred);
  return steps.length<MAX_AGENT_TOOLS&&validAgentEntry(entry,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,deferred)&&
-  (!deferred||loadedTool(steps,entry.call.function.name)||
-   (deferred.preload===entry.call.function.name&&(
-    entry.scope==="directory_profile"&&entry.action.operation==="create"||
-    entry.scope==="dashboard_detail"&&(deferred.members?entry.action.view==="CUSTOMER_LIST"&&!Object.hasOwn(entry.action,"afterId"):entry.action.view==="AGENT_PROFILE")||
-    ["agents","customers","both"].includes(entry.scope))))&&
+  (!deferred||loadedTool(steps,entry.call.function.name,inventory==="smartImport"))&&
+  (inventory!=="smartImport"||entry.scope!=="directory_profile"||verifiedProfileTarget(steps,entry.action))&&
   (entry.scope!=="commission_change"||verifiedCommissionPair(steps,entry.action)&&!steps.some(isDraft))&&
   (entry.scope!=="payout_change"||verifiedAgent(steps,entry.action)&&!steps.some(isDraft))&&
   (entry.scope!=="session_rule_change"||verifiedRule(steps,entry.action)&&!steps.some(isDraft))&&

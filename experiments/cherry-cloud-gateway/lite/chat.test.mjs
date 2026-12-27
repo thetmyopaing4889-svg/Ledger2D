@@ -3555,7 +3555,7 @@ test("Indexed tool calls reject shifted, wrong, unoffered and non-Gemma slots",a
  }
 });
 test("Gemma discovery and count slots lead to a native read and unavailable guidance",async()=>{
- const c=client([slotStream(4),slotStream(1,1,"read_directory_count",'{"scope":"both"}'),stop]);
+ const c=client([slotStream(4),slotStream(5,5,"read_directory_count",'{"scope":"both"}'),stop]);
  const n=await last17(c,probe55);
  assert.equal(n.type,"native_read");
  assert.equal(n.scope,"both");
@@ -3586,6 +3586,13 @@ test("v55 new agent guidance leads to preview only and ends after the device res
  }
 });
 
+import {cherryInstruction as sharedInstruction} from "./context.mjs";
+function checkMenu({p}){
+ assert.ok(p.messages[0].content.startsWith(sharedInstruction));
+ assert.deepEqual(p.tools.slice(0,8).map(t=>t.function.name),[
+  "search_cherry","search_chat_history","read_working_context","read_directory_identity",
+  "list_cherry_tools","read_directory_count","prepare_directory_profile","read_dashboard_detail"]);
+}
 const turn55=content=>({...probe55,preference:"auto",messages:[{role:"user",content}],readDays:["2026-12-26"]});
 const create55=turn55("ဒါဆို ရွှေချယ်ရီ ဆိုတဲ့နာမည်နဲ့ ဒိုင်အသစ်တစ်ယောက် ဖွင့်ပေးကွာ။");
 const follow55={...create55,readDays:[null,null],messages:[...create55.messages,
@@ -3628,11 +3635,11 @@ test("v55 exact agent and reviewed rate use two model opens and preserve unknown
  for(const payoutRate of ["85",null]){
   const c=client([identify55,agentCall("rates","read_dashboard_detail",view55)]);
   const id=await last17(c,rate55);assert.equal(id.scope,"directory_identity");
-  assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="read_dashboard_detail"));
+  checkMenu(c.calls[0]);
   const read=await last17(c,nextSegment(rate55,id,found55));
   assert.deepEqual(read.action,view55);
   const schema=c.calls[1].p.tools.find(t=>t.function.name==="read_dashboard_detail");
-  assert.deepEqual(schema.function.parameters.properties.view.enum,["AGENT_PROFILE"]);
+  for(const key of ["AGENT_PROFILE","CUSTOMER_LIST","SMART_IMPORT"])assert.ok(schema.function.parameters.properties.view.enum.includes(key));
   const receipt={scope:"dashboard_detail",status:"ok",action:view55,observedAt:456,agentName:profile55.name,profileRate:"80",payoutRate,customerCount:0};
   const out=await events(await c.request(nextSegment(rate55,read,receipt)));
   const text=out.find(e=>e.type==="text_delta").text;
@@ -3655,18 +3662,18 @@ test("v55 discovery tolerates only bounded known unique groups",async()=>{
   }else{assert.equal(out.code,"invalid_tool_group");assert.equal(c.calls.length,1)}
  }
 });
-test("v55 both empty uses a single inference, no extra knowledge or final call",async()=>{
+test("v55 both empty uses a single inference with no extra model call",async()=>{
  const c=client([agentCall("both","read_directory_count",{scope:"both"})]);
  const b=turn55("အခု ငါ့ App ထဲမှာ ဒိုင်ဘယ်နှယောက်၊ ထိုးသားဘယ်နှယောက်ရှိလဲ စစ်ပေးပါဦး။ ရှိရင် နာမည်တွေနဲ့ပါ ပြပေးပါ။");
  const n=await last17(c,b);assert.equal(n.scope,"both");
  const out=await events(await c.request(nextSegment(b,n,{scope:"both",status:"ok",agents:0,customers:0})));
  assert.match(out[1].text,/မရှိ/);assert.equal(c.calls.length,1);
- assert.ok(new TextEncoder().encode(JSON.stringify(c.calls[0].p)).length<15000);
+ checkMenu(c.calls[0]);
 });
-test("v55 explanation, negation and disconnected numeric replies do not preload creation",async()=>{
+test("v55 explanation, negation and disconnected numeric replies retain the shared menu without forcing work",async()=>{
  for(const q of ["ဒိုင်အသစ် ဘယ်လို ဖွင့်ပေးမလဲ","ဒိုင်အသစ် မဖွင့်ပေးပါနဲ့","၈၀ ထားမယ်"]){
   const c=client([stop]);await last17(c,turn55(q));
-  assert.equal(c.calls[0].provider,"cloudflare");assert.ok(!c.calls[0].p.tools.some(t=>t.function.name==="prepare_directory_profile"));
+  assert.equal(c.calls[0].provider,"cloudflare");checkMenu(c.calls[0]);
  }
 });
 test("v55 auto honors observed Groq retry delay and still allows a manual trial",async()=>{
@@ -3679,24 +3686,20 @@ test("v55 auto honors observed Groq retry delay and still allows a manual trial"
  }
  assert.deepEqual(c.calls.map(e=>e.provider),["groq","cloudflare","cloudflare","groq"]);
 });
-test("v55 possessive hints preserve quotes and do not change native arguments",async()=>{
- const {agentSpelling}=await import("./work-routing.mjs");
- assert.match(agentSpelling("မိုးဒိုင်ရဲ့ နှုန်း"),/name="မိုး"/);
- assert.equal(agentSpelling("“မိုးဒိုင်” ရဲ့ နှုန်း"),"");
- assert.equal(agentSpelling("ဒိုင်ရဲ့ နှုန်း"),"");
+test("v55 exact quoted names retain a literal role suffix",async()=>{
  const c=client([agentCall("id","read_directory_identity",{kind:"agent",name:"မိုးဒိုင်"})]);
  const quoted=turn55(rate55.messages[0].content.replace("ရွှေချယ်ရီဒိုင်","“မိုးဒိုင်”"));
  assert.equal((await last17(c,quoted)).action.name,"မိုးဒိုင်");
 });
 
-test("v55 a complete new agent retry uses a single schema, fresh name and rate",async()=>{
+test("v55 a complete new agent retry uses the common menu, fresh name and rate",async()=>{
  const b=turn55("Preview မပေါ်လာဘူးလေ။ ရွှေချယ်ရီ နာမည်နဲ့ အဖွင့်ပေါက်ကြေး ၈၀ ထားပြီး ဒိုင်အသစ်ဖွင့်ဖို့ တကယ်လုပ်ပေးပါ။");
  for(const preference of ["auto","gemma"]){
   const c=client([agentCall("create","prepare_directory_profile",profile55)]);
   const body={...b,preference,continuity:{...b.continuity,memory:[]}};
   const n=await last17(c,body);
   assert.deepEqual(n.action,profile55);
-  assert.deepEqual(c.calls[0].p.tools.map(t=>t.function.name),["prepare_directory_profile"]);
+  checkMenu(c.calls[0]);
   assert.equal((await last17(c,nextSegment(body,n,verified55))).status,"complete");
   assert.equal(c.calls.length,1);
  }
@@ -3705,10 +3708,11 @@ test("v55 a complete new agent retry uses a single schema, fresh name and rate",
   assert.equal((await last17(c,{...b,continuity:{...b.continuity,memory:[]}})).code,"preview_unverified");
  }
 });
-test("v55 narrow profile terms skip decimals, ambiguous rates and other operations",async()=>{
- const {agentTerms}=await import("./work-routing.mjs");
- for(const tail of ["၈၀.၅","၈၀%","၈၀ ပေါက်ကြေး ၉၀","၈၀ သိမ်းပေး","၈၀ ထိုးသား"])assert.equal(agentTerms("ဒိုင်အသစ် ပေါက်ကြေး "+tail),null);
- assert.equal(agentTerms("ဒိုင်အသစ် ပေါက်ကြေးနှုန်း ၈၀ ပါ"),"80");
+test("v55 untrusted decimal, percent or conflicting agent rates cannot authorize an integer",async()=>{
+ for(const tail of ["၈၀.၅","၈၀%","၈၀ ပေါက်ကြေး ၉၀","၈၀ ထိုးသား"]){
+  const b=turn55("ဒိုင်အသစ် ရွှေချယ်ရီ ပေါက်ကြေး "+tail+" ဖွင့်ပေးပါ");
+  assert.notEqual((await last17(client([draft55({})]),b)).type,"native_read");
+ }
 });
 
 const existence55=turn55("အခု ငါ့ App ထဲမှာ ရွှေချယ်ရီဆိုတဲ့ ဒိုင် တကယ်ရှိနေပြီလား။ ရှာပြီး စစ်ပေးပါ။");
@@ -3717,9 +3721,9 @@ test("v55 agent existence needs one exact read, no discovery, explanation infere
   const b={...existence55,preference,messages:[...follow55.messages,{role:"assistant",content:"Preview ပြင်ထားပါတယ်။"},...existence55.messages],readDays:[null,null,null]};
   const c=client([identify55]);
   const opening=await events(await c.request(b));
-  assert.deepEqual(c.calls[0].p.tools.map(x=>x.function.name),["read_directory_identity"]);
+  checkMenu(c.calls[0]);
   assert.equal(c.calls[0].provider,preference==="auto"?"groq":"cloudflare");
-  assert.ok(!opening.some(e=>e.type==="search"||e.type==="tool_discovery"));
+  assert.ok(!opening.some(e=>e.type==="search"&&e.round!==0||e.type==="tool_discovery"));
   const read=opening.at(-1);assert.equal(read.scope,"directory_identity");
   const out=await events(await c.request(nextSegment(b,read,found55)));
   assert.deepEqual(out.map(e=>e.type),["native_result","text_delta","finish"]);
@@ -3765,7 +3769,7 @@ test("v55 simple nonempty counts finish on the scoped phone read, never model pr
   const n=await last17(c,b);
   assert.equal(n.scope,scope);
   assert.equal(c.calls[0].provider,"groq");
-  assert.deepEqual(c.calls[0].p.tools.map(t=>t.function.name),["read_directory_count"]);
+  checkMenu(c.calls[0]);
   const out=await events(await c.request(nextSegment(b,n,{scope,status:"ok",...values})));
   for(const value of Object.values(values))assert.ok(out[1].text.includes(String(value)));
   assert.equal(out.at(-1).status,"complete");assert.equal(c.calls.length,1);
@@ -3903,7 +3907,7 @@ test("v55 customer count follows the prior user identity, never the prior reply 
   items:Array.from({length:10},(_,i)=>({id:String(i+1),name:"fixture"})),totalCount:31,nextAfterId:"10"})));
  assert.match(out.find(e=>e.type==="text_delta").text,/31/);
  assert.equal(c.calls.length,2);
- assert.deepEqual(c.calls.map(x=>x.p.tools.map(t=>t.function.name)),[["read_directory_identity"],["read_dashboard_detail"]]);
+ c.calls.forEach(checkMenu);
 });
 test("v55 three-turn clarification keeps the user's name and accepts only the requested rate",async()=>{
  const start=turn55("ဒိုင်အသစ် ဖွင့်ပေးပါ။");
@@ -3955,5 +3959,123 @@ test("v55 separate day and session answers preserve the day captured at clarific
  const c=client([identify55,agentCall("draw","read_dashboard_detail",view55)]);
  const first=await last17(c,b);
  assert.deepEqual((await last17(c,nextSegment(b,first,found55))).action,view55);
- assert.equal(c.calls[0].p.tools.length,1);
+ checkMenu(c.calls[0]);
+});
+
+const customerText55="ရွှေချယ်ရီဒိုင်အောက်မှာ ကိုအောင်ဆိုတဲ့ ထိုးသားအသစ်ဖွင့်ပေးပါ။ ကော်မရှင် ၁၅ ရာခိုင်နှုန်းထားပါ။";
+const customer55={kind:"customer",operation:"create",agentId:"7",name:"ကိုအောင်",commissionBasisPoints:1500};
+const newCustomer55=changes=>agentCall("customer","prepare_directory_profile",{...customer55,...changes});
+const customerReceipt55={...verified55,action:customer55,profile:{previousName:null,parentName:profile55.name,rate:null,commissionBasisPoints:1500}};
+const prose55=content=>frame({content})+frame({},"stop")+"data: [DONE]\n\n";
+
+test("v55 user wording and provider cannot substitute a smaller instruction or an exclusive tool menu",async()=>{
+ for(const preference of ["groq","gemma"]){
+  for(const body of [create55,follow55,rate55,existence55,turn55("ဒိုင်ဘယ်နှယောက်ရှိလဲ"),turn55(customerText55),
+    turn55("သူ့အောက်မှာ ထိုးသားဘယ်နှယောက်ရှိလဲ"),turn55("မင်္ဂလာပါ"),turn55("ဒိုင်အသစ် မဖွင့်ပေးပါနဲ့")]){
+   const c=client([agentCall("discover","list_cherry_tools",{group:"entries"}),stop]);
+   await last17(c,{...body,preference,continuity:{...body.continuity,memory:[{id:crypto.randomUUID(),updated:1,text:"FixtureOwnerNote"}]}});
+   assert.equal(c.calls.length,2);
+   for(const call of c.calls){
+    checkMenu(call);
+    assert.match(call.p.messages[0].content,/FixtureOwnerNote/);
+   }
+   assert.ok(c.calls[1].p.tools.some(t=>t.function.name==="prepare_entry_draft"));
+  }
+ }
+});
+test("v55 a model can pursue additional evidence instead of a single fact, with no change to the phone action",async()=>{
+ for(const preference of ["groq","gemma"]){
+  const b={...turn55("ရွှေချယ်ရီဆိုတဲ့ ဒိုင် ရှိလား။ ရှိရင် Quick Entry သုံးနည်းပါ ပြောပြပါ။"),preference};
+  const {workHint}=await import("./work-routing.mjs");
+  assert.equal(workHint(b.messages),"identity","the continuation must override an actual simple fact shortcut");
+  const c=client([agentCall("id","read_directory_identity",{kind:"agent",name:profile55.name,continueAfterRead:true}),
+   agentCall("kb","search_cherry",{query:"Quick Entry"}),prose55("ID 7။ Quick Entry လမ်းညွှန်")]);
+  const read=await last17(c,b);
+  assert.deepEqual(read.action,{kind:"agent",name:profile55.name});
+  const out=await events(await c.request(nextSegment(b,read,found55)));
+  assert.match(out.find(e=>e.type==="text_delta").text,/Quick Entry/);
+  assert.equal(c.calls.length,3);
+  c.calls.forEach(checkMenu);
+  assert.ok(c.calls[2].p.messages.some(m=>m.role==="tool"&&m.content.includes("evidence")));
+ }
+});
+test("v55 continuation cannot widen a count, repeat a read or change an action argument",async()=>{
+ const b=turn55("ဒိုင်ဘယ်နှယောက်ရှိလဲ");
+ const count=(id,extra)=>agentCall(id,"read_directory_count",{scope:"agents",...extra});
+ for(const extra of [{continueAfterRead:1},{continueAfterRead:true,scope:"both"},{resume:true}]){
+  assert.equal((await last17(client([count("a",extra)]),b)).type,"error");
+ }
+ const c=client([count("a",{continueAfterRead:true}),count("b",{})]);
+ const first=await last17(c,b);
+ const end=await last17(c,nextSegment(b,first,{scope:"agents",status:"ok",agents:8}));
+ assert.equal(end.type,"error");
+});
+test("v55 current verified parent and exact customer terms bind preparation and preview receipt",async()=>{
+ for(const preference of ["gemma","groq"]){
+  const b={...turn55(customerText55),preference};
+  assert.notEqual((await last17(client([newCustomer55({})]),b)).type,"native_read");
+  for(const changes of [{agentId:"9"},{name:"ကိုမိုး"},{name:"အောင်"},{commissionBasisPoints:2000}]){
+   const c=client([identify55,newCustomer55(changes)]);
+   const id=await last17(c,b);
+   assert.equal((await last17(c,nextSegment(b,id,found55))).code,"preview_unverified");
+  }
+  for(const parentName of [profile55.name,"မိုး"]){
+   const c=client([identify55,newCustomer55({})]);
+   const id=await last17(c,b);
+   const draft=await last17(c,nextSegment(b,id,found55));
+   assert.deepEqual(draft.action,customer55);
+   const out=await events(await c.request(nextSegment(b,draft,{...customerReceipt55,profile:{...customerReceipt55.profile,parentName}})));
+   if(parentName===profile55.name)assert.match(out.find(e=>e.type==="text_delta").text,/မသိမ်း/);
+   else assert.equal(out.at(-1).code,"preview_unverified");
+  }
+  for(const text of [customerText55,"ဒိုင်အသစ် ရွှေချယ်ရီ အဖွင့်ပေါက်ကြေး ၈၀ နဲ့ ဖွင့်ပေးပါ"]){
+   const out=await events(await client([prose55("အသစ်စာရင်းထဲ ရောက်သွားပါပြီရှင့်။")]).request({...turn55(text),preference}));
+   assert.ok(!out.some(e=>e.text?.includes("ရောက်သွား")));
+  }
+ }
+});
+test("v55 word order cannot change the verified name and day or revive cancelled work",async()=>{
+ for(const day of ["ဒီနေ့","၂၀၂၆ ဒီဇင်ဘာ ၂၆ ရက်"]){
+  const b=turn55(day+" မနက်ပွဲအတွက် ရွှေချယ်ရီဒိုင်ရဲ့ ပေါက်ကြေး စစ်ပေးပါ။");
+  const c=client([identify55,agentCall("draw","read_dashboard_detail",view55)]);
+  const first=await last17(c,b);
+  assert.deepEqual((await last17(c,nextSegment(b,first,found55))).action,view55);
+ }
+ for(const q of ["မလုပ်တော့နဲ့။","မရှာတော့နဲ့။","တော်ပြီ မလုပ်နဲ့တော့။"]){
+  const b=reply55(create55,"နှုန်း ပြောပေးပါ။",q);
+  const c=client([identify55]);
+  assert.equal((await last17(c,b)).type,"finish");
+  assert.equal(c.calls.length,0);
+ }
+});
+
+test("v55 explicit parent, customer and decimal commission stay separate across clarification",async()=>{
+ const b=turn55("ရွှေချယ်ရီဒိုင်အောက်မှာ ကိုအောင်ဆိုတဲ့ ထိုးသားအသစ်ဖွင့်ပေးပါ။");
+ const ask=client([identify55,newCustomer55({})]);
+ const id=await last17(ask,b);
+ const missing=await events(await ask.request(nextSegment(b,id,found55)));
+ assert.match(missing.find(e=>e.type==="text_delta").text,/ကော်မရှင်/);
+ const clarified=reply55(b,"ကော်မရှင် ဘယ်လောက်လဲ။","၁၄.၂၅%");
+ const correct=client([identify55,newCustomer55({commissionBasisPoints:1425})]);
+ const first=await last17(correct,clarified);
+ assert.deepEqual((await last17(correct,nextSegment(clarified,first,found55))).action,{...customer55,commissionBasisPoints:1425});
+ const swapped=client([agentCall("x","read_directory_identity",{kind:"agent",name:"ကိုအောင်"}),newCustomer55({name:profile55.name})]);
+ const q=turn55(customerText55);
+ const wrong=await last17(swapped,q);
+ if(wrong.type==="native_read"){
+  const res={...found55,matches:[{name:"ကိုအောင်",id:"7"}]};
+  assert.equal((await last17(swapped,nextSegment(q,wrong,res))).code,"preview_unverified");
+ }else assert.fail("the phone must first supply identity evidence");
+});
+test("v55 alternative phrasing works without a task hint and never widens a quoted name",async()=>{
+ const b=turn55("Please prepare a new agent “Fixture Agent” rate 80");
+ const {workHint}=await import("./work-routing.mjs");
+ assert.equal(workHint(b.messages),"");
+ const correct=client([draft55({name:"Fixture Agent"})]);
+ assert.equal((await last17(correct,b)).scope,"directory_profile");
+ assert.notEqual((await last17(client([draft55({name:"Agent"})]),b)).type,"native_read");
+ const no=turn55("How to create an agent “Fixture Agent” rate 80?");
+ assert.notEqual((await last17(client([draft55({name:"Fixture Agent"})]),no)).type,"native_read");
+ const rename=agentCall("new","prepare_directory_profile",{kind:"agent",operation:"rename",name:"Fixture Agent",targetId:"7"});
+ assert.notEqual((await last17(client([rename]),b)).type,"native_read");
 });

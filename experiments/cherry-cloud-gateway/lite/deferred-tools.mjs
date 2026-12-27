@@ -22,11 +22,34 @@ function validGroup(group){
 export function validDiscovery(a){
  return a!==null&&typeof a==="object"&&!Array.isArray(a)&&Object.keys(a).length===1&&Object.hasOwn(a,"group")&&validGroup(a.group);
 }
-export function loadedTool(steps,name){
+// The same v55 menu for every language, provider and task. Keep the legacy
+// slots stable. All other definitions remain discoverable during the turn.
+const common=["read_directory_count","prepare_directory_profile","read_dashboard_detail"];
+const resumable=["read_directory_identity","read_directory_count","read_dashboard_detail"];
+export function nativeArgs(name,args,modelLed){
+ if(!modelLed||!resumable.includes(name)||!args||typeof args!=="object"||Array.isArray(args)||
+    !Object.hasOwn(args,"continueAfterRead")||typeof args.continueAfterRead!=="boolean")return args;
+ const {continueAfterRead,...action}=args;
+ return action;
+}
+export function loadedTool(steps,name,modelLed=false){
+ if(modelLed&&common.includes(name))return true;
  return core.includes(name)||steps.some(s=>s.scope==="catalogue"&&validDiscovery(s.action)&&names(s.action.group).some(g=>groups[g].includes(name)));
 }
-export function selectTools(full,steps,preload=null){
- return full.filter(t=>t.function.name===preload||loadedTool(steps,t.function.name)).map(t=>t.function.name==="list_cherry_tools"?discoveryTool:t);
+export function selectTools(full,steps,modelLed=false){
+ const visible=full.filter(t=>loadedTool(steps,t.function.name,modelLed));
+ if(modelLed){
+  const rank=t=>core.includes(t.function.name)?0:common.includes(t.function.name)?1:2;
+  visible.sort((a,b)=>rank(a)-rank(b));
+ }
+ return visible.map(t=>{
+  const f=t.function;
+  if(f.name==="list_cherry_tools")return discoveryTool;
+  if(!modelLed||!resumable.includes(f.name))return t;
+  const properties={...f.parameters.properties,continueAfterRead:{type:"boolean",
+   description:"Set true to see this result and continue reasoning, e.g. for other tasks, analysis, explanation or comparisons. Omit for simple direct facts."}};
+  return {...t,function:{...f,parameters:{...f.parameters,properties}}};
+ });
 }
 export function discoveryResult(full,a){
  if(!validDiscovery(a))throw Error("invalid_discovery");

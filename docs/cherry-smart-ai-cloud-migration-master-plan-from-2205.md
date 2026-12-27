@@ -1,5 +1,7 @@
 # Cherry Smart AI — Cloud Migration Master Plan (2205)
 
+**2026-12-27 · Owner reaffirmed §§9, 17 and 19.4.** Capability comes first. Before changing prompts, tool access, routing or context, consult these sections and the [current decisions](cherry-ai-current-governing-decisions.md). A smaller payload is acceptable only with evidence that the assistant retains its capabilities. This supersedes the single-schema and shortened instruction experiments. Keep deterministic native validation and local confirmation. [Step 110](CHERRY_AI_PROGRESS.md) records the gateway changes and outstanding acceptance work.
+
 **Candidate 65 · 2026-12-26** — [Step 108](CHERRY_AI_PROGRESS.md) and the [audit replay](CHERRY_AI_INTELLIGENCE_63.md) cover user-provided terms, clarification and correction, exact payout scope, scoped counts, cancellation and a phone-local follow-on entry after saving a new customer. The original 30 cases now pass offline on both routes. Keep customer creation and entry confirmation separate. The [physical phone pass](CHERRY_AI_DEV_PHONE_CHECKS.md) and real provider usage checks remain open. The deployed Dev v38 and production are unchanged.
 
 **Intelligence audit · 2026-12-26** — [Candidate 63 findings](CHERRY_AI_INTELLIGENCE_63.md) track open checks for exact user terms across turns, cancellation, scoped reads, native evidence and post-confirmation continuation. Consolidate corrections and rerun the positive and negative controls before the phone pass. Existing read permissions and local write boundaries stay in place.

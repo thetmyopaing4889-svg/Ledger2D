@@ -6,7 +6,7 @@ const same=(a,b)=>Boolean(a&&b)&&clean(a)===clean(b);
 const monthNames="ဇန်နဝါရီ ဖေဖော်ဝါရီ မတ် ဧပြီ မေ ဇွန် ဇူလိုင် ဩဂုတ် စက်တင်ဘာ အောက်တိုဘာ နိုဝင်ဘာ ဒီဇင်ဘာ".split(" ");
 const namedDate=new RegExp("(\\d{4})\\s*(?:ခုနှစ်)?\\s*("+monthNames.join("|")+")\\s*(?:လ)?\\s*(\\d{1,2})(?!\\d)","gu");
 const rateLabel=/(?:အဖွင့်)?(?:ပေါက်ကြေး(?:နှုန်း)?|နှုန်း|rate)(?:ကို|က)?\s*[:=၊]?\s*/iu;
-export const cancelledTurn=text=>/^(?:(?:တော့|အခု|ဒါဆို|အဲဒါ|အဲ့ဒါ|ဘာမှ|အရင်ဟာ|ဆက်)*(?:မလုပ်တော့ဘူး|မလုပ်နဲ့|မလုပ်ပါနဲ့|မရှာပါနဲ့|မစစ်ပါနဲ့|ရပ်(?:လိုက်|ပေး)?ပါ|ပယ်ဖျက်(?:လိုက်|ပေး)?ပါ|cancel|stop)(?:နော်|ကွာ)?[၊။.!]*)+$/iu.test(text.replace(/\s+/gu,""));
+export const cancelledTurn=text=>/^(?:(?:တော်ပြီ|တော့|အခု|ဒါဆို|အဲဒါ|အဲ့ဒါ|ဘာမှ|အရင်ဟာ|ဆက်)*(?:မ(?:လုပ်|ရှာ|စစ်)(?:တော့)?(?:ဘူး|(?:ပါ)?နဲ့)(?:တော့)?|ရပ်(?:လိုက်|ပေး)?ပါ|ပယ်ဖျက်(?:လိုက်|ပေး)?ပါ|cancel|stop)(?:နော်|ကွာ)?[၊။.!]*)+$/iu.test(text.replace(/\s+/gu,""));
 const amended=s=>s.replace(/^.*?မဟုတ်(?:ဘူး|ပါဘူး|ပါ)?[၊။,\s]*/u,"");
 function unambiguous(s){
  const value=s?.trim();
@@ -83,7 +83,7 @@ export function evidence(messages,days,hint){
  const q=messages.at(-1).content,prior=messages.at(-3)?.content;
  if(hint==="create"){
   const short=prior&&rateReply(q),source=short?prior:q;
-  if(/ထိုးသား/u.test(source))return null;
+  if(/ထိုးသား/u.test(source)&&!source.split(/[။!]/u).some(part=>part.includes("ဒိုင်")&&!part.includes("ထိုးသား")&&rateLabel.test(part)))return {customer:true};
   if(short&&!/ဒိုင်/u.test(prior)&&messages.length>=5&&nameReply(messages.slice(0,-2)))
    return {name:nameReply(messages.slice(0,-2)),rate:rateFrom(q,true)};
   const name=prior&&!short&&!/ဒိုင်/u.test(q)&&nameReply(messages);
@@ -91,11 +91,11 @@ export function evidence(messages,days,hint){
   return {name:nameFrom(source,true),rate:rateFrom(q,short)};
  }
  if(hint==="members"||hint==="rate"||hint==="identity"){
-  const turns=hint==="rate"&&prior&&drawReply(q)?(drawReply(prior)?2:1):0;
+  const turns=hint==="rate"&&prior&&drawReply(q)?(messages.length>=5&&drawReply(prior)?2:1):0;
   const pronoun=hint==="members"&&/သူ့အောက်|အဲဒီဒိုင်|အဲ့ဒီဒိုင်/u.test(q.replace(/\s+/gu,""));
   const source=pronoun?prior:messages.at(-1-2*turns)?.content;
   const name=source&&!cancelledTurn(source)&&(!pronoun||/ဒိုင်/u.test(source)&&!/ထိုးသား/u.test(source))?nameFrom(source,false):null;
-  if(hint!=="rate")return {name};
+  if(hint!=="rate")return {name,source};
   const scope=scopeFrom(source,days.at(-1-turns));
   for(let i=turns-1;i>=0;i--){
    const correction=amended(messages.at(-1-2*i).content).trim();
@@ -103,25 +103,80 @@ export function evidence(messages,days,hint){
    if(/^(?:မနက်(?!ဖြန်)|ညနေ|နံနက်)/u.test(correction))scope.session=replacement.session;
    else scope.date=replacement.date;
   }
-  return {name,...scope};
+  return {name,source,...scope};
  }
  return null;
 }
-export function agentMatches(a,expected){
- return a.kind==="agent"&&a.operation==="create"&&same(a.name,expected.name)&&a.rate===expected.rate;
+// A proposed field is checked where it occurs. Do not assume the first
+// words in a sentence are the name, or search the assistant's previous text.
+export function namedSpan(source,name){
+ if(!source||!name)return false;
+ const q=clean(source),n=clean(name);
+ for(const [,value] of q.matchAll(/[“"‘]([^”"’]+)[”"’]/gu)){
+  if(same(value,n))return true;
+ }
+ const plain=q.replace(/[“"‘][^”"’]+[”"’]/gu," ");
+ if(!unambiguous(n)||["ဒိုင်","ထိုးသား","ဒိုင်အသစ်","ထိုးသားအသစ်","ကော်မရှင်"].includes(n))return false;
+ for(let i=plain.indexOf(n);i>=0;i=plain.indexOf(n,i+1)){
+  const left=plain.slice(0,i),right=plain.slice(i+n.length);
+  if((!left||/[\s၊။,:=]$/u.test(left)||
+      /(?:ဒိုင်|ထိုးသား|အမည်က|နာမည်က|အောက်မှာ)$/u.test(left))&&
+     (!right||/^(?:[\s၊။,!?]|ဆိုတဲ့|နာမည်|အမည်|ဒိုင်|ထိုးသား|ရဲ့|၏|ကို|နဲ့|ရှိ|အောက်|အတွက်|ပါ။)/u.test(right)))return true;
+ }
+ return false;
+}
+
+// A rejection of saving does not cancel a request for an unsaved preview.
+const refusal=text=>/(?:မ(?:လုပ်|ဖွင့်|သွင်း|ထည့်|ဖန်တီး)(?:ပေး)?(?:တော့)?(?:ပါ)?(?:နဲ့|ဘူး|သေး)|ဥပမာ|ဘယ်လို|ရှင်းပြ|\b(?:example|cancel|do not|how to)\b)/iu.test(clean(text));
+function commission(text){
+ // Decimal string arithmetic, never float rounding. Require units or a
+ // commission label. Multiple unreconciled values require clarification.
+ const terms=[...digits(text).matchAll(/(?<![\d.,+\-])(?:(ကော်မရှင်|commission)\s*[:=]?\s*)?(\d{1,3})(?:\.(\d{1,2}))?(?![\d.])\s*(%|ရာခိုင်နှုန်း)?/giu)]
+  .filter(m=>m[1]||m[4]);
+ if(terms.length!==1)return null;
+ const [, ,whole,fraction=""]=terms[0];
+ return Number(whole)*100+Number(fraction.padEnd(2,"0"));
+}
+export function parentFor(identities,id){
+ return identities.find(x=>x.result.kind==="agent"&&x.result.matches[0].id===id)?.result.matches[0];
+}
+export function checkCreate(a,messages,days,identities){
+ const q=messages.at(-1).content,prior=messages.at(-3)?.content;
+ if(refusal(q))return {error:true};
+ if(a.kind==="customer"){
+  const short=prior&&/^(?:ကော်မရှင်|commission)?\s*\d+(?:\.\d{1,2})?\s*(?:%|ရာခိုင်နှုန်း)(?:ပါ|ထားပါ)?[။!]*$/iu.test(digits(clean(q)));
+  const source=short?prior:q,parent=parentFor(identities,a.agentId);
+  if(short&&commission(prior)!==null)return {error:true};
+  if(refusal(source)||!parent||!namedSpan(source,parent.name)||!namedSpan(source,a.name)||
+     same(parent.name,a.name))return {error:true};
+  // A role suffix adjacent to a supplied name is additional evidence.
+  // Do not allow two genuine, user-provided names to swap roles.
+  const compact=clean(source).replace(/[“”"‘’\s]/gu,"");
+  const followedBy=(name,role)=>["","ဆိုတဲ့"].some(join=>
+    compact.includes(clean(name).replace(/\s/gu,"")+join+role));
+  if(followedBy(a.name,"ဒိုင်အောက်")||followedBy(parent.name,"ထိုးသားအသစ်"))return {error:true};
+  const points=commission(q);
+  if(points===null)return {ask:"ထိုးသားရဲ့ ကော်မရှင် ဘယ်နှရာခိုင်နှုန်းထားမလဲရှင့်။"};
+  if(points!==a.commissionBasisPoints)return {error:true};
+  return {error:false};
+ }
+ const terms=evidence(messages,days,"create");
+ const origin=prior&&rateReply(q)?prior:q;
+ if(terms.customer||refusal(origin))return {error:true};
+ const explicit=terms.name&&[...clean(origin).matchAll(/[“"‘]([^”"’]+)[”"’]/gu)].some(m=>same(m[1],terms.name));
+ const exactName=same(a.name,terms.name)||!explicit&&namedSpan(origin,a.name);
+ if(!terms.rate||!exactName&&!terms.name){
+  if(!terms.name&&!terms.rate&&!exactName)return {error:true};
+  return {ask:missingAgent({...terms,name:exactName?a.name:terms.name})};
+ }
+ return {error:!exactName||a.rate!==terms.rate};
 }
 export function missingAgent(expected){
+ if(expected.customer)return "ထိုးသားအတွက် အကြိုစစ်ဆေးချက် မရသေးပါဘူးရှင့်။ မသိမ်းရသေးပါဘူး။";
  if(!expected.name&&!expected.rate)return "ဒိုင်နာမည်နဲ့ အဖွင့်ပေါက်ကြေးကို ပြောပေးပါနော်။";
  if(!expected.name)return "ဒိုင်နာမည်အတိအကျကို ပြောပေးပါနော်။";
  if(!expected.rate)return "အဖွင့်ပေါက်ကြေး ဘယ်လောက်ထားမလဲရှင့်။";
  return "ဒိုင်အသစ်အတွက် အကြိုစစ်ဆေးချက် မရသေးပါဘူးရှင့်။ မသိမ်းရသေးပါဘူး။";
-}
-export function readMatches(entry,expected,hint){
- const a=entry.action;
- if(entry.scope==="directory_identity")return a.kind==="agent"&&same(a.name,expected.name);
- if(entry.scope!=="dashboard_detail")return false;
- return hint==="members"?a.view==="CUSTOMER_LIST"&&!Object.hasOwn(a,"afterId"):
-  hint==="rate"&&a.view==="AGENT_PROFILE"&&a.date===expected.date&&a.session===expected.session;
 }
 export function readClarification(hint,expected){
  if(!expected.name)return "ဒိုင်နာမည်အတိအကျကို ပြောပေးပါနော်။";
