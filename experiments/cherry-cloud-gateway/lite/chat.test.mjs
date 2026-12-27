@@ -4169,3 +4169,38 @@ test("v55 linked dates allow only requested draws and never invent a missing res
   }
  }
 });
+
+test("v55 both routes describe Burmese names and the two different rate fields on the actual tools",async()=>{
+ for(const preference of ["auto","gemma"]){
+  const b={...rate55,preference};
+  const c=client([identify55,agentCall("rates","read_dashboard_detail",view55)]);
+  const id=await last17(c,b);
+  const read=await last17(c,nextSegment(b,id,found55));
+  assert.deepEqual(read.action,view55);
+  const props=(i,name)=>c.calls[i].p.tools.find(t=>t.function.name===name).function.parameters.properties;
+  const identity=props(0,"read_directory_identity");
+  assert.match(identity.name.description,/ဒိုင်/);
+  assert.match(identity.name.description,/quoted name/);
+  const dashboard=props(1,"read_dashboard_detail");
+  assert.match(dashboard.date.description,/AGENT_PROFILE.*YYYY-MM-DD/);
+  assert.match(dashboard.view.description,/AGENT_PROFILE.*profileRate.*payoutRate.*TERMS/);
+  assert.ok(dashboard.view.enum.includes("TERMS"));
+  checkMenu(c.calls[1]);
+ }
+});
+
+test("v55 a missing model date never borrows the working date for an evening rate",async()=>{
+ const evening=turn55("မိုးမြင့်ဒိုင်ရဲ့ ၂၀၂၆ ဒီဇင်ဘာ ၂၇ ရက် ညနေပွဲအတွက် ပေါက်ကြေးနှုန်းနဲ့ ဒိုင်ရဲ့ မူလပေါက်ကြေးနှုန်းကို စစ်ပြီး ပြောပေးပါ");
+ const name="မိုးမြင့်";
+ for(const preference of ["auto","gemma"]){
+  const b={...evening,preference};
+  const c=client([agentCall("id","read_directory_identity",{kind:"agent",name}),
+    agentCall("rates","read_dashboard_detail",{view:"AGENT_PROFILE",agentId:"7",session:"EVENING"})]);
+  const id=await last17(c,b);
+  assert.equal(id.action.name,name);
+  const out=await events(await c.request(nextSegment(b,id,{...found55,matches:[{id:"7",name}]})));
+  assert.equal(out.at(-1).code,"invalid_tool_arguments");
+  assert.ok(!out.some(e=>e.type==="native_read"));
+  assert.equal(responseText67(out),"");
+ }
+});

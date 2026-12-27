@@ -125,6 +125,10 @@ dashboardToolV52.function.parameters.properties.view.enum.push(...successDetailV
 dashboardToolV52.function.parameters.properties.successTab={type:"string",enum:["CURRENT","BORN","MATH"]};
 export const dashboardToolV54=structuredClone(dashboardToolV52);
 dashboardToolV54.function.parameters.properties.view.enum.push(...Object.keys(extended));
+dashboardToolV54.function.parameters.properties.date.description=
+ "Required with session for AGENT_PROFILE and CUSTOMER_PROFILE. Supply the requested YYYY-MM-DD, including when it is today. Do not guess missing dates.";
+dashboardToolV54.function.parameters.properties.view.description=
+ "AGENT_PROFILE returns BOTH မူလပေါက်ကြေးနှုန်း (profileRate) and ပွဲအတွက် ပေါက်ကြေးနှုန်း (payoutRate) for an agent, date and session. TERMS omits profileRate. CUSTOMER_PROFILE compares commissions.";
 dashboardToolV54.function.parameters.properties.digit.description+=" Required for AGENT_DIGIT_GROUPS. Optional for QUICK_REVIEW_ALL_AGENTS.";
 dashboardToolV54.function.description+=
  " AGENT_PROFILE and CUSTOMER_PROFILE compare profile and draw rates (verified agentId, date/session, customerId only for customer)."+

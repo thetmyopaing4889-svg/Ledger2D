@@ -5,7 +5,7 @@ const decimal=v=>typeof v==="string"&&/^(0|[1-9][0-9]{0,18})$/.test(v)&&BigInt(v
 const id=v=>decimal(v)&&v!=="0";
 const name=v=>typeof v==="string"&&v.trim().length>0&&bytes(v)<=180&&!/[\x00-\x1f\x7f]/.test(v);
 export const directoryScopes=["directory_identity","session_summary"];
-const properties={kind:{type:"string",enum:["agent","customer"]},name:{type:"string",description:"Exact saved name, not a guessed or fuzzy name; specify name OR id."},id:{type:"string",description:"Known positive decimal ID, never guess. Specify name OR id."},agentId:{type:"string",description:"Optional known current parent agent ID to disambiguate a customer only."}};
+const properties={kind:{type:"string",enum:["agent","customer"]},name:{type:"string",description:"Exact saved name OR id. In Burmese, မိုးမိုးဒိုင်ရဲ့ means agent မိုးမိုး. Exclude unquoted role words ဒိုင် or ထိုးသား and possessives. Keep a quoted name intact. Never guess or fuzzy match."},id:{type:"string",description:"Known positive decimal ID, never guess. Specify name OR id."},agentId:{type:"string",description:"Optional known current parent agent ID to disambiguate a customer only."}};
 const date=v=>typeof v==="string"&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v)&&!v.startsWith("0000")&&Number.isFinite(Date.parse(v+"T00:00:00Z"))&&new Date(v+"T00:00:00Z").toISOString().slice(0,10)===v;
 const session=v=>["MORNING","EVENING"].includes(v);
 export const directoryReadTools=[
