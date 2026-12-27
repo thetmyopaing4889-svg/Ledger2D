@@ -204,6 +204,31 @@ internal class CherryChatArchive(private val root:File) {
             Regex("^chat-([a-f0-9-]{36})\\.json(?:\\.bak)?$").matchEntire(f.name)?.groupValues?.get(1)
         }.distinct().map(::readChat).filter{it.messages.isNotEmpty()}.sortedByDescending{it.updated}
     }
+    @Synchronized fun portable(includeNotes:Boolean):CherryPortableArchive {
+        val state=load()
+        val files=root.listFiles()?:error("archive unreadable")
+        val ids=files.mapNotNull{Regex("^chat-([a-f0-9-]{36})\\.json(?:\\.bak)?$").matchEntire(it.name)?.groupValues?.get(1)}.distinct()
+        require(ids.size<=501&&files.filter{it.name.startsWith("chat-")}.sumOf{it.length()}<=8L*1024*1024)
+        val rows=ids.map(::readChat).filter{it.messages.isNotEmpty()}.map{it.copy(previous=null)}
+        return CherryPortableArchive(rows,if(includeNotes)state.memories else emptyList()).also{it.validate()}
+    }
+    // Restore only absent records. The input never picks an active chat or
+    // reattaches an older-chat link. A partial IO failure can be retried.
+    @Synchronized fun additions(snapshot:CherryPortableArchive):List<CherryArchivedChat>{
+        snapshot.validate()
+        val current=load()
+        return snapshot.chats.filter{it.id!=current.active.id&&!exists(file(it.id))}
+    }
+    @Synchronized fun merge(snapshot:CherryPortableArchive,expected:CherryChatState,includeNotes:Boolean):CherryChatState{
+        val current=load()
+        check(current==expected)
+        if(includeNotes)require(current.memories.isEmpty()&&snapshot.notes.isNotEmpty())
+        val incoming=additions(snapshot)
+        incoming.forEach { writeChat(it.copy(previous=null)) }
+        if(includeNotes)writeState(current.copy(memories=snapshot.notes,memoryEnabled=false))
+        return load()
+    }
+
     // Delete deliberately removes only that older chat; confirmed owner memories are independent.
     @Synchronized fun deleteChat(id:String){
         val s=load();require(id!=s.active.id)

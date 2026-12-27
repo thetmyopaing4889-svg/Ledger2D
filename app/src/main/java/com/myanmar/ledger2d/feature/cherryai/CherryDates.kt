@@ -92,16 +92,7 @@ internal fun openCherryDates(key:SecretKey,data:ByteArray):CherryDates{
 internal class CherryDatesStore(context:Context){
     private val file=AtomicFile(File(context.applicationContext.noBackupFilesDir,"cherry_days_v1"))
     private val alias=dateKey
-    private fun key(create:Boolean):SecretKey{
-        val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
-        (store.getKey(alias,null) as? SecretKey)?.let{return it}
-        check(create)
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").run{
-            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-            generateKey()
-        }
-    }
+    private fun key(create:Boolean)=cherryLocalKey(alias,create)
     private fun exists()=file.baseFile.exists()||File(file.baseFile.path+".bak").exists()
     fun load():CherryDates=synchronized(CherryDatesStore::class.java){loadFile()}
     private fun loadFile():CherryDates{
@@ -122,3 +113,14 @@ internal class CherryDatesStore(context:Context){
         check(load()==next)
     }
 }
+
+internal fun cherryLocalKey(alias:String,create:Boolean):SecretKey{
+        val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+        (store.getKey(alias,null) as? SecretKey)?.let{return it}
+        check(create)
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").run{
+            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            generateKey()
+        }
+    }

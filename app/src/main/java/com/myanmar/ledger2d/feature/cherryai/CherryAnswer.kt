@@ -88,15 +88,10 @@ internal fun cherryInline(text:String):AnnotatedString=buildAnnotatedString {
     val blocks=remember(raw){cherryBlocks(raw)}
     val clipboard=LocalClipboardManager.current
     Column(Modifier.fillMaxWidth()){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("Cherry AI",style=MaterialTheme.typography.labelLarge,
-                color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold)
-            Spacer(Modifier.width(12.dp))
-            HorizontalDivider(Modifier.weight(1f),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.52f))
-        }
+        CherryAnswerLabel(streaming)
         Spacer(Modifier.height(10.dp))
         SelectionContainer {
-            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(11.dp)){
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp)){
                 for(b in blocks){
                     when{
                         b.table.firstOrNull()?.size==2->Column(Modifier.fillMaxWidth().cherryGlass(18)){
@@ -128,17 +123,17 @@ internal fun cherryInline(text:String):AnnotatedString=buildAnnotatedString {
                                 }
                             }
                         }
-                        b.code->Text(b.text,fontFamily=FontFamily.Monospace)
+                        b.code->Text(b.text,Modifier.fillMaxWidth().cherryGlass(14).horizontalScroll(rememberScrollState()).padding(14.dp),fontFamily=FontFamily.Monospace)
                         b.level==0&&b.text.startsWith("• ")->Row(Modifier.fillMaxWidth()){
                             Text("•",Modifier.width(18.dp),color=MaterialTheme.colorScheme.primary,
-                                style=MaterialTheme.typography.bodyLarge.copy(lineHeight=28.sp))
+                                style=MaterialTheme.typography.bodyLarge.copy(lineHeight=30.sp))
                             Text(cherryInline(b.text.drop(2)),Modifier.weight(1f),
-                                style=MaterialTheme.typography.bodyLarge.copy(lineHeight=28.sp))
+                                style=MaterialTheme.typography.bodyLarge.copy(lineHeight=30.sp))
                         }
                         else->Text(cherryInline(b.text),style=when(b.level){
-                            0->MaterialTheme.typography.bodyLarge.copy(lineHeight=28.sp)
-                            1->MaterialTheme.typography.titleLarge
-                            else->MaterialTheme.typography.titleMedium
+                            0->MaterialTheme.typography.bodyLarge.copy(lineHeight=30.sp)
+                            1->MaterialTheme.typography.titleLarge.copy(lineHeight=36.sp)
+                            else->MaterialTheme.typography.titleMedium.copy(lineHeight=30.sp)
                         },fontWeight=if(b.level>0)FontWeight.Bold else FontWeight.Normal)
                     }
                 }

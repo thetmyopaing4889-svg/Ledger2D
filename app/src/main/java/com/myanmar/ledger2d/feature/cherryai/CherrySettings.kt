@@ -87,6 +87,10 @@ import androidx.compose.ui.window.DialogProperties
                         CherryPanel("စကားဝိုင်းနဲ့ မှတ်ဉာဏ်"){conversations()}
                         family()
                         CherryPanel("ကိုယ်ရေးအချက်အလက်"){
+                            Text("မေးခွန်းဖြေဖို့ လိုအပ်တဲ့ စာသား၊ ဖွင့်ထားတဲ့ မှတ်ဉာဏ်နဲ့ ဖုန်းထဲက စစ်ဆေးရလဒ်တွေကို Cloudflare သို့မဟုတ် Groq ဆီ ပို့နိုင်ပါတယ်။",
+                                style=MaterialTheme.typography.bodyMedium)
+                            Text("တောင်းထားတဲ့ စာရင်းကို ဖတ်ပေးနိုင်ပါတယ်။ စာရင်းပြောင်းလဲမှုကို ဖုန်းမှာ အတည်ပြုပြီးမှ သိမ်းပါမယ်။",
+                                style=MaterialTheme.typography.bodyMedium)
                             Text("မူလစာမျက်နှာက ရွေးထားတဲ့ အချက်တွေကို ထည့်ပို့ဖို့ ရွေးမှသာ မေးခွန်းနဲ့ ပို့ပါမယ်။",
                                 style=MaterialTheme.typography.bodyMedium)
                             Text("ချိတ်ဆက်မှု ဖြုတ်ရင်လည်း ဖုန်းထဲက စကားဝိုင်းမှတ်တမ်းနဲ့ စာရင်းတွေ မပျက်ပါ။",

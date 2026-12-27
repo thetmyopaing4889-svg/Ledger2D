@@ -561,7 +561,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                         }
                         if(!allowed)throw CherryFailure("canceled")
                         val result=if(resumedPage!=null)resumedPage.readForAi(nativeRead,args,description) else nativeRead.readReviewed(scope,args,description,voucherEvidence,recorded=negotiated>=38,snapshotKey=candidateSnapshotKey,latestExtended=negotiated>=39)
-                        if(scope==CherryAgentReport.scope)CherryReportCard.from(result,description)?.let{localReports.add(it)}
+                        if(scope==result.optString("scope"))CherryReportCard.from(result,description)?.let{localReports.add(it)}
                         if(scope==CherryDashboardRead.scope && args.optString("view") in setOf("AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")){
                             CherryDigitSheet.from(result,description)?.let{localDigits.add(it)}
                         }
@@ -675,12 +675,6 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             }
         }
     }
-    LaunchedEffect(history.size,answer.length,runningQuestion){
-        val last=list.layoutInfo.totalItemsCount-1
-        // Keep the reader's position if they have scrolled away from the answer.
-        if(last>=0&&!list.isScrollInProgress&&(!list.canScrollForward||list.layoutInfo.visibleItemsInfo.lastOrNull()?.index==last))
-            list.scrollToItem(last)
-    }
     val visibleSettlement=pendingSettlement
     if(settlementOpen&&visibleSettlement!=null){
         when(visibleSettlement){
@@ -738,7 +732,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             menu={scope.launch{drawer.open()}},toggle={toggleFocus()},back=leave)},
         containerColor=MaterialTheme.colorScheme.background
     ){ padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal=16.dp)) {
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).wrapContentWidth(Alignment.CenterHorizontally).widthIn(max=720.dp).fillMaxWidth().padding(horizontal=16.dp)) {
             if(!loaded){CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally));return@Column}
             if(journalError)Text("အတည်ပြုချက်မှတ်တမ်း မဖတ်နိုင်သေးပါ။ သိမ်းဆည်းခွင့်ကို ယာယီပိတ်ထားပါသည်။",color=MaterialTheme.colorScheme.error)
             if(settingJournalError)Column{
@@ -818,16 +812,20 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 if(status.isNotEmpty())Text(status,color=MaterialTheme.colorScheme.error)
 
             }else{
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=list,verticalArrangement=Arrangement.spacedBy(16.dp),
+                Box(Modifier.weight(1f).fillMaxWidth()){
+                LazyColumn(Modifier.fillMaxSize(),state=list,verticalArrangement=Arrangement.spacedBy(20.dp),
                     contentPadding=PaddingValues(top=12.dp,bottom=18.dp)) {
                     if(history.isEmpty()&&runningQuestion.isBlank())item{
-                        Bubble(CherryMessage("assistant",welcome))
+                        if(prompt.isBlank()&&canOpen&&!archiveError)CherryWelcome(welcome){prompt=it}
+                        else Text(welcome,style=MaterialTheme.typography.titleMedium)
                     }
                     items(history){Bubble(it)}
                     if(runningQuestion.isNotBlank())item{Bubble(CherryMessage("user",runningQuestion))}
                     if(answer.isNotBlank())item{Bubble(CherryMessage("assistant",answer),streaming=busy)}
                     if(!busy)items(reportCards){CherryInlineReport(it)}
                     if(!busy&&digitSheets.isNotEmpty())item{ReviewedDigitButtons(digitSheets)}
+                }
+                CherryTail(list,archiveState?.active?.id,runningQuestion.isNotBlank())
                 }
                 if(archiveError){
                     Text("စကားဝိုင်း သိမ်းဆည်းမှု အဆင်မပြေပါ။ အဟောင်းတွေကို မဖျက်ထားပါ။",color=MaterialTheme.colorScheme.error)
@@ -1163,6 +1161,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         },diagnostics={
             TextButton({settings=false;receiptIndex=0;diagnostics=true},enabled=!busy&&!connecting&&attempts.size>0){Text("AI စမ်းသပ်ချက်များ (Diagnostics) · ${attempts.size}")}
         },family={
+            CherryFamilyPanel()
+            CherryBackupPanel(archive,archiveState,canOpen&&!archiveError&&!savingDates&&!journalError){next->
+                archiveState=next
+            }
             CherryDatesPanel(dates,savingDates,datesError){next->
                 val expected=dates
                 if(expected!=null&&!savingDates){
@@ -1252,12 +1254,11 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
 @Composable private fun Bubble(message:CherryMessage,streaming:Boolean=false) {
     if(message.role=="user"){
         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){
-            Surface(shape=RoundedCornerShape(22.dp,22.dp,6.dp,22.dp),color=MaterialTheme.colorScheme.primaryContainer,
-                modifier=Modifier.padding(start=28.dp).widthIn(max=380.dp)){
+            Box(Modifier.padding(start=28.dp).widthIn(max=400.dp).cherryQuestionSurface()){
                 androidx.compose.foundation.text.selection.SelectionContainer{
                     Text(message.content,Modifier.padding(horizontal=16.dp,vertical=12.dp),
                         style=MaterialTheme.typography.bodyLarge.copy(lineHeight=28.sp),
-                        color=MaterialTheme.colorScheme.onPrimaryContainer)
+                        color=MaterialTheme.colorScheme.onBackground)
                 }
             }
         }
