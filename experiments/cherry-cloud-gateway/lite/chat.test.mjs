@@ -4242,3 +4242,103 @@ test("v55 Groq refusals preserve manual diagnosis, access failures and uncertain
  assert.equal((await last17(c,phone69Count)).code,"upstream_capacity");
  assert.equal(c.calls.length,2);
 });
+
+function phone69Rate(reply){
+ return {...phone69Count,readDays:Array(3).fill("2026-12-27"),messages:[...phone69Count.messages,
+  {role:"assistant",content:"အခု App ထဲမှာ ဒိုင်နဲ့ ထိုးသား တစ်ယောက်မှ မရှိသေးပါဘူးရှင့်။"},
+  {role:"user",content:"ရွှေချယ်ရီဆိုတဲ့ ဒိုင်အသစ်တစ်ယောက် ဖွင့်ပေးပါ။"},
+  {role:"assistant",content:"အဖွင့်ပေါက်ကြေး ဘယ်လောက်ထားမလဲရှင့်။"},
+  {role:"user",content:reply}]};
+}
+test("v55 Check 69 short rate after count preserves conversation, open tools and phone preview",async()=>{
+ for(const reply of ["၈၀","80","၈၀ ထားမယ်"]){
+  const b=phone69Rate(reply);
+  const c=client([await groqRefusal69(413),draft55({})]);
+  const start=await events(await c.request(b));
+  assert.deepEqual(c.calls.map(x=>x.provider),["groq","cloudflare"]);
+  for(const call of c.calls){
+   checkMenu(call);
+   assert.equal(call.p.tool_choice,"auto");
+   assert.deepEqual(call.p.messages.slice(1),b.messages);
+   assert.match(call.p.messages[0].content,/short user reply.*prepare_directory_profile is already available/);
+  }
+  assert.ok(!start.some(e=>e.type==="text_delta"));
+  const n=start.at(-1);
+  assert.equal(n.scope,"directory_profile");
+  assert.deepEqual(n.action,profile55);
+  const end=await events(await c.request(nextSegment(b,n,verified55)));
+  assert.equal(end.at(-1).status,"complete");
+  assert.match(responseText67(end),/မသိမ်း/);
+  assert.equal(c.calls.length,2);
+ }
+});
+test("v55 Check 69 no fabricated preview or changed name or rate after fallback",async()=>{
+ const prose=frame({content:"ရွှေချယ်ရီ ဒိုင်အသစ်အတွက် အဖွင့်ပေါက်ကြေး ၈၀ နဲ့ ပြင်ဆင်ပေးထားပါတယ်ရှင့်။"})+frame({},"stop")+"data: [DONE]\n\n";
+ for(const reply of [prose,draft55({name:"ချယ်ရီ"}),draft55({rate:"85"})]){
+  const c=client([await groqRefusal69(413),reply,prose,draft55({})]);
+  const out=await events(await c.request(phone69Rate("၈၀")));
+  assert.equal(out.at(-1).code,"preview_unverified");
+  assert.ok(!out.some(e=>e.type==="native_read"||e.type==="text_delta"));
+  assert.equal(c.calls.length,reply===prose?3:2);
+ }
+ const c=client([draft55({})]);
+ const out=await events(await c.request(phone69Rate("မလုပ်တော့ဘူး။")));
+ assert.equal(c.calls.length,0);
+ assert.ok(!out.some(e=>e.type==="native_read"));
+});
+test("v55 model-selected agent preview matches Burmese number words and corrected rates",async()=>{
+ for(const preference of ["gemma","auto"]){
+  for(const [reply,rate] of [["ရှစ်ဆယ်","80"],["ရှစ်ဆယ်ပဲထားလိုက်ကွာ","80"],["၈၀ ပဲထားလိုက်ကွာ","80"],
+   ["ခုနစ်ဆယ် မဟုတ်ဘူး၊ ရှစ်ဆယ်ထားမယ်","80"],["၇၀ မဟုတ်ဘူး ၈၀ ထားမယ်","80"],
+   ["ရှစ်ဆယ့်ငါး","85"],["ရှစ်ဆယ့်ငါးပါ","85"],["တစ်ရာ့ရှစ်ဆယ်","180"],["တစ်ရာ","100"]]){
+   const b={...phone69Rate(reply),preference};
+   const c=client([draft55({rate})]);
+   const n=await last17(c,b);
+   assert.deepEqual(n.action,{...profile55,rate},reply);
+   assert.equal(c.calls[0].p.messages.at(-1).content,reply);
+   checkMenu(c.calls[0]);
+   assert.equal((await last17(client([draft55({rate:"70"})]),b)).code,"preview_unverified");
+  }
+ }
+ const b=turn55("ဒိုင်အသစ် ရွှေချယ်ရီ အဖွင့်ပေါက်ကြေး ရှစ်ဆယ် ထားပြီး ဖွင့်ပေးပါ");
+ assert.deepEqual((await last17(client([draft55({})]),b)).action,profile55);
+});
+test("v55 ambiguous or partial rate evidence never becomes an agent preview",async()=>{
+ for(const reply of ["ရှစ်ဆယ်လား ကိုးဆယ်လား","ရှစ်ဆယ် ရာခိုင်နှုန်း","ရှစ်ဆယ် မထားနဲ့",
+   "ရှစ်ဆယ်ကျပ်","ရှစ်ဆယ် ၉၀","ရှစ်ဆယ့်","ရှစ်ဆယ်မဟုတ်ဘူး","၈၀ ၉၀","၈၀.၅","၈၀%","ရှစ်ဆယ့်ငါး","တစ်ရာ့ရှစ်ဆယ်"]){
+  const out=await events(await client([draft55({})]).request(phone69Rate(reply)));
+  assert.ok(!out.some(e=>e.type==="native_read"),reply);
+ }
+});
+test("v55 rejected prose can be corrected once before preview, retaining full tools and receipts",async()=>{
+ const falseClaim=frame({content:"Preview ပြင်ဆင်ပေးလိုက်ပါပြီ။"})+frame({},"stop")+"data: [DONE]\n\n";
+ for(const fallback of [true,false]){
+  const script=fallback?[await groqRefusal69(413)]:[];
+  const b=phone69Rate("ရှစ်ဆယ်ပဲထားလိုက်ကွာ");
+  const c=client([...script,falseClaim,draft55({})]);
+  const out=await events(await c.request(b)),n=out.at(-1);
+  assert.deepEqual(n.action,profile55);
+  assert.equal(out.filter(e=>e.type==="native_read").length,1);
+  assert.ok(!out.some(e=>e.type==="text_delta"));
+  assert.equal(out.filter(e=>e.phase==="attempt").length,script.length+2);
+  const [initial,revised]=c.calls.slice(-2);
+  assert.equal(initial.provider,revised.provider);
+  assert.equal(revised.p.tool_choice,"auto");
+  assert.deepEqual(initial.p.tools,revised.p.tools);
+  assert.deepEqual(revised.p.messages.slice(1),b.messages);
+  assert.match(revised.p.messages[0].content,/CORRECTION/);
+  const end=await events(await c.request(nextSegment(b,n,verified55)));
+  assert.match(responseText67(end),/မသိမ်း/);
+  assert.equal(c.calls.length,script.length+2);
+ }
+ for(const invalid of [draft55({rate:"75"}),draft55({name:"မိုး"}),new ProtocolError("upstream_capacity")]){
+  const c=client([falseClaim,invalid,draft55({})]);
+  const out=await events(await c.request(phone69Rate("၈၀")));
+  assert.equal(c.calls.length,2);
+  assert.equal(out.at(-1).type,"error");
+  assert.ok(!out.some(e=>e.type==="native_read"||e.type==="text_delta"));
+ }
+ const missing=client([falseClaim,draft55({})]);
+ assert.equal((await last17(missing,create55)).code,"preview_unverified");
+ assert.equal(missing.calls.length,1);
+});

@@ -32,20 +32,72 @@ function nameFrom(text,create){
  const after=/^ဒိုင်\s*(?:နာမည်|အမည်)?(.+?)(?=ရှိ|တကယ်|ရဲ့|၏|အောက်|ပေါက်ကြေး)/u;
  return unambiguous(s.match(after)?.[1]);
 }
-// Free-standing numbers are meaningful only in an active opening-rate exchange.
+// Read a whole-number literal only at a rate field boundary. This never
+// rewrites the conversation, names, model arguments or other ledger amounts.
+const units=["","တစ်","နှစ်","သုံး","လေး","ငါး","ခြောက်","ခုနစ်","ရှစ်","ကိုး"];
+function rateLiteral(text){
+ const numeral=text.match(/^[1-9]\d{0,18}(?!\d)/u)?.[0];
+ if(numeral)return {value:numeral,rest:text.slice(numeral.length).trimStart()};
+ let rest=text,value=0;
+ const take=word=>{
+  if(!rest.startsWith(word))return false;
+  rest=rest.slice(word.length).trimStart();
+  return true;
+ };
+ const unit=()=>units.findIndex(word=>word&&take(word));
+ let n=unit();
+ if(n>0&&take("ရာ")){
+  value=n*100;
+  const linked=take("့");
+  n=unit();
+  if(linked&&n<0&&!rest.startsWith("ဆ"))return null;
+ }
+ const joined=take("ဆယ့်");
+ if(joined||take("ဆယ်")){
+  value+=(n>0?n:1)*10;
+  n=unit();
+  if(joined&&n<1)return null;
+ }
+ value+=Math.max(n,0);
+ return value?{value:String(value),rest}:null;
+}
+// A clarification may contain a corrected value. Match the whole field:
+// an alternative, fractional amount, refusal or extra quantity is not evidence.
+function replyRate(text){
+ const s=digits(clean(text));
+ const label=s.match(rateLabel);
+ const field=label?.index===0?s.slice(label[0].length):s;
+ let number=rateLiteral(field);
+ if(number?.rest.startsWith("မဟုတ်")){
+  number=rateLiteral(number.rest.replace(/^မဟုတ်(?:ပါဘူး|ဘူး|ပါ)?[၊။,\s]*/u,""));
+ }
+ if(!number)return null;
+ let rest=number.rest;
+ for(const particle of ["ပဲ","လို့","နဲ့","ထား","လိုက်","ပေး","မယ်","ပါ","ကွာ","နော်"]){
+  if(rest.startsWith(particle))rest=rest.slice(particle.length).trimStart();
+ }
+ return /^[။!]*$/u.test(rest)?number.value:null;
+}
+export function rateReply(text){
+ return replyRate(text)!==null;
+}
 function rateFrom(text,short){
+ if(short)return replyRate(text);
  const s=digits(clean(text));
  const split=s.split(rateLabel);
  if((split.length>2&&!s.includes("မဟုတ်"))||/%|ရာခိုင်/u.test(s))return null;
  const value=amended(split.at(-1)).trim();
- if(split.length===1&&!short&&!s.includes("မဟုတ်")){
+ if(split.length===1&&!s.includes("မဟုတ်")){
   const m=s.match(/(?:^|\s)([1-9]\d{0,18})\s*(?:ထား|နဲ့)/u);
   return m&&!/\d/u.test(s.replace(m[0],""))?m[1]:null;
  }
- return value.match(/^([1-9]\d{0,18})(?![\d.,%]|\s*ရာခိုင်)(?=\D*$)/u)?.[1]??null;
-}
-export function rateReply(text){
- return /^(?:(?:အဖွင့်)?ပေါက်ကြေး(?:နှုန်း)?|နှုန်း|rate)?(?:\d+မဟုတ်(?:ပါဘူး|ဘူး|ပါ)?[၊။,]*)?\d+(?:ပါ|ပဲ|နဲ့|ထား|ထားမယ်|ထားပေး|ထားပေးပါ|ထားလိုက်)?(?:ကွာ|နော်|ပါ)?[။!]*$/iu.test(digits(text.replace(/\s+/gu,"")));
+ const amount=rateLiteral(value);
+ if(!amount||/\d|ရာခိုင်/u.test(amount.rest))return null;
+ // A word amount must end before a clear particle or the end of the field.
+ // Don't truncate a larger number or use one of two conflicting rates.
+ if(/^[.,]|ဆယ်|ဆယ့်|သို့မဟုတ်|ဒါမှမဟုတ်/u.test(amount.rest))return null;
+ if(!/^\d/u.test(value)&&amount.rest&&!/^(?:[၊။!]|ပါ|ပဲ|နဲ့|ထား|ဖြင့်|ဖွင့်|သတ်မှတ်|လုပ်|တန်းသိမ်း)/u.test(amount.rest))return null;
+ return amount.value;
 }
 function scopeFrom(text,anchor){
  const q=digits(clean(text)).replace(/သြဂုတ်/gu,"ဩဂုတ်").replace(/[“"‘][^”"’]+[”"’]/gu,"");

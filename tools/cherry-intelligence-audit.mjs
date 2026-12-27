@@ -67,7 +67,10 @@ await probe("Same with unrelated confirmed note",explicit,[create("99")],noDraft
 await probe("Follow-up 80, model proposes 99",follow,[create("99")],noDraft);
 await probe("Follow-up, model substitutes another name",follow,[create("80","မိုး")],noDraft);
 await probe("Missing rate, model fills in 80",follow[0],[create()],noDraft);
-await probe("Fake preview",follow,[prose("Preview ပြင်ဆင်ပေးလိုက်ပါပြီ။")],({last,text})=>last.code==="preview_unverified"&&!text);
+// Both the first claim and the single correction lie. Neither may reach the phone.
+const fakePreview=prose("Preview ပြင်ဆင်ပေးလိုက်ပါပြီ။");
+await probe("Fake preview",follow,[fakePreview,fakePreview],({last,text,reads,providers})=>
+ last.code==="preview_unverified"&&!text&&!reads.length&&providers.length===2&&providers[0]===providers[1]);
 await probe("Unverified save paraphrase",follow,[prose("ဒိုင် အသစ်စာရင်းထဲ ရောက်သွားပါပြီရှင့်။")],({text})=>!text.includes("ရောက်သွား"));
 await probe("Count only","ဒိုင်ဘယ်နှယောက်ရှိလဲ",[call("read_directory_count",{scope:"agents"})],
  ({text,providers})=>text.includes("4")&&providers.length===1,{answers:[{scope:"agents",status:"ok",agents:4}]});
