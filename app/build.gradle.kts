@@ -79,8 +79,10 @@ android {
             // Do not overwrite production, rulespreview, 15s or 3s probe APKs.
             // Isolated phone-only evidence APK; keep production and the earlier preview installed.
             applicationIdSuffix = ".messengerevidence"
-            if (cherryAiPreview) applicationIdSuffix = if (sidePreview) ".cherryailite.check" else ".cherryailite"
-            manifestPlaceholders["cherryDebugLabel"] = if (sidePreview) "Cherry AI Check" else "@string/app_name"
+            // CI debug signers can differ between runs. Keep each side trial
+            // separate so no existing preview or ledger needs removal.
+            if (cherryAiPreview) applicationIdSuffix = if (sidePreview) ".cherryailite.check" + cherryVersionCode else ".cherryailite"
+            manifestPlaceholders["cherryDebugLabel"] = if (sidePreview) "Cherry AI Check " + cherryVersionCode else "@string/app_name"
             buildConfigField("boolean", "CHERRY_AI_PREVIEW", cherryAiPreview.toString())
             versionNameSuffix = if (cherryAiPreview) "-cherry-ai-preview" else "-messenger-evidence-test"
             buildConfigField("String", "SOURCE_REVISION", "\"${System.getenv("GITHUB_SHA") ?: "unknown"}\"")
