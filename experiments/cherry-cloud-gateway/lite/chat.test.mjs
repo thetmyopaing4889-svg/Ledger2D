@@ -4407,3 +4407,36 @@ test("a route retired while awaiting a phone read never receives more owner evid
  assert.equal(result.at(-1).code,"no_free_provider");
  assert.equal(stopped.calls.length,0);
 });
+
+test("Check 69 compact guide expires on server time with no provider or receipt change",async()=>{
+ const {guideEnabled}=await import("./dashboard-guide.mjs");
+ const now=Date.now(),flag="v1-until:"+now;
+ assert.equal(guideEnabled(flag,now-1),true);
+ assert.equal(guideEnabled(flag,now),false);
+ for(const value of [null,undefined,"v1-until:","v1-until:99999999999999",flag+"s","v2"])
+  assert.equal(guideEnabled(value,now-1),false);
+ const menus=[];
+ for(const setting of [undefined,"v1-until:"+(now+3600000),flag]){
+  const c=client([agentCall("both","read_directory_count",{scope:"both"})],{CHERRY_TOOL_GUIDE:setting});
+  const read=await last17(c,phone69Count);
+  assert.equal(read.scope,"both");
+  assert.equal(c.calls[0].provider,"groq");
+  menus.push(c.calls[0].p.tools);
+  const done=await last17(c,nextSegment(phone69Count,read,{scope:"both",status:"ok",agents:0,customers:0}));
+  assert.equal(done.status,"complete");
+  assert.equal(c.calls.length,1);
+ }
+ assert.deepEqual(menus[0],menus[2]);
+ assert.deepEqual(menus[0].map(t=>t.function.name),menus[1].map(t=>t.function.name));
+ assert.ok(JSON.stringify(menus[1]).length<JSON.stringify(menus[0]).length);
+});
+test("Check 69 can finish a signed preview after the temporary guide turns off",async()=>{
+ const b=phone69Rate("၈၀");
+ const read=await last17(client([draft55({})],{CHERRY_TOOL_GUIDE:"v1-until:"+(Date.now()+60000)}),b);
+ assert.deepEqual(read.action,profile55);
+ const after=client([],{CHERRY_TOOL_GUIDE:"v1-until:"+(Date.now()-1)});
+ const done=await events(await after.request(nextSegment(b,read,verified55)));
+ assert.equal(done.at(-1).status,"complete");
+ assert.match(responseText67(done),/မသိမ်း/);
+ assert.equal(after.calls.length,0);
+});

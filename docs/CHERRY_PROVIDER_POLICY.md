@@ -25,3 +25,7 @@ Disabled by default. No test account, AI traffic, paid access or deployment was 
 Run the full Gateway suite, Android tests, lint and Worker dry run. Compare actual cold and warm input, total calls, cost, refusal rates, correct tool selection and latency on both existing providers before adoption. For SandBase, verify real metadata and event shape on a separately authorized synthetic trial. Confirm Myanmar names, number words, cancellations, missing fields, profile preview, read receipts and device behavior together. Verify keyboard and Back on physical hardware. Historical test success cannot establish current provider availability.
 
 To roll back restore the default routes and disable the guide, remove the SandBase review flag and revoke its secret. Keep old providers disabled if their terms are no longer acceptable. Never switch to a paid model automatically.
+
+### Temporary tool guide
+
+For an authorized, time-limited Dev experiment use the server binding `CHERRY_TOOL_GUIDE=v1-until:<13-digit UTC epoch milliseconds>`. A segment opened at or after the deadline uses the standard tool descriptions. Requests already in progress can finish. Signed phone receipts are still checked. Unknown values keep the standard menu. The deadline changes the guide only. It does not enable a new provider or roll back the entire Worker. For early rollback redeploy the recorded previous version. Never copy a secret value to a script, client or trial report.

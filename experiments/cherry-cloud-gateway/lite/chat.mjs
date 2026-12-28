@@ -1,4 +1,4 @@
-import {dashboardNotes} from "./dashboard-guide.mjs";
+import {dashboardNotes,guideEnabled} from "./dashboard-guide.mjs";
 import {evidence,cancelledTurn,checkCreate,missingAgent,namedSpan,parentFor,readClarification} from "./intent-evidence.mjs";
 import {countOnly,workHint,identityClarification,readyAnswer,actionText,asksForField,claimsReady,claimsSaved} from "./work-routing.mjs";
 import {openPageTicket,pageTickets,resumeGuidance,resumeSummaryMatches} from "./page-resume.mjs";
@@ -359,7 +359,7 @@ export function createLite({env,open,search}){
     const initial=!followup&&plan.query?answerContext(plan.query,search({query:plan.query})):null;
     const initialEvidence=initial?.evidence??[];
     const pushTool=(call,result)=>history.push({role:"assistant",content:null,tool_calls:[call]},{role:"tool",tool_call_id:call.id,content:JSON.stringify(result)});
-    const compactMenu=dashboardInventory==="smartImport"&&env.CHERRY_TOOL_GUIDE==="v1";
+    const compactMenu=dashboardInventory==="smartImport"&&guideEnabled(env.CHERRY_TOOL_GUIDE);
     const fullRegistry=historyAllowed=>registry(historyAllowed,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange);
     const appendAgent=(entry,prior)=>{
      if(entry.scope==="knowledge"){

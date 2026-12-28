@@ -42,3 +42,13 @@ export function dashboardNotes(steps){
  }
  return notes.size?"\nDashboard interpretation (authorized reads, no extra approval): "+[...notes].join(" "):"";
 }
+
+// A bounded Dev trial can expire between POSTs. Check once per segment, never
+// change the menu during a provider retry or honour a phone-supplied time.
+export function guideEnabled(setting,now=Date.now()){
+ if(setting==="v1")return true;
+ const prefix="v1-until:";
+ if(typeof setting!=="string"||!setting.startsWith(prefix))return false;
+ const deadline=setting.slice(prefix.length);
+ return /^[1-9][0-9]{12}$/.test(deadline)&&now<Number(deadline);
+}
