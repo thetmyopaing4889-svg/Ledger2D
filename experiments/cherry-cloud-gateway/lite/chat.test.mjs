@@ -9,13 +9,13 @@ const search=createSearch(chunks,index);
 const frame=(delta,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta,finish_reason}]})+"\n\n";
 const stop=frame({content:"မင်္ဂလာပါရှင့်"})+frame({},"stop")+'data: {"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":12}}\n\ndata: [DONE]\n\n';
 const ask=frame({tool_calls:[{index:0,id:"call_x",type:"function",function:{name:"search_cherry",arguments:'{"query":"History Result Update"}'}}]})+frame({},"tool_calls")+'data: [DONE]\n\n';
-function client(script,overrides={}){
+function client(script,overrides={},extraHeaders={}){
  const calls=[];let handler=createLite({env:{...env,...overrides},search,open:async(provider,p,signal,rate)=>{
   calls.push({provider,p});const item=script.shift();
   if(item instanceof Error){if(item.retryMs)rate({retryMs:item.retryMs});throw item;}
   const b=new TextEncoder().encode(item??stop);return new ReadableStream({start(c){for(let i=0;i<b.length;i+=23)c.enqueue(b.subarray(i,i+23));c.close();}});
  }});
- const request=(body={},token=secret)=>handler(new Request("https://dev.example/v1/lite/chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({version:1,requestId:crypto.randomUUID(),messages:[{role:"user",content:"မင်္ဂလာပါ"}],preference:"auto",deep:false,...body})}));
+ const request=(body={},token=secret)=>handler(new Request("https://dev.example/v1/lite/chat",{method:"POST",headers:{...extraHeaders,"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({version:1,requestId:crypto.randomUUID(),messages:[{role:"user",content:"မင်္ဂလာပါ"}],preference:"auto",deep:false,...body})}));
  const status=(token=secret,suffix="")=>handler(new Request("https://dev.example/v1/lite/status"+suffix,{headers:{Authorization:"Bearer "+token}}));
  return {request,status,calls};
 }
@@ -4341,4 +4341,69 @@ test("v55 rejected prose can be corrected once before preview, retaining full to
  const missing=client([falseClaim,draft55({})]);
  assert.equal((await last17(missing,create55)).code,"preview_unverified");
  assert.equal(missing.calls.length,1);
+});
+
+const routeConfig={CHERRY_FREE_ROUTES:'{"work":["sandbase","groq","cloudflare"],"chat":["cloudflare","groq"]}',
+ SANDBASE_FREE_REVIEWED:"true",SANDBASE_FREE_PIN:"a".repeat(64),SANDBASE_API_KEY:"synthetic-test",
+ CHERRY_TOOL_GUIDE:"v1"};
+const routesV1={"X-Cherry-Providers":"v1"};
+test("v55 Check 69 legacy routing and newer phone receive correct signed previews",async()=>{
+ for(const headers of [{},routesV1])for(const reply of ["80","၈၀","ရှစ်ဆယ်"]){
+  const c=client([draft55({})],routeConfig,headers),b=phone69Rate(reply);
+  const start=await events(await c.request(b)),n=start.at(-1);
+  assert.equal(n.provider,headers===routesV1?"sandbase":"groq");
+  assert.deepEqual(n.action,profile55);checkMenu(c.calls[0]);
+  if(headers===routesV1){
+   assert.equal(n.model,"deepseek/deepseek-v4.1-flash-1214:free");
+   assert.equal(c.calls[0].p.model,n.model);
+   assert.equal(c.calls[0].p.max_tokens,4096);
+   assert.equal(c.calls[0].p.reasoning_effort,undefined);
+   assert.equal((await client([],routeConfig).request(nextSegment(b,n,verified55))).status,400);
+  }
+  const end=await events(await c.request(nextSegment(b,n,verified55)));
+  assert.equal(end.at(-1).status,"complete");
+  assert.match(responseText67(end),/မသိမ်း/);
+  assert.equal(c.calls.length,1);
+ }
+});
+test("free-only provider changes cannot bypass a disabled route or replay a failed request",async()=>{
+ const ask=phone69Rate("၈၀");
+ for(const reason of ["free_policy_blocked","rate_limited","upstream_transport_unknown","upstream_auth"]){
+  const c=client([new ProtocolError(reason),new ProtocolError("upstream_capacity"),stop],routeConfig,routesV1);
+  const out=await events(await c.request(ask));
+  assert.deepEqual(c.calls.map(x=>x.provider),["rate_limited","free_policy_blocked"].includes(reason)?["sandbase","groq"]:["sandbase"]);
+  assert.equal(out.at(-1).type,"error");
+ }
+ const disabled=client([],{CHERRY_FREE_ROUTES:'{"work":[],"chat":[]}'},routesV1);
+ assert.equal((await events(await disabled.request(ask))).at(-1).code,"no_free_provider");
+ assert.equal(disabled.calls.length,0);
+ const c=client([draft55({})],routeConfig,routesV1);
+ const n=(await events(await c.request(ask))).at(-1);
+ const blocked=client([],{},routesV1);
+ const local=await events(await blocked.request(nextSegment(ask,n,verified55)));
+ assert.equal(local.at(-1).status,"complete");
+ assert.match(responseText67(local),/မသိမ်း/);
+ assert.equal(blocked.calls.length,0);
+});
+test("view guidance is optional, never a native read or proof of an action",async()=>{
+ const c=client([agentCall("guide","list_cherry_tools",{group:"dashboard",view:"AGENT_PROFILE"}),stop],routeConfig,routesV1);
+ const out=await events(await c.request(rate55));
+ assert.ok(out.some(x=>x.type==="tool_discovery"));
+ assert.ok(!out.some(x=>x.type==="native_read"));
+ assert.equal(c.calls.length,2);
+ const guide=JSON.parse(c.calls[1].p.messages.at(-1).content);
+ assert.equal(guide.execution,false);
+ assert.match(guide.guidance,/AGENT_PROFILE/);
+ assert.ok(c.calls[1].p.tools.some(t=>t.function.name==="prepare_directory_profile"));
+});
+test("a route retired while awaiting a phone read never receives more owner evidence",async()=>{
+ const b=phone69Count;
+ const c=client([agentCall("count","read_directory_count",{scope:"both",continueAfterRead:true})],routeConfig,routesV1);
+ const n=(await events(await c.request(b))).at(-1);
+ assert.equal(n.provider,"sandbase");
+ assert.equal(n.scope,"both");
+ const stopped=client([stop],{},routesV1);
+ const result=await events(await stopped.request(nextSegment(b,n,{scope:"both",status:"ok",agents:2,customers:3})));
+ assert.equal(result.at(-1).code,"no_free_provider");
+ assert.equal(stopped.calls.length,0);
 });

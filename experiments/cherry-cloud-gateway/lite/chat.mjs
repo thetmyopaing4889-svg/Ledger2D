@@ -1,3 +1,4 @@
+import {dashboardNotes} from "./dashboard-guide.mjs";
 import {evidence,cancelledTurn,checkCreate,missingAgent,namedSpan,parentFor,readClarification} from "./intent-evidence.mjs";
 import {countOnly,workHint,identityClarification,readyAnswer,actionText,asksForField,claimsReady,claimsSaved} from "./work-routing.mjs";
 import {openPageTicket,pageTickets,resumeGuidance,resumeSummaryMatches} from "./page-resume.mjs";
@@ -8,7 +9,8 @@ import {verifiedAgent} from "./agent-report.mjs";
 import {currentMatches,readGuidance} from "./read-outcome.mjs";
 import {validReadDays,readFollowup,followupAdvice,followupConflict,comparisonEvidence} from "./read-followup.mjs";
 import {answerContext} from "./answer-context.mjs";
-import {MODELS,ProtocolError,validateRequest,buildPayload,normalizeStream} from "../protocol.mjs";
+import {ProtocolError,validateRequest} from "../protocol.mjs";
+import {models,providerOrder,litePayload,liteStream} from "./provider-policy.mjs";
 import {contextPlan,cherryInstruction,previousChatRequest,historyGuidance} from "./context.mjs";
 import {nativeTool,historyTool,validHistoryAction,validateContinuity,validateHistoryResult,validScope,digestRequest,makeGrant,openGrant,validateNativeResult} from "./native.mjs";
 import {directoryScopes,directoryResolution} from "./directory-read.mjs";
@@ -81,6 +83,8 @@ function collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agen
   valid(id&&(names?offeredNames.includes(name):(name==="search_cherry"||(nativeAllowed&&name==="read_directory_count")||(historyAllowed&&name==="search_chat_history")||typedNames.includes(name))),"invalid_tool");let a;try{a=JSON.parse(args)}catch{throw fail("invalid_tool")}
   if(names){
    const dashboard=agentTools?.find(t=>t.function.name==="read_dashboard_detail")?.function.parameters.properties;
+   if(name==="list_cherry_tools"&&a?.view!==undefined)
+    valid(offeredTools.some(t=>t.function.name===name&&t.function.parameters.properties.view),"invalid_tool_group");
    const modelArgs=a;
    a=nativeArgs(name,a,offeredTools.some(t=>t.function.name===name&&t.function.parameters.properties?.continueAfterRead));
    const parsed=parseAction(name,a,compoundOffered,draftOffered,batchOffered,mutationOffered,profileOffered,statementOffered,names.includes("read_agent_report"),(agentTools?.find(t=>t.function.name==="read_entry_candidates")?.function.parameters.properties.latestCount?.maximum===20?"latest":agentTools?.find(t=>t.function.name==="read_entry_candidates")?.function.parameters.properties.snapshot?"recorded":!!agentTools?.find(t=>t.function.name==="read_entry_candidates")?.function.parameters.properties.latestCount),(agentTools?.find(t=>t.function.name==="prepare_voucher")?.function.parameters.properties.snapshot?"snapshot":names.includes("prepare_voucher")),(agentTools?.find(t=>t.function.name==="prepare_customer_settlement")?.function.parameters.properties.rebateBasisPoints?(agentTools.find(t=>t.function.name==="prepare_customer_settlement").function.parameters.required.includes("rebateBasisPoints")?"proposal":"optional"):names.includes("prepare_agent_settlement")&&names.includes("prepare_customer_settlement")),!!dashboard?.lossBudget,(dashboard?.view.enum.includes("SMART_IMPORT")?"smartImport":dashboard?.view.enum.includes("SUCCESS_RANKING")?"extendedViews":dashboard?.view.enum.includes("SUCCESS_DRAW_DETAIL")?"successDetail":dashboard?.view.enum.includes("HISTORY_RESEARCH_EVIDENCE")?"researchDetail":dashboard?.view.enum.includes("HISTORY_STATISTICS")?"historyStats":dashboard?.view.enum.includes("HOME_WEEKLY_GRID")?"homeGrid":dashboard?.view.enum.includes("CUSTOMER_DIGIT_VIEW")?"digitView":dashboard?.view.enum.includes("QUICK_REVIEW_PLAN")?"quickPlan":dashboard?.view.enum.includes("QUICK_REVIEW_DETAIL")?"quickDetail":dashboard?.view.enum.includes("CUSTOMER_DRAW_REPORT")?"customerReport":dashboard?.view.enum.includes("AGENT_DRAW_REPORT")?"drawReport":dashboard?.view.enum.includes("COMMISSION_DETAIL")?"commissionDetail":dashboard?.view.enum.includes("AGENT_ENTRY_HISTORY")?"history":!!dashboard?.afterId),(extendedPeriod?"year":!!dashboard?.breakdown),names.includes("read_draw_calendar"),!!dashboard?.view.enum.includes("TODAY_LEDGER"),!!dashboard?.view.enum.includes("APP_SETTINGS"),!!dashboard?.view.enum.includes("HISTORY_ANALYSIS"),!!dashboard?.view.enum.includes("HISTORY_DETAIL"),!!dashboard?.view.enum.includes("SCREEN_HANDOFF"),names.includes("prepare_commission_change"),(agentTools?.find(t=>t.function.name==="prepare_commission_change")?.function.parameters.properties.mode?.enum.includes("BULK_DRAW")?"bulk":!!agentTools?.find(t=>t.function.name==="prepare_commission_change")?.function.parameters.properties.mode),names.includes("prepare_payout_change"),names.includes("prepare_session_rule_change"),deferred);
@@ -113,7 +117,7 @@ async function* readStream(stream,signal){
  try{while(true){const a=await bounded(reader.read(),signal);if(a.done)break;yield a.value;}}
  finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-const eligible=new Set(["rate_limited","quota_exhausted","upstream_capacity","upstream_unavailable","groq_key_missing"]);
+const eligible=new Set(["free_policy_blocked","rate_limited","quota_exhausted","upstream_capacity","upstream_unavailable","groq_key_missing"]);
 // Same-isolate hints only. Never infer a quota balance from payload bytes or failed requests.
 const quotaHints=new WeakMap();
 export function createLite({env,open,search}){
@@ -134,7 +138,7 @@ export function createLite({env,open,search}){
    }
    return json({status:"ready",version},200);
   }
-  let hint="",expected=null,cancelled=false;
+  let order,compatible,hint="",expected=null,cancelled=false;
   let r,readDays,preference,deep,provider,plan,digest,resume=null,nativeResult=null,nativeEnabled=false,continuity=null,historyMaxHits=2,typedEnabled=false,directoryEnabled=false,agentEnabled=false,compoundEnabled=false,draftEnabled=false,confirmEnabled=false,batchEnabled=false,mutationEnabled=false,profileEnabled=false,profileConfirmEnabled=false,statementEnabled=false,reportEnabled=false,reviewedReads=false,voucherPreview=false,settlementPreview=false,quickReview=false,dashboardInventory=false,periodBreakdown=false,modelIntent=false,operationsRead=false,drawOverview=false,settingsRead=false,historyAnalytics=false,detailAnalytics=false,screenHandoff=false,commissionChange=false,commissionSchedule=false,payoutChange=false,sessionRuleChange=false,agentState=null,deferredTools=false,pageResumeEnabled=false,pageResume=null;
   try{
    const {body:b,size}=await readBody(request);
@@ -195,6 +199,9 @@ export function createLite({env,open,search}){
     expected=evidence(r.messages,readDays,hint);
    }
    provider=route(r.messages.at(-1).content,preference,hint);
+   compatible=v===55&&request.headers.get("X-Cherry-Providers")==="v1";
+   order=providerOrder(env,provider,preference,compatible);
+   provider=order[0]??provider;
    plan=contextPlan(r.messages);
    if(nativeEnabled){
     digest=await digestRequest(continuity?{r,preference,continuity,...(pageResume?{pageResume:b.pageResume}:{}),...(usesHistoryBatch?{historyMaxHits}: {}),...(typedEnabled?{typedReads:true}:{}),...(directoryEnabled?{directoryReads:true}:{}),...(agentEnabled?{agentLoop:true}:{}),...(compoundEnabled?{compoundReads:true}:{}),...(draftEnabled?{entryDraft:true}:{}),...(confirmEnabled?{localEntryConfirmation:true}:{}),...(batchEnabled?{entryBatch:true}:{}),...(mutationEnabled?{entryMutation:true}:{}),...(profileEnabled?{directoryProfile:true}:{}),...(profileConfirmEnabled?{directoryProfileConfirm:true}:{}),...(statementEnabled?{customerStatement:true}:{}),...(readDays?{readDays}:{}),...(reportEnabled?{agentReport:true}:{}),...(reviewedReads?{reviewedReads:true}:{}),...(["recorded","latest"].includes(reviewedReads)?{recordedEntryRead:true}:{}),...(voucherPreview?{voucherPreview:true}:{}),...(voucherPreview==="snapshot"?{latestVoucher:true}:{}),...(settlementPreview?{settlementPreview:true}:{}),...(["proposal","optional"].includes(settlementPreview)?{completionPreview:true}:{}),...(settlementPreview==="optional"?{optionalSettlementRebate:true}:{}),...(quickReview?{quickReview:true}:{}),...(dashboardInventory?{dashboardInventory:true}:{}),
@@ -210,7 +217,7 @@ export function createLite({env,open,search}){
      ...(agentEnabled&&v>=51?{researchDetail:true}:{}),
      ...(agentEnabled&&v>=52?{successDetail:true}:{}),
      ...(agentEnabled&&v>=54?{extendedViews:true}:{}),
-     ...(agentEnabled&&v>=55?{smartImport:true}:{}),
+     ...(agentEnabled&&v>=55?{smartImport:true}:{}),...(compatible?{providerSet:1}:{}),
      ...(periodBreakdown?{periodBreakdown:true}:{}),...(periodBreakdown==="year"?{extendedPeriod:true}:{}),...(modelIntent?{modelIntent:true}:{}),...(operationsRead?{operationsRead:true}:{}),...(drawOverview?{drawOverview:true}:{}),...(settingsRead?{settingsRead:true}:{}),...(historyAnalytics?{historyAnalytics:true}:{}),...(detailAnalytics?{detailAnalytics:true}:{}),...(screenHandoff?{screenHandoff:true}:{}),...(commissionChange?{commissionChange:true}:{}),...(commissionSchedule?{commissionSchedule:true}:{}),...(commissionSchedule==="bulk"?{commissionBulk:true}:{}),...(payoutChange?{payoutChange:true}:{}),...(sessionRuleChange?{sessionRuleChange:true}:{}),...(deferredTools?{deferredTools:true}:{})}:{r,preference});
     if(agentEnabled){
      agentState=continued?await openAgentGrant(env.CHERRY_NATIVE_GRANT_SECRET,b.grant,digest,continuity,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,modelIntent,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange,deferredTools,pageResume):{digest,startedAt:Date.now(),provider,switched:false,steps:[]};
@@ -247,7 +254,7 @@ export function createLite({env,open,search}){
   const diagnostic=!!continuity;
   const evidenceMeta=hits=>diagnostic?{hitCount:hits.length,sources:hits.slice(0,16).map(h=>({doc:h.doc,start:h.lines[0],end:h.lines[1]}))}:{};
   let attempt=0;
-  const send=e=>bounded(writer.write(enc.encode("data: "+JSON.stringify({requestId:r.requestId,provider,model:MODELS[provider],...e})+"\n\n")),abort.signal);
+  const send=e=>bounded(writer.write(enc.encode("data: "+JSON.stringify({requestId:r.requestId,provider,model:models[provider],...e})+"\n\n")),abort.signal);
   let visible=false,switched=resume?.switched??false,round=0,terminal=false,history=[],seen=new Set(),searches=[];
   const signature=a=>JSON.stringify([a.query.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," "),a.document??null,a.line??null]);
   async function finish(e){if(!terminal){
@@ -324,6 +331,9 @@ export function createLite({env,open,search}){
   async function run(){
    try{
     if(cancelled){await answer("ဒီအလုပ်ကို ဆက်မလုပ်တော့ပါဘူးရှင့်။");return;}
+    if(!resume&&!order.includes(provider)){
+     await finish({type:"error",code:"no_free_provider",partial:false});return;
+    }
     // Explicit phone-selected resume capability forces exactly one reviewed native read.
     // No old rows, identity proofs or tool history become authority in the new turn.
     if(pageResume&&agentState.steps.length===0){
@@ -349,13 +359,14 @@ export function createLite({env,open,search}){
     const initial=!followup&&plan.query?answerContext(plan.query,search({query:plan.query})):null;
     const initialEvidence=initial?.evidence??[];
     const pushTool=(call,result)=>history.push({role:"assistant",content:null,tool_calls:[call]},{role:"tool",tool_call_id:call.id,content:JSON.stringify(result)});
+    const compactMenu=dashboardInventory==="smartImport"&&env.CHERRY_TOOL_GUIDE==="v1";
     const fullRegistry=historyAllowed=>registry(historyAllowed,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange);
     const appendAgent=(entry,prior)=>{
      if(entry.scope==="knowledge"){
       const hits=search(entry.action);round++;
       pushTool(entry.call,{build:2205,evidence:hits});return hits;
      }
-     if(entry.scope==="catalogue"&&deferredTools)pushTool(entry.call,discoveryResult(fullRegistry(remainingHistory(continuity,prior)>=160),entry.action));
+     if(entry.scope==="catalogue"&&deferredTools)pushTool(entry.call,discoveryResult(fullRegistry(remainingHistory(continuity,prior)>=160),entry.action,compactMenu));
      else if(entry.scope==="catalogue")pushTool(entry.call,{tools:catalogue(remainingHistory(continuity,prior)>=160,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange)});
      else pushTool(entry.call,entry.result);
      return null;
@@ -407,12 +418,17 @@ export function createLite({env,open,search}){
     if(initial&&(!resume||resume.direct))await send({type:"search",round:0,documents:[...new Set(initialEvidence.map(h=>h.doc))],...evidenceMeta(initialEvidence)});
     // A completed but ungrounded preview claim is never history or evidence.
     // One observable correction before any native request, on the same route.
+    // A validated local receipt may complete even if a route was retired
+    // mid-turn. Never forward its evidence to a disabled provider.
+    if(!order.includes(provider)){
+     await finish({type:"error",code:"no_free_provider",partial:false});return;
+    }
     let correcting=false;
     inference: while(!abort.signal.aborted){
      const offer=!pageResume&&(agentEnabled?agentState.steps.length<MAX_AGENT_TOOLS:round<3);
      const nativeAllowed=nativeEnabled&&(agentEnabled?offer:!resume);
      const historyAllowed=nativeAllowed&&!!continuity&&(agentEnabled?remainingHistory(continuity,agentState.steps):continuity.historyBytes)>=160;const typedAllowed=nativeAllowed&&typedEnabled;
-     const p=buildPayload(provider,r);
+     const p=litePayload(provider,r,deep);
      // v44: static capability rules first; no owner data, observations, or time-varying
      // availability flags in the stable prefix. Preserve byte order for older peers.
      const capabilityInstructions=
@@ -456,26 +472,27 @@ export function createLite({env,open,search}){
      p.messages[0].content=deferredTools?stablePrefix+currentInstructions+trailingInstructions:
        cherryInstruction+currentInstructions+capabilityInstructions+trailingInstructions;
      const compacted=deferredTools?compactContext(initial,history):{history,guidance:"",repeated:0,savedBytes:0};
+     if(compactMenu)p.messages[0].content+=dashboardNotes(agentState.steps);
      if(compacted.guidance)p.messages[0].content+=compacted.guidance;
      if(compacted.history.length)p.messages.push(...compacted.history);
      if(correcting&&!agentState.steps.length)p.messages[0].content+=
       "\nCORRECTION: Your last prose response was rejected. No preview exists. Do not describe a preview or confirm anything. Re-read the user turns. For an outstanding request to create an agent with both fields supplied, respond now with the actual prepare_directory_profile function call only. Otherwise ask for clarification or respect cancellation.";
      const fullTools=agentEnabled&&offer?fullRegistry(historyAllowed):[];
-     const selected=agentEnabled?(pageResume?[]:deferredTools?selectTools(fullTools,agentState.steps,dashboardInventory==="smartImport"):fullTools):[...(offer?[tool]:[]),...(nativeAllowed?[nativeTool]:[]),...(historyAllowed?[historyTool]:[]),...(typedAllowed?(directoryEnabled?typedReadToolsV6:typedReadTools):[])];
+     const selected=agentEnabled?(pageResume?[]:deferredTools?selectTools(fullTools,agentState.steps,dashboardInventory==="smartImport",compactMenu):fullTools):[...(offer?[tool]:[]),...(nativeAllowed?[nativeTool]:[]),...(historyAllowed?[historyTool]:[]),...(typedAllowed?(directoryEnabled?typedReadToolsV6:typedReadTools):[])];
      // A failed combined count covers both subscopes for the current request.
      // Leave unrelated reads available and allow a fresh request to try again.
      const tools=deferredTools&&agentState.steps.some(s=>s.result?.scope==="both"&&s.result.status==="unavailable")
       ?selected.filter(t=>t.function.name!=="read_directory_count"):selected;
      const requestedCount=hint==="count"?countOnly(question):"";
      if(tools.length){p.tools=tools;p.tool_choice="auto";p.parallel_tool_calls=false;}
-     if(provider==="groq")p.reasoning_effort=deep?"medium":"low";
-     else p.chat_template_kwargs={enable_thinking:deep};
+     const alternate=order.find(k=>k!==provider);
      // Respect short-lived server-reported Groq backoff. A manual preference
      // still tries its provider. Do not switch back after one fallback.
      const quota=quotaHints.get(env);
      if(provider==="groq"&&preference==="auto"&&!correcting&&!switched&&!visible&&quota&&
         (quota.until>Date.now()||(quota.reset>Date.now()&&quota.remaining===0))){
-      switched=true;provider="cloudflare";
+      if(!alternate){await finish({type:"error",code:"rate_limited",partial:false});return;}
+      switched=true;provider=alternate;
       await send({type:"route",from:"groq",reason:"rate_limited",retryMs:Math.max(1,Math.max(quota.until,quota.reset)-Date.now()),attempt:attempt+1,phase:"fallback"});
       continue;
      }
@@ -515,8 +532,8 @@ export function createLite({env,open,search}){
       const rejection=provider==="groq"&&dashboardInventory==="smartImport"&&
        code==="upstream_rejected"&&[400,413,422].includes(e.upstreamStatus)
        ? "groq_http_"+e.upstreamStatus : null;
-      if(!visible&&!correcting&&!switched&&!abort.signal.aborted&&(eligible.has(code)||(preference==="auto"&&rejection))){
-       const previous=provider;provider=provider==="cloudflare"?"groq":"cloudflare";switched=true;
+      if(alternate&&!visible&&!correcting&&!switched&&!abort.signal.aborted&&(eligible.has(code)||(preference==="auto"&&rejection))){
+       const previous=provider;provider=alternate;switched=true;
        // Read-only tool messages are already validated and compatible with both adapters.
        await send({type:"route",from:previous,reason:rejection??code,retryMs,...(diagnostic?{attempt,phase:"fallback"}:{})});continue;
       }
@@ -526,7 +543,7 @@ export function createLite({env,open,search}){
      const hold=dashboardInventory==="smartImport"&&(requestedCount||detail||hint==="identity"||hint==="create"||actionText(r.messages.at(-1).content)||
        agentState.steps.some(s=>s.result?.state==="ready"||s.result?.state==="rejected"));
      let next=null,held="";
-     for await(const e of normalizeStream(provider,r,readStream(stream,abort.signal),tools.length?collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentEnabled?fullTools:null,periodBreakdown==="year",agentEnabled?tools:null,deferredTools,provider):null,deferredTools)){
+     for await(const e of liteStream(provider,r,readStream(stream,abort.signal),tools.length?collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentEnabled?fullTools:null,periodBreakdown==="year",agentEnabled?tools:null,deferredTools,provider):null,deferredTools)){
       if(e.type==="start"){if(!diagnostic)await send({type:"route"});continue;}
       if(e.type==="text_delta"){if(hold){held+=e.text;continue;}visible=true;await send({type:e.type,text:e.text});continue;}
       if(e.type==="usage"){await send({type:"usage",status:e.status,inputTokens:e.inputTokens,outputTokens:e.outputTokens,...(deferredTools&&provider==="groq"&&e.cachedInputTokens!==undefined?{cachedInputTokens:e.cachedInputTokens}:{}),...(diagnostic?{attempt}:{})});continue;}
@@ -594,7 +611,7 @@ export function createLite({env,open,search}){
       agentState.steps.push(entry);
       if(entry.scope==="knowledge"){
        await send({type:"search",round,documents:[...new Set(hits.map(h=>h.doc))],...evidenceMeta(hits)});
-      }else await send({type:"tool_discovery",round:agentState.steps.length,hitCount:deferredTools?discoveryResult(fullRegistry(historyAllowed),entry.action).loaded.length:catalogue(historyAllowed,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange).length});
+      }else await send({type:"tool_discovery",round:agentState.steps.length,hitCount:deferredTools?discoveryResult(fullRegistry(historyAllowed),entry.action,compactMenu).loaded.length:catalogue(historyAllowed,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange).length});
       continue;
      }
      if(next.call.function.name==="read_directory_count"){

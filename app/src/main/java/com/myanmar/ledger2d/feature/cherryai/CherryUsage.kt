@@ -25,7 +25,7 @@ internal data class CherryUsage(
     val unknown get()=incomplete||attempts.values.any{it==null}
     fun update(provider:String,e:CherryEvent,time:Long):CherryUsage{
         val source=if(e.type=="route"&&e.from.isNotBlank())e.from else e.provider
-        if(source!=provider||provider !in setOf("cloudflare","groq"))return this
+        if(source!=provider||cherryProviderModel(provider,55)==null)return this
         if((e.type=="route"||e.type=="error")&&e.reason in setOf("rate_limited","quota_exhausted")){
             return copy(limited=true,limitAt=time,observedAt=time,retryMs=e.retryMs?.takeIf{it in 1..86_400_000L})
         }
@@ -47,11 +47,12 @@ internal data class CherryUsage(
 
 internal data class CherryUsageView(
     val gemma:CherryUsage=CherryUsage(),val groq:CherryUsage=CherryUsage(),val running:Boolean=false,
-    val interrupted:Boolean=false
+    val interrupted:Boolean=false, val sandbase:CherryUsage=CherryUsage()
 ){
     fun observe(event:CherryEvent,time:Long):CherryUsageView{
         if(event.type!="route"&&event.type!="usage"&&event.type!="error")return this
-        return copy(gemma=gemma.update("cloudflare",event,time),groq=groq.update("groq",event,time))
+        return copy(gemma=gemma.update("cloudflare",event,time),groq=groq.update("groq",event,time),
+            sandbase=sandbase.update("sandbase",event,time))
     }
 }
 
@@ -66,15 +67,20 @@ private fun localStamp(ms:Long)=DateTimeFormatter.ofPattern("dd MMM · HH:mm:ss 
     }
 }
 
-@Composable private fun ProviderCard(groq:Boolean,data:CherryUsage){
+@Composable private fun ProviderCard(provider:String,data:CherryUsage){
+    val groq=provider=="groq"
     val colors=MaterialTheme.colorScheme
     val reports=data.known
-    CherryPanel(if(groq)"Groq  ·  GPT-OSS" else "Cloudflare  ·  Gemma"){
+    CherryPanel(when(provider){
+        "groq" -> "Groq  ·  GPT-OSS"
+        "sandbase" -> "SandBase  ·  DeepSeek V4.1 Flash"
+        else -> "Cloudflare  ·  Gemma"
+    }){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
             UsageNumber("အဝင် Token",reports.takeIf{it.isNotEmpty()}?.sumOf{it.input},Modifier.weight(1f))
             UsageNumber("အထွက် Token",reports.takeIf{it.isNotEmpty()}?.sumOf{it.output},Modifier.weight(1f))
         }
-        if(!groq) estimateGemmaNeurons(reports)?.let { value ->
+        if(provider=="cloudflare") estimateGemmaNeurons(reports)?.let { value ->
             Text("ခန့်မှန်းသုံးစွဲမှု · "+String.format(Locale.US,"%,.2f Neurons",value),
                 style=MaterialTheme.typography.titleSmall)
             Text("ရရှိတဲ့ Gemma Token တွေနဲ့ တွက်ထားပါတယ်။ အကောင့်လက်ကျန်ကို မဖော်ပြပါ။",
@@ -100,7 +106,8 @@ private fun localStamp(ms:Long)=DateTimeFormatter.ofPattern("dd MMM · HH:mm:ss 
         if(groq){
             Text("Token · တစ်မိနစ် / တစ်ရက်")
             Text("တောင်းဆိုမှု · တစ်မိနစ် / တစ်ရက်")
-        }else Text("Neurons · တစ်ရက်")
+        }else if(provider=="sandbase") Text("တောင်းဆိုမှု · တစ်မိနစ် / တစ်ရက်")
+        else Text("Neurons · တစ်ရက်")
         Text("အကောင့်အသုံးပြုပြီး၊ လက်ကျန်၊ ကန့်သတ်ချက်နဲ့ ပြန်ပြည့်ချိန်ကို မရရှိသေးပါ။",
             style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
     }
@@ -113,8 +120,9 @@ private fun localStamp(ms:Long)=DateTimeFormatter.ofPattern("dd MMM · HH:mm:ss 
         data.interrupted->"မေးခွန်း မပြီးဆုံးခဲ့လို့ အသုံးပြုမှု မစုံနိုင်ပါ။"
         else->"ဒီစကားဝိုင်း ဖွင့်ထားစဉ် နောက်ဆုံးမေးခဲ့တဲ့ မေးခွန်းအတွက်သာ ပြထားပါတယ်။"
     })
-    ProviderCard(false,data.gemma)
-    ProviderCard(true,data.groq)
+    ProviderCard("cloudflare",data.gemma)
+    ProviderCard("groq",data.groq)
+    if(data.sandbase.observedAt!=null) ProviderCard("sandbase",data.sandbase)
     Text("—  အချက်အလက် မရှိသေးပါ။ လက်ရှိ အသုံးပြုနိုင်မှုနဲ့ ဆာဗာဘက်က သီးခြားသတ်မှတ်ချက်တွေကို မသိရသေးပါ။",
         style=MaterialTheme.typography.bodySmall)
 }

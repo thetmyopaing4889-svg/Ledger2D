@@ -29,6 +29,14 @@ import javax.net.ssl.HttpsURLConnection
 internal const val CHERRY_ORIGIN = "https://cherry-ai-gateway-dev.thetmyopaing4889.workers.dev"
 internal val tokenPattern = Regex("[a-f0-9]{64}")
 internal data class CherryMessage(val role: String, val content: String, val calendarDay: String? = null)
+// Declare wire compatibility only. Credentials, routing and pricing stay at the Gateway.
+internal fun cherryProviderModel(provider:String, version:Int):String? = when(provider){
+    "cloudflare" -> "@cf/google/gemma-4-26b-a4b-it"
+    "groq" -> "openai/gpt-oss-120b"
+    "sandbase" -> if(version==55) "deepseek/deepseek-v4.1-flash-1214:free" else null
+    else -> null
+}
+
 internal data class CherryEvent(
     val type: String, val text: String = "", val provider: String = "",
     val requestId: String = "", val model: String = "", val from: String = "",
@@ -313,6 +321,7 @@ internal class CherryAiClient {
             c.setRequestProperty("Authorization","Bearer $token")
             c.setRequestProperty("Content-Type","application/json")
             c.setRequestProperty("Accept","text/event-stream")
+            if(version==55)c.setRequestProperty("X-Cherry-Providers","v1")
             c.setFixedLengthStreamingMode(body.size)
             onEvent(CherryEvent("post_started",segment=segment,payloadBytes=body.size))
             c.outputStream.use { it.write(body) }
@@ -347,8 +356,8 @@ internal class CherryAiClient {
                         val e=JSONObject(frame.toString());frame.clear()
                         if(terminal || e.optString("requestId")!=id) throw CherryFailure("invalid_stream")
                         val provider=e.optString("provider")
-                        val expected=if(provider=="cloudflare") "@cf/google/gemma-4-26b-a4b-it" else if(provider=="groq") "openai/gpt-oss-120b" else ""
-                        if(expected.isEmpty() || expected!=e.optString("model")) throw CherryFailure("invalid_stream")
+                        val expected=cherryProviderModel(provider,version) ?: throw CherryFailure("invalid_stream")
+                        if(expected!=e.optString("model")) throw CherryFailure("invalid_stream")
                         val event = CherryEvent(
                             type=e.optString("type"), provider=provider, requestId=id, model=expected,
                             segment=segment, attempt=e.optInt("attempt",-1).takeIf{it in 1..16},
@@ -367,7 +376,7 @@ internal class CherryAiClient {
                                 val components=e.optJSONObject("componentBytes")
                                 val componentSizes=listOf("priorMessages","question","confirmedNotes","knowledge","nativeResult")
                                     .map{components?.optInt(it,-1)?:-1}.takeIf{it.all{n->n in 0..1000000}}
-                                onEvent(event.copy(from=e.optString("from").takeIf { it in listOf("cloudflare","groq") }.orEmpty(),
+                                onEvent(event.copy(from=e.optString("from").takeIf { cherryProviderModel(it,version)!=null }.orEmpty(),
                                     routePhase=e.optString("phase").takeIf{it in setOf("attempt","fallback")}.orEmpty(),inferenceBytes=measured,
                                     memoryNotes=e.optInt("memoryNotes",-1).takeIf{it in 0..8},componentBytes=componentSizes,
                                     stablePrefixBytes=if(version>=44&&measured!=null)sizes?.optInt("stablePrefix",-1)?.takeIf{it in measured[1]..measured[2]} else null,

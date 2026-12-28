@@ -1,3 +1,4 @@
+import {dashboardHelp,dashboardOverview} from "./dashboard-guide.mjs";
 // Gateway-only discovery. Group selection changes advertised schemas, never native authority.
 const core=["search_cherry","search_chat_history","read_working_context","read_directory_identity","list_cherry_tools"];
 export const groups=Object.freeze({
@@ -19,7 +20,16 @@ function validGroup(group){
  return list.length>=1&&list.length<=3&&new Set(list).size===list.length&&
   list.every(x=>typeof x==="string"&&Object.hasOwn(groups,x));
 }
-export function validDiscovery(a){
+const compactDiscovery={type:"function",function:{name:"list_cherry_tools",
+ description:"Use visible tools directly, including profile creation and counts. Optionally request dashboard help by view. Load other groups for reports (agent/customer/session), entries (draft/edit/delete/list), exports (voucher/settlement previews), settings (commission/payout/limits changes), results (draw/calendar), compound (multi-read). Loading never executes or approves actions.",
+ parameters:{type:"object",properties:{
+  group:{type:"string",enum:Object.keys(groups).filter(g=>g!=="profiles")},
+  view:{type:"string",description:"Optional dashboard view from read_dashboard_detail for detailed requirements and constraints."}
+ },required:["group"],additionalProperties:false}}};
+export function validDiscovery(a,viewHelp=false){
+ if(viewHelp&&a?.group==="dashboard"&&Object.hasOwn(a,"view")&&Object.keys(a).length===2)
+  return !!dashboardHelp(a.view);
+
  return a!==null&&typeof a==="object"&&!Array.isArray(a)&&Object.keys(a).length===1&&Object.hasOwn(a,"group")&&validGroup(a.group);
 }
 // The same v55 menu for every language, provider and task. Keep the legacy
@@ -36,7 +46,7 @@ export function loadedTool(steps,name,modelLed=false){
  if(modelLed&&common.includes(name))return true;
  return core.includes(name)||steps.some(s=>s.scope==="catalogue"&&validDiscovery(s.action)&&names(s.action.group).some(g=>groups[g].includes(name)));
 }
-export function selectTools(full,steps,modelLed=false){
+export function selectTools(full,steps,modelLed=false,compact=false){
  const visible=full.filter(t=>loadedTool(steps,t.function.name,modelLed));
  if(modelLed){
   const rank=t=>core.includes(t.function.name)?0:common.includes(t.function.name)?1:2;
@@ -44,14 +54,19 @@ export function selectTools(full,steps,modelLed=false){
  }
  return visible.map(t=>{
   const f=t.function;
-  if(f.name==="list_cherry_tools")return discoveryTool;
+  if(f.name==="list_cherry_tools")return compact&&modelLed?compactDiscovery:discoveryTool;
   if(!modelLed||!resumable.includes(f.name))return t;
   const properties={...f.parameters.properties,continueAfterRead:{type:"boolean",
    description:"Set true to see this result and continue reasoning, e.g. for other tasks, analysis, explanation or comparisons. Omit for simple direct facts."}};
-  return {...t,function:{...f,parameters:{...f.parameters,properties}}};
+  const overview=compact&&f.name==="read_dashboard_detail"?{description:dashboardOverview}:{};
+  return {...t,function:{...f,...overview,parameters:{...f.parameters,properties}}};
  });
 }
-export function discoveryResult(full,a){
- if(!validDiscovery(a))throw Error("invalid_discovery");
+export function discoveryResult(full,a,compact=false){
+ const dashboard=full.find(t=>t.function.name==="read_dashboard_detail");
+ if(!validDiscovery(a,dashboard?.function.parameters.properties.view.enum.includes("SMART_IMPORT")))throw Error("invalid_discovery");
+ if(compact&&a.group==="dashboard"&&!a.view)return {group:a.group,loaded:[],execution:false,
+  guidance:"read_dashboard_detail is already available. Specify view for its full constraints. For default and draw rate comparison use AGENT_PROFILE with verified agentId, date and session. For period totals use AGENT_PERIOD or CUSTOMER_PERIOD with explicit start/end and breakdown. Use saved results for historical facts only."};
+ if(a.view)return {group:a.group,view:a.view,guidance:dashboardHelp(a.view),loaded:[],execution:false};
  return {group:a.group,loaded:full.filter(t=>names(a.group).some(g=>groups[g].includes(t.function.name))).map(t=>t.function.name),execution:false};
 }

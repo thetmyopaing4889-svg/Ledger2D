@@ -303,6 +303,7 @@ internal class CherryDiagnostic(private val startedMs: Long, private val prefere
 
 // Protocol errors only. Never display rejected input, credentials or raw responses.
 internal fun cherryProviderFailure(code:String?):String? = when(code) {
+    "no_free_provider","free_policy_blocked" -> "အခမဲ့ AI ဝန်ဆောင်မှုကို လောလောဆယ် သုံးလို့မရပါ။ App ထဲက စာရင်းတွေကို ဆက်သုံးနိုင်ပါတယ်။"
     "groq_http_413" -> "Groq က မေးခွန်းနဲ့ တွဲပို့တဲ့ အချက်အလက်ပမာဏကို လက်မခံပါ။ Auto နဲ့ ပြန်စမ်းနိုင်ပါတယ်။"
     "groq_http_400","groq_http_422" -> "Groq က တောင်းဆိုချက်ကို လက်မခံပါ။ Auto နဲ့ ပြန်စမ်းနိုင်ပါတယ်။"
     "upstream_rejected" -> "AI ဝန်ဆောင်မှုက တောင်းဆိုချက်ကို လက်မခံပါ။ အသေးစိတ်ကို Diagnostics မှာ ကြည့်နိုင်ပါတယ်။"

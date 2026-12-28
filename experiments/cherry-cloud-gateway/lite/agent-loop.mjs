@@ -63,7 +63,7 @@ export function parseAction(name,a,compound=false,draft=false,batch=false,mutati
  if(name==="run_cherry_compound")return compound&&validCompoundAction(a)?{scope:"compound_read"}:null;
  if(!byName.has(name))return null;
  if(name==="search_cherry")return validSearch(a)?{scope:"knowledge"}:null;
- if(name==="list_cherry_tools")return (deferred?validDiscovery(a):exact(a,[]))?{scope:"catalogue"}:null;
+ if(name==="list_cherry_tools")return (deferred?validDiscovery(a,inventory==="smartImport"):exact(a,[]))?{scope:"catalogue"}:null;
  if(name==="read_directory_count")return exact(a,["scope"])&&validScope(a.scope)?{scope:a.scope}:null;
  if(name==="search_chat_history")return validHistoryAction(a)?{scope:"history"}:null;
  const scope=typedScopeForTool(name);
@@ -156,7 +156,7 @@ export async function openAgentGrant(secret,grant,digest,continuity,compound=fal
   const s=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:nonce,additionalData:aad},await key(secret),cipher)));
   const now=Date.now();
   if(s.digest!==digest||!Number.isSafeInteger(s.startedAt)||!Number.isSafeInteger(s.expires)||s.startedAt>now||s.expires<now||s.expires>s.startedAt+MAX_LIFETIME||
-   !["cloudflare","groq"].includes(s.provider)||typeof s.switched!=="boolean"||!Array.isArray(s.steps)||s.steps.length>=MAX_AGENT_TOOLS||!canAdd(s.steps,s.pending,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,intent,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,deferred,pageResume)||!isNativeScope(s.pending.scope))return null;
+   !(["cloudflare","groq"].includes(s.provider)||(inventory==="smartImport"&&s.provider==="sandbase"))||typeof s.switched!=="boolean"||!Array.isArray(s.steps)||s.steps.length>=MAX_AGENT_TOOLS||!canAdd(s.steps,s.pending,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,intent,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,deferred,pageResume)||!isNativeScope(s.pending.scope))return null;
   const prior=[];
   for(const e of s.steps){
    if(!canAdd(prior,e,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,intent,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,deferred,pageResume)|| (isNativeScope(e.scope)?!validateAgentResult(e.result,e,continuity,prior,compound,draft,batch,mutation,profile,statement,report,reviewed,voucher,settlement,quick,inventory,period,operations,overview,settings,analytics,details,handoff,commission,forward,payout,rules,pageResume):Object.hasOwn(e,"result")))return null;
