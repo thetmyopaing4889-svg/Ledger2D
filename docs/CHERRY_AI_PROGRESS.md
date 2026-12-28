@@ -2,7 +2,7 @@
 
 Integration branch `feature/cherry-ai-v53-integration-20261220` in `thetmyopaing4889-svg/Ledger2D`. Verify remote HEAD before editing. Leave main, 2205 and production signing untouched.
 
-**Dev v45 · 2026-12-28** — Check 69 remains paired. Steps 122–125 cover the short-rate incident, tests and deployment. Verify preview on the phone before acceptance.
+**Dev v45 · 2026-12-28** — Check 69 remains paired. Steps 122–126 cover the short-rate incident, tests, deployment and physical preview. Owner save and a fresh directory lookup remain open.
 
 **Dev v43 · 2026-12-27** — See steps 115–121. Check 69 completed the Auto retry via Gemma after a Groq HTTP 413. Its installed UI still has the reported keyboard issue. The Android candidate must be checked separately on a phone. Do not replace an earlier installation.
 
@@ -858,3 +858,9 @@ Restored the constrained host layout and removed the permanent graphics layer on
 - Compared the 79-module graph with v43. Only lite/chat.mjs and lite/intent-evidence.mjs changed. Serialized graph 1,720,824 bytes, SHA-256 0db61a2bd13633482c61da8a15275bfc0e4cd7bd95f8b4a1711f7d5fd6a4beb0.
 - Skipped the undeployed v44 upload because its runtime did not report the existing SQLite export. Re-uploaded the same graph with the original declarative exports. Dev v45 (9e6508bb-2b6d-422c-834c-e3d1034712c8) matches the previous runtime, handlers and all 21 binding records including the SQLite namespace. Deployment b4d2ae8e-7aec-4333-99a2-629f61fb04cc verified at 100%. No credential change, production deployment or app data modification.
 - Check 69 stays installed for the [physical retry](CHERRY_AI_DEV_PHONE_CHECKS.md). No Android code changes. The automatic CI packages do not change the installed keyboard. Direct Groq acceptance and combined phone UX remain open.
+
+## 2026-12-28 · 126 · Check 69 physical preview confirmed
+
+- The owner's phone showed the expected new agent name and opening rate 80. The protocol 55 Auto receipt recorded one directory_profile request, 40 ms on the phone, and Gateway acceptance of preview ready (not saved). The completed chat was archived at 5,886 ms. No directory save is established. The current input was two UTF-8 bytes. This trial does not independently establish success for the six-byte Myanmar digit input.
+- Groq returned HTTP 413 before any reported usage. Gemma first requested the catalogue (9,548 input, 17 output) then requested the profile preview (9,597 input, 46 output). No corrective inference was needed. The reported subtotal is 19,145 input and 63 output tokens. Total provider usage and billing remain unknown. Both tool schema measurements were 21,308 bytes. The profile tool was already available. Keep the extra catalogue round under review without restricting model choice.
+- Next check on the isolated test data only. Reopen the existing preview if needed, confirm once if the displayed fields match, capture the local receipt and verify the exact name and ID with an independent directory lookup in a new chat. Never repeat creation to check whether it saved.
