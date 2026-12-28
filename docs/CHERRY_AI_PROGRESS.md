@@ -2,6 +2,8 @@
 
 Integration branch `feature/cherry-ai-v53-integration-20261220` in `thetmyopaing4889-svg/Ledger2D`. Verify remote HEAD before editing. Leave main, 2205 and production signing untouched.
 
+**Dev v45 · 2026-12-28** — Check 69 remains paired. Steps 122–125 cover the short-rate incident, tests and deployment. Verify preview on the phone before acceptance.
+
 **Dev v43 · 2026-12-27** — See steps 115–121. Check 69 completed the Auto retry via Gemma after a Groq HTTP 413. Its installed UI still has the reported keyboard issue. The Android candidate must be checked separately on a phone. Do not replace an earlier installation.
 
 **Pre-deployment review · 2026-12-27** — Steps 113–114 and [Run 68](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/52073650664) cover the evidence, date, draft and next-page fixes. Use **Cherry AI Check 69** from [Run 69](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/52074736305) for the paired phone pass. This was the pre-deployment checkpoint. Read the [phone pass](CHERRY_AI_DEV_PHONE_CHECKS.md) and preserve the deployed Dev bindings before pairing the builds.
@@ -843,3 +845,16 @@ Restored the constrained host layout and removed the permanent graphics layer on
 
 - Rechecked §§9, 17 and 19.4. In a local reconstruction the verifier accepted ၈၀ but rejected the same correct model proposal after a spelled-out eighty or an emphatic user reply. This is separate from the missing tool call in step 122.
 - Validate original user-supplied whole-number amounts independently of the model. Keep the model's access to every tool, original message text and choice of action. Check correction, spoken-number variants, refusal, ambiguity, prior context, fabricated success and the signed preview flow. No automatic conversion of prose into a tool call, no synthetic success, no Android changes. Run both audit sets, the full Gateway suite and synthetic provider samples before reviewing the scoped Dev rollout.
+
+## 2026-12-28 · 124 · Verify the model action before phone handoff
+
+- [Source](https://github.com/thetmyopaing4889-svg/Ledger2D/commit/636c4f83a4be3e8450a313255b08398777e222fc) clarifies that the profile tool is already available. Numeric evidence now recognizes Myanmar whole-number words through hundreds, corrections and common particles. This is bounded field validation. It is not unrestricted natural-language parsing. No user sentence creates a native action by itself. Full menu, original turns, confirmation and signed receipt checks remain in place.
+- A prompt-only change still produced three unsupported claims among seven synthetic conversations using real Gemma, a simulated Groq 413 and simulated phone responses. Added one same-provider correction for a completed unsupported claim before any step or visible answer on a fully specified new agent. No rejected prose is reused. Recovery is observable in the inference count. No blind transport replay. If corrected arguments conflict with the user, no native request is issued. A second fabricated claim stays blocked.
+- Replayed the captured provider streams against the final code after checking exact payload equality. All seven reached the expected unsaved preview. Direct calls succeeded for 80, ရှစ်ဆယ် and ရှစ်ဆယ့်ငါး. ၈၀ requested the catalogue first. ရှစ်ဆယ်ပဲထားလိုက်ကွာ, ၈၀ ပဲထားလိုက်ကွာ and ၇၀ မဟုတ်ဘူး ၈၀ ထားမယ် used one corrective inference each. These added 9,620, 9,618 and 9,622 input tokens plus 42 output tokens apiece. Across these eleven Gemma calls the provider reported 105,315 input and 796 output tokens and approximately 979.12 neurons. This is sample usage, not a phone charge or reliability estimate.
+- [Run 72](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/52118500815) passed 601 Gateway tests, Worker dry run, 1,565 Android tests with no skips, lint and package checks. Local scripted probes passed 30 + 16 on each of Auto and Gemma. The first audit exposed an outdated one-call expectation for fake previews. The revised probe supplies two false claims and requires exactly two attempts on the same provider, no phone read, no released text and preview_unverified.
+
+## 2026-12-28 · 125 · Isolated Dev v45
+
+- Compared the 79-module graph with v43. Only lite/chat.mjs and lite/intent-evidence.mjs changed. Serialized graph 1,720,824 bytes, SHA-256 0db61a2bd13633482c61da8a15275bfc0e4cd7bd95f8b4a1711f7d5fd6a4beb0.
+- Skipped the undeployed v44 upload because its runtime did not report the existing SQLite export. Re-uploaded the same graph with the original declarative exports. Dev v45 (9e6508bb-2b6d-422c-834c-e3d1034712c8) matches the previous runtime, handlers and all 21 binding records including the SQLite namespace. Deployment b4d2ae8e-7aec-4333-99a2-629f61fb04cc verified at 100%. No credential change, production deployment or app data modification.
+- Check 69 stays installed for the [physical retry](CHERRY_AI_DEV_PHONE_CHECKS.md). No Android code changes. The automatic CI packages do not change the installed keyboard. Direct Groq acceptance and combined phone UX remain open.
