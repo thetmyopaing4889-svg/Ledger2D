@@ -48,3 +48,26 @@ This text measures size only. It omits detailed per-view conditions, so do not s
 ## Source comparison
 
 [OpenAI tool search](https://developers.openai.com/api/docs/guides/tools-tool-search/) and [Anthropic advanced tool use](https://www.anthropic.com/engineering/advanced-tool-use) both demonstrate deferred definitions. Extra discovery can increase latency. Apply the design through Cherry's existing local catalogue. Provider-specific search flags and vendor benchmarks cannot be assumed to apply to Groq or Gemma. [Anthropic tool evaluation guidance](https://www.anthropic.com/engineering/writing-tools-for-agents) supports testing real workflows and measuring redundant calls. [MCP tool contracts](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) illustrate schema and change notifications. A registry version and compatibility tests suffice for this experiment without a protocol migration.
+
+## Phase 1 · direct Groq comparison, 2026-12-28
+
+[Node trial](../experiments/cherry-cloud-gateway/groq-trial.mjs) and [tests](../experiments/cherry-cloud-gateway/groq-trial.test.mjs) exercise the real Lite v55 request builder, provider adapter, tool parsing, grants and continuations. No Worker imports the trial. The question, four prior messages where applicable, system instruction, output allowance and tool permissions are held constant for each pair. The trial permits Groq only for both preferences so a successful fallback cannot count as a direct success. This is independent of Auto route selection. All identities, counts and rates are fixture data. Native receipts come from the fixture after validation of the exact requested action. There is no save or device access.
+
+Running `node groq-trial.mjs` in `experiments/cherry-cloud-gateway` makes zero network calls. The offline transport scripts direct tool use and a separate catalogue-first path for each pair. The table sums serialized upstream request bytes **over the entire turn**. The fixture HTTP statuses and timings are simulated. Usage remains unknown. The scripted paths establish no preference or accuracy for a live model.
+
+| Fixture | Direct full | Direct compact | With discovery full | With discovery compact |
+|---|---:|---:|---:|---:|
+| Count both | 46,799 | 35,808 | 93,927 | 71,945 |
+| Follow-up 80 | 47,359 | 36,368 | 95,047 | 73,065 |
+| Follow-up ၈၀ | 47,363 | 36,372 | 95,055 | 73,073 |
+| Follow-up ရှစ်ဆယ် | 47,378 | 36,387 | 95,085 | 73,103 |
+| Correct 70 to 80 | 47,414 | 36,423 | 95,157 | 73,175 |
+| Identity and morning rate comparison | 102,409 | 80,427 | 153,755 | 121,400 |
+
+The direct rate comparison takes two inferences, plus one if discovery occurs. An extra catalogue round can exceed the entire saving. Retain optional discovery. Never route by matching the spelling of 80. A direct count or preview needs its approved receipt. The rate pair must include the correct date and the distinct values 80 and 85. A successful identity read followed by a refusal fails.
+
+### Controlled live usage
+
+Use an approved isolated runtime with an existing free-only account and outbound Groq access. Never extract a Worker secret or include it in diagnostics, command-line arguments or git. A Cloudflare Worker secret is not available to a local Node process. No public test endpoint is added. Require explicit review, `FREE_ACCOUNTS_CONFIRMED=true`, `CHERRY_GROQ_FREE_TRIAL=approved-synthetic-only` and the protected `GROQ_API_KEY` environment binding. Otherwise the live command stops before dispatch.
+
+Run one explicitly chosen turn with `node groq-trial.mjs --live count full`. Compare with `compact` after the rate window clears. Cases are count, ascii, myanmar, words, correction and rates. Permit up to three provider attempts per turn. Let the model decide on discovery. Record order, cold versus consecutive runs, HTTP status, reported usage and latency. Respect retry hints. Stop on unclear transport. Avoid automatic retries. Retain only numeric limit and requested counts from an explicit oversized TPM response. Treat other 413 responses as unexplained size rejections. A missing usage event leaves total tokens unknown. No billing inference. A passing receipt is a narrow check, with full capability and physical UX still subject to the [combined review](CHERRY_AI_DEV_PHONE_CHECKS.md).
