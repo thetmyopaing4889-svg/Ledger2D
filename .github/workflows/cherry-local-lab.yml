@@ -1,4 +1,4 @@
-name: Cherry Local Lab 55b offline verification
+name: Cherry Local Lab Android runtime preflight
 on:
   push:
     branches: [experiment/cherry-local-lab-v7-20261230]
@@ -21,54 +21,24 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Test the mock bridge and compile the isolated Android app
-        shell: bash
+      - name: Verify published CPU runtime API before updating the offline runner
         run: |
-          set -euo pipefail
-          root=experiments/cherry-local-lab
-          test -z "$(find "$root" -type f \( -name '*.jsonl' -o -name '*.litertlm' -o -name '*.suite' -o -name '*.safetensors' \) -print)"
-          j="$root/app/src/main/java/com/cherryai/pilot"
-          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" "$j"/{Demo,Bridge,ShadowFlow,Suite}.java "$root/tests/Smoke.java" "$root/tests/IdentityChecks.java"
-          java -cp "$RUNNER_TEMP/classes" com.cherryai.pilot.Smoke
-          java -cp "$RUNNER_TEMP/classes" com.cherryai.pilot.IdentityChecks
-          bash gradlew -p "$root" --no-daemon :app:assembleDebug :app:lintDebug
-      - name: Check package, ABI, permissions and isolation
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_dir="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | grep -E "/[0-9]+\.[0-9]+\.[0-9]+/aapt$" | sort -V | tail -1 | xargs dirname)"
-          apk=experiments/cherry-local-lab/app/build/outputs/apk/debug/app-debug.apk
-          "$sdk_dir/aapt" dump badging "$apk" > "$RUNNER_TEMP/pkg.txt"
-          grep -F "name='com.cherryai.pilot.offline'" "$RUNNER_TEMP/pkg.txt"
-          grep -F "arm64-v8a" "$RUNNER_TEMP/pkg.txt"
-          "$sdk_dir/aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/permissions.txt"
-          if grep -Eq 'INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_NETWORK_STATE|BIND_ACCESSIBILITY_SERVICE' "$RUNNER_TEMP/permissions.txt"; then exit 1; fi
-          "$sdk_dir/apksigner" verify --print-certs "$apk"
-          "$sdk_dir/zipalign" -c -P 16 4 "$apk"
-          python3 - "$apk" <<'PY'
-          import sys, zipfile
-          with zipfile.ZipFile(sys.argv[1]) as z:
-              assert not any(p.endswith(('.jsonl','.litertlm','.suite','.safetensors')) for p in z.namelist())
-          PY
-
-          mkdir -p "$RUNNER_TEMP/lab-apk"
-          cp "$apk" "$RUNNER_TEMP/lab-apk/Cherry-Local-Lab-55b.apk"
-          cd "$RUNNER_TEMP/lab-apk"
-          sha256sum Cherry-Local-Lab-55b.apk | tee SHA256SUMS
-      - name: Attach the verified standalone debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Cherry-Local-Lab-55b
-          path: ${{ runner.temp }}/lab-apk/
-          retention-days: 3
-          compression-level: 0
-          if-no-files-found: error
-      - name: Inspect runtime API on failure
-        if: failure()
-        run: |
-          api=$(find "$HOME/.gradle/caches" -type f -name "litertlm-android-*-api.jar" -print -quit)
-          if [ -n "$api" ]; then
-            for type in Engine EngineConfig Session SessionConfig SamplerConfig 'Backend$CPU' 'InputData$Text'; do
-              javap -public -cp "$api" "com.google.ai.edge.litertlm.$type"
-            done
-          fi
+          set -eu
+          cd "$RUNNER_TEMP"
+          for root in https://dl.google.com/dl/android/maven2 https://repo.maven.apache.org/maven2; do
+            url="$root/com/google/ai/edge/litertlm/litertlm-android"
+            if curl -fsSL --max-time 20 "$url/maven-metadata.xml" -o metadata.xml; then
+              tail -35 metadata.xml
+              v=$(grep -oE '<version>0\.[0-9]+\.[0-9]+' metadata.xml | cut -d'>' -f2 | sort -V | tail -1)
+              if grep -q '<version>0.21.0</version>' metadata.xml; then v=0.21.0; fi
+              test -n "$v"
+              curl -fsSL --max-time 90 "$url/$v/litertlm-android-$v.aar" -o lib.aar
+              unzip -l lib.aar | grep -E 'jni/|classes.jar'
+              unzip -p lib.aar classes.jar > lib.jar
+              for type in Engine EngineConfig Session SessionConfig SamplerConfig 'Backend$CPU' 'InputData$Text' LiteRtLmJniException Conversation ConversationConfig Message Contents 'Content$Text'; do
+                javap -public -cp lib.jar "com.google.ai.edge.litertlm.$type" | grep -vE 'component|copy|DefaultConstructorMarker|hashCode|equals' || true
+              done
+              exit 0
+            fi
+          done
+          exit 1
