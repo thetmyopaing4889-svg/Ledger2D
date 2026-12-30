@@ -19,7 +19,8 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+          cache: gradle
       - name: Test the mock bridge and compile the isolated Android app
         shell: bash
         run: |
@@ -62,3 +63,12 @@ jobs:
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
+      - name: Inspect runtime API on failure
+        if: failure()
+        run: |
+          api=$(find "$HOME/.gradle/caches" -type f -name "litertlm-android-*-api.jar" -print -quit)
+          if [ -n "$api" ]; then
+            for type in Engine EngineConfig Session SessionConfig SamplerConfig 'Backend$CPU' 'InputData$Text'; do
+              javap -public -cp "$api" "com.google.ai.edge.litertlm.$type"
+            done
+          fi
