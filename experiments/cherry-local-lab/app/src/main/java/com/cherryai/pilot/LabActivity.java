@@ -21,7 +21,17 @@ public final class LabActivity extends Activity {
     private final ScheduledExecutorService timer=Executors.newSingleThreadScheduledExecutor();
     private final Object lock=new Object();
     private final List<Button> controls=new ArrayList<>();
-    private Session active;
+    private Runnable active;
+    private String stage="idle",caseId="",retry="";
+    private boolean rawMode;
+    private Integer tokenLimit;
+    private Button copy;
+    private String diagnosis;
+    private void phase(String name){
+        stage=name;
+        String line=caseId.isEmpty()?name:caseId+" / F036 • "+name;
+        runOnUiThread(()->{if(!isDestroyed() && busy)status.setText(line);});
+    }
     private volatile boolean cancelled,expired;
     private volatile String report;
     private boolean busy;
@@ -52,10 +62,13 @@ public final class LabActivity extends Activity {
             v.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;});
         panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(12),dp(20),dp(24));
         scroll.addView(panel);setContentView(scroll);
-        label("CHERRY    /    LOCAL LAB     •     55b",13,0xffff9fbc);
+        label("CHERRY    /    LOCAL LAB     •     55c",13,0xffff9fbc);
         label("ဖုန်းပေါ်မှာ စမ်းမယ်",24,Color.WHITE);
         label("နမူနာ ၃၆ ခု • CPU • Offline\nApp ထဲက စာရင်းတွေကို ဖတ်တာ၊ ပြင်တာ မလုပ်ပါ။",15,0xffe1ced7);
         status=label("စမ်းသပ်ဖို့ အဆင်သင့်ပါ။",15,0xffffb4c8);status.setTextIsSelectable(true);
+        copy=button("အမှားအသေးစိတ် ကူးမယ်",()->{
+            if(diagnosis!=null)getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Cherry Lab",diagnosis));
+        });
         button("Model မလိုဘဲ စမ်းရန်",()->job(()->Demo.run()));
         label("V7 စမ်းသပ်ဖိုင်အတွက် SHA-256 ဖြည့်ထားပြီးပါပြီ။",14,0xffe1ced7);
         pin=new EditText(this);pin.setText("711c017bb3fd5493aab77c09d7de0259b225cf6c81e358e853448c13c415434f");pin.setTextSize(14);pin.setSingleLine(true);panel.addView(pin);
@@ -79,6 +92,7 @@ public final class LabActivity extends Activity {
     private void enabled(boolean running) {
         busy=running;pin.setEnabled(!running);
         for(Button b:controls){b.setEnabled(!running);b.setAlpha(running?.45f:1f);}
+        copy.setVisibility(!running && diagnosis!=null?View.VISIBLE:View.GONE);
         stop.setEnabled(running);stop.setAlpha(running?1f:.4f);
         save.setEnabled(!running && report!=null);save.setAlpha(save.isEnabled()?1f:.4f);
         if(running)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -90,16 +104,17 @@ public final class LabActivity extends Activity {
         Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
         String expected=pin.getText().toString().trim();
         if(code==1)job(()->{
-            suite=null;report=null;
+            phase("suite.verify");suite=null;report=null;
             suite=new Suite(Suite.read(open(uri)),expected);
             return "Variant "+suite.variant+" • 36 prompts\nModel SHA-256\n"+suite.modelHash;
         });
         if(code==2 && suite!=null)job(()->{
-            report=null;
+            phase("model.import");report=null;
             try(InputStream in=open(uri)){suite.install(in,model,()->cancelled);}
             return "Model verified • "+suite.variant;
         });
         if(code==3 && report!=null)job(()->{
+            phase("jsonl.save");
             try(OutputStream out=Objects.requireNonNull(getContentResolver().openOutputStream(uri,"wt"))){
                 out.write(report.getBytes(StandardCharsets.UTF_8));
             }return "JSONL ထုတ်ပြီးပါပြီ။";
@@ -109,37 +124,106 @@ public final class LabActivity extends Activity {
     private void job(Callable<String> task){ job(task,false); }
     private void job(Callable<String> task,boolean taskIsBenchmark) {
         if(busy)return;
+        stage="lab";caseId="";retry="";diagnosis=null;
         cancelled=false;expired=false;enabled(true);status.setText("စစ်နေပါတယ်…");
         worker.execute(()->{
             String msg;
             try {msg=task.call();}
             catch(Exception|LinkageError|AssertionError e){
-                msg="ရပ်သွားပါတယ် • "+e.getClass().getSimpleName()+"\nCheck the suite, file hash and runtime.";
+                diagnosis="55c • CPU • 0.21.0 • Android API "+Build.VERSION.SDK_INT+"\n"+caseId+" "+stage+"\n"
+                    +(taskIsBenchmark?LabProtocol.detail(e):e.getClass().getSimpleName())+retry;
+                msg="ရပ်သွားပါတယ် • "+diagnosis;
             }
             if((expired||cancelled)&&taskIsBenchmark)report=null;
-            String done=expired?"Timeout • report discarded":cancelled?"Stopped":msg;
+            if(expired)diagnosis="55c • 60 s timeout • "+caseId+" "+stage+retry;
+            String done=expired?diagnosis:cancelled?"Stopped":msg;
             runOnUiThread(()->{if(!isDestroyed()){if(cancelled&&taskIsBenchmark)report=null;enabled(false);status.setText(done);}});
         });
     }
     private void cancel(){
         cancelled=true;
-        synchronized(lock){if(active!=null)try{active.cancelProcess();}catch(RuntimeException ignored){}}
+        synchronized(lock){if(active!=null)try{active.run();}catch(RuntimeException ignored){}}
     }
     @Override protected void onStop(){if(busy)cancel();super.onStop();}
     @Override protected void onDestroy(){cancel();worker.shutdown();timer.shutdownNow();super.onDestroy();}
     private void running()throws InterruptedIOException {if(cancelled)throw new InterruptedIOException();}
-    private String infer(Engine e,String prompt)throws Exception {
-        try(Session session=e.createSession(new SessionConfig(new SamplerConfig(1,1.0,0.0,0),null,false))){
-            synchronized(lock){running();active=session;}
-            ScheduledFuture<?> timeout=timer.schedule(()->{
-                synchronized(lock){if(active==session){expired=true;cancel();}}
-            },30,TimeUnit.SECONDS);
-            try {
-                running();
-                return session.generateContent(Collections.singletonList(new InputData.Text(prompt)));
-            }finally{
-                synchronized(lock){active=null;}timeout.cancel(false);
+    private String timed(Runnable cancelNative,Callable<String> decode)throws Exception {
+        synchronized(lock){running();active=cancelNative;}
+        ScheduledFuture<?> timeout=null;
+        try {
+            timeout=timer.schedule(()->{
+                synchronized(lock){if(active==cancelNative){expired=true;cancel();}}
+            },60,TimeUnit.SECONDS);
+            running();
+            return decode.call();
+        }finally{
+            synchronized(lock){active=null;}
+            if(timeout!=null)timeout.cancel(false);
+        }
+    }
+    private String conversation(Engine engine,LabProtocol turn)throws Exception {
+        phase("conversation.create");
+        ConversationConfig cfg=new ConversationConfig(Contents.Companion.of(turn.system),
+            Collections.emptyList(),Collections.emptyList(),null,false);
+        try(Conversation c=engine.createConversation(cfg)){
+            phase("conversation.send");
+            String out=timed(c::cancelProcess,()->{
+                com.google.ai.edge.litertlm.Message reply=c.sendMessage(turn.user);
+                phase("conversation.format");
+                StringBuilder text=new StringBuilder();
+                if(!reply.getToolCalls().isEmpty())throw new IOException("Structured response");
+                for(Content part:reply.getContents().getContents()){
+                    if(!(part instanceof Content.Text))throw new IOException("Non-text response");
+                    text.append(((Content.Text)part).getText());
+                }
+                if(text.length()==0)throw new IOException("Empty response");
+                return text.toString();
+            });
+            phase("conversation.close");
+            return out;
+        }
+    }
+    private String infer(Engine e,String prompt,int index)throws Exception {
+        running();
+        if(!rawMode){
+            phase("fixture.split");
+            LabProtocol turn=new LabProtocol(prompt);
+            try{return conversation(e,turn);}
+            catch(LiteRtLmJniException|IOException ex){
+                if(!LabProtocol.rawRetry(index,stage,cancelled)||ex.getSuppressed().length!=0)throw ex;
+                retry+="\nFirst mode • "+stage+" "+LabProtocol.detail(ex);
+                rawMode=true;
             }
+        }
+        running();
+        phase("raw.create");
+        // The signed fixture already contains its full template.
+        try(Session session=e.createSession(new SessionConfig(null,null,null,null,null,false))){
+            phase("raw.generate");
+            String answer=timed(session::cancelProcess,()->session.generateContent(
+                Collections.singletonList(new InputData.Text(prompt))));
+            phase("raw.close");
+            return answer;
+        }
+    }
+    private Engine initialize(Integer limit,String cache)throws Exception {
+        running();
+        tokenLimit=limit;
+        phase(limit==null?"engine.config":"engine.config.1024");
+        Engine engine=new Engine(new EngineConfig(model.getAbsolutePath(),new Backend.CPU(),null,null,limit,null,cache));
+        phase(limit==null?"engine.initialize":"engine.initialize.1024");
+        try {engine.initialize();return engine;}
+        catch(LiteRtLmJniException err){
+            if(engine.isInitialized())engine.close();
+            throw err;
+        }
+    }
+    private Engine openEngine()throws Exception {
+        try{return initialize(null,getCacheDir().getAbsolutePath());}
+        catch(LiteRtLmJniException first){
+            if(cancelled||!"engine.initialize".equals(stage))throw first;
+            retry+="\nFirst init • "+LabProtocol.detail(first);
+            return initialize(1024,null);
         }
     }
     private static Map<String,Object> unpack(JSONObject j)throws JSONException {
@@ -155,6 +239,7 @@ public final class LabActivity extends Activity {
     private String evaluate()throws Exception {
         report=null;
         if(suite==null || !model.isFile())return "အရင်ဆုံး suite နဲ့ model ကို ရွေးပါ။";
+        rawMode=false;phase("model.verify");
         try(InputStream in=new FileInputStream(model)){suite.verify(in,null,()->cancelled);}
         String[] rows=suite.fixtures.split("\n");
         Suite.require(rows.length==suite.prompts.size());
@@ -164,8 +249,7 @@ public final class LabActivity extends Activity {
         long cpuStart=android.os.Process.getElapsedCpuTime();
         running();
         long start=ms();
-        Engine engine=new Engine(new EngineConfig(model.getAbsolutePath(),new Backend.CPU(),null,null,2048,null,getCacheDir().getAbsolutePath()));
-        engine.initialize();
+        Engine engine=openEngine();
         long load=ms()-start;
         try(Engine initialized=engine) {
             peak=Math.max(peak,Debug.getPss());
@@ -175,12 +259,12 @@ public final class LabActivity extends Activity {
                 String id=r.getString("id");
                 Suite.require(id.equals(String.format(Locale.ROOT,"F%03d",i+1)));
                 Bridge.Goal g=new Bridge.Goal(goal.getString("instruction"),unpack(goal.getJSONObject("slots")));
-                runOnUiThread(()->status.setText(id+" / F036  •  "+suite.variant+"  CPU"));
+                caseId=id;final int index=i;
                 long t=ms(),cpu=android.os.Process.getElapsedCpuTime();
                 String prompt=suite.prompts.get(i);
                 ShadowFlow.Outcome step=ShadowFlow.step(new Bridge.Turn(),g,unpack(r.getJSONObject("trusted_phone_fixture")),
-                    (input,evidence)->infer(initialized,prompt));
-                running();String raw=step.raw;
+                    (input,evidence)->infer(initialized,prompt,index));
+                running();phase("result.check");String raw=step.raw;
                 long elapsed=ms()-t;if(i>0)warm[i-1]=elapsed;
                 Suite.require(raw!=null && raw.length()<=8192);
                 long pss=Debug.getPss();peak=Math.max(peak,pss);
@@ -188,16 +272,19 @@ public final class LabActivity extends Activity {
                 results.add(new JSONObject().put("id",id).put("raw",raw).put("prediction",new JSONObject(inspect.prediction))
                   .put("guard",inspect.status).put("next",step.next).put("cpu_process_ms",android.os.Process.getElapsedCpuTime()-cpu).put("elapsed_ms",elapsed).put("pss_kib",pss));
             }
+            phase("engine.close");
         }
-        running();Arrays.sort(warm);
-        JSONObject info=new JSONObject().put("backend","CPU").put("max_tokens",2048).put("android_sdk",Build.VERSION.SDK_INT)
-          .put("runtime","LiteRT-LM 0.18.0").put("variant",suite.variant).put("model_sha256",suite.modelHash)
+        running();phase("report");Arrays.sort(warm);
+        JSONObject info=new JSONObject().put("backend","CPU").put("max_tokens",tokenLimit==null?JSONObject.NULL:tokenLimit)
+          .put("mode",rawMode?"raw_no_template":"system_user").put("sampler","runtime_default")
+          .put("init_retry",tokenLimit!=null).put("first_prompt_retry",rawMode).put("lab","55c").put("android_sdk",Build.VERSION.SDK_INT)
+          .put("runtime","LiteRT-LM 0.21.0").put("variant",suite.variant).put("model_sha256",suite.modelHash)
           .put("suite_sha256",suite.fileHash).put("model_bytes",suite.bytes).put("engine_init_ms",load)
           .put("process_cpu_total_ms",android.os.Process.getElapsedCpuTime()-cpuStart).put("pss_before_kib",before).put("sampled_max_pss_kib",peak).put("warm_n",warm.length)
           .put("warm_p50_ms",pct(warm,.50)).put("warm_p95_ms",pct(warm,.95));
         StringBuilder s=new StringBuilder();
         for(JSONObject o:results)s.append(o.put("run",info)).append('\n');
         running();report=s.toString();
-        return "36 / 36 • "+suite.variant+" • CPU\nInit "+load+" ms • warm p50 / p95\n"+pct(warm,.50)+" / "+pct(warm,.95)+" ms\nSampled max PSS "+peak+" KiB";
+        return "36 / 36 • "+suite.variant+" • CPU "+(rawMode?"raw":"chat")+"\nInit "+load+" ms • warm p50 / p95\n"+pct(warm,.50)+" / "+pct(warm,.95)+" ms\nSampled max PSS "+peak+" KiB";
     }
 }

@@ -3,11 +3,11 @@ android {
     namespace = "com.cherryai.pilot"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.cherryai.pilot.offline"
+        applicationId = "com.cherryai.pilot.offline.v7c"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "55-lab.2"
+        versionCode = 3
+        versionName = "55-lab.3"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions {
@@ -16,6 +16,6 @@ android {
     }
 }
 dependencies {
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
