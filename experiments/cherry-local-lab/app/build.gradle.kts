@@ -1,4 +1,4 @@
-plugins { id("com.android.application") version "8.13.2" }
+plugins { id("com.android.application") version "9.3.0" }
 android {
     namespace = "com.cherryai.pilot"
     compileSdk = 35

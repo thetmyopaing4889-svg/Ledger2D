@@ -19,8 +19,11 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
-          cache: gradle
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.5.0'
+          cache-disabled: true
       - name: Test the mock bridge and compile the isolated Android app
         shell: bash
         run: |
@@ -32,7 +35,7 @@ jobs:
           java -cp "$RUNNER_TEMP/classes" com.cherryai.pilot.Smoke
           java -cp "$RUNNER_TEMP/classes" com.cherryai.pilot.IdentityChecks
           java -cp "$RUNNER_TEMP/classes" com.cherryai.pilot.ProtocolChecks
-          bash gradlew -p "$root" --no-daemon :app:assembleDebug :app:lintDebug
+          gradle -p "$root" --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check package, ABI, permissions and isolation
         shell: bash
         run: |
