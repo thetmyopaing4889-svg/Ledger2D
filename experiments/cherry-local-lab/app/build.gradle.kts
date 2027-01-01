@@ -3,11 +3,11 @@ android {
     namespace = "com.cherryai.pilot"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.cherryai.pilot.offline.v9b"
+        applicationId = "com.cherryai.pilot.offline.v7c"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "9-lab.2"
+        versionCode = 3
+        versionName = "55-lab.3"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions {

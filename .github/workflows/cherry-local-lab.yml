@@ -1,7 +1,7 @@
-name: Cherry Local Lab V9b offline verification
+name: Cherry Local Lab 55c offline verification
 on:
   push:
-    branches: [experiment/cherry-local-lab-v9-20270101]
+    branches: [experiment/cherry-local-lab-v7-20261230]
     paths:
       - 'experiments/cherry-local-lab/**'
       - '.github/workflows/cherry-local-lab.yml'
@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   check:
-    if: github.ref == 'refs/heads/experiment/cherry-local-lab-v9-20270101'
+    if: github.ref == 'refs/heads/experiment/cherry-local-lab-v7-20261230'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -24,13 +24,17 @@ jobs:
         with:
           gradle-version: '9.5.0'
           cache-disabled: true
-      - name: Test the V9 protocol and compile the isolated Android app
+      - name: Test the mock bridge and compile the isolated Android app
         shell: bash
         run: |
           set -euo pipefail
           root=experiments/cherry-local-lab
-          test -z "$(find "$root" -type f \( -name '*.jsonl' -o -name '*.litertlm' -o -name '*.suite' -o -name '*.safetensors' -o -name 'system.txt' \) -print)"
-          bash "$root/tests/run.sh"
+          test -z "$(find "$root" -type f \( -name '*.jsonl' -o -name '*.litertlm' -o -name '*.suite' -o -name '*.safetensors' \) -print)"
+          j="$root/app/src/main/java/com/cherryai/pilot"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/classes" "$j"/{Demo,Bridge,ShadowFlow,Suite,LabProtocol}.java "$root/tests/Smoke.java" "$root/tests/IdentityChecks.java" "$root/tests/ProtocolChecks.java"
+          java -cp "$RUNNER_TEMP/classes" com.cherryai.pilot.Smoke
+          java -cp "$RUNNER_TEMP/classes" com.cherryai.pilot.IdentityChecks
+          java -cp "$RUNNER_TEMP/classes" com.cherryai.pilot.ProtocolChecks
           gradle -p "$root" --no-daemon :app:assembleDebug :app:lintDebug
       - name: Check package, ABI, permissions and isolation
         shell: bash
@@ -39,7 +43,7 @@ jobs:
           sdk_dir="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | grep -E "/[0-9]+\.[0-9]+\.[0-9]+/aapt$" | sort -V | tail -1 | xargs dirname)"
           apk=experiments/cherry-local-lab/app/build/outputs/apk/debug/app-debug.apk
           "$sdk_dir/aapt" dump badging "$apk" > "$RUNNER_TEMP/pkg.txt"
-          grep -F "name='com.cherryai.pilot.offline.v9b'" "$RUNNER_TEMP/pkg.txt"
+          grep -F "name='com.cherryai.pilot.offline.v7c'" "$RUNNER_TEMP/pkg.txt"
           grep -F "arm64-v8a" "$RUNNER_TEMP/pkg.txt"
           "$sdk_dir/aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/permissions.txt"
           if grep -Eq 'INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_NETWORK_STATE|BIND_ACCESSIBILITY_SERVICE' "$RUNNER_TEMP/permissions.txt"; then exit 1; fi
@@ -48,17 +52,17 @@ jobs:
           python3 - "$apk" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
-              assert not any(p.endswith(('.jsonl','.litertlm','.suite','.safetensors','system.txt')) for p in z.namelist())
+              assert not any(p.endswith(('.jsonl','.litertlm','.suite','.safetensors')) for p in z.namelist())
           PY
 
           mkdir -p "$RUNNER_TEMP/lab-apk"
-          cp "$apk" "$RUNNER_TEMP/lab-apk/Cherry-Local-Lab-V9b.apk"
+          cp "$apk" "$RUNNER_TEMP/lab-apk/Cherry-Local-Lab-55c.apk"
           cd "$RUNNER_TEMP/lab-apk"
-          sha256sum Cherry-Local-Lab-V9b.apk | tee SHA256SUMS
+          sha256sum Cherry-Local-Lab-55c.apk | tee SHA256SUMS
       - name: Attach the verified standalone debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Cherry-Local-Lab-V9b
+          name: Cherry-Local-Lab-55c
           path: ${{ runner.temp }}/lab-apk/
           retention-days: 3
           compression-level: 0
@@ -68,7 +72,7 @@ jobs:
         run: |
           api=$(find "$HOME/.gradle/caches" -type f -name "litertlm-android-*-api.jar" -print -quit)
           if [ -n "$api" ]; then
-            for type in 'Contents$Companion' Engine EngineConfig Session ResponseCallback SessionConfig SamplerConfig 'Backend$CPU' 'InputData$Text'; do
+            for type in 'Contents$Companion' Engine EngineConfig Session SessionConfig SamplerConfig 'Backend$CPU' 'InputData$Text'; do
               javap -public -cp "$api" "com.google.ai.edge.litertlm.$type"
             done
           fi

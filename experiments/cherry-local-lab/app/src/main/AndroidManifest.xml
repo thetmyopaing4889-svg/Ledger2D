@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
-    <application android:allowBackup="false" android:usesCleartextTraffic="false" android:label="Cherry Lab V9b" android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name=".LabActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" android:exported="true">
+    <application android:allowBackup="false" android:usesCleartextTraffic="false" android:label="Cherry Lab 55c" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".LabActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
