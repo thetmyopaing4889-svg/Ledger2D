@@ -15,6 +15,35 @@ public final class StreamChecks {
         return stream.outcome(false,false);
     }
     public static void main(String[] args)throws Exception{
+        DecodeStream[] cut=new DecodeStream[1];
+        cut[0]=new DecodeStream(()->cut[0].onError(new CancellationException()));
+        cut[0].onNext("");
+        require(!cut[0].cancelRequested());
+        cut[0].onNext(AGENT);
+        require(cut[0].cancelRequested());
+        require(cut[0].outcome(false,false).transport.equals("cancelled"));
+        require(cut[0].outcome(false,false).raw.isEmpty());
+        DecodeStream late=new DecodeStream(()->{});
+        late.onNext(AGENT);late.onDone();
+        require(late.cancelRequested()&&!late.outcome(false,false).completeFrame());
+        require(late.outcome(false,false).raw.isEmpty());
+        DecodeStream rejected=new DecodeStream(()->{throw new IllegalStateException();});
+        rejected.onNext("first");
+        require(rejected.outcome(false,false).transport.equals("protocol_error"));
+        require(new DecodeBudget(400,1,1024,1).status.equals("output_boundary"));
+        require(new DecodeBudget(400,22,1024,23).status.equals("output_boundary"));
+        require(new DecodeBudget(400,21,1024,23).status.equals("below_limits"));
+        require(FinishProbe.plan(3,"test",null).cap==16);
+        require(FinishProbe.plan(5,"test",null).copies==2);
+        require(FinishProbe.plan(5,"test",new DecodeBudget(1,10,Integer.MAX_VALUE)).copies==32);
+        System.out.println("PASS first-chunk cancel, cancel race, error, variable cap and bounded pressure");
+        require(new DecodeBudget(400,25,1024).status.equals("below_limits"));
+        require(new DecodeBudget(400,0,1024).status.equals("unavailable"));
+        require(new DecodeBudget(400,1,0).status.equals("unavailable"));
+        require(new DecodeBudget(400,127,1024).status.equals("output_boundary"));
+        require(new DecodeBudget(400,128,1024).status.equals("output_boundary"));
+        require(new DecodeBudget(999,24,1024).status.equals("context_boundary"));
+        require(new DecodeBudget(Integer.MAX_VALUE,30,1024).status.equals("context_boundary"));
         require(done(AGENT).completeFrame());
         require(done(AGENT+"<end_of_turn>").completeFrame());
         require(!done(AGENT+AGENT).completeFrame());
@@ -50,6 +79,17 @@ public final class StreamChecks {
         System.out.println("PASS stream success, missing terminal, duplicate, timeout, cancellation, overflow, malformed, unknown EOS");
         if(args.length==0)return;
         Suite suite=new Suite(Files.readAllBytes(Paths.get(args[0])));
+        String base=FinishProbe.input(suite);
+        DecodeBudget standard=new DecodeBudget(400,23,1024);
+        for(int i=0;i<FinishProbe.TOTAL;i++){
+            FinishProbe test=FinishProbe.plan(i,base,standard);
+            require(test.cancel==(i==4));
+            require(test.cap==new int[]{128,1,22,23,128,128}[i]);
+            require(test.prompt.equals(base.repeat(i==5?4:1)));
+            if(args.length>2)Files.writeString(Paths.get(args[2]),test.id+"\t"+test.cap+"\t"+
+                Suite.hash(test.prompt.getBytes(java.nio.charset.StandardCharsets.UTF_8))+"\n",
+                StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+        }
         for(int failure:new int[]{-1,12,14,15}){
             TaskFlow flow=new TaskFlow(suite);
             Set<String> ids=new HashSet<>();

@@ -14,6 +14,6 @@ public interface ResponseCallback {
 JAVA
 j=app/src/main/java/com/cherryai/pilot
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$classes" \
-    "$classes/ResponseCallback.java" "$j"/{V9Decision,Suite,LabProtocol,TaskFlow,DecodeStream}.java tests/*.java
+    "$classes/ResponseCallback.java" "$j"/{V9Decision,Suite,LabProtocol,TaskFlow,DecodeStream,DecodeBudget,FinishProbe}.java tests/*.java
 java -cp "$classes" com.cherryai.pilot.LabChecks
 java -cp "$classes" com.cherryai.pilot.StreamChecks

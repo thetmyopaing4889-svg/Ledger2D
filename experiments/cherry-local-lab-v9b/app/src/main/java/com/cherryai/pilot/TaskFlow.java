@@ -59,6 +59,11 @@ final class TaskFlow {
             "\"},\"goal\":\"Compare the named "+role+"'s usual rate with the rate for the requested draw.\"}";
         add(id,wrap(input),dependency);
     }
+    String agentLookupPrompt(){
+        Step step=steps.get(12);
+        if(!step.id.equals("agent_lookup"))throw new IllegalStateException();
+        return step.prompt;
+    }
     Step current(){return steps.get(position);}
     boolean blocked(){int d=current().dependency;return d>=0&&!passed[d];}
     void skip(){if(!blocked())throw new IllegalStateException();position++;}

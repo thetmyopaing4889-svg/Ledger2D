@@ -36,7 +36,8 @@ public final class LabActivity extends Activity {
     private volatile String report;
     private boolean busy;
     private TextView status;
-    private Button run,importModel;
+    private Button run,probe,importModel;
+    private String reportName;
     private Button stop,save;
     private LinearLayout panel;
     private Suite suite;
@@ -62,7 +63,7 @@ public final class LabActivity extends Activity {
             v.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;});
         panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(12),dp(20),dp(24));
         scroll.addView(panel);setContentView(scroll);
-        label("CHERRY    /    LOCAL LAB     •     V9b",13,0xffff9fbc);
+        label("CHERRY    /    LOCAL LAB     •     V9b.3",13,0xffff9fbc);
         label("ဖုန်းပေါ်မှာ စမ်းမယ်",24,Color.WHITE);
         label("နမူနာ ၁၇ ခု • CPU • Offline\nApp ထဲက စာရင်းတွေကို ဖတ်တာ၊ ပြင်တာ မလုပ်ပါ။",15,0xffe1ced7);
         status=label("စမ်းသပ်ဖို့ အဆင်သင့်ပါ။",15,0xffffb4c8);status.setTextIsSelectable(true);
@@ -73,10 +74,11 @@ public final class LabActivity extends Activity {
         button("၁   •   .suite ရွေးမယ်",()->pick(1));
         importModel=button("၂   •   .litertlm ထည့်မယ်",()->pick(2));
         run=button("၃   •   နမူနာ ၁၇ ခု စမ်းမယ်",()->job(this::evaluate,true));
+        probe=button("အဖြေဆုံးပုံ ၆ မျိုး စစ်မယ်",()->job(this::probeFinish,true));
         stop=button("ရပ်မယ်",this::cancel);
         save=button("ရလဒ် JSONL ထုတ်မယ်",()->startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE)
-            .putExtra(Intent.EXTRA_TITLE,"cherry-v9b-phone.jsonl"),3));
+            .putExtra(Intent.EXTRA_TITLE,reportName),3));
         button("စမ်းသပ် Model ဖျက်မယ်",()->job(()->{
             if(model.exists()&&!model.delete())throw new IOException();
             suite=null;report=null;return "Lab model cleared";
@@ -95,6 +97,8 @@ public final class LabActivity extends Activity {
         importModel.setAlpha(importModel.isEnabled()?1f:.4f);
         run.setEnabled(!running && suite!=null && model.isFile());
         run.setAlpha(run.isEnabled()?1f:.4f);
+        probe.setEnabled(run.isEnabled());
+        probe.setAlpha(run.isEnabled()?1f:.4f);
         stop.setEnabled(running);stop.setAlpha(running?1f:.4f);
         save.setEnabled(!running && report!=null);save.setAlpha(save.isEnabled()?1f:.4f);
         if(running)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -150,13 +154,20 @@ public final class LabActivity extends Activity {
     @Override protected void onStop(){if(busy)cancel();super.onStop();}
     @Override protected void onDestroy(){cancel();worker.shutdown();super.onDestroy();}
     private void running()throws InterruptedIOException {if(cancelled)throw new InterruptedIOException();}
-    private DecodeStream.Outcome infer(Engine e,String prompt)throws Exception {
+    private static final class Measurement {
+        DecodeBudget budget;
+        boolean requested;
+        String failure;
+    }
+    private DecodeStream.Outcome infer(Engine e,String prompt,JSONObject row,int cap,
+                                       boolean cancelFirst,Measurement measure)throws Exception {
         running();
         phase("stream.create");
-        DecodeStream result=new DecodeStream();
-        try(Session session=e.createSession(new SessionConfig(null,null,null,null,128,false))){
+        DecodeStream result;
+        try(Session session=e.createSession(new SessionConfig(null,null,null,null,cap,false))){
             phase("stream.generate");
             Runnable cancelNative=session::cancelProcess;
+            result=new DecodeStream(cancelFirst?cancelNative:null);
             synchronized(lock){running();active=cancelNative;}
             try {
                 running();
@@ -166,8 +177,27 @@ public final class LabActivity extends Activity {
                 if("timeout".equals(result.outcome(false,false).transport)){
                     expired=true;
                     cancelNative.run();
+                }else if(!cancelled && !result.cancelRequested() &&
+                    "done".equals(result.outcome(false,false).transport)){
+                    // Never reconstruct finish from callback success or token counts.
+                    DecodeBudget budget;
+                    try {
+                        BenchmarkInfo info=session.getBenchmarkInfo();
+                        budget=new DecodeBudget(info.getLastPrefillTokenCount(),
+                            info.getLastDecodeTokenCount(),info.getMaxNumTokens(),cap);
+                    } catch(LiteRtLmJniException | IllegalStateException unavailable) {
+                        budget=new DecodeBudget(0,0,0);
+                    }
+                    if(!"unavailable".equals(budget.status))measure.budget=budget;
+                    row.put("budget_status",budget.status);
+                    if(!"unavailable".equals(budget.status))row.put("local_prefill",budget.prefill)
+                        .put("local_decode",budget.decode).put("context_limit",budget.context);
                 }
+            } catch(LiteRtLmJniException failure){
+                measure.failure=stage;
+                throw failure;
             } finally {
+                measure.requested=result.cancelRequested();
                 synchronized(lock){active=null;}
                 phase("stream.close");
             }
@@ -196,7 +226,53 @@ public final class LabActivity extends Activity {
     }
     private static long ms(){return SystemClock.elapsedRealtime();}
     private static long pct(long[] sorted,double p){return sorted[(int)Math.ceil(p*sorted.length)-1];}
+    private String probeFinish()throws Exception {
+        report=null;
+        reportName="cherry-v9b-finish.jsonl";
+        phase("model.verify");
+        try(InputStream in=new FileInputStream(model)){suite.verify(in,null,()->cancelled);}
+        String base=FinishProbe.input(suite);
+        DecodeBudget reference=null;
+        StringBuilder log=new StringBuilder();
+        ExperimentalFlags.INSTANCE.setEnableBenchmark(true);
+        try(Engine engine=openEngine()){
+            for(int i=0;i<FinishProbe.TOTAL;i++){
+                running();
+                FinishProbe test=FinishProbe.plan(i,base,reference);
+                caseId=test.id;
+                Measurement measure=new Measurement();
+                JSONObject row=new JSONObject().put("lab","V9b-finish-1").put("id",test.id)
+                    .put("suite_sha256",suite.fileHash).put("model_sha256",suite.modelHash)
+                    .put("runtime","LiteRT-LM 0.21.0").put("backend","CPU")
+                    .put("android_sdk",Build.VERSION.SDK_INT).put("output_cap",test.cap)
+                    .put("copies",test.copies).put("finish","unknown")
+                    .put("prompt_sha256",Suite.hash(test.prompt.getBytes(StandardCharsets.UTF_8)));
+                long start=ms();
+                DecodeStream.Outcome out;
+                try {
+                    out=infer(engine,test.prompt,row,test.cap,test.cancel,measure);
+                } catch(LiteRtLmJniException rejected){
+                    // Keep a synchronous rejection separate from a callback error.
+                    row.put("exception_stage",measure.failure==null?stage:measure.failure);
+                    out=new DecodeStream.Outcome("exception","discarded","");
+                }
+                if(cancelled||expired)out=new DecodeStream.Outcome(expired?"timeout":"cancelled","discarded","");
+                if(i==0)reference=measure.budget;
+                row.put("cancel_requested",measure.requested).put("elapsed_ms",ms()-start)
+                    .put("transport",out.transport).put("frame",out.frame).put("raw",out.raw);
+                log.append(row).append('\n');
+                report=log.toString();
+                running();
+                if(expired||"protocol_error".equals(out.transport)||"missing".equals(out.transport)||
+                    ("exception".equals(out.transport)&&!test.id.equals("context_pressure"))||
+                    (i==0&&!"done".equals(out.transport)))throw new IOException("probe interrupted");
+            }
+            phase("engine.close");
+        }
+        return "အဖြေဆုံးပုံ ၆ မျိုး စစ်ပြီးပါပြီ။ JSONL ရလဒ်ကို ထုတ်ပါ။";
+    }
     private String evaluate()throws Exception {
+        reportName="cherry-v9b-phone.jsonl";
         report=null;
         if(suite==null || !model.isFile())return "အရင်ဆုံး suite နဲ့ model ကို ရွေးပါ။";
         phase("model.verify");
@@ -209,6 +285,7 @@ public final class LabActivity extends Activity {
         boolean complete=false;
         int formed=0,decoded=0,skipped=0;
         try {
+            ExperimentalFlags.INSTANCE.setEnableBenchmark(true);
             try(Engine engine=openEngine()){
                 load=ms()-start;peak=Math.max(peak,Debug.getPss());
                 for(int i=0;i<TaskFlow.TOTAL;i++){
@@ -224,7 +301,7 @@ public final class LabActivity extends Activity {
                     }
                     long t=ms(),cpu=android.os.Process.getElapsedCpuTime();
                     DecodeStream.Outcome outcome;
-                    try {outcome=infer(engine,step.prompt);}
+                    try {outcome=infer(engine,step.prompt,row,DecodeBudget.CAP,false,new Measurement());}
                     catch(Exception err){
                         rows.add(row.put("transport",expired?"timeout":cancelled?"cancelled":"exception")
                           .put("frame","discarded").put("raw",""));
@@ -253,7 +330,7 @@ public final class LabActivity extends Activity {
                 int n=Math.max(0,decoded-1);
                 long[] times=Arrays.copyOf(warm,n);Arrays.sort(times);
                 JSONObject info=new JSONObject().put("backend","CPU").put("max_tokens",tokenLimit==null?JSONObject.NULL:tokenLimit)
-                    .put("mode","stream_no_template").put("output_cap",128).put("lab","V9b")
+                    .put("mode","stream_no_template").put("output_cap",DecodeBudget.CAP).put("diagnostic_revision",2).put("lab","V9b")
                     .put("complete",complete).put("rows",rows.size()).put("wire_valid_count",formed)
                     .put("decoded",decoded).put("skipped",skipped)
                     .put("stage",stage).put("init_retry",tokenLimit!=null).put("android_sdk",Build.VERSION.SDK_INT)

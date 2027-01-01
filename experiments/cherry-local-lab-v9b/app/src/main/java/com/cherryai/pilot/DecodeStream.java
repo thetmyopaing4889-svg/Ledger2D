@@ -13,7 +13,22 @@ final class DecodeStream implements ResponseCallback {
     private boolean overflow;
     private boolean protocolError;
 
-    @Override public synchronized void onNext(String part) {
+    private final Runnable cancelFirst;
+    private boolean requested;
+    DecodeStream(){this(null);}
+    DecodeStream(Runnable cancelFirst){this.cancelFirst=cancelFirst;}
+    synchronized boolean cancelRequested(){return requested;}
+    @Override public void onNext(String part) {
+        boolean request;
+        synchronized(this){
+            append(part);
+            request=cancelFirst!=null && !requested && event==null && text.length()>0;
+            if(request)requested=true;
+        }
+        // The runtime may deliver a terminal callback during cancelProcess.
+        if(request)try{cancelFirst.run();}catch(RuntimeException failure){end("protocol_error");}
+    }
+    private void append(String part) {
         if (event != null) { protocolError = true; return; }
         if (part == null || part.length() > 512 - text.length()) overflow = true;
         if (!overflow) text.append(part);
@@ -42,7 +57,7 @@ final class DecodeStream implements ResponseCallback {
     synchronized Outcome outcome(boolean cancelled,boolean timedOut) {
         String terminal=timedOut?"timeout":cancelled?"cancelled":protocolError?"protocol_error":
             event==null?"missing":event;
-        if (!"done".equals(terminal)) return new Outcome(terminal,"discarded","");
+        if (requested || !"done".equals(terminal)) return new Outcome(terminal,"discarded","");
         if (overflow) return new Outcome(terminal,"overflow","");
         String raw=text.toString();
         String frame=V9Decision.shape(raw)!=null?"complete":raw.isEmpty()?"empty":
