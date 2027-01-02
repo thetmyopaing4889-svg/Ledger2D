@@ -17,12 +17,25 @@ git init -q "$work"
 git -C "$work" fetch --depth=1 https://github.com/google-ai-edge/LiteRT-LM.git "$revision"
 git -C "$work" checkout --detach FETCH_HEAD
 test "$(git -C "$work" rev-parse HEAD)" = "$revision"
+kt=kotlin/java/com/google/ai/edge/litertlm
+if [[ "${NATIVE_V2:?}" = false ]]; then
+  # Stock reference only. The AAR classes target Java 25, so compile the matching
+  # upstream Kotlin source with the app and take only native libraries from it.
+  mkdir -p "$dest/java/com/google/ai/edge/litertlm"
+  python3 "$root/experiments/cherry-hybrid-collaboration/native-finish/runtime_libs.py" "$dest/jniLibs/arm64-v8a" stock
+  cp "$work/$kt"/*.kt "$dest/java/com/google/ai/edge/litertlm/"
+  cp "$work/LICENSE" "$dest/LICENSE"
+  sha256sum "$dest/jniLibs/arm64-v8a/"*.so
+  echo stock > "$dest/mode"
+  echo "$revision" > "$dest/revision"
+  exit 0
+fi
+test "$NATIVE_V2" = true
 python3 -B "$root/experiments/cherry-hybrid-collaboration/native-finish/bridge.py" "$work" > "$work/cherry.patch"
 cd "$work"
 git apply --check cherry.patch
 git apply cherry.patch
 test "$(git diff --name-only | wc -l)" -eq 5
-kt=kotlin/java/com/google/ai/edge/litertlm
 target=//$kt/jni:litertlm_jni
 test "$(cat .bazelversion)" = 7.6.1
 bazel --batch build -c opt --config=android_arm64 --jobs=2 --strip=always "$target"
@@ -35,6 +48,8 @@ grep -q 'interface CherryStopCallback' "$kt/Session.kt"
 mkdir -p "$dest/java/com/google/ai/edge/litertlm" "$dest/jniLibs/arm64-v8a"
 cp "$kt"/*.kt "$dest/java/com/google/ai/edge/litertlm/"
 cp "$binary" "$dest/jniLibs/arm64-v8a/liblitertlm_jni.so"
+python3 "$root/experiments/cherry-hybrid-collaboration/native-finish/runtime_libs.py" "$dest/jniLibs/arm64-v8a" v2
 cp LICENSE "$dest/LICENSE"
 sha256sum cherry.patch "$binary" "$kt/Session.kt"
 printf '%s\n' "$revision" > "$dest/revision"
+echo v2 > "$dest/mode"

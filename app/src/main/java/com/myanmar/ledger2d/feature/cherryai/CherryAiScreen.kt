@@ -19,6 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -153,6 +155,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
     var settings by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf(false) }
     val attempts = remember { CherryAttemptHistory() }
+    val geometry = remember { CherryViewportObservation() }
     var receiptIndex by remember { mutableIntStateOf(0) }
     val feedbackView=androidx.compose.ui.platform.LocalView.current
     val clipboard=LocalClipboardManager.current
@@ -741,7 +744,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
             onOpen={destination->if(canOpen){closeMenu();pendingHandoff=destination}})}
     ){
     Scaffold(
-        modifier=Modifier.cherryViewport(),
+        modifier=Modifier.cherryViewport(geometry),
         contentWindowInsets=WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         topBar={CherryHeader(focus,reduced,activity,!confirming,avatar,
             menu={scope.launch{drawer.open()}},toggle={toggleFocus()},back=leave)},
@@ -930,7 +933,9 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     CherryPageCue(page,includePage,canChange,{includePage=it},{includePage=false;pageContext=null})
                 }
                 CherryLiveStatus(status,busy&&activity!=CherryActivity.Streaming)
-                Row(Modifier.fillMaxWidth().padding(bottom=10.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().padding(bottom=10.dp).onGloballyPositioned {
+                    geometry.positioned((it.positionInWindow().y+it.size.height).toInt())
+                },verticalAlignment=Alignment.CenterVertically){
                     CherryComposerField(prompt,!busy&&!archiveError&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null){prompt=it;stage=CherryActivity.Idle}
                     Spacer(Modifier.width(8.dp))
                     CherrySend(busy,enabled=busy||(!archiveError&&!archiveWorking&&!confirming&&!settingJournalError&&settingApproval==null&&actionAttempt==null&&profileAttempt==null&&prompt.isNotBlank())){if(busy)stop() else start()}
@@ -1244,7 +1249,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         {budget,enabled->changeArchive({archive.configure(budget,enabled)})},
         archiveWorking)
     if(diagnostics) {
-        val selectedReceipt=attempts.at(receiptIndex)
+        val selectedReceipt=attempts.at(receiptIndex)+"\n\nPREVIEW UI · screen observations\n"+
+            geometry.report()+"\nPrevious Back destination / "+(launch?.lastBack?:"unobserved")
         AlertDialog(onDismissRequest={diagnostics=false},title={Text("AI စမ်းသပ်ချက်")},text={
         Column(Modifier.heightIn(max=500.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){

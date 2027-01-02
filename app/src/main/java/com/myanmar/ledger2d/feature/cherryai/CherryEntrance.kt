@@ -52,6 +52,7 @@ internal class CherryUnsentDraft {
 
 /** In-memory navigation state only. No automatic page inclusion. */
 internal class CherryOrigin {
+    var lastBack="unobserved"
     val unsent=CherryUnsentDraft()
     var entry:Offset?=null
     var entryDp=46

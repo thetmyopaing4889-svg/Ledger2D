@@ -45,7 +45,7 @@ internal class CherryWindowHeight {
 }
 
 @Composable
-internal fun Modifier.cherryViewport():Modifier {
+internal fun Modifier.cherryViewport(observation:CherryViewportObservation?=null):Modifier {
     val context=LocalContext.current
     val view=LocalView.current
     val window=remember(context) {
@@ -91,7 +91,7 @@ internal fun Modifier.cherryViewport():Modifier {
     // at measurement time. No additional imePadding on the composer.
     return this.background(MaterialTheme.colorScheme.background).cherryWindowLayout(
         keyboard,navigation,{ measured,ime,nav -> height.resolve(bounds,view.rootView.height,measured,ime,nav) },
-        { windowY.intValue }
+        { windowY.intValue },observation
     )
 }
 
@@ -100,6 +100,7 @@ internal fun Modifier.cherryWindowLayout(
     navigation:WindowInsets,
     fullHeight:(Int,Int,Int)->Int,
     hostY:()->Int,
+    observation:CherryViewportObservation?=null,
 ):Modifier = layout { measurable,c ->
     val ime=keyboard.getBottom(this)
     val nav=navigation.getBottom(this)
@@ -107,7 +108,33 @@ internal fun Modifier.cherryWindowLayout(
     val overlap=cherryBottomOverlap(full,c.maxHeight,ime,nav)
     val child=measurable.measure(c.copy(minHeight=(c.minHeight-overlap).coerceAtLeast(0),maxHeight=c.maxHeight-overlap))
     layout(child.width,child.height+overlap){
-        val top=if(ime>nav)cherryViewportTop(overlap,hostY()) else 0
+        val y=if(ime>nav)hostY() else 0
+        val top=if(ime>nav)cherryViewportTop(overlap,y) else 0
+        observation?.measured(full,ime,nav,y,top)
         child.placeRelative(0,top)
     }
+}
+
+// Keep only the most recent visible IME geometry. No draft, route arguments or persistent state.
+internal class CherryViewportObservation {
+    private var visible=false
+    private var full=0
+    private var inset=0
+    private var origin=0
+    private var offset=0
+    private var gap:Int?=null
+    fun measured(height:Int,ime:Int,nav:Int,y:Int,top:Int) {
+        visible=ime>nav
+        if (!visible) return
+        if (full!=height || inset!=ime || origin!=y || offset!=top) gap=null
+        full=height
+        inset=ime
+        origin=y
+        offset=top
+    }
+    fun positioned(bottom:Int) {
+        if (visible) gap=full-inset-bottom
+    }
+    fun report():String = if (inset==0) "IME not observed" else
+        "Last IME px / window=$full / inset=$inset / hostY=$origin / offset=$offset / composer gap="+(gap?:"unknown")
 }

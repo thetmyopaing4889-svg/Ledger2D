@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CherryProfileComparisonTest {
+    @Test fun keyboardObservationsSurviveClosingWithoutKeepingStaleGeometry() {
+        val observation=CherryViewportObservation()
+        observation.measured(2048,0,36,0,0)
+        observation.positioned(2012)
+        assertEquals("IME not observed",observation.report())
+        observation.measured(2048,748,36,-688,688)
+        observation.positioned(589)
+        assertTrue(observation.report().endsWith("gap=711"))
+        observation.measured(2048,0,36,0,0)
+        observation.positioned(2012)
+        assertTrue(observation.report().endsWith("gap=711"))
+        observation.measured(2048,748,36,0,0)
+        assertTrue(observation.report().endsWith("gap=unknown"))
+        observation.positioned(1277)
+        assertTrue(observation.report().endsWith("gap=23"))
+    }
+
     @Test fun needsSingleAcceptedProfileAndSuccessfulTurn() {
         for ((view,role) in listOf("AGENT_PROFILE" to false, "CUSTOMER_PROFILE" to true)) {
             val comparison=CherryProfileComparison()

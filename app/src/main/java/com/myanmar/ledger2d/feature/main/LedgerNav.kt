@@ -74,6 +74,7 @@ import com.myanmar.ledger2d.core.model.DrawSession
                 }
             }
             composable("cherryAi") { cherryEntry ->
+                val origin=com.myanmar.ledger2d.feature.cherryai.LocalCherryOrigin.current
                 CompositionLocalProvider(LocalQuickEntryAction provides null) {
                     com.myanmar.ledger2d.core.design.LedgerTheme(
                         darkTheme = androidx.compose.foundation.isSystemInDarkTheme(), languageCode = language.code
@@ -93,11 +94,18 @@ import com.myanmar.ledger2d.core.model.DrawSession
                         ) {
                             // An outgoing composition must never pop Home or another caller.
                             if(nav.currentBackStackEntry === cherryEntry){
-                                if(nav.previousBackStackEntry==null || !nav.popBackStack()){
+                                val caller=nav.previousBackStackEntry
+                                val fallback=caller==null || !nav.popBackStack()
+                                if(fallback){
                                     nav.navigate("home"){
                                         popUpTo("cherryAi"){inclusive=true}
                                         launchSingleTop=true
                                     }
+                                }
+                                origin?.lastBack=when {
+                                    nav.currentDestination?.route=="home" -> if(fallback)"home fallback" else "home"
+                                    caller!=null && nav.currentBackStackEntry===caller -> "caller"
+                                    else -> "unconfirmed"
                                 }
                             }
                         }

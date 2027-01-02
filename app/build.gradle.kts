@@ -23,8 +23,9 @@ val sidePreview = cherryAiPreview && providers.gradleProperty("cherryAiSideBySid
 val cherryStopV2 = providers.gradleProperty("cherryStopV2").orNull == "true"
 require(!cherryStopV2 || cherryAiPreview)
 val cherryRuntime = rootProject.file("native-repo/preview")
-if (cherryStopV2) {
+if (cherryAiPreview) {
     require(cherryRuntime.resolve("revision").readText().trim() == "a38b9962f8f24a65b23d2d870770e43d7da2c8f6")
+    require(cherryRuntime.resolve("mode").readText().trim() == (if (cherryStopV2) "v2" else "stock"))
     require(cherryRuntime.resolve("jniLibs/arm64-v8a/liblitertlm_jni.so").isFile)
 }
 val pilotRoot = rootProject.file("experiments/cherry-hybrid-collaboration")
@@ -126,7 +127,7 @@ android {
     }
     sourceSets {
         getByName("release").java.srcDir("src/cherryDisabled/java")
-        if (cherryStopV2) {
+        if (cherryAiPreview) {
             getByName("debug").jniLibs.srcDir(cherryRuntime.resolve("jniLibs"))
             getByName("debug").java.srcDir(cherryRuntime.resolve("java"))
         }
@@ -165,10 +166,8 @@ configurations.configureEach {
 
 dependencies {
     if (cherryAiPreview) {
-        if (cherryStopV2) {
-            debugImplementation(kotlin("reflect"))
-            debugImplementation("com.google.code.gson:gson:2.13.2")
-        } else debugImplementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+        debugImplementation(kotlin("reflect"))
+        debugImplementation("com.google.code.gson:gson:2.13.2")
     }
     implementation(libs.androidx.core.ktx)
     // Tolerant HTML5 parser; mirrors the Colab HTMLParser's visible-text extraction.

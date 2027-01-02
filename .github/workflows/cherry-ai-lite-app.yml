@@ -46,8 +46,7 @@ jobs:
           cache: gradle
       - name: JVM stream, pin and framing checks
         run: bash experiments/cherry-hybrid-collaboration/v9b-lab/tests/run.sh
-      - name: Pinned V2 Android CPU runtime for Preview
-        if: env.NATIVE_V2 == 'true'
+      - name: Stage matching ARM64 JNI and Kotlin sources for Preview
         run: bash experiments/cherry-hybrid-collaboration/native-finish/android-preview.sh
       - name: Single integrated side-by-side Preview for internal inspection
         run: |
