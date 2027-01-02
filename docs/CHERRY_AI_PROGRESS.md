@@ -1026,3 +1026,9 @@ Restored the constrained host layout and removed the permanent graphics layer on
 ## 2027-01-02 · 154 · V2 compile and integrated regression
 
 - Run 53241966198 compiled and staged the pinned V2 runtime. The XML report shows 1,571 Android unit tests, zero failures, errors or skips. All four lint errors were opt-in requirements for LiteRT benchmark instrumentation at two call sites. Use the AndroidX opt-in annotation only on the diagnostic observer. Keep lint enabled.
+
+## 2027-01-02 · 155 · Check 83 full-app Preview prepared for one phone pass
+
+- [CI 53266773202](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/53266773202) at a0c753cb583f36159d150a566aa7119390c8626e passed Gateway, dry run, Android tests (1,571 with no failures, errors or skips), lint (137 warnings, 22 hints), package and signing checks. Verified both downloaded artifact digests and rechecked the APK SHA-256 52747133e94680b3f6002097043f32a1f15ab4b0e664fedeff3878e8c4047b00, manifest check83, DEX revision, observer interface and ARM64 JNI callback. The shared library has 4 KiB ELF alignment. No physical 16 KiB device test.
+- One private owner ZIP contains the side-by-side APK, pinned suite, private single-use Dev connection file and instructions. The owner retains the V9 model separately. Dev v47 3ccfd9be-5c57-4579-818a-d314ba959e49 received 100 percent traffic for the invitation-only change. Same script ETag as v46, same 22 binding names and types, compatibility date unchanged. The invitation format was checked without redeeming it. No secret or private files in Git.
+- Check 83 provides scoped rate comparison after accepted reads and screen diagnostics. It does not execute model proposals against the ledger, establish token savings or change the live provider policy. The Gemma-first branch tests do not describe a live routing deployment. Await the combined device observations before expanding authority. Keep the base app, 2205 and production unchanged.
