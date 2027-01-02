@@ -27,8 +27,14 @@ class CherryConversationTest {
     }
     @Test fun previewPackageIsSeparateAndOldDebugRemainsAvailable() {
         val appId = com.myanmar.ledger2d.BuildConfig.APPLICATION_ID
-        if(com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW) assertEquals("com.myanmar.ledger2d.cherryailite", appId)
-        else assertEquals("com.myanmar.ledger2d.messengerevidence", appId)
+        val expected = when {
+            !com.myanmar.ledger2d.BuildConfig.DEBUG -> "com.myanmar.ledger2d"
+            !com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW -> "com.myanmar.ledger2d.messengerevidence"
+            java.lang.Boolean.getBoolean("cherry.test.sideBySide") ->
+                "com.myanmar.ledger2d.cherryailite.check" + com.myanmar.ledger2d.BuildConfig.VERSION_CODE
+            else -> "com.myanmar.ledger2d.cherryailite"
+        }
+        assertEquals(expected,appId)
     }
     @Test fun neverAcceptsPartialHistory() {
         assertThrows(IllegalArgumentException::class.java) {

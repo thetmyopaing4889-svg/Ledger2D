@@ -20,7 +20,11 @@ class ImportPermissionPolicyTest {
         assertFalse(useDirectQuickEntry(true,0L,true,pkg))
         if(com.myanmar.ledger2d.BuildConfig.CHERRY_AI_PREVIEW){
             assertTrue(com.myanmar.ledger2d.BuildConfig.DEBUG)
-            assertEquals(pkg, com.myanmar.ledger2d.BuildConfig.APPLICATION_ID)
+            val actual = com.myanmar.ledger2d.BuildConfig.APPLICATION_ID
+            val suffix = if (java.lang.Boolean.getBoolean("cherry.test.sideBySide"))
+                ".check" + com.myanmar.ledger2d.BuildConfig.VERSION_CODE else ""
+            assertEquals(pkg + suffix, actual)
+            assertFalse(useDirectQuickEntry(true,0L,true,actual))
         }
     }
     @Test fun actualDebugVariantExposesImportScreen(){

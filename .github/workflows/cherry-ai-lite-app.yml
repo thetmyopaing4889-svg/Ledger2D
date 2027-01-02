@@ -33,6 +33,7 @@ jobs:
           npm install --global wrangler@4
           wrangler deploy --dry-run --outdir "$RUNNER_TEMP/lite-dry-run" --config experiments/cherry-cloud-gateway/wrangler.lite-dev.toml
   app:
+    needs: gateway
     runs-on: ubuntu-latest
     timeout-minutes: 65
     env:
@@ -83,7 +84,14 @@ jobs:
           print("Full app regression",counts)
           assert counts["tests"]>0 and counts["failures"]==counts["errors"]==0
           PY
-      # Internal validation only. Keep incomplete APKs off the phone.
+      # Only one internal candidate may survive the combined checks. No release or deploy.
+      - uses: actions/upload-artifact@v4
+        if: success() && env.NATIVE_V2 == 'true' && contains(github.event.head_commit.message, '[combined-check]')
+        with:
+          name: Cherry-Combined-Check-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -42,6 +42,10 @@ val cherryPilotSources = tasks.register<Sync>("collectCherryPilotSources") {
 if (cherryAiPreview) {
     tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(cherryPilotSources) }
 }
+// Test the exact selected package. Both IDs must remain isolated from the ledger.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    systemProperty("cherry.test.sideBySide", sidePreview.toString())
+}
 val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.let { raw ->
     requireNotNull(raw.toIntOrNull()) { "Invalid CI build number." }
 }

@@ -1012,3 +1012,8 @@ Restored the constrained host layout and removed the permanent graphics layer on
 
 - The published JNI requires an additional ARM64 LiteRT library. Direct Maven dependency inspection missed the transitive artifact. Resolve the complete Android debug runtime graph separately, then check the CPU library pins without adding the Java 25 classes to compilation.
 - The first pinned V2 build reached XNNPACK compilation on NDK 27.3.13750724 and stopped at missing arm_sme.h. Use NDK 29.0.14206865 for this build and verify the compiler resource before invoking Bazel. Keep the existing app toolchain independent.
+
+## 2027-01-02 · 152 · Check the actual isolated application ID
+
+- Stock build 53238449596 resolved and pinned both ARM64 libraries and reached 1,571 app tests. Two legacy checks expected only the fixed preview package. The workflow previously tested that package but built the numbered side install separately.
+- Pass the selected side-by-side flag independently to the tests. Check the exact expected package and version code and verify that the actual package has no direct manual import grant. Keep the fixed Preview, legacy debug and release expectations. No production permission change.
