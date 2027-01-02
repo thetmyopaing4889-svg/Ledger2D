@@ -7,12 +7,18 @@ dest="$root/native-repo/preview"
 revision=a38b9962f8f24a65b23d2d870770e43d7da2c8f6
 test ! -e "$work"
 test ! -e "$dest"
-export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
-if [[ ! -f "$ANDROID_NDK_HOME/source.properties" ]]; then
-  ANDROID_NDK_HOME=$(find "${ANDROID_HOME:?}/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+if [[ "${NATIVE_V2:?}" = true ]]; then
+  # XNNPACK's ARM64 SME kernels require the compiler's arm_sme.h.
+  ndk=29.0.14206865
+  export ANDROID_NDK_HOME="${ANDROID_HOME:?}/ndk/$ndk"
+  export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+  if [[ ! -f "$ANDROID_NDK_HOME/source.properties" ]]; then
+    "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk"
+  fi
+  grep -F "$ndk" "$ANDROID_NDK_HOME/source.properties"
+  compiler="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+  test -s "$("$compiler" -print-resource-dir)/include/arm_sme.h"
 fi
-test -f "$ANDROID_NDK_HOME/source.properties"
-grep '^Pkg.Revision' "$ANDROID_NDK_HOME/source.properties"
 git init -q "$work"
 git -C "$work" fetch --depth=1 https://github.com/google-ai-edge/LiteRT-LM.git "$revision"
 git -C "$work" checkout --detach FETCH_HEAD

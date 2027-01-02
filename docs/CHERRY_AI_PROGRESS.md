@@ -1002,3 +1002,13 @@ Restored the constrained host layout and removed the permanent graphics layer on
 
 - GitHub confirmed the integration branch base and the combined source tree. Corrected the generated source folder after the Android plugin rejected a task object as a path. The gateway job passed.
 - Replace the placeholder V2 Maven coordinate from step 148 for the full Preview. A marked CI build verifies the clean upstream revision, applies the pinned five-file patch, builds the Android CPU JNI library and compiles the corresponding Kotlin sources together in the full app. Inspect ARM64, callback, SDK tests, signing and the private-file exclusion before considering any phone delivery. No stock fallback when the selected native build fails. The source checkout lives only on the runner.
+
+## 2027-01-02 · 150 · Combined screen observations and Java compatibility
+
+- The second internal run reached Java compilation and exposed a Java 25 class file in the stock 0.21.0 Android dependency on the app's Java 17 toolchain. Compile the corresponding upstream Kotlin in both modes. Verify stock ARM64 library bytes against V9b.3 and check the V2 JNI dependency on libLiteRt.so. Both pin and dependency branches passed a local test with reference APK binaries and synthetic Maven packaging.
+- Keep the last observed IME height, host displacement, layout offset, composer gap and prior Back destination category in screen diagnostics. No user text or route arguments. A destination identifies navigation state only. It cannot prove a visible draw. Added tests for an excessive gap, keyboard closure and corrected geometry.
+
+## 2027-01-02 · 151 · Native dependency verification
+
+- The published JNI requires an additional ARM64 LiteRT library. Direct Maven dependency inspection missed the transitive artifact. Resolve the complete Android debug runtime graph separately, then check the CPU library pins without adding the Java 25 classes to compilation.
+- The first pinned V2 build reached XNNPACK compilation on NDK 27.3.13750724 and stopped at missing arm_sme.h. Use NDK 29.0.14206865 for this build and verify the compiler resource before invoking Bazel. Keep the existing app toolchain independent.
