@@ -47,8 +47,21 @@ jobs:
           cache: gradle
       - name: JVM stream, pin and framing checks
         run: bash experiments/cherry-hybrid-collaboration/v9b-lab/tests/run.sh
+      - name: Restore matching ARM64 runtime only
+        if: env.NATIVE_V2 == 'true'
+        uses: actions/cache/restore@v4
+        id: native
+        with:
+          path: .gradle/cherry-native
+          key: cherry-arm64-${{ hashFiles('experiments/cherry-hybrid-collaboration/native-finish/android-preview.sh', 'experiments/cherry-hybrid-collaboration/native-finish/bridge.py', 'experiments/cherry-hybrid-collaboration/native-finish/probe.py') }}
       - name: Stage matching ARM64 JNI and Kotlin sources for Preview
         run: bash experiments/cherry-hybrid-collaboration/native-finish/android-preview.sh
+      - name: Save verified ARM64 build independently of app test results
+        if: env.NATIVE_V2 == 'true' && steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .gradle/cherry-native
+          key: ${{ steps.native.outputs.cache-primary-key }}
       - name: Single integrated side-by-side Preview for internal inspection
         run: |
           chmod +x gradlew

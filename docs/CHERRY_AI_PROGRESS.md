@@ -1017,3 +1017,8 @@ Restored the constrained host layout and removed the permanent graphics layer on
 
 - Stock build 53238449596 resolved and pinned both ARM64 libraries and reached 1,571 app tests. Two legacy checks expected only the fixed preview package. The workflow previously tested that package but built the numbered side install separately.
 - Pass the selected side-by-side flag independently to the tests. Check the exact expected package and version code and verify that the actual package has no direct manual import grant. Keep the fixed Preview, legacy debug and release expectations. No production permission change.
+
+## 2027-01-02 · 153 · ARM64 native target built, staging correction
+
+- Run 53238637311 completed 5,215 Bazel actions using the newer compiler. The next check looked for the target name instead of the emitted liblitertlm_jni.so. The subsequent run 53240283322 uses the same outdated path.
+- Use the observed file name and check the CPU architecture, JNI symbol and Kotlin interface. Reuse only a cache keyed by the pinned native build scripts, compare the digest and repeat the checks. Save the native cache before the app tests. Retain a single candidate only after Gateway, ARM64, app tests, lint, signing and package inspection.

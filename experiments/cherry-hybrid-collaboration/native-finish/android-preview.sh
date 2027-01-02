@@ -46,9 +46,21 @@ git apply cherry.patch
 test "$(git diff --name-only | wc -l)" -eq 5
 target=//$kt/jni:litertlm_jni
 test "$(cat .bazelversion)" = 7.6.1
-bazel --batch build -c opt --config=android_arm64 --jobs=2 --strip=always "$target"
-binary="bazel-bin/$kt/jni/litertlm_jni"
-test -s "$binary"
+cache="$root/.gradle/cherry-native"
+mkdir -p "$cache"
+binary="$cache/liblitertlm_jni.so"
+if [[ ! -s "$binary" ]]; then
+  bazel --batch build -c opt --config=android_arm64 --jobs=3 --strip=always "$target"
+  built="bazel-bin/$kt/jni/liblitertlm_jni.so"
+  if [[ ! -s "$built" ]]; then
+    echo "Missing ARM64 output at $built" >&2
+    ls -la "bazel-bin/$kt/jni" >&2
+    exit 1
+  fi
+  cp "$built" "$binary"
+  (cd "$cache"; sha256sum liblitertlm_jni.so > SHA256SUMS)
+fi
+(cd "$cache"; sha256sum -c SHA256SUMS)
 readelf -h "$binary" | grep 'AArch64'
 readelf -d "$binary" | grep 'NEEDED'
 grep -aq 'onCherryStopV2' "$binary"
