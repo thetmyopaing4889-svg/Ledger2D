@@ -34,7 +34,9 @@ jobs:
           wrangler deploy --dry-run --outdir "$RUNNER_TEMP/lite-dry-run" --config experiments/cherry-cloud-gateway/wrangler.lite-dev.toml
   app:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 65
+    env:
+      NATIVE_V2: ${{ contains(github.event.head_commit.message, '[v9-native]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -44,10 +46,13 @@ jobs:
           cache: gradle
       - name: JVM stream, pin and framing checks
         run: bash experiments/cherry-hybrid-collaboration/v9b-lab/tests/run.sh
+      - name: Pinned V2 Android CPU runtime for Preview
+        if: env.NATIVE_V2 == 'true'
+        run: bash experiments/cherry-hybrid-collaboration/native-finish/android-preview.sh
       - name: Single integrated side-by-side Preview for internal inspection
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon -PcherryAiPreview=true -PcherryAiSideBySide=true testDebugUnitTest lintDebug assembleDebug
+          ./gradlew --no-daemon -PcherryAiPreview=true -PcherryAiSideBySide=true -PcherryStopV2="$NATIVE_V2" testDebugUnitTest lintDebug assembleDebug
       - name: Inspect package and test results
         run: |
           set -euo pipefail
@@ -60,6 +65,7 @@ jobs:
           "$signer" verify "$apk"
           sha256sum "$apk"
           python3 - <<'PY'
+          import os
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as E
@@ -68,6 +74,9 @@ jobs:
               assert not any(n.endswith((".litertlm",".suite",".safetensors")) for n in names)
               assert any(n.startswith("lib/arm64-v8a/") and "litertlm" in n.lower().replace("_","") for n in names)
               assert any(b"Lcom/cherryai/pilot/CombinedV9;" in apk.read(n) for n in names if n.endswith(".dex"))
+              if os.environ["NATIVE_V2"] == "true":
+                  assert b"onCherryStopV2" in apk.read("lib/arm64-v8a/liblitertlm_jni.so")
+                  assert any(b"Lcom/google/ai/edge/litertlm/CherryStopCallback;" in apk.read(n) for n in names if n.endswith(".dex"))
           assert list(Path("app/build/test-results/testDebugUnitTest").glob("*CherryProfileComparisonTest.xml"))
           counts=dict(tests=0,failures=0,errors=0,skipped=0)
           for x in Path("app/build/test-results/testDebugUnitTest").glob("*.xml"):
@@ -75,7 +84,7 @@ jobs:
           print("Full app regression",counts)
           assert counts["tests"]>0 and counts["failures"]==counts["errors"]==0
           PY
-      # Stock LiteRT cannot attest the stop reason. Keep this APK inside CI.
+      # Internal validation only. Keep incomplete APKs off the phone.
       - uses: actions/upload-artifact@v4
         if: always()
         with:

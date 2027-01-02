@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# For the full-app Preview only. Use an isolated, disposable upstream checkout.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+work=${RUNNER_TEMP:?}/cherry-litert
+dest="$root/native-repo/preview"
+revision=a38b9962f8f24a65b23d2d870770e43d7da2c8f6
+test ! -e "$work"
+test ! -e "$dest"
+export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}
+if [[ ! -f "$ANDROID_NDK_HOME/source.properties" ]]; then
+  ANDROID_NDK_HOME=$(find "${ANDROID_HOME:?}/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+fi
+test -f "$ANDROID_NDK_HOME/source.properties"
+grep '^Pkg.Revision' "$ANDROID_NDK_HOME/source.properties"
+git init -q "$work"
+git -C "$work" fetch --depth=1 https://github.com/google-ai-edge/LiteRT-LM.git "$revision"
+git -C "$work" checkout --detach FETCH_HEAD
+test "$(git -C "$work" rev-parse HEAD)" = "$revision"
+python3 -B "$root/experiments/cherry-hybrid-collaboration/native-finish/bridge.py" "$work" > "$work/cherry.patch"
+cd "$work"
+git apply --check cherry.patch
+git apply cherry.patch
+test "$(git diff --name-only | wc -l)" -eq 5
+kt=kotlin/java/com/google/ai/edge/litertlm
+target=//$kt/jni:litertlm_jni
+test "$(cat .bazelversion)" = 7.6.1
+bazel --batch build -c opt --config=android_arm64 --jobs=2 --strip=always "$target"
+binary="bazel-bin/$kt/jni/litertlm_jni"
+test -s "$binary"
+readelf -h "$binary" | grep 'AArch64'
+readelf -d "$binary" | grep 'NEEDED'
+grep -aq 'onCherryStopV2' "$binary"
+grep -q 'interface CherryStopCallback' "$kt/Session.kt"
+mkdir -p "$dest/java/com/google/ai/edge/litertlm" "$dest/jniLibs/arm64-v8a"
+cp "$kt"/*.kt "$dest/java/com/google/ai/edge/litertlm/"
+cp "$binary" "$dest/jniLibs/arm64-v8a/liblitertlm_jni.so"
+cp LICENSE "$dest/LICENSE"
+sha256sum cherry.patch "$binary" "$kt/Session.kt"
+printf '%s\n' "$revision" > "$dest/revision"
