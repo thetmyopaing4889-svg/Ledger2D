@@ -164,7 +164,26 @@ configurations.configureEach {
     }
 }
 
+// Separate resolve-only invocation. Never compile the upstream Java 25 classes.
+val cherryCollectAars = providers.gradleProperty("cherryCollectAars").orNull == "true"
+if (cherryCollectAars) {
+    require(!cherryAiPreview)
+    val target = layout.buildDirectory.file("cherry-runtime-packages.txt")
+    tasks.register("collectCherryRuntimePackages") {
+        doLast {
+            val files = project.configurations.getByName("debugRuntimeClasspath").resolvedConfiguration.resolvedArtifacts
+                .filter { it.file.extension == "aar" && it.moduleVersion.id.group.startsWith("com.google.ai.edge.") }
+                .map { it.file.absolutePath }.sorted()
+            require(files.isNotEmpty())
+            target.get().asFile.apply {
+                parentFile.mkdirs()
+                writeText(files.joinToString("\n"))
+            }
+        }
+    }
+}
 dependencies {
+    if (cherryCollectAars) debugImplementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     if (cherryAiPreview) {
         debugImplementation(kotlin("reflect"))
         debugImplementation("com.google.code.gson:gson:2.13.2")
