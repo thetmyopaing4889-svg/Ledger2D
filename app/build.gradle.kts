@@ -33,6 +33,9 @@ val cherryPilotSources = tasks.register<Sync>("collectCherryPilotSources") {
     }
     into(layout.buildDirectory.dir("generated/cherryPilot"))
 }
+if (cherryAiPreview) {
+    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(cherryPilotSources) }
+}
 val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.let { raw ->
     requireNotNull(raw.toIntOrNull()) { "Invalid CI build number." }
 }
@@ -122,7 +125,7 @@ android {
             if (cherryAiPreview) {
                 srcDir("src/cherryCombined/java")
                 srcDir(if (cherryStopV2) "src/cherryV2/java" else "src/cherryStock/java")
-                srcDir(cherryPilotSources)
+                srcDir(layout.buildDirectory.dir("generated/cherryPilot"))
             } else srcDir("src/cherryDisabled/java")
         }
         // Share only the direct-import implementation, not src/debug as a whole.
