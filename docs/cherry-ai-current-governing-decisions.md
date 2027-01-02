@@ -1,5 +1,7 @@
 # Cherry AI — Current governing decisions and acceptance register
 
+**2027-01-02 · Dev v49** — [Step 157](CHERRY_AI_PROGRESS.md) supersedes the historical v46 guide trial and the pending Dev activation note. Check 83 keeps its connection. Gemma leads Auto, with Groq available on eligible rejection. Dev uses dashboard guidance on demand with the full tool registry. The matched agent profile correction is limited to one re-proposal for the same scope. Keep V9 diagnostic and phone confirmation for changes.
+
 **2027-01-02 · Combined phone test only.** [§19.21](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) supersedes separate lab delivery. Work inside the full-app Preview with integrated diagnostics. Keep unit checks internal. No standalone V9c install, piecemeal APK requests, unverified execution or production changes.
 
 **2027-01-01 · Offline cloud-led local pilot.** [Master plan §19.10](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) records the updated division of work. [Step 135](CHERRY_AI_PROGRESS.md) separates model selection from verified execution and byte estimates from usage. The deployed route and write controls remain unchanged.
