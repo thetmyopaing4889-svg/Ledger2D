@@ -190,6 +190,7 @@ dependencies {
     if (cherryCollectAars) debugImplementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     if (cherryAiPreview) {
         debugImplementation(kotlin("reflect"))
+        debugImplementation("androidx.annotation:annotation-experimental:1.4.1")
         debugImplementation("com.google.code.gson:gson:2.13.2")
     }
     implementation(libs.androidx.core.ktx)

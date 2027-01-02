@@ -1022,3 +1022,7 @@ Restored the constrained host layout and removed the permanent graphics layer on
 
 - Run 53238637311 completed 5,215 Bazel actions using the newer compiler. The next check looked for the target name instead of the emitted liblitertlm_jni.so. The subsequent run 53240283322 uses the same outdated path.
 - Use the observed file name and check the CPU architecture, JNI symbol and Kotlin interface. Reuse only a cache keyed by the pinned native build scripts, compare the digest and repeat the checks. Save the native cache before the app tests. Retain a single candidate only after Gateway, ARM64, app tests, lint, signing and package inspection.
+
+## 2027-01-02 · 154 · V2 compile and integrated regression
+
+- Run 53241966198 compiled and staged the pinned V2 runtime. The XML report shows 1,571 Android unit tests, zero failures, errors or skips. All four lint errors were opt-in requirements for LiteRT benchmark instrumentation at two call sites. Use the AndroidX opt-in annotation only on the diagnostic observer. Keep lint enabled.
