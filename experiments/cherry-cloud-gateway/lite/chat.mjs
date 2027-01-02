@@ -1,6 +1,6 @@
 import {dashboardNotes,guideEnabled} from "./dashboard-guide.mjs";
 import {evidence,cancelledTurn,checkCreate,missingAgent,namedSpan,parentFor,readClarification} from "./intent-evidence.mjs";
-import {countOnly,workHint,identityClarification,readyAnswer,actionText,asksForField,claimsReady,claimsSaved} from "./work-routing.mjs";
+import {countOnly,workHint,identityClarification,readyAnswer,actionText,asksForField,customerExchange,claimsReady,claimsSaved} from "./work-routing.mjs";
 import {openPageTicket,pageTickets,resumeGuidance,resumeSummaryMatches} from "./page-resume.mjs";
 import {compactContext} from "./context-compaction.mjs";
 import {pageGuidance} from "./page-coverage.mjs";
@@ -312,6 +312,7 @@ export function createLite({env,open,search}){
   }
   const detail=hint==="rate"||hint==="members";
   const modelLed=dashboardInventory==="smartImport"&&!pageResume;
+  const customerTurns=modelLed?customerExchange(r.messages):[];
   // Only the authenticated tool transcript can request additional reasoning.
   // Never put this presentation flag in the action sent to the phone.
   const needsReasoning=()=>modelLed&&agentState.steps.some(e=>
@@ -491,7 +492,7 @@ export function createLite({env,open,search}){
      const question=r.messages.at(-1).content;
      const fixed=cherryInstruction;
      const stablePrefix=fixed+capabilityInstructions+(dashboardInventory==="smartImport"?
-       " Choose tools and order from the full conversation. Use continueAfterRead=true for a multi-part task, explanation or further analysis; otherwise a verified simple fact may be rendered directly. Never treat a question about a task as a request to do it. Stop cancelled work. Use the complete name, excluding unquoted role suffixes.":"");
+       " Choose tools and order from the full conversation. Use continueAfterRead=true for a multi-part task, explanation or further analysis; otherwise a verified simple fact may be rendered directly. Never treat a question about a task as a request to do it. Stop cancelled work. Use the complete name, excluding unquoted role suffixes. Ask together in Burmese for only missing details. For a new customer get the customer name, explicitly chosen parent agent and commission percent. Never infer the parent from an earlier lookup. Keep explicit user fields across answers, verify the parent afresh, then request an unsaved preview. Do not report preview status instead of asking.":"");
      p.messages[0].content=deferredTools?stablePrefix+currentInstructions+trailingInstructions:
        cherryInstruction+currentInstructions+capabilityInstructions+trailingInstructions;
      const compacted=deferredTools?compactContext(initial,history):{history,guidance:"",repeated:0,savedBytes:0};
@@ -579,7 +580,7 @@ export function createLite({env,open,search}){
       await finish({type:"error",code:rejection??code,partial:visible,retryMs});return;
      }
      // Hold proposals until terminal validation. Ordinary conversation still streams.
-     const hold=dashboardInventory==="smartImport"&&(requestedCount||detail||hint==="identity"||hint==="create"||actionText(r.messages.at(-1).content)||
+     const hold=dashboardInventory==="smartImport"&&(requestedCount||detail||hint==="identity"||hint==="create"||customerTurns.length||actionText(r.messages.at(-1).content)||
        agentState.steps.some(s=>s.result?.state==="ready"||s.result?.state==="rejected"));
      let next=null,held="";
      const collector=tools.length?collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentEnabled?fullTools:null,periodBreakdown==="year",agentEnabled?tools:null,deferredTools,provider):null;
@@ -642,7 +643,8 @@ export function createLite({env,open,search}){
        await finish({type:"error",code:"preview_unverified",partial:visible});return;
       }
       if(modelLed&&entry.scope==="directory_profile"&&entry.action.operation==="create"){
-       const checked=checkCreate(entry.action,r.messages,readDays,identities);
+       const checked=checkCreate(entry.action,r.messages,readDays,identities,
+        entry.action.kind==="customer"?customerTurns:[]);
        if(checked.ask){await answer(checked.ask);return;}
        if(checked.error){await finish({type:"error",code:"preview_unverified",partial:visible});return;}
       }

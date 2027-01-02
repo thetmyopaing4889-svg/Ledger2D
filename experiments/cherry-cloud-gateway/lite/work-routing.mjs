@@ -1,4 +1,4 @@
-import {rateReply,drawReply,nameReply} from "./intent-evidence.mjs";
+import {rateReply,drawReply,nameReply,cancelledTurn,evidence} from "./intent-evidence.mjs";
 // Hints for provider preference and simple receipt formatting only. They never construct a tool
 // action, supply a missing argument, authorize a read or approve a write.
 const compact=s=>s.normalize("NFKC").toLowerCase().replace(/\s+/gu,"");
@@ -83,7 +83,28 @@ export function readyAnswer(hint,r,question="") {
 export const claimsSaved=s=>/(?:သိမ်း|ပြင်|ဖျက်|ထုတ်|ဖန်တီး|သွင်း|ဖွင့်|ဖွင့်)(?:ဆည်း)?(?:ပေး)?(?:လိုက်|ထား|ပြီး)(?:ပါ)?ပြီ|(?:saved|updated|deleted|exported) successfully|(?:have|has|was) (?:been )?(?:saved|updated|deleted|exported)/iu.test(s);
 // A supported clarification can be phrased by the model. It carries no
 // native state. Do not release a combined statement and question as a prompt.
-export const asksForField=s=>/^[^။!?\n]{1,180}(?:လဲ|မလား|ပေးပါ|ပေးနိုင်မလား)(?:ရှင့်|နော်)?[။?]?$/u.test(s.trim())&&
+const oneFieldQuestion=s=>/^[^။!?\n]{1,180}(?:လဲ|မလား|ပေးပါ|ပေးနိုင်မလား)(?:ရှင့်|နော်)?[။?]?$/u.test(s.trim())&&
  /နာမည်|အမည်|ဘယ်ဒိုင်|နှုန်း|ပေါက်ကြေး|ကော်မရှင်|ရာခိုင်/u.test(s)&&!/ပြီး|ရောက်|အတည်ပြု|သိမ်း|preview/iu.test(s);
+// A reply may ask several independent questions. Check every sentence so a
+// status claim followed by a valid question cannot pass as clarification.
+export function asksForField(text){
+ const parts=text.trim().split(/[။?\n]+/u).map(x=>x.trim()).filter(Boolean);
+ return parts.length>0&&parts.length<=3&&parts.every(oneFieldQuestion);
+}
+
+// For held prose and checking a model-selected customer preview. Questions
+// delimit the active exchange, never supply names, IDs or percentages.
+export function customerExchange(messages){
+ const turns=[];
+ for(let i=messages.length-1;i>=0&&turns.length<3;i-=2){
+  const m=messages[i];
+  if(m.role!=="user"||cancelledTurn(m.content))return [];
+  turns.unshift(m.content);
+  if(workHint([m])==="create")return turns.length>1&&evidence([m],[null],"create")?.customer?turns:[];
+  const previous=messages[i-1];
+  if(previous?.role!=="assistant"||!asksForField(previous.content))break;
+ }
+ return [];
+}
 export const actionText=q=>/(?:ဖွင့်ပေး|ဖွင့်ပေး|ဖန်တီး|အတည်ပြု|ပြင်ဆင်ပေး|သတ်မှတ်ပေး|အကြိုစစ်ဆေး|သိမ်း|ဖျက်|ထည့်ပေး|ပြင်ပေး|သွင်းပေး|ပြောင်းပေး|ထုတ်ပေး|preview|confirm|save|delete|create|export)/iu.test(q);
 export const claimsReady=s=>/(?:prepared|created|ready).{0,28}preview|(?:preview|အကြိုစစ်ဆေး|အကြိုပြင်ဆင်|ကြိုတင်ပြင်ဆင်|ပြင်ဆင်ပေး|အဆင်သင့်).{0,90}(?:ပေါ်လာ|ပြင်ပြီး|ပြင်ပေး|ထွက်လာ|ပြီးပါ|ထားပါ|ပြီးပြီ|လိုက်ပါပြီ|ဖြစ်ပါပြီ|အတည်ပြုပေး|နှိပ်|ready|prepared|created)/iu.test(s.replace(/[\s*_]/gu," "));

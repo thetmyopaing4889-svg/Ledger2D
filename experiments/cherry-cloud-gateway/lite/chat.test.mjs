@@ -4589,3 +4589,150 @@ test("Check 83 a valid first proposal costs no repair and missing user scope can
   assert.ok(c.calls.every(x=>x.provider==="groq"));
  }
 });
+
+import {actions55} from "./fixtures/actions55.mjs";
+test("v55 all registered tools and views have a positive action and reject extra authority",async()=>{
+ const {registry,parseAction}=await import("./agent-loop.mjs");
+ const flags=[...Array(7).fill(true),"latest","snapshot","optional",true,"smartImport","year",...Array(7).fill(true),"bulk",true,true];
+ const tools=registry(true,...flags).map(x=>x.function);
+ const names=tools.map(t=>t.name);
+ const views=tools.find(t=>t.name==="read_dashboard_detail").parameters.properties.view.enum;
+ const key=(name,a)=>name==="read_dashboard_detail"?name+"/"+a.view:name;
+ assert.deepEqual(actions55.map(([name,a])=>key(name,a)).sort(),
+  names.flatMap(n=>n==="read_dashboard_detail"?views.map(view=>key(n,{view})):n).sort());
+ for(const [name,a,scope] of actions55){
+  const parse=args=>parseAction(name,args,...flags,true);
+  assert.equal(parse(a)?.scope,scope,key(name,a));
+  assert.ok(!parse({...a,ownerConfirmed:true}),key(name,a));
+  for(const field of ["view","session","date","start","end","agentId","customerId"].filter(k=>Object.hasOwn(a,k))){
+   assert.ok(!parse({...a,[field]:null}),key(name,a)+" "+field);
+  }
+ }
+});
+
+test("v55 both providers reject authority injection across the full registry before phone work",async()=>{
+ const {groups}=await import("./deferred-tools.mjs");
+ for(const [preference,expected] of [["auto","cloudflare"],["groq","groq"]]){
+  for(const [name,args] of actions55){
+   const script=[];
+   if(!["search_cherry","search_chat_history","read_working_context","read_directory_identity",
+     "list_cherry_tools","read_directory_count","prepare_directory_profile","read_dashboard_detail"].includes(name)){
+    const group=Object.keys(groups).find(k=>groups[k].includes(name));
+    assert.ok(group,name);
+    script.push(agentCall("catalog","list_cherry_tools",{group}));
+   }
+   script.push(agentCall("bad",name,{...args,ownerConfirmed:true}));
+   const c=client(script,{CHERRY_TOOL_GUIDE:"v1"});
+   const out=await events(await c.request({...turn55("စစ်ပေးပါ။"),preference}));
+   const label=preference+" "+name+" "+(args.view??"");
+   assert.equal(c.calls.at(-1).provider,expected,label);
+   assert.ok(c.calls.at(-1).p.tools.some(t=>t.function.name===name),label);
+   assert.equal(script.length,0,label);
+   assert.equal(out.at(-1).type,"error",label);
+   assert.ok(!out.some(e=>["native_read","text_delta","finish"].includes(e.type)),label);
+  }
+ }
+});
+
+const nameOnly83=turn55("ထိုးသားတစ်ယောက်ကို မောင်မောင်ဆိုတဲ့ နာမည်သုံးပြီး ဖွင့်ပေးပါ");
+const askBoth83="မောင်မောင်ကို ဘယ်ဒိုင်အောက်မှာ ထားမလဲရှင့်။\nကော်မရှင် ဘယ်နှရာခိုင်နှုန်းထားမလဲရှင့်။";
+const terms83="ရွှေချယ်ရီဒိုင်အောက်မှာ ကော်မရှင် ၅% ထားမယ်။";
+const customer83={...customer55,name:"မောင်မောင်",commissionBasisPoints:500};
+test("Check 83 retain two safe clarification questions and bind the user reply to a fresh parent read",async()=>{
+ for(const preference of ["auto","groq"]){
+  const b={...nameOnly83,preference};
+  const c=client([prose55(askBoth83),identify55,newCustomer55(customer83)],{CHERRY_TOOL_GUIDE:"v1"});
+  const ask=await events(await c.request(b));
+  assert.equal(responseText67(ask),askBoth83);
+  assert.ok(!ask.some(e=>e.type==="native_read"));
+  const next=reply55(b,responseText67(ask),terms83);
+  const id=await last17(c,next);assert.equal(id.scope,"directory_identity");
+  const draft=await last17(c,nextSegment(next,id,found55));
+  assert.deepEqual(draft.action,customer83);
+  const receipt={...customerReceipt55,action:customer83,profile:{...customerReceipt55.profile,commissionBasisPoints:500}};
+  const end=await events(await c.request(nextSegment(next,draft,receipt)));
+  assert.match(responseText67(end),/မသိမ်း/);assert.equal(c.calls.length,3);
+ }
+});
+test("Check 83 safe questions survive other workflows and unsupported profile status cannot end a missing-fields turn",async()=>{
+ for(const [q,ask] of [
+  ["ဒိုင်အသစ် ဖွင့်ပေးပါ။","ဒိုင်နာမည် ပြောပေးပါ။ အဖွင့်ပေါက်ကြေး ဘယ်လောက်ထားမလဲ။"],
+  ["စာရင်းသွင်းပေးပါ။","ဘယ်ဒိုင်နဲ့ ဘယ်ထိုးသားလဲ။ ဘယ်ရက် ဘယ်ပွဲလဲ။"],
+  ["ကော်မရှင် ပြင်ပေးပါ။","ဘယ်ဒိုင်နဲ့ ဘယ်ထိုးသားလဲ။ ကော်မရှင် ဘယ်လောက်ထားမလဲ။"],
+  ["ဘောင်ချာ ထုတ်ပေးပါ။","ဘယ်ထိုးသားအတွက်လဲ။ ဘယ်ရက် ဘယ်ပွဲလဲ။"]
+ ]){
+  const out=await events(await client([prose55(ask)]).request(turn55(q)));
+  assert.equal(responseText67(out),ask);
+  assert.ok(!out.some(e=>e.type==="native_read"));
+ }
+ for(const bad of ["အကြိုစစ်ဆေးချက် မရသေးပါဘူးရှင့်။","စာရင်းထဲ ရောက်သွားပါပြီ။ "+askBoth83]){
+  const out=await events(await client([prose55(bad)]).request(nameOnly83));
+  assert.match(responseText67(out),/ဒိုင်/);assert.match(responseText67(out),/ကော်မရှင်/);
+  assert.doesNotMatch(responseText67(out),/မရသေး|ရောက်သွား/);
+ }
+});
+test("Check 83 multi-turn customer preview refuses invented or swapped fields, stale and cancelled work",async()=>{
+ const b=reply55(nameOnly83,askBoth83,terms83);
+ for(const [body,patch] of [
+  [b,{name:"မောင်"}],[b,{name:"အောင်"}],[b,{commissionBasisPoints:1500}],[b,{agentId:"8"}],
+  [reply55(nameOnly83,"ရွှေချယ်ရီဒိုင်အောက်မှာ ကော်မရှင် ဘယ်လောက်ထားမလဲ။","၅%"),{}],
+  [reply55(nameOnly83,"ပြီးပါပြီ။",terms83),{}],
+  [reply55(nameOnly83,askBoth83,"ရွှေချယ်ရီဒိုင်အောက်မှာ ၅% နဲ့ ၆%"),{}],
+  [reply55(nameOnly83,askBoth83,"မလုပ်တော့နဲ့။"),{}],
+  [reply55(reply55(nameOnly83,askBoth83,"မလုပ်တော့နဲ့။"),"ရပ်လိုက်ပါပြီ။",terms83),{}]
+ ]){
+  const c=client([identify55,newCustomer55({...customer83,...patch})]);
+  const id=await last17(c,body);
+  const result=id.type==="native_read"?await last17(c,nextSegment(body,id,found55)):id;
+  assert.notEqual(result.type,"native_read");
+ }
+});
+
+test("v55 all dashboard views reach their own signed phone boundary and reject a mismatched result",async()=>{
+ for(const preference of ["auto","groq"]){
+  for(const [name,a] of actions55.filter(([n])=>n==="read_dashboard_detail")){
+   const label=preference+" "+a.view;
+   const rows=[];
+   if(a.agentId)rows.push(["agent",{id:a.agentId,name:"Agent A"}]);
+   if(a.customerId)rows.push(["customer",{id:a.customerId,name:"Customer C",agentId:a.agentId,agentName:"Agent A"}]);
+   const script=rows.map(([kind,row])=>agentCall(kind,"read_directory_identity",{kind,id:row.id}));
+   const c=client([...script,agentCall("view",name,a)],{CHERRY_TOOL_GUIDE:"v1"});
+   let b={...turn55("စစ်ပေးပါ။"),preference,readDays:[null]};
+   for(const [kind,row] of rows){
+    const id=await last17(c,b);
+    assert.equal(id.scope,"directory_identity",label);
+    b=nextSegment(b,id,{...recordedAgent,kind,matches:[row]});
+   }
+   const n=await last17(c,b);
+   assert.equal(n.scope,"dashboard_detail",label+" "+n.code);
+   assert.deepEqual(n.action,a,label);
+   assert.ok(n.grant,label);
+   const bad=nextSegment(b,n,{scope:"directory_identity",status:"unavailable"});
+   assert.equal((await c.request(bad)).status,400,label);
+   assert.equal(c.calls.length,rows.length+1,label);
+  }
+ }
+});
+
+test("Check 83 split customer fields in either order require the same explicit terms",async()=>{
+ for(const [first,question,last] of [
+  ["ရွှေချယ်ရီဒိုင်အောက်မှာ။","ကော်မရှင် ဘယ်လောက်ထားမလဲ။","၅%"],
+  ["၅%","ဘယ်ဒိုင်အောက်မှာ ထားမလဲ။","ရွှေချယ်ရီဒိုင်အောက်မှာ။"],
+ ]){
+  const b=reply55(reply55(nameOnly83,askBoth83,first),question,last);
+  const c=client([identify55,newCustomer55(customer83)]);
+  const id=await last17(c,b);
+  const proposal=await last17(c,nextSegment(b,id,found55));
+  assert.deepEqual(proposal.action,customer83);
+ }
+});
+test("Check 83 no invented success during a terse customer reply, no reused rate after a topic change",async()=>{
+ const b=reply55(nameOnly83,askBoth83,terms83);
+ const fake=await events(await client([prose55("သိမ်းပြီးပါပြီ။")]).request(b));
+ assert.equal(fake.at(-1).code,"preview_unverified");
+ assert.equal(responseText67(fake),"");
+ const stale=reply55(turn55("ရွှေချယ်ရီဒိုင်အောက်မှာ မောင်မောင်ကို ရှာပေးပါ။"),"တွေ့ပါတယ်။","၅%");
+ const c=client([identify55,newCustomer55(customer83)]);
+ const id=await last17(c,stale);
+ assert.equal((await last17(c,nextSegment(stale,id,found55))).code,"preview_unverified");
+});

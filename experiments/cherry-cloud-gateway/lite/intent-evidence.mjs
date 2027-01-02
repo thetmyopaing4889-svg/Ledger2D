@@ -145,7 +145,7 @@ export function evidence(messages,days,hint){
  const q=messages.at(-1).content,prior=messages.at(-3)?.content;
  if(hint==="create"){
   const short=prior&&rateReply(q),source=short?prior:q;
-  if(/ထိုးသား/u.test(source)&&!source.split(/[။!]/u).some(part=>part.includes("ဒိုင်")&&!part.includes("ထိုးသား")&&rateLabel.test(part)))return {customer:true};
+  if(/ထိုးသား/u.test(source)&&!source.split(/[။!]/u).some(part=>part.includes("ဒိုင်")&&!part.includes("ထိုးသား")&&rateLabel.test(part)))return {customer:true,hasParentLabel:source.includes("ဒိုင်"),hasCommission:commission(source)!==null};
   if(short&&!/ဒိုင်/u.test(prior)&&messages.length>=5&&nameReply(messages.slice(0,-2)))
    return {name:nameReply(messages.slice(0,-2)),rate:rateFrom(q,true)};
   const name=prior&&!short&&!/ဒိုင်/u.test(q)&&nameReply(messages);
@@ -202,13 +202,21 @@ function commission(text){
 export function parentFor(identities,id){
  return identities.find(x=>x.result.kind==="agent"&&x.result.matches[0].id===id)?.result.matches[0];
 }
-export function checkCreate(a,messages,days,identities){
+export function checkCreate(a,messages,days,identities,exchange=[]){
  const q=messages.at(-1).content,prior=messages.at(-3)?.content;
  if(refusal(q))return {error:true};
  if(a.kind==="customer"){
-  const short=prior&&/^(?:ကော်မရှင်|commission)?\s*\d+(?:\.\d{1,2})?\s*(?:%|ရာခိုင်နှုန်း)(?:ပါ|ထားပါ)?[။!]*$/iu.test(digits(clean(q)));
-  const source=short?prior:q,parent=parentFor(identities,a.agentId);
-  if(short&&commission(prior)!==null)return {error:true};
+  const parent=parentFor(identities,a.agentId);
+  let source=q;
+  // A fresh proposal must bind both names and one commission to user turns
+  // in this exchange. A parent lookup in an earlier task supplies no fields.
+  if(exchange.length&&parent&&!namedSpan(q,a.name)){
+   const [origin,...answers]=exchange;
+   if(!namedSpan(origin,a.name)||exchange.some(refusal)||
+      answers.some(text=>!namedSpan(text,parent.name)&&commission(text)===null)||
+      exchange.some(text=>text.includes("ဒိုင်")&&!namedSpan(text,parent.name)))return {error:true};
+   source=exchange.join("\n");
+  }
   if(refusal(source)||!parent||!namedSpan(source,parent.name)||!namedSpan(source,a.name)||
      same(parent.name,a.name))return {error:true};
   // A role suffix adjacent to a supplied name is additional evidence.
@@ -217,7 +225,7 @@ export function checkCreate(a,messages,days,identities){
   const followedBy=(name,role)=>["","ဆိုတဲ့"].some(join=>
     compact.includes(clean(name).replace(/\s/gu,"")+join+role));
   if(followedBy(a.name,"ဒိုင်အောက်")||followedBy(parent.name,"ထိုးသားအသစ်"))return {error:true};
-  const points=commission(q);
+  const points=commission(source);
   if(points===null)return {ask:"ထိုးသားရဲ့ ကော်မရှင် ဘယ်နှရာခိုင်နှုန်းထားမလဲရှင့်။"};
   if(points!==a.commissionBasisPoints)return {error:true};
   return {error:false};
@@ -234,7 +242,12 @@ export function checkCreate(a,messages,days,identities){
  return {error:!exactName||a.rate!==terms.rate};
 }
 export function missingAgent(expected){
- if(expected.customer)return "ထိုးသားအတွက် အကြိုစစ်ဆေးချက် မရသေးပါဘူးရှင့်။ မသိမ်းရသေးပါဘူး။";
+ if(expected.customer){
+  if(!expected.hasParentLabel&&!expected.hasCommission)return "ဘယ်ဒိုင်အောက်မှာ ဖွင့်ပေးရမလဲရှင့်။ ကော်မရှင် ဘယ်နှရာခိုင်နှုန်းထားမလဲရှင့်။";
+  if(!expected.hasParentLabel)return "ဘယ်ဒိုင်အောက်မှာ ဖွင့်ပေးရမလဲရှင့်။";
+  if(!expected.hasCommission)return "ထိုးသားရဲ့ ကော်မရှင် ဘယ်နှရာခိုင်နှုန်းထားမလဲရှင့်။";
+  return "ထိုးသားအတွက် အကြိုစစ်ဆေးချက် မရသေးပါဘူးရှင့်။ မသိမ်းရသေးပါဘူး။";
+ }
  if(!expected.name&&!expected.rate)return "ဒိုင်နာမည်နဲ့ အဖွင့်ပေါက်ကြေးကို ပြောပေးပါနော်။";
  if(!expected.name)return "ဒိုင်နာမည်အတိအကျကို ပြောပေးပါနော်။";
  if(!expected.rate)return "အဖွင့်ပေါက်ကြေး ဘယ်လောက်ထားမလဲရှင့်။";
