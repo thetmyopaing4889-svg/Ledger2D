@@ -4517,3 +4517,75 @@ test("a Groq 413 or changed rate after Gemma quota never bounces back or opens a
   assert.ok(!out.some(e=>e.type==="native_read"||e.type==="text_delta"));
  }
 });
+
+const check83Question=rate55.messages[0].content.replace("နဲ့ ဒိုင်ရဲ့ မူလ","နဲ့ မူလ")+"။";
+const check83Rate={...turn55(check83Question),continuity:phone69Count.continuity,
+ messages:[...Array.from({length:3},()=>[{role:"user",content:"မင်္ဂလာပါ"},{role:"assistant",content:"ဟုတ်ကဲ့"}]).flat(),
+ {role:"user",content:check83Question}],readDays:[null,null,null,"2027-01-02"]};
+const profileCall83=a=>agentCall("rates","read_dashboard_detail",a);
+const missingDate83={agentId:"7",view:"AGENT_PROFILE",session:"MORNING"};
+test("Check 83 single matched agent, malformed proposal then signed profile read, both route orders",async()=>{
+ assert.equal(Buffer.byteLength(check83Question),315);
+ for(const fallback of [true,false]){
+  const first=fallback?[await groqRefusal69(413)]:[];
+  const c=client([...first,identify55,profileCall83(fallback?missingDate83:{...view55,agentId:7}),
+   profileCall83(view55)],fallback?groqFirst:{CHERRY_TOOL_GUIDE:"v1"});
+  const id=await last17(c,check83Rate);
+  assert.equal(id.scope,"directory_identity");
+  const results=await events(await c.request(nextSegment(check83Rate,id,found55)));
+  assert.deepEqual(results.filter(e=>e.type==="native_read").map(e=>e.action),[view55]);
+  assert.deepEqual(results.filter(e=>e.type==="route"&&e.phase==="attempt").map(e=>e.attempt),[1,2]);
+  assert.equal(results.filter(e=>e.type==="native_result").length,1);
+  assert.equal(results.filter(e=>e.type==="usage").length,2);
+  assert.equal(responseText67(results),"");
+  const [initial,retry]=c.calls.slice(-2);
+  assert.equal(initial.provider,"cloudflare");assert.equal(retry.provider,initial.provider);
+  assert.deepEqual(initial.p.tools,retry.p.tools);
+  assert.deepEqual(initial.p.messages.slice(1),retry.p.messages.slice(1));
+  assert.match(initial.p.messages[0].content,/agentId as a quoted string/);
+  assert.match(retry.p.messages[0].content,/Rejected AGENT_PROFILE arguments/);
+  assert.ok(retry.p.messages[0].content.includes("incorrectly typed: "+(fallback?"date":"agentId")+"."));
+  const receipt={scope:"dashboard_detail",status:"ok",action:view55,observedAt:456,agentName:profile55.name,
+   profileRate:"72",payoutRate:"84",customerCount:0};
+  const final=await events(await c.request(nextSegment(check83Rate,results.at(-1),receipt)));
+  assert.equal(final.at(-1).status,"complete");
+  assert.match(responseText67(final),/72/);assert.match(responseText67(final),/84/);
+  assert.equal(c.calls.length,fallback?4:3);
+ }
+});
+test("Check 83 correction cannot guess, switch tasks, replay reads, leak prose or loop",async()=>{
+ for(const second of [profileCall83(missingDate83),profileCall83({...view55,agentId:"8"}),
+  profileCall83({...view55,session:"EVENING"}),profileCall83({...view55,date:"2027-01-02"}),
+  profileCall83({...view55,continueAfterRead:true}),draft55({}),identify55,prose55("ပေါက်ကြေး ၉၉၉ ပါ။"),new ProtocolError("quota_exhausted")]){
+  const c=client([identify55,profileCall83(missingDate83),second,profileCall83(view55)]);
+  const id=await last17(c,check83Rate);
+  const out=await events(await c.request(nextSegment(check83Rate,id,found55)));
+  assert.equal(out.at(-1).type,"error");assert.equal(c.calls.length,3);
+  assert.ok(out.every(e=>!["native_read","text_delta","finish"].includes(e.type)));
+  assert.ok(c.calls.every(x=>x.provider==="cloudflare"));
+ }
+});
+test("Check 83 invalid cross-scope arguments never get a second chance",async()=>{
+ for(const bad of [{...missingDate83,agentId:"8"},{...missingDate83,session:"EVENING"},
+  {...missingDate83,customerId:"5"},{...missingDate83,view:"CUSTOMER_PROFILE"},
+  {...missingDate83,date:"2026-02-31"},{...missingDate83,continueAfterRead:"yes"}]){
+  const c=client([identify55,profileCall83(bad),profileCall83(view55)]);
+  const id=await last17(c,check83Rate);
+  const out=await events(await c.request(nextSegment(check83Rate,id,found55)));
+  assert.equal(out.at(-1).code,"invalid_tool_arguments");assert.equal(c.calls.length,2);
+  assert.ok(!out.some(e=>e.type==="native_read"));
+ }
+});
+test("Check 83 a valid first proposal costs no repair and missing user scope cannot trigger repair",async()=>{
+ for(const valid of [true,false]){
+  const b={...turn55(valid?check83Question:"ရွှေချယ်ရီဒိုင်ရဲ့ မနက်ပွဲအတွက် ပေါက်ကြေးနှုန်းကို စစ်ပေးပါ။"),preference:"groq",readDays:[null]};
+  const c=client([identify55,profileCall83(valid?view55:missingDate83),profileCall83(view55)]);
+  const id=await last17(c,b);
+  assert.equal(id.scope,"directory_identity");
+  const out=await events(await c.request(nextSegment(b,id,found55)));
+  if(valid)assert.deepEqual(out.at(-1).action,view55);
+  else assert.ok(!out.some(e=>e.type==="native_read"));
+  assert.equal(c.calls.length,2);
+  assert.ok(c.calls.every(x=>x.provider==="groq"));
+ }
+});

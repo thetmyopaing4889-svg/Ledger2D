@@ -58,6 +58,18 @@ async function readBody(request){
  try{for(;;){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;valid(size<=MAX_AGENT_BODY,"invalid_body");s+=d.decode(r.value,{stream:true});}s+=d.decode();return {body:JSON.parse(s),size};}
  finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
 }
+// Only an already proposed profile read is eligible. The phone still validates
+// a fresh model call. Never fill in a missing argument or reuse a rejected call.
+function repairableProfile(a,match,expected){
+ if(!a||!match||!expected?.name||expected.dates?.length!==1||!expected.session||
+    match.name.normalize("NFC")!==expected.name.normalize("NFC")||
+    !namedSpan(expected.source,match.name))return false;
+ return Object.keys(a).every(k=>["view","agentId","date","session","continueAfterRead"].includes(k))&&
+  (a.agentId===undefined||a.agentId===match.id||Number.isSafeInteger(a.agentId)&&String(a.agentId)===match.id)&&
+  (a.date===undefined||a.date===expected.dates[0])&&
+  (a.session===undefined||a.session===expected.session)&&
+  (a.continueAfterRead===undefined||typeof a.continueAfterRead==="boolean");
+}
 function collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentTools=null,extendedPeriod=false,offeredTools=agentTools,deferred=false,provider=null){
  const names=agentTools?.map(t=>t.function.name);
  const offeredNames=offeredTools?.map(t=>t.function.name);
@@ -68,8 +80,8 @@ function collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agen
  const mutationOffered=!!names?.includes("prepare_entry_mutation");
  const batchOffered=!!names?.includes("prepare_entry_batch");
  const typedNames=typedAllowed?(directoryEnabled?typedReadToolsV6:typedReadTools).map(t=>t.function.name):[];
- let id="",name="",args="",slot=null;
- return {add(calls){
+ let id="",name="",args="",slot=null,rejectedProfile=null;
+ return {get rejectedProfile(){return rejectedProfile;},add(calls){
   valid(Array.isArray(calls)&&calls.length===1,"invalid_tool");
   const c=calls[0];valid(c&&(!c.type||c.type==="function")&&c.function,"invalid_tool");
   // Gemma may identify a single call by the offered schema position. Pin it
@@ -93,6 +105,8 @@ function collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agen
    const modelArgs=a;
    a=nativeArgs(name,a,offeredTools.some(t=>t.function.name===name&&t.function.parameters.properties?.continueAfterRead));
    const parsed=parseAction(name,a,compoundOffered,draftOffered,batchOffered,mutationOffered,profileOffered,statementOffered,names.includes("read_agent_report"),(agentTools?.find(t=>t.function.name==="read_entry_candidates")?.function.parameters.properties.latestCount?.maximum===20?"latest":agentTools?.find(t=>t.function.name==="read_entry_candidates")?.function.parameters.properties.snapshot?"recorded":!!agentTools?.find(t=>t.function.name==="read_entry_candidates")?.function.parameters.properties.latestCount),(agentTools?.find(t=>t.function.name==="prepare_voucher")?.function.parameters.properties.snapshot?"snapshot":names.includes("prepare_voucher")),(agentTools?.find(t=>t.function.name==="prepare_customer_settlement")?.function.parameters.properties.rebateBasisPoints?(agentTools.find(t=>t.function.name==="prepare_customer_settlement").function.parameters.required.includes("rebateBasisPoints")?"proposal":"optional"):names.includes("prepare_agent_settlement")&&names.includes("prepare_customer_settlement")),!!dashboard?.lossBudget,(dashboard?.view.enum.includes("SMART_IMPORT")?"smartImport":dashboard?.view.enum.includes("SUCCESS_RANKING")?"extendedViews":dashboard?.view.enum.includes("SUCCESS_DRAW_DETAIL")?"successDetail":dashboard?.view.enum.includes("HISTORY_RESEARCH_EVIDENCE")?"researchDetail":dashboard?.view.enum.includes("HISTORY_STATISTICS")?"historyStats":dashboard?.view.enum.includes("HOME_WEEKLY_GRID")?"homeGrid":dashboard?.view.enum.includes("CUSTOMER_DIGIT_VIEW")?"digitView":dashboard?.view.enum.includes("QUICK_REVIEW_PLAN")?"quickPlan":dashboard?.view.enum.includes("QUICK_REVIEW_DETAIL")?"quickDetail":dashboard?.view.enum.includes("CUSTOMER_DRAW_REPORT")?"customerReport":dashboard?.view.enum.includes("AGENT_DRAW_REPORT")?"drawReport":dashboard?.view.enum.includes("COMMISSION_DETAIL")?"commissionDetail":dashboard?.view.enum.includes("AGENT_ENTRY_HISTORY")?"history":!!dashboard?.afterId),(extendedPeriod?"year":!!dashboard?.breakdown),names.includes("read_draw_calendar"),!!dashboard?.view.enum.includes("TODAY_LEDGER"),!!dashboard?.view.enum.includes("APP_SETTINGS"),!!dashboard?.view.enum.includes("HISTORY_ANALYSIS"),!!dashboard?.view.enum.includes("HISTORY_DETAIL"),!!dashboard?.view.enum.includes("SCREEN_HANDOFF"),names.includes("prepare_commission_change"),(agentTools?.find(t=>t.function.name==="prepare_commission_change")?.function.parameters.properties.mode?.enum.includes("BULK_DRAW")?"bulk":!!agentTools?.find(t=>t.function.name==="prepare_commission_change")?.function.parameters.properties.mode),names.includes("prepare_payout_change"),names.includes("prepare_session_rule_change"),deferred);
+   if(!parsed&&name==="read_dashboard_detail"&&a?.view==="AGENT_PROFILE"&&args.length<=2000)
+    rejectedProfile=modelArgs;
    valid((name==="run_cherry_compound"||name==="prepare_entry_batch"||args.length<=2000)&&parsed,
     name==="read_agent_report"?"agent_report_unclear":name==="read_customer_statement"?"statement_scope_invalid":name==="list_cherry_tools"&&deferred?"invalid_tool_group":deferred?"invalid_tool_arguments":"invalid_tool");
    return {call:{id,type:"function",function:{name,arguments:JSON.stringify(modelArgs)}},action:a};
@@ -429,7 +443,10 @@ export function createLite({env,open,search}){
     if(!order.includes(provider)){
      await finish({type:"error",code:"no_free_provider",partial:false});return;
     }
-    let correcting=false;
+    const matchedAgent=modelLed&&!cancelled&&nativeResult?.scope==="directory_identity"&&
+     nativeResult.kind==="agent"&&nativeResult.status==="ok"&&nativeResult.matchCount===1&&
+     agentState.steps.length===1?nativeResult.matches[0]:null;
+    let correcting=false,profileRetry=null;
     inference: while(!abort.signal.aborted){
      const offer=!pageResume&&(agentEnabled?agentState.steps.length<MAX_AGENT_TOOLS:round<3);
      const nativeAllowed=nativeEnabled&&(agentEnabled?offer:!resume);
@@ -481,6 +498,11 @@ export function createLite({env,open,search}){
      if(compactMenu)p.messages[0].content+=dashboardNotes(agentState.steps);
      if(compacted.guidance)p.messages[0].content+=compacted.guidance;
      if(compacted.history.length)p.messages.push(...compacted.history);
+     if(matchedAgent&&agentState.steps.length===1)p.messages[0].content+=
+      "\nIf comparing an agent's default and draw rates, read_dashboard_detail returns both together. Use view AGENT_PROFILE, agentId as a quoted string from the match, date YYYY-MM-DD from the request and session MORNING or EVENING. No customerId, name or rate fields.";
+     if(profileRetry)p.messages[0].content+=
+      "\nRejected AGENT_PROFILE arguments. Missing or incorrectly typed: "+profileRetry.fields+
+      ". No rate was read. Reissue only that same read for the verified agent and requested draw. Preserve continueAfterRead="+profileRetry.continueAfterRead+". Never guess or claim a result.";
      if(correcting&&!agentState.steps.length)p.messages[0].content+=
       "\nCORRECTION: Your last prose response was rejected. No preview exists. Do not describe a preview or confirm anything. Re-read the user turns. For an outstanding request to create an agent with both fields supplied, respond now with the actual prepare_directory_profile function call only. Otherwise ask for clarification or respect cancellation.";
      const fullTools=agentEnabled&&offer?fullRegistry(historyAllowed):[];
@@ -560,12 +582,14 @@ export function createLite({env,open,search}){
      const hold=dashboardInventory==="smartImport"&&(requestedCount||detail||hint==="identity"||hint==="create"||actionText(r.messages.at(-1).content)||
        agentState.steps.some(s=>s.result?.state==="ready"||s.result?.state==="rejected"));
      let next=null,held="";
-     for await(const e of liteStream(provider,r,readStream(stream,abort.signal),tools.length?collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentEnabled?fullTools:null,periodBreakdown==="year",agentEnabled?tools:null,deferredTools,provider):null,deferredTools)){
+     const collector=tools.length?collect(nativeAllowed,historyAllowed,typedAllowed,directoryEnabled,agentEnabled?fullTools:null,periodBreakdown==="year",agentEnabled?tools:null,deferredTools,provider):null;
+     for await(const e of liteStream(provider,r,readStream(stream,abort.signal),collector,deferredTools)){
       if(e.type==="start"){if(!diagnostic)await send({type:"route"});continue;}
       if(e.type==="text_delta"){if(hold){held+=e.text;continue;}visible=true;await send({type:e.type,text:e.text});continue;}
       if(e.type==="usage"){await send({type:"usage",status:e.status,inputTokens:e.inputTokens,outputTokens:e.outputTokens,...(deferredTools&&provider==="groq"&&e.cachedInputTokens!==undefined?{cachedInputTokens:e.cachedInputTokens}:{}),...(diagnostic?{attempt}:{})});continue;}
       if(e.type==="finish"&&e.status==="search"){next=e;continue;}
       if(e.type==="finish"){
+       if(profileRetry){await finish({type:"error",code:"invalid_tool_arguments",partial:false});return;}
        if(held&&e.status==="complete"){
         if(modelLed&&(requestedCount||detail||hint==="identity"))held=checkedFact(held,question,requestedCount);
         const ready=agentState.steps.some(s=>s.result?.status==="ok"&&s.result.state==="ready");
@@ -586,11 +610,28 @@ export function createLite({env,open,search}){
        }
        await finish({type:"finish",status:e.status,reason:e.reason});return;
       }
-      if(e.type==="error"){await finish({type:"error",code:e.code,partial:visible});return;}
+      if(e.type==="error"){
+       if(e.code==="invalid_tool_arguments"&&!correcting&&!visible&&!held&&!abort.signal.aborted&&
+          hint==="rate"&&agentState.steps.length===1&&repairableProfile(collector?.rejectedProfile,matchedAgent,expected)){
+        // Only static field names go back into instructions. Never echo rejected input.
+        const a=collector.rejectedProfile;
+        profileRetry={fields:["agentId","date","session"].filter(k=>typeof a[k]!=="string").join(", "),
+         continueAfterRead:a.continueAfterRead===true};
+        correcting=true;
+        continue inference;
+       }
+       await finish({type:"error",code:e.code,partial:visible});return;
+      }
      }
      if(!next){await finish({type:"error",code:"interrupted_stream",partial:visible});return;}
      if(agentEnabled){
       const entry={call:next.call,action:next.action,scope:parseAction(next.call.function.name,next.action,compoundEnabled,draftEnabled,batchEnabled,mutationEnabled,profileEnabled,statementEnabled,reportEnabled,reviewedReads,voucherPreview,settlementPreview,quickReview,dashboardInventory,periodBreakdown,operationsRead,drawOverview,settingsRead,historyAnalytics,detailAnalytics,screenHandoff,commissionChange,commissionSchedule,payoutChange,sessionRuleChange,deferredTools)?.scope};
+      if(profileRetry&&(entry.scope!=="dashboard_detail"||entry.action.view!=="AGENT_PROFILE"||
+         entry.action.agentId!==matchedAgent.id||entry.action.date!==expected.dates[0]||
+         entry.action.session!==expected.session||
+         (JSON.parse(entry.call.function.arguments).continueAfterRead===true)!==profileRetry.continueAfterRead)){
+       await finish({type:"error",code:"invalid_tool_arguments",partial:false});return;
+      }
       // Validate the actual proposal, never restrict the model to a predicted
       // tool. Discovery, Knowledge and other independent operations stay open.
       if(requestedCount&&["agents","customers","both"].includes(entry.scope)&&entry.scope!==requestedCount){
