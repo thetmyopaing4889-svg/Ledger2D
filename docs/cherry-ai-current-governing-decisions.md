@@ -1,5 +1,9 @@
 # Cherry AI — Current governing decisions and acceptance register
 
+**2027-01-02 · Combined phone test only.** [§19.21](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) supersedes separate lab delivery. Work inside the full-app Preview with integrated diagnostics. Keep unit checks internal. No standalone V9c install, piecemeal APK requests, unverified execution or production changes.
+
+**2027-01-01 · Offline cloud-led local pilot.** [Master plan §19.10](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) records the updated division of work. [Step 135](CHERRY_AI_PROGRESS.md) separates model selection from verified execution and byte estimates from usage. The deployed route and write controls remain unchanged.
+
 **2026-12-28 · Temporary Dev v46** — The owner authorized the Dev-only guide trial after step 132. This supersedes the compact guide hold below only for this trial. [Step 133](CHERRY_AI_PROGRESS.md) records deployment and expiry. The guide returns to full descriptions at 2026-12-29 08:00 UTC (14:30 Myanmar time) on new segments. No SandBase, paid route, production, Android release or 2205 change. A phone receipt is still required to distinguish direct Groq acceptance from fallback.
 
 **2026-12-28 · Provider-independent candidate** — [Master plan §19.5](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) and [controls](CHERRY_PROVIDER_POLICY.md) govern the next isolated trial. [Steps 129–130](CHERRY_AI_PROGRESS.md) document tested boundaries. Keep existing roles and the full shared instruction. Both SandBase and the optional compact guide remain off until reviewed. Never substitute a paid model. New upstream recipients require data-handling review and explicit authorization before live connection. No production or 2205 rollout.

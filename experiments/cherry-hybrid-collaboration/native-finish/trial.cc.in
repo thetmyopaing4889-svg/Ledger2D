@@ -1,0 +1,103 @@
+// Host scaffolding only. No Android runtime, JNI, model, or real ledger.
+#include <algorithm>
+#include <atomic>
+#include <cassert>
+#include <cstdlib>
+#include <iostream>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+enum class Result { running, kDone, kMaxNumTokensReached, rejected, cancelled };
+using Responses = Result;
+using TaskState = Result;
+
+namespace absl {
+using Status = Result;
+template<class T> using Span = std::span<T>;
+template<class T> struct StatusOr {
+  T value;
+  StatusOr(T v) : value(v) {}
+  StatusOr(Status) { std::abort(); }
+};
+Status InvalidArgumentError(std::string) { std::abort(); }
+Status FailedPreconditionError(std::string) { return Result::rejected; }
+Status CancelledError(std::string) { return Result::cancelled; }
+Status OkStatus() { return Result::running; }
+template<class... Args> void StrAppend(Args...) {}
+template<class... Args> std::string StrFormat(Args...) { return ""; }
+}
+#define ABSL_CHECK_GT(a,b) if (!((a) > (b))) std::abort(); else if(false) std::cerr
+#define RET_CHECK_EQ(a,b) if (!((a) == (b))) std::abort(); else if(false) std::cerr
+#define ABSL_VLOG(n) if(false) std::cerr
+#define ABSL_ASSIGN_OR_RETURN(lhs, expr) lhs = (expr).value()
+
+@detector@
+@should_stop@
+
+struct Executor {
+  int position;
+  std::optional<int> GetCurrentStep() const { return position; }
+};
+struct Step {
+  const bool* all_done;
+  int benchmark_decode_token_count, num_decode_steps, max_output_tokens;
+  int max_num_tokens, num_output_candidates;
+  std::atomic<bool>* cancelled;
+  Executor executor;
+  static constexpr int executor_step_before_decode = 426;
+  const int current_step = executor_step_before_decode + num_decode_steps;
+  static constexpr bool is_streaming = true;
+  Result stock() const {
+@stock@
+  }
+  Result probe() const {
+@probe@
+  }
+};
+
+bool detected(const std::vector<int>& ids) {
+  litert::lm::StopTokenDetector detector(1);
+  assert(detector.AddStopTokenSequence({91,92}) == absl::OkStatus());
+  for (int id : ids) {
+    assert(detector.ProcessTokens(std::vector<int>{id}) == absl::OkStatus());
+  }
+  return detector.AllDone().value;
+}
+int main() {
+  const bool stop = detected({17,91,92}), partial = detected({17,91});
+  assert(stop && !partial && !detected({17,91,93}) && !detected({17}));
+  // Values are synthetic. The stock device did not log detector state.
+  assert((Step{&partial,0,1,1,1024,1,nullptr,{427}}.stock() == Result::kDone));
+  assert((Step{&partial,0,1,1,1024,1,nullptr,{427}}.probe() == Result::rejected));
+  assert((Step{&stop,0,19,128,1024,1,nullptr,{445}}.probe() == Result::kDone));
+  assert((Step{&stop,0,19,19,1024,1,nullptr,{445}}.probe() == Result::rejected));
+  int cases = 0, allowed = 0, held = 0;
+  for (bool hit : {partial,stop})
+  for (int bench : {0,1,20})
+  for (int n : {0,1,17,18,19,20,127,128})
+  for (int limit : {1,18,19,128})
+  for (int context : {427,444,445,446,1024})
+  for (int candidates : {1,2})
+  for (bool late : {false,true})
+  for (int advance : {0,1}) {
+    std::atomic<bool> cancelled(late);
+    const int final = 426+n+advance;
+    Step s{&hit,bench,n,limit,context,candidates,&cancelled,{final}};
+    bool ends = (hit && !bench) || (bench && n >= bench) || n >= limit || 426+n >= context;
+    Result stock = !ends ? Result::running : final >= context ?
+        Result::kMaxNumTokensReached : Result::kDone;
+    Result expected = !ends ? Result::running : late ? Result::cancelled :
+        final >= context ? Result::kMaxNumTokensReached :
+        hit && !bench && candidates == 1 && n > 0 && n+advance < limit ?
+        Result::kDone : Result::rejected;
+    assert(s.stock() == stock && s.probe() == expected);
+    ++cases;
+    allowed += expected == Result::kDone;
+    held += stock == Result::kDone && expected != Result::kDone;
+  }
+  assert(allowed && held);
+  std::cout << cases << " synthetic decisions passed, " << allowed
+            << " detector stops accepted, " << held << " stock done outcomes withheld.\n";
+}

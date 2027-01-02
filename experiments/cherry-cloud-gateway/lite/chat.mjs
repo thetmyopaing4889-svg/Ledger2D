@@ -10,7 +10,7 @@ import {currentMatches,readGuidance} from "./read-outcome.mjs";
 import {validReadDays,readFollowup,followupAdvice,followupConflict,comparisonEvidence} from "./read-followup.mjs";
 import {answerContext} from "./answer-context.mjs";
 import {ProtocolError,validateRequest} from "../protocol.mjs";
-import {models,providerOrder,litePayload,liteStream} from "./provider-policy.mjs";
+import {gemmaRecovery,models,providerOrder,litePayload,liteStream} from "./provider-policy.mjs";
 import {contextPlan,cherryInstruction,previousChatRequest,historyGuidance} from "./context.mjs";
 import {nativeTool,historyTool,validHistoryAction,validateContinuity,validateHistoryResult,validScope,digestRequest,makeGrant,openGrant,validateNativeResult} from "./native.mjs";
 import {directoryScopes,directoryResolution} from "./directory-read.mjs";
@@ -22,9 +22,14 @@ const enc=new TextEncoder(), fail=code=>new ProtocolError(code);
 const valid=(x,code="invalid_request")=>{if(!x)throw fail(code)};
 const json=(body,status)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 const exact=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
-export function route(question,preference,hint=workHint([{role:"user",content:question}])){
- if(preference==="gemma")return "cloudflare";
- if(preference==="groq")return "groq";
+function routeOrder(question,preference,hint,env,compatible){
+ return providerOrder(env,preference==="groq"?"groq":"cloudflare",preference,compatible,
+   ()=>legacyRole(question,hint));
+}
+export function route(question,preference,hint){
+ return routeOrder(question,preference,hint,{},false)[0];
+}
+function legacyRole(question,hint=workHint([{role:"user",content:question}])){
  // Provider preference only. Neither a routing hint nor a remembered task authorizes a tool.
  const q=question.normalize("NFKC").toLowerCase();
  const compact=q.replace(/\s+/gu,"");
@@ -119,8 +124,10 @@ async function* readStream(stream,signal){
 }
 const eligible=new Set(["free_policy_blocked","rate_limited","quota_exhausted","upstream_capacity","upstream_unavailable","groq_key_missing"]);
 // Same-isolate hints only. Never infer a quota balance from payload bytes or failed requests.
-const quotaHints=new WeakMap();
+const quotaHints=new WeakMap(),gemmaHints=new WeakMap();
 export function createLite({env,open,search}){
+ if(!gemmaHints.has(env))gemmaHints.set(env,gemmaRecovery());
+ const recovery=gemmaHints.get(env);
  return async request=>{
   if(env.CHERRY_LITE_ENABLED!=="true"||env.FREE_ACCOUNTS_CONFIRMED!=="true"||env.DEV_GATEWAY_ENABLED!=="true")return json({error:"disabled"},503);
   const statusPath=new URL(request.url).pathname==="/v1/lite/status";
@@ -198,10 +205,9 @@ export function createLite({env,open,search}){
     cancelled=cancelledTurn(r.messages.at(-1).content);
     expected=evidence(r.messages,readDays,hint);
    }
-   provider=route(r.messages.at(-1).content,preference,hint);
    compatible=v===55&&request.headers.get("X-Cherry-Providers")==="v1";
-   order=providerOrder(env,provider,preference,compatible);
-   provider=order[0]??provider;
+   order=routeOrder(r.messages.at(-1).content,preference,hint,env,compatible);
+   provider=order[0]??"cloudflare";
    plan=contextPlan(r.messages);
    if(nativeEnabled){
     digest=await digestRequest(continuity?{r,preference,continuity,...(pageResume?{pageResume:b.pageResume}:{}),...(usesHistoryBatch?{historyMaxHits}: {}),...(typedEnabled?{typedReads:true}:{}),...(directoryEnabled?{directoryReads:true}:{}),...(agentEnabled?{agentLoop:true}:{}),...(compoundEnabled?{compoundReads:true}:{}),...(draftEnabled?{entryDraft:true}:{}),...(confirmEnabled?{localEntryConfirmation:true}:{}),...(batchEnabled?{entryBatch:true}:{}),...(mutationEnabled?{entryMutation:true}:{}),...(profileEnabled?{directoryProfile:true}:{}),...(profileConfirmEnabled?{directoryProfileConfirm:true}:{}),...(statementEnabled?{customerStatement:true}:{}),...(readDays?{readDays}:{}),...(reportEnabled?{agentReport:true}:{}),...(reviewedReads?{reviewedReads:true}:{}),...(["recorded","latest"].includes(reviewedReads)?{recordedEntryRead:true}:{}),...(voucherPreview?{voucherPreview:true}:{}),...(voucherPreview==="snapshot"?{latestVoucher:true}:{}),...(settlementPreview?{settlementPreview:true}:{}),...(["proposal","optional"].includes(settlementPreview)?{completionPreview:true}:{}),...(settlementPreview==="optional"?{optionalSettlementRebate:true}:{}),...(quickReview?{quickReview:true}:{}),...(dashboardInventory?{dashboardInventory:true}:{}),
@@ -485,15 +491,25 @@ export function createLite({env,open,search}){
       ?selected.filter(t=>t.function.name!=="read_directory_count"):selected;
      const requestedCount=hint==="count"?countOnly(question):"";
      if(tools.length){p.tools=tools;p.tool_choice="auto";p.parallel_tool_calls=false;}
-     const alternate=order.find(k=>k!==provider);
+     const quota=quotaHints.get(env),gemmaWait=recovery.remaining();
+     const groqWait=quota?Math.max(quota.until||0,quota.remaining===0?quota.reset:0)-Date.now():0;
+     const alternate=order.find(k=>k!==provider&&(preference!=="auto"||
+       !(k==="cloudflare"&&gemmaWait>0||k==="groq"&&groqWait>0)));
+     // A signed continuation stays on its current route. Only a new Auto turn
+     // may skip a recently exhausted Gemma before its first provider open.
+     if(provider==="cloudflare"&&gemmaWait>0&&preference==="auto"&&!resume&&
+        attempt===0&&!correcting&&!switched&&!visible){
+      if(!alternate){await finish({type:"error",code:"quota_exhausted",partial:false,retryMs:gemmaWait});return;}
+      switched=true;provider=alternate;
+      await send({type:"route",from:"cloudflare",reason:"quota_exhausted",retryMs:gemmaWait,attempt:1,phase:"fallback"});
+      continue;
+     }
      // Respect short-lived server-reported Groq backoff. A manual preference
      // still tries its provider. Do not switch back after one fallback.
-     const quota=quotaHints.get(env);
-     if(provider==="groq"&&preference==="auto"&&!correcting&&!switched&&!visible&&quota&&
-        (quota.until>Date.now()||(quota.reset>Date.now()&&quota.remaining===0))){
+     if(provider==="groq"&&preference==="auto"&&!correcting&&!switched&&!visible&&groqWait>0){
       if(!alternate){await finish({type:"error",code:"rate_limited",partial:false});return;}
       switched=true;provider=alternate;
-      await send({type:"route",from:"groq",reason:"rate_limited",retryMs:Math.max(1,Math.max(quota.until,quota.reset)-Date.now()),attempt:attempt+1,phase:"fallback"});
+      await send({type:"route",from:"groq",reason:"rate_limited",retryMs:groqWait,attempt:attempt+1,phase:"fallback"});
       continue;
      }
      // Number actual attempted opens within this HTTP segment (continuation restarts numbering).
@@ -525,6 +541,7 @@ export function createLite({env,open,search}){
       stream=await bounded(opening,abort.signal);
      }catch(e){
       const code=e instanceof ProtocolError?e.code:"upstream_transport_unknown";
+      recovery.observe(provider,code);
       if(provider==="groq"&&code==="rate_limited"&&retryMs>0)
        quotaHints.set(env,{until:Date.now()+Math.min(retryMs,86400000),reset:0});
       // These are explicit pre-stream request rejections. Never retry an

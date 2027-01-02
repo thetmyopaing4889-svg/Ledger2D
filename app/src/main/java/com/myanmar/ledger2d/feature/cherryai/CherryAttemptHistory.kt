@@ -2,19 +2,27 @@ package com.myanmar.ledger2d.feature.cherryai
 
 /** Diagnostics only, local to the open screen. Never store prompts or model output. */
 internal class CherryAttemptHistory {
-    private val receipts = androidx.compose.runtime.mutableStateListOf<String>()
+    private data class Receipt(val key: Long, val body: String, val local: String = "")
+    private var sequence = 0L
+    private val receipts = androidx.compose.runtime.mutableStateListOf<Receipt>()
     val size get() = receipts.size
-    val latest get() = receipts.firstOrNull().orEmpty()
-    fun at(index: Int) = receipts.getOrNull(index).orEmpty()
-    fun record(receipt: String) {
-        if (receipt.isBlank()) return
+    val latest get() = at(0)
+    fun at(index: Int) = receipts.getOrNull(index)?.let { it.body + it.local }.orEmpty()
+    fun record(receipt: String): Long {
+        if (receipt.isBlank()) return -1L
         if (receipts.size == 10) receipts.removeAt(9)
-        receipts.add(0, receipt)
+        receipts.add(0, Receipt(++sequence, receipt))
+        return sequence
+    }
+    fun localComparison(key: Long, detail: String) {
+        val index = receipts.indexOfFirst { it.key == key }
+        if (index < 0) return
+        receipts[index] = receipts[index].copy(local = "\n\nLOCAL V9 · comparison only / no execution\n" + detail)
     }
     fun annotateLatest(section: String, detail: String) {
         if (receipts.isEmpty()) return
         val marker = "\n\nLOCAL $section ACTION"
-        receipts[0] = latest.substringBefore(marker) + marker + "\n" + detail
+        receipts[0] = receipts[0].copy(body = receipts[0].body.substringBefore(marker) + marker + "\n" + detail)
     }
     fun clear() = receipts.clear()
 }

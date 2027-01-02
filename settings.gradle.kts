@@ -4,6 +4,10 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        exclusiveContent {
+            forRepository { maven { url = uri("native-repo") } }
+            filter { includeGroup("com.cherryai.lab") }
+        }
         google()
         // Google-hosted Maven Central mirror for Robolectric test artifacts.
         // Shared GitHub Actions egress is receiving Maven Central HTTP 429.

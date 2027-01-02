@@ -9,6 +9,8 @@ const search=createSearch(chunks,index);
 const frame=(delta,finish_reason=null)=>"data: "+JSON.stringify({choices:[{index:0,delta,finish_reason}]})+"\n\n";
 const stop=frame({content:"မင်္ဂလာပါရှင့်"})+frame({},"stop")+'data: {"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":12}}\n\ndata: [DONE]\n\n';
 const ask=frame({tool_calls:[{index:0,id:"call_x",type:"function",function:{name:"search_cherry",arguments:'{"query":"History Result Update"}'}}]})+frame({},"tool_calls")+'data: [DONE]\n\n';
+// Retain coverage of explicitly configured Groq-first servers.
+const groqFirst={CHERRY_FREE_ROUTES:JSON.stringify({work:["groq","cloudflare"],chat:["cloudflare","groq"]})};
 function client(script,overrides={},extraHeaders={}){
  const calls=[];let handler=createLite({env:{...env,...overrides},search,open:async(provider,p,signal,rate)=>{
   calls.push({provider,p});const item=script.shift();
@@ -25,9 +27,9 @@ test("auth, disabled and malformed requests make zero model calls",async()=>{
  let c=client([]);assert.equal((await c.request({},"b".repeat(64))).status,401);
  assert.equal((await c.request({model:"anything"})).status,400);assert.equal(c.calls.length,0)
 });
-test("literal user intent and optional explicit provider, no extra router call",async()=>{
+test("default Gemma and optional explicit provider, no extra router call",async()=>{
  assert.equal(route("History Result Update က ဘယ်လိုလဲ","auto"),"cloudflare");
- assert.equal(route("ကိုအောင်အတွက် 30 R10000 ထည့်ပေး","auto"),"groq");
+ assert.equal(route("ကိုအောင်အတွက် 30 R10000 ထည့်ပေး","auto"),"cloudflare");
  for(const [preference,provider] of [["auto","cloudflare"],["gemma","cloudflare"],["groq","groq"]]){
   const c=client([stop]),e=await events(await c.request({preference}));
   assert.equal(c.calls.length,1);assert.equal(c.calls[0].provider,provider);
@@ -753,9 +755,9 @@ test("v14 allows local directory confirmation only; binds negotiation and preser
  }
 });
 
-test("Burmese request forms preserve provider preferences and distinguish refusals and explanation",()=>{
+test("Burmese requests, refusals and explanations use the same Auto provider",()=>{
  for(const q of ["ဒီစာရင်းကို ထည့်ပေး","ဒီစာရင်းကို ထည့်ပေးမလား။","စာရင်းကို သွင်းပေးပါ","ဒီစာရင်းကို ထည့်ပေးနိုင်မလား","ပြင်ပေးပါလား"]){
-  assert.equal(route(q,"auto"),"groq",q);
+  assert.equal(route(q,"auto"),"cloudflare",q);
   assert.equal(route(q,"gemma"),"cloudflare");
  }
  for(const q of ["ဒီစာရင်းကို မထည့်ပေးနဲ့","မထည့်ပေးပါနဲ့","မသိမ်းပေးနဲ့နော်","ဘယ်လိုထည့်ပေးရမလဲ","သိမ်းပေးဆိုတာ ဘာလဲ","နောက်ခံအချက်အလက်အဖြစ်ပဲ သုံးပါ။ ပြင်ပေး"]){
@@ -3603,10 +3605,10 @@ const verified55={scope:"directory_profile",status:"ok",action:profile55,state:"
 const identify55=agentCall("id","read_directory_identity",{kind:"agent",name:profile55.name});
 const found55={...recordedAgent,matches:[{id:"7",name:profile55.name}]};
 const view55={view:"AGENT_PROFILE",date:"2026-12-26",session:"MORNING",agentId:"7"};
-test("v55 auto offers profile creation to Groq for a short reply and ends on a validated preview",async()=>{
+test("v55 auto offers profile creation to Gemma for a short reply and ends on a validated preview",async()=>{
  const c=client([agentCall("new","prepare_directory_profile",profile55)]);
  const n=await last17(c,follow55);
- assert.equal(c.calls[0].provider,"groq");
+ assert.equal(c.calls[0].provider,"cloudflare");
  assert.equal(n.scope,"directory_profile");
  assert.deepEqual(n.action,profile55);
  const out=await events(await c.request(nextSegment(follow55,n,verified55)));
@@ -3622,7 +3624,7 @@ test("v55 no success text on fabricated preview or save, including split deltas"
  }
  const c=client([frame({content:"အဖွင့်ပေါက်ကြေး ပြောပေးပါရှင့်။"})+frame({},"stop")+"data: [DONE]\n\n"]);
  assert.equal((await last17(c,create55)).status,"complete");
- assert.equal(c.calls[0].provider,"groq");
+ assert.equal(c.calls[0].provider,"cloudflare");
 });
 test("v55 profile rejects a changed rate or repeated name without success",async()=>{
  const c=client([agentCall("new","prepare_directory_profile",profile55)]);
@@ -3678,7 +3680,7 @@ test("v55 explanation, negation and disconnected numeric replies retain the shar
 });
 test("v55 auto honors observed Groq retry delay and still allows a manual trial",async()=>{
  const busy=Object.assign(new ProtocolError("rate_limited"),{retryMs:30000});
- const c=client([busy,stop,stop,stop]);
+ const c=client([busy,stop,stop,stop],groqFirst);
  for(const preference of ["auto","auto","groq"]){
   const out=await events(await c.request({...create55,preference}));
   assert.equal(out.at(-1).status,"complete");
@@ -3722,7 +3724,7 @@ test("v55 agent existence needs one exact read, no discovery, explanation infere
   const c=client([identify55]);
   const opening=await events(await c.request(b));
   checkMenu(c.calls[0]);
-  assert.equal(c.calls[0].provider,preference==="auto"?"groq":"cloudflare");
+  assert.equal(c.calls[0].provider,"cloudflare");
   assert.ok(!opening.some(e=>e.type==="search"&&e.round!==0||e.type==="tool_discovery"));
   const read=opening.at(-1);assert.equal(read.scope,"directory_identity");
   const out=await events(await c.request(nextSegment(b,read,found55)));
@@ -3768,7 +3770,7 @@ test("v55 simple nonempty counts finish on the scoped phone read, never model pr
   const c=client([agentCall("c","read_directory_count",{scope})]);
   const n=await last17(c,b);
   assert.equal(n.scope,scope);
-  assert.equal(c.calls[0].provider,"groq");
+  assert.equal(c.calls[0].provider,"cloudflare");
   checkMenu(c.calls[0]);
   const out=await events(await c.request(nextSegment(b,n,{scope,status:"ok",...values})));
   for(const value of Object.values(values))assert.ok(out[1].text.includes(String(value)));
@@ -3794,13 +3796,13 @@ test("v55 no invented payout after ambiguous identity or missing native results"
  const answer=await events(await fake.request(rate55));
  assert.match(answer.find(e=>e.type==="text_delta").text,/အတည်မပြု/);
 });
-test("v55 mixed reports retain general tools while preferring Groq",async()=>{
+test("v55 mixed reports retain general tools while preferring Gemma",async()=>{
  const {workHint,countOnly}=await import("./work-routing.mjs");
  const q="မိုးဒိုင်ရဲ့ ကော်မရှင်နဲ့ ပေါက်ကြေး စစ်ပေးပါ";
  assert.equal(workHint(turn55(q).messages),"");
  assert.equal(countOnly("ဒိုင်ဘယ်နှယောက်ရှိလဲ နာမည်ပါပြပါ"),"");
  const c=client([stop]);await last17(c,turn55(q));
- assert.equal(c.calls[0].provider,"groq");
+ assert.equal(c.calls[0].provider,"cloudflare");
  assert.ok(c.calls[0].p.tools.some(t=>t.function.name==="list_cherry_tools"));
 });
 
@@ -4216,7 +4218,7 @@ test("v55 Auto handles explicit Groq rejections once and still requires a signed
   const refusal=await groqRefusal69(status);
   assert.equal(refusal.code,"upstream_rejected");
   assert.equal(refusal.upstreamStatus,status);
-  const c=client([refusal,agentCall("both","read_directory_count",{scope:"both"})]);
+  const c=client([refusal,agentCall("both","read_directory_count",{scope:"both"})],groqFirst);
   const start=await events(await c.request(phone69Count));
   const n=start.at(-1);
   assert.equal(n.scope,"both");
@@ -4234,11 +4236,11 @@ test("v55 Auto handles explicit Groq rejections once and still requires a signed
 test("v55 Groq refusals preserve manual diagnosis, access failures and uncertain outcomes",async()=>{
  for(const [status,preference,code] of [[413,"groq","groq_http_413"],[401,"auto","upstream_auth"],
   [403,"auto","upstream_auth"],[404,"auto","upstream_rejected"],[null,"auto","upstream_transport_unknown"]]){
-  const c=client([status?await groqRefusal69(status):new ProtocolError(code),stop]);
+  const c=client([status?await groqRefusal69(status):new ProtocolError(code),stop],groqFirst);
   const end=await last17(c,{...phone69Count,preference});
   assert.equal(end.code,code);assert.equal(c.calls.length,1);
  }
- const c=client([await groqRefusal69(400),new ProtocolError("upstream_capacity"),stop]);
+ const c=client([await groqRefusal69(400),new ProtocolError("upstream_capacity"),stop],groqFirst);
  assert.equal((await last17(c,phone69Count)).code,"upstream_capacity");
  assert.equal(c.calls.length,2);
 });
@@ -4253,7 +4255,7 @@ function phone69Rate(reply){
 test("v55 Check 69 short rate after count preserves conversation, open tools and phone preview",async()=>{
  for(const reply of ["၈၀","80","၈၀ ထားမယ်"]){
   const b=phone69Rate(reply);
-  const c=client([await groqRefusal69(413),draft55({})]);
+  const c=client([await groqRefusal69(413),draft55({})],groqFirst);
   const start=await events(await c.request(b));
   assert.deepEqual(c.calls.map(x=>x.provider),["groq","cloudflare"]);
   for(const call of c.calls){
@@ -4275,7 +4277,7 @@ test("v55 Check 69 short rate after count preserves conversation, open tools and
 test("v55 Check 69 no fabricated preview or changed name or rate after fallback",async()=>{
  const prose=frame({content:"ရွှေချယ်ရီ ဒိုင်အသစ်အတွက် အဖွင့်ပေါက်ကြေး ၈၀ နဲ့ ပြင်ဆင်ပေးထားပါတယ်ရှင့်။"})+frame({},"stop")+"data: [DONE]\n\n";
  for(const reply of [prose,draft55({name:"ချယ်ရီ"}),draft55({rate:"85"})]){
-  const c=client([await groqRefusal69(413),reply,prose,draft55({})]);
+  const c=client([await groqRefusal69(413),reply,prose,draft55({})],groqFirst);
   const out=await events(await c.request(phone69Rate("၈၀")));
   assert.equal(out.at(-1).code,"preview_unverified");
   assert.ok(!out.some(e=>e.type==="native_read"||e.type==="text_delta"));
@@ -4315,7 +4317,7 @@ test("v55 rejected prose can be corrected once before preview, retaining full to
  for(const fallback of [true,false]){
   const script=fallback?[await groqRefusal69(413)]:[];
   const b=phone69Rate("ရှစ်ဆယ်ပဲထားလိုက်ကွာ");
-  const c=client([...script,falseClaim,draft55({})]);
+  const c=client([...script,falseClaim,draft55({})],fallback?groqFirst:{});
   const out=await events(await c.request(b)),n=out.at(-1);
   assert.deepEqual(n.action,profile55);
   assert.equal(out.filter(e=>e.type==="native_read").length,1);
@@ -4420,7 +4422,7 @@ test("Check 69 compact guide expires on server time with no provider or receipt 
   const c=client([agentCall("both","read_directory_count",{scope:"both"})],{CHERRY_TOOL_GUIDE:setting});
   const read=await last17(c,phone69Count);
   assert.equal(read.scope,"both");
-  assert.equal(c.calls[0].provider,"groq");
+  assert.equal(c.calls[0].provider,"cloudflare");
   menus.push(c.calls[0].p.tools);
   const done=await last17(c,nextSegment(phone69Count,read,{scope:"both",status:"ok",agents:0,customers:0}));
   assert.equal(done.status,"complete");
@@ -4439,4 +4441,79 @@ test("Check 69 can finish a signed preview after the temporary guide turns off",
  assert.equal(done.at(-1).status,"complete");
  assert.match(responseText67(done),/မသိမ်း/);
  assert.equal(after.calls.length,0);
+});
+
+test("Auto starts with Gemma for work and chat, including short replies, independently of intent hints",async()=>{
+ for(const body of [phone69Count,phone69Rate("၈၀"),create55,rate55,existence55,turn55("မင်္ဂလာပါ")]){
+  const c=client([stop]);
+  await events(await c.request(body));
+  assert.equal(c.calls[0].provider,"cloudflare");
+  checkMenu(c.calls[0]);
+ }
+});
+test("Gemma quota hands a signed rate lookup to Groq once, recovers only on a later turn",async t=>{
+ t.mock.timers.enable({apis:["Date"],now:Date.now()});
+ const c=client([new ProtocolError("quota_exhausted"),identify55,stop,agentCall("rates","read_dashboard_detail",view55),stop]);
+ const first=await events(await c.request(rate55)),read=first.at(-1);
+ assert.equal(read.scope,"directory_identity");
+ assert.deepEqual(first.filter(e=>e.phase==="fallback").map(e=>[e.from,e.provider,e.reason]),
+   [["cloudflare","groq","quota_exhausted"]]);
+ assert.deepEqual(c.calls[0].p.messages,c.calls[1].p.messages);
+ assert.deepEqual(c.calls[0].p.tools,c.calls[1].p.tools);
+ const second=await events(await c.request(turn55("မင်္ဂလာပါ")));
+ assert.equal(second.at(-1).status,"complete");
+ assert.equal(second.filter(e=>e.phase==="attempt").length,1);
+ t.mock.timers.tick(60001);
+ const detail=await last17(c,nextSegment(rate55,read,found55));
+ assert.equal(detail.scope,"dashboard_detail");
+ assert.equal(detail.provider,"groq");
+ assert.ok(c.calls[3].p.messages.some(m=>m.role==="tool"&&m.content.includes(profile55.name)));
+ await events(await c.request(turn55("မင်္ဂလာပါ")));
+ assert.deepEqual(c.calls.map(c=>c.provider),["cloudflare","groq","groq","groq","cloudflare"]);
+});
+test("Gemma quota during a signed continuation forwards existing evidence without replay",async()=>{
+ const c=client([identify55,new ProtocolError("quota_exhausted"),agentCall("rates","read_dashboard_detail",view55)]);
+ const read=await last17(c,rate55);
+ const next=await events(await c.request(nextSegment(rate55,read,found55)));
+ assert.deepEqual(next.filter(e=>e.type==="native_read").map(e=>e.scope),["dashboard_detail"]);
+ assert.deepEqual(c.calls.map(c=>c.provider),["cloudflare","cloudflare","groq"]);
+ assert.deepEqual(c.calls[1].p.messages,c.calls[2].p.messages);
+});
+test("Auto does not loop after two rejections or bypass a disabled fallback",async()=>{
+ const busy=Object.assign(new ProtocolError("rate_limited"),{retryMs:30000});
+ const c=client([new ProtocolError("quota_exhausted"),busy,stop]);
+ for(let i=0;i<2;i++)assert.equal((await last17(c,phone69Count)).type,"error");
+ assert.deepEqual(c.calls.map(c=>c.provider),["cloudflare","groq"]);
+ const only=client([new ProtocolError("quota_exhausted"),stop],{CHERRY_FREE_ROUTES:'{"work":["cloudflare"],"chat":["cloudflare"]}'});
+ for(let i=0;i<2;i++)assert.equal((await last17(only,phone69Count)).code,"quota_exhausted");
+ assert.equal(only.calls.length,1);
+ const isolated=client([stop]);
+ await events(await isolated.request(turn55("မင်္ဂလာပါ")));
+ assert.equal(isolated.calls[0].provider,"cloudflare");
+});
+test("Gemma quota on a short payout reply gives Groq the same context and one unsaved phone preview",async()=>{
+ for(const reply of ["၈၀","80","ရှစ်ဆယ်ပဲထားလိုက်ကွာ"]){
+  const b=phone69Rate(reply);
+  const c=client([new ProtocolError("quota_exhausted"),draft55({})]);
+  const out=await events(await c.request(b)),n=out.at(-1);
+  assert.deepEqual(c.calls.map(x=>x.provider),["cloudflare","groq"]);
+  assert.deepEqual(c.calls[0].p.messages,c.calls[1].p.messages);
+  assert.deepEqual(c.calls[0].p.tools,c.calls[1].p.tools);
+  assert.deepEqual(n.action,profile55);
+  assert.equal(out.filter(e=>e.type==="native_read").length,1);
+  assert.ok(!out.some(e=>e.type==="text_delta"));
+  const end=await events(await c.request(nextSegment(b,n,verified55)));
+  assert.equal(end.at(-1).status,"complete");
+  assert.match(responseText67(end),/မသိမ်း/);
+  assert.equal(c.calls.length,2);
+ }
+});
+test("a Groq 413 or changed rate after Gemma quota never bounces back or opens a preview",async()=>{
+ for(const bad of [await groqRefusal69(413),draft55({rate:"75"})]){
+  const c=client([new ProtocolError("quota_exhausted"),bad,draft55({})]);
+  const out=await events(await c.request(phone69Rate("၈၀")));
+  assert.equal(out.at(-1).type,"error");
+  assert.deepEqual(c.calls.map(x=>x.provider),["cloudflare","groq"]);
+  assert.ok(!out.some(e=>e.type==="native_read"||e.type==="text_delta"));
+ }
 });

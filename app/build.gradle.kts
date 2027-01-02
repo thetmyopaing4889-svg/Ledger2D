@@ -19,6 +19,20 @@ plugins {
 // a higher version explicitly. Local development without either stays at 1.
 val cherryAiPreview = providers.gradleProperty("cherryAiPreview").orNull == "true"
 val sidePreview = cherryAiPreview && providers.gradleProperty("cherryAiSideBySide").orNull == "true"
+// Never package the private model, fixture file, or standalone lab Activity.
+val cherryStopV2 = providers.gradleProperty("cherryStopV2").orNull == "true"
+require(!cherryStopV2 || cherryAiPreview)
+val pilotRoot = rootProject.file("experiments/cherry-hybrid-collaboration")
+val cherryPilotSources = tasks.register<Sync>("collectCherryPilotSources") {
+    from(pilotRoot.resolve("v9b-lab/app/src/main/java")) {
+        include(listOf("Suite","V9Decision","LabProtocol","TaskFlow","DecodeStream","DecodeBudget")
+            .map { "com/cherryai/pilot/$it.java" })
+    }
+    if (cherryStopV2) from(pilotRoot.resolve("native-finish/StopReceiver.java")) {
+        into("com/cherryai/pilot")
+    }
+    into(layout.buildDirectory.dir("generated/cherryPilot"))
+}
 val ciVersionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.let { raw ->
     requireNotNull(raw.toIntOrNull()) { "Invalid CI build number." }
 }
@@ -103,6 +117,14 @@ android {
         }
     }
     sourceSets {
+        getByName("release").java.srcDir("src/cherryDisabled/java")
+        getByName("debug").java.apply {
+            if (cherryAiPreview) {
+                srcDir("src/cherryCombined/java")
+                srcDir(if (cherryStopV2) "src/cherryV2/java" else "src/cherryStock/java")
+                srcDir(cherryPilotSources)
+            } else srcDir("src/cherryDisabled/java")
+        }
         // Share only the direct-import implementation, not src/debug as a whole.
         getByName("release").java.srcDir("src/debug/java/com/myanmar/cherrydirectcapture")
         getByName("testRelease").java.srcDir("src/testDebug/java/com/myanmar/cherrydirectcapture")
@@ -130,6 +152,10 @@ configurations.configureEach {
 }
 
 dependencies {
+    if (cherryAiPreview) {
+        debugImplementation(if (cherryStopV2) "com.cherryai.lab:litertlm-android:0.21.0-cherry-v2"
+            else "com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    }
     implementation(libs.androidx.core.ktx)
     // Tolerant HTML5 parser; mirrors the Colab HTMLParser's visible-text extraction.
     implementation("org.jsoup:jsoup:1.17.2")

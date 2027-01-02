@@ -68,7 +68,7 @@ export function sealStructuredTaskPlan(input){
  const plan=deepFreeze(structuredClone(input));structuredTaskPlanBrand.add(plan);return plan;
 }
 export function isStructuredTaskPlan(value){return value!==null&&typeof value==='object'&&structuredTaskPlanBrand.has(value);}
-function assertNoDuplicateKeys(source){
+export function assertNoDuplicateKeys(source){
  let i=0,duplicate=false;
  const ws=()=>{while(i<source.length&&/\s/.test(source[i]))i++;};
  const string=()=>{

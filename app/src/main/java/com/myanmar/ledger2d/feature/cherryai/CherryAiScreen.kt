@@ -472,6 +472,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
         var diagnosticError=""
         var draftCalls=0
         var negotiated=0
+        val comparison = CherryProfileComparison()
         var localReview:CherryEntryReview?=null
         var localProfile:CherryProfileReview?=null
         var localVoucher:CherryVoucherReview?=null
@@ -566,6 +567,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                         }
                         if(!allowed)throw CherryFailure("canceled")
                         val result=if(resumedPage!=null)resumedPage.readForAi(nativeRead,args,description) else nativeRead.readReviewed(scope,args,description,voucherEvidence,recorded=negotiated>=38,snapshotKey=candidateSnapshotKey,latestExtended=negotiated>=39)
+                        if(negotiated>=55 && scope==CherryDashboardRead.scope && resumedPage==null &&
+                            result.optString("scope")==scope && result.optString("status")=="ok"){
+                            comparison.checked(args.optString("view"))
+                        }
                         if(scope==result.optString("scope"))CherryReportCard.from(result,description)?.let{localReports.add(it)}
                         if(scope==CherryDashboardRead.scope && args.optString("view") in setOf("AGENT_DIGIT_LEDGER","AGENT_DIGIT_GROUPS")){
                             CherryDigitSheet.from(result,description)?.let{localDigits.add(it)}
@@ -579,6 +584,8 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                     }
                 },pageResume=resumedPage?.ticket,onPageTickets={receivedPageTickets=it}){ event ->
                     withContext(Dispatchers.Main.immediate){
+                        if(event.type=="native_result")comparison.accepted(
+                            event.nativeScope==CherryDashboardRead.scope && event.nativeStatus=="ok")
                         trace.observe(event,SystemClock.elapsedRealtime())
                         usage=usage.observe(event,System.currentTimeMillis())
                         stage=when(event.type){
@@ -669,7 +676,10 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 }
                 if(!keepDraft)prompt=if(attached==null)q else draft
             }finally{
-                attempts.record(trace.receipt(terminal,SystemClock.elapsedRealtime(),diagnosticError))
+                val key=attempts.record(trace.receipt(terminal,SystemClock.elapsedRealtime(),diagnosticError))
+                comparison.role(terminal)?.let { customer ->
+                    observeCherryProfile(context.applicationContext,scope,attempts,key,customer)
+                }
                 usage=usage.copy(running=false,interrupted=terminal!="complete")
                 stage=when(terminal){
                     "complete"->CherryActivity.Done
@@ -1170,6 +1180,7 @@ internal val LocalCherryAiAction = compositionLocalOf<(() -> Unit)?> { null }
                 TextButton({settings=false;memoryDialog=true},enabled=!archiveError){Text("AI မှတ်ဉာဏ် / စကားဝိုင်း Limit")}
             }else Text(if(token==null)"Cherry ကို အရင်ချိတ်ဆက်ပါ။" else "လက်ရှိအလုပ် ပြီးမှ ပြင်နိုင်ပါမယ်။")
         },diagnostics={
+            CherryLocalSettings(enabled=!busy&&!connecting)
             TextButton({settings=false;receiptIndex=0;diagnostics=true},enabled=!busy&&!connecting&&attempts.size>0){Text("AI စမ်းသပ်ချက်များ (Diagnostics) · ${attempts.size}")}
         },family={
             CherryFamilyPanel()

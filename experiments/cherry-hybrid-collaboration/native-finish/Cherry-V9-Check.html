@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="my"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Cherry · V9 ဖိုင်စစ်ဆေးရန်</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#140f14;color:#f9eff4;font:16px/1.95 system-ui,sans-serif}main{max-width:540px;margin:auto;padding:38px 23px}header{color:#ffaac6;font-size:13px;letter-spacing:2px}h1{font-size:25px;line-height:1.8;margin:24px 0 10px}p{color:#d9c8d1;margin:10px 0}section{padding:20px;border:1px solid #49303e;border-radius:22px;background:#231923;margin:24px 0}input{position:absolute;opacity:0;width:1px;height:1px}label,button{display:block;font:inherit;cursor:pointer;text-align:center;border:0;padding:11px;border-radius:30px;background:#ffa0be;color:#341221;font-weight:bold;width:100%}input:focus-visible+label{outline:3px solid white}input:disabled+label{opacity:.6}pre{font:14px/1.7 monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;color:#fff4f9}button{background:#513043;color:#ffd9e6;font-weight:normal}[hidden]{display:none}small{color:#bfaeb9}code{color:#ffc4d7}
+</style>
+<main><header>CHERRY　 /　 V9　 ·　 OFFLINE</header>
+<h1>အဆုံးသတ် token ကို စစ်မယ်</h1>
+<p>ဖုန်းထဲက V9 <code>model.litertlm</code> ကို ရွေးပါ။ ZIP ထဲမှာရှိရင် အရင်ဖြည်ပါ။</p>
+<section>
+<input type="file" id="file"><label for="file">V9 ဖိုင်ရွေးမယ်</label>
+<p id="status" role="status">ဖိုင်မရွေးရသေးပါ။</p>
+<pre id="out"></pre><button id="copy" hidden>ရလဒ် ကူးမယ်</button>
+</section>
+<small>ဒီဖိုင်ကို ဖုန်းထဲမှာပဲ စစ်ပါတယ်။ အင်တာနက် မလိုပါ။ မော်ဒယ်ကို မတင်ပါ၊ မပြင်ပါ။ စာရင်းတွေကိုလည်း မဖတ်ပါ။ ရလဒ်စာသားကိုပဲ ပြန်ပို့ပါ။</small>
+<noscript>Chrome မှာ ဖွင့်ပေးပါ။</noscript></main>
+<script>
+'use strict';
+const PIN='135dcebfa80bc63b5e8b8ca898b3f2549acfc6f8ad9caa1ad56885658af9ac11', SIZE=293306368;
+const verify=ok=>{if(!ok)throw Error('format')};
+const utf=new TextDecoder('utf-8',{fatal:true});
+function sections(buffer,size){
+ const d=new DataView(buffer),u32=p=>d.getUint32(p,true),offset=p=>p+u32(p);
+ function field(table,n){
+   const vt=table-d.getInt32(table,true),slot=4+n*2;
+   verify(vt>=32&&d.getUint16(vt,true)>=slot+2);
+   const rel=d.getUint16(vt+slot,true);
+   verify(rel>=4&&rel<d.getUint16(vt+2,true));return table+rel;
+ }
+ const root=offset(32),meta=offset(field(root,1)),list=offset(field(meta,0)),count=u32(list),result=[];
+ verify(count>0&&count<=512);
+ for(let i=0;i<count;i++){
+   const obj=offset(list+4+i*4),kind=d.getUint8(field(obj,3));
+   if(![4,5,6].includes(kind))continue;
+   const a=Number(d.getBigUint64(field(obj,1),true)),b=Number(d.getBigUint64(field(obj,2),true));
+   verify(a>=buffer.byteLength&&a<b&&b<=size&&b-a<=(kind===5?4194304:50331648));
+   result.push({a,b,kind});
+ }
+ return result;
+}
+function varint(bytes,pos){
+ let v=0;
+ for(let n=0;n<10;n++){
+   verify(pos.i<bytes.length);
+   const b=bytes[pos.i++];v+=(b&127)*2**(7*n);if(b<128)return v;
+ }
+ throw Error('varint');
+}
+function* fields(data){
+ const pos={i:0};let count=0;
+ while(pos.i<data.length){
+   const tag=varint(data,pos),k=Math.floor(tag/8),t=tag%8;
+   verify(k>0&&k<2**29&&++count<=600000);
+   if(t===0){yield [k,varint(data,pos)];continue}
+   verify(t===1||t===2||t===5);
+   const len=t===2?varint(data,pos):t===1?8:4;
+   verify(pos.i+len<=data.length);
+   if(t===2)yield [k,data.subarray(pos.i,pos.i+len)];
+   pos.i+=len;
+ }
+}
+function stops(data){
+ const result=[];
+ for(const [k,token] of fields(data)){
+   if(k!==2)continue;
+   verify(token instanceof Uint8Array&&token.length<=512&&result.length<64);
+   const union=[...fields(token)];verify(union.length===1);
+   const [[key,value]]=union;verify(value instanceof Uint8Array);
+   if(key===2){const str=utf.decode(value);verify(str.length>0&&str.length<=128);result.push({str});continue}
+   verify(key===1);const ids=[];
+   for(const [f,b] of fields(value)){
+     verify(f===1);
+     if(typeof b==='number')ids.push(b);
+     else{const p={i:0};while(p.i<b.length)ids.push(varint(b,p))}
+   }
+   verify(ids.length&&ids.length<=32&&ids.every(n=>Number.isInteger(n)&&n>=0&&n<2147483648));result.push({ids});
+ }
+ return result;
+}
+function spLookup(bytes,wanted){
+ const found=new Map();let id=0;
+ for(const [k,piece] of fields(bytes)){
+   if(k!==1)continue;
+   const first=fields(piece).next().value;
+   if(first&&first[0]===1&&first[1] instanceof Uint8Array){
+     const s=utf.decode(first[1]);if(wanted.has(s))found.set(s,id);
+   }
+   id++;if(found.size===wanted.size)break;
+ }
+ return found;
+}
+async function hfLookup(bytes,wanted){
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+ const reader=stream.getReader(),chunks=[];let size=0;
+ for(;;){const {value,done}=await reader.read();if(done)break;size+=value.length;
+   if(size>67108864){await reader.cancel();throw Error('limit')}chunks.push(value)}
+ const obj=JSON.parse(await new Blob(chunks).text()),map=new Map();
+ for(const token of wanted){
+   const id=obj.added_tokens?.find(x=>x.content===token)?.id??obj.model?.vocab?.[token];
+   if(Number.isSafeInteger(id)&&id>=0)map.set(token,id);
+ }
+ return map;
+}
+async function inspect(file){
+ const head=await file.slice(0,32).arrayBuffer(),v=new DataView(head);
+ verify(utf.decode(new Uint8Array(head,0,8))==='LITERTLM');
+ const end=Number(v.getBigUint64(24,true));verify(end>32&&end<=4194304&&end<file.size);
+ const all=sections(await file.slice(0,end).arrayBuffer(),file.size);
+ const md=all.filter(x=>x.kind===5); verify(md.length===1);
+ const read=async x=>new Uint8Array(await file.slice(x.a,x.b).arrayBuffer());
+ const values=stops(await read(md[0]));
+ const wanted=new Set(values.filter(x=>x.str).map(x=>x.str));let found=new Map();
+ const tok=all.filter(x=>x.kind!==5);
+ if(wanted.size&&tok.length===1)try{
+    const data=await read(tok[0]);
+    found=tok[0].kind===4?spLookup(data,wanted):await hfLookup(data,wanted);
+ }catch{}
+ const lines=values.map(x=>x.ids?'ids '+JSON.stringify(x.ids):
+    'string '+JSON.stringify(x.str)+' -> '+(found.get(x.str)??'unresolved'));
+ return ['format '+[8,12,16].map(i=>v.getUint32(i,true)).join('.'),'stop entries '+values.length,...lines].join('\n');
+}
+const el=id=>document.getElementById(id),file=el('file'),out=el('out'),statusText=el('status'),copy=el('copy');
+file.onchange=async()=>{
+ const f=file.files[0]; if(!f)return;
+ file.disabled=true;out.textContent='';copy.hidden=true;
+ try{
+   if(f.size!==SIZE)throw Error('size');
+   statusText.textContent='V9 ဖိုင်ကို စစ်နေပါတယ်…';
+   let hash='unverified';
+   if(globalThis.crypto?.subtle){
+     const bytes=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
+     const hex=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+     if(hex!==PIN)throw Error('hash');
+     hash='match';
+   }
+   out.textContent='Cherry V9 · file only\nSHA-256 '+hash+'\n'+await inspect(f);
+   statusText.textContent=hash==='match'?'V9 ဖိုင် ကိုက်ညီပါတယ်။ ရလဒ်ကို ကူးပို့ပါ။':'SHA-256 မစစ်နိုင်သေးပါ။ ရလဒ်ကို ကူးပို့ပါ။';
+   copy.hidden=false;
+ }catch(e){statusText.textContent=['size','hash'].includes(e.message)?'V9 ဖိုင်နဲ့ မကိုက်ပါ။ ဖိုင်ပြန်ရွေးပါ။':'ဖိုင်အချက်အလက်ကို မဖတ်နိုင်ပါ။ Chrome မှာ ပြန်ဖွင့်ပါ။'}
+ finally{file.disabled=false;file.value=''}
+};
+copy.onclick=async()=>{try{await navigator.clipboard.writeText(out.textContent);statusText.textContent='ကူးပြီးပါပြီ။'}catch{
+ const range=document.createRange();range.selectNodeContents(out);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);
+ statusText.textContent='ရလဒ်စာသားကို ဖိထားပြီး Copy နှိပ်ပါ။'
+}};
+</script></html>

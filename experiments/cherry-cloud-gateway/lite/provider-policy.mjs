@@ -3,14 +3,26 @@ import {MODELS,ProtocolError,buildPayload,normalizeStream,classifyHttp} from "..
 
 export const sandModel="deepseek/deepseek-v4.1-flash-1214:free";
 export const models=Object.freeze({...MODELS,sandbase:sandModel});
-const defaultRoutes={work:["groq","cloudflare"],chat:["cloudflare","groq"]};
+const defaultRoutes={work:["cloudflare","groq"],chat:["cloudflare","groq"]};
+
+// Same-isolate routing hint only. No background probes or assumed reset time.
+// The next new turn after the delay tests availability with its real request.
+export function gemmaRecovery(now=Date.now){
+ let until=0;
+ return {
+  observe(provider,code){
+   if(provider==="cloudflare"&&code==="quota_exhausted")until=now()+60000;
+  },
+  remaining(){return Math.max(0,until-now())}
+ };
+}
 const approved=e=>e.SANDBASE_FREE_REVIEWED==="true"&&
  typeof e.SANDBASE_API_KEY==="string"&&/^[!-~]{8,512}$/.test(e.SANDBASE_API_KEY)&&
  /^[a-f0-9]{64}$/.test(e.SANDBASE_FREE_PIN??"");
 
 // An explicit policy is exhaustive. Removing a provider excludes it from
 // preferences, fallback and resumed inferences. A malformed policy fails closed.
-export function providerOrder(env,preferred,preference,compatible){
+export function providerOrder(env,preferred,preference,compatible,legacyRole){
  let policy=defaultRoutes;
  if(env.CHERRY_FREE_ROUTES!==undefined){
   try{policy=JSON.parse(env.CHERRY_FREE_ROUTES)}catch{return []}
@@ -20,6 +32,9 @@ export function providerOrder(env,preferred,preference,compatible){
     list.every(k=>typeof k==="string"&&Object.hasOwn(models,k));
   }))return [];
  }
+ // Only a separately configured, asymmetric role policy requires legacy hints.
+ // With equal routes, Auto does not consult user text to pick a provider.
+ if(preference==="auto"&&legacyRole&&policy.work.join(",")!==policy.chat.join(","))preferred=legacyRole();
  const order=policy[preferred==="groq"?"work":"chat"].filter(k=>
   k!=="sandbase"||compatible&&approved(env));
  if(preference!=="auto"&&order.includes(preferred))

@@ -1,12 +1,13 @@
 # Cherry AI provider changes · isolated Dev candidate
 
-[Master plan §19.5](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) · [Research baseline](CHERRY_AI_TOKEN_TOOL_RESEARCH.md)
+[Master plan §§19.14–19.15](cherry-smart-ai-cloud-migration-master-plan-from-2205.md) · [Research baseline](CHERRY_AI_TOKEN_TOOL_RESEARCH.md)
 
 ## Operation
 
 The Lite Worker owns the allowed routes. Phone requests never set upstream URLs, credentials or model IDs. Global Lite, Dev and free-account gates remain mandatory. Only use accounts with no paid overflow. The Worker cannot guarantee that a provider will keep a free offer or prevent an upstream billing change after checking it.
 
-* Without `CHERRY_FREE_ROUTES`, work prefers Groq and chat prefers Cloudflare, with the existing alternate. To retire a route remove it from both arrays. To stop all new inference set `{"work":[],"chat":[]}`. A malformed policy closes both paths. A manual preference cannot reinstate an excluded route. This policy applies to Lite, not the separate historical experiment endpoints.
+* Without `CHERRY_FREE_ROUTES`, Auto tries Cloudflare Gemma first for both work and chat, with Groq as the alternate. Equal route lists skip the legacy question-based role selector. Only explicitly different lists use that selector in Auto. Check deployed configuration for an override before testing. To retire a route remove it from both arrays. To stop all new inference set `{"work":[],"chat":[]}`. A malformed policy closes both paths. A manual preference cannot reinstate an excluded route. This policy applies to Lite, not the separate historical experiment endpoints.
+* After a Cloudflare quota rejection (3036), keep a 60-second hint on the same Worker environment. During this delay a new Auto question can start on Groq, consuming the single switch allowance. A skipped open counts as no inference. Respect Groq backoff and stop if neither is available. When the hint expires, try Gemma on the next new Auto question. This is a local retry policy, with no shared quota estimate, reset guarantee or extra probe.
 * Example reversible work and chat policy with Groq disabled: `{"work":["cloudflare"],"chat":["cloudflare"]}`. Deploy configuration through the existing Worker controls. No phone update is needed to reorder already-supported providers.
 * A compatible protocol 55 phone advertises `X-Cherry-Providers: v1`. It accepts only the two legacy pairs and the dated SandBase free pair. Old Check 69 never receives SandBase. A new unrecognized model pair still needs compatibility review and a phone update. The header declares compatibility only, not user consent.
 * Explicit pre-output rejection may switch once. A signed continuation keeps its route and switch state. If the route is withdrawn, a verified local answer may finish, but additional inference stops. Do not replay an unknown transport outcome, a partial answer or a phone operation. Only the owner's verified local receipt proves a write.

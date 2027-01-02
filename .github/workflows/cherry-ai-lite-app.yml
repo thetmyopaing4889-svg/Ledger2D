@@ -4,6 +4,8 @@ on:
     branches: [feature/cherry-ai-from-2205-20261212, feature/cherry-ai-v53-integration-20261220]
     paths:
       - 'app/**'
+      - 'settings.gradle.kts'
+      - 'experiments/cherry-hybrid-collaboration/**'
       - 'experiments/cherry-cloud-gateway/lite/**'
       - 'experiments/cherry-cloud-gateway/gateway.lite-dev.mjs'
       - 'experiments/cherry-cloud-gateway/wrangler.lite-dev.toml'
@@ -24,6 +26,8 @@ jobs:
         run: |
           node lite/build-knowledge.mjs
           node --test *.test.mjs c1b/*.test.mjs c1c/*.test.mjs c1d/*.test.mjs c1e/*.test.mjs c1f/*.test.mjs lite/*.test.mjs
+      - name: Hybrid and knowledge regressions
+        run: node --test experiments/cherry-hybrid-collaboration/*.test.mjs experiments/cherry-knowledge-d2a/*.test.mjs
       - name: Validate versioned Worker without deployment
         run: |
           npm install --global wrangler@4
@@ -38,10 +42,12 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - name: Full-app regression, lint and isolated APK
+      - name: JVM stream, pin and framing checks
+        run: bash experiments/cherry-hybrid-collaboration/v9b-lab/tests/run.sh
+      - name: Single integrated side-by-side Preview for internal inspection
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon -PcherryAiPreview=true testDebugUnitTest lintDebug assembleDebug
+          ./gradlew --no-daemon -PcherryAiPreview=true -PcherryAiSideBySide=true testDebugUnitTest lintDebug assembleDebug
       - name: Inspect package and test results
         run: |
           set -euo pipefail
@@ -50,42 +56,26 @@ jobs:
           signer="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$aapt" dump badging "$apk" | grep -E "^package:|^application-label:"
-          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.ledger2d.cherryailite'"
+          "$aapt" dump badging "$apk" | grep -F "name='com.myanmar.ledger2d.cherryailite.check$GITHUB_RUN_NUMBER'"
           "$signer" verify "$apk"
           sha256sum "$apk"
           python3 - <<'PY'
           from pathlib import Path
+          from zipfile import ZipFile
           import xml.etree.ElementTree as E
+          with ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:
+              names=apk.namelist()
+              assert not any(n.endswith((".litertlm",".suite",".safetensors")) for n in names)
+              assert any(n.startswith("lib/arm64-v8a/") and "litertlm" in n.lower().replace("_","") for n in names)
+              assert any(b"Lcom/cherryai/pilot/CombinedV9;" in apk.read(n) for n in names if n.endswith(".dex"))
+          assert list(Path("app/build/test-results/testDebugUnitTest").glob("*CherryProfileComparisonTest.xml"))
           counts=dict(tests=0,failures=0,errors=0,skipped=0)
           for x in Path("app/build/test-results/testDebugUnitTest").glob("*.xml"):
               for k in counts: counts[k]+=int(E.parse(x).getroot().get(k,0))
           print("Full app regression",counts)
           assert counts["tests"]>0 and counts["failures"]==counts["errors"]==0
           PY
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: Cherry-AI-Full-App-${{ github.sha }}
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-      - name: Side-by-side preview without replacing existing app data
-        run: |
-          ./gradlew --no-daemon -PcherryAiPreview=true -PcherryAiSideBySide=true assembleDebug
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
-          signer="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
-          cp app/build/outputs/apk/debug/app-debug.apk Cherry-AI-Trial.apk
-          "$aapt" dump badging Cherry-AI-Trial.apk | grep -F "package: name='com.myanmar.ledger2d.cherryailite.check$GITHUB_RUN_NUMBER'"
-          "$aapt" dump badging Cherry-AI-Trial.apk | grep -F "application-label:'Cherry AI Check $GITHUB_RUN_NUMBER'"
-          "$signer" verify Cherry-AI-Trial.apk
-          sha256sum Cherry-AI-Trial.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Cherry-AI-Trial-${{ github.sha }}
-          path: Cherry-AI-Trial.apk
-          if-no-files-found: error
-          retention-days: 14
+      # Stock LiteRT cannot attest the stop reason. Keep this APK inside CI.
       - uses: actions/upload-artifact@v4
         if: always()
         with:

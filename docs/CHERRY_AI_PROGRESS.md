@@ -913,3 +913,87 @@ Restored the constrained host layout and removed the permanent graphics layer on
 - The owner's Dev v46 Auto / normal phone receipt records one GPT-OSS 120B attempt on Groq, no fallback or discovery, one both-scope native read in 22 ms and an accepted zero count. The two phone POSTs are the initial request and the signed result continuation. The Gateway requires two numeric counts for this scope and checks both for zero. No second model call. First text 1,852 ms. Completed and archived 1,902 ms. This establishes the read and transport outcome, not independent inspection of the displayed text or the underlying ledger.
 - Groq reported 7,122 input and 36 output (7,158 total). Cache and quota charges are unknown. Provider payload 36,957 bytes with 10,317 tool bytes and the full 13,415-byte instruction. The tool menu is 10,991 bytes smaller (51.6%) than the earlier 21,308-byte version. The prior rejection exposed no Groq token count and had zero prior messages, versus six here. Do not infer token savings from the older Gemma fallback, or generalize one direct success to every 413.
 - Next isolate a Myanmar-digit follow-up after a missing-rate question. Verify the requested profile and unsaved preview on the phone before any separate save decision. Keep the v46 deadline and scope unchanged.
+
+## 2027-01-01 · 135 · Cloud-led phone delegation, offline only
+
+- Recorded the owner’s Cloud-only dialogue decision in §19.10. [Pilot notes](../experiments/cherry-hybrid-collaboration/DELEGATION.md) cover three read tasks and inventory of 24 tools and 45 views. No Worker, device runtime or provider change.
+- Passed 35 new offline tests and 772 including gateway, Lite, C1b–f, collaboration and D2a tests on Node 24.24.0. No skips. Existing Groq trial fixtures verified. V9a historical outputs for the two rate tasks matched five individual expected actions. No confirmed finish and no authorized dispatch. Counts still need investigation.
+- Next compare one-pass count handling and two-pass compound reads. Test a fresh Cloud-generated assignment on a real device with completion evidence before using the result or deciding to retrain. No paid calls or data uploads.
+
+## 2027-01-01 · 136 · V9b phone lab and scoped count control
+
+- [V9b protocol and tests](../experiments/cherry-hybrid-collaboration/V9B.md). Cloud assigns one typed count scope. In the isolated bridge it goes through the existing receipt checks without asking the local model to infer the scope a second time. This addresses a routing failure in the control. It makes no claim that the V9 weights improved. Local decisions remain mandatory on the two rate experiments.
+- V9b uses an independent Android lab package. Stream completion, cancellation, failure and incomplete frames are distinguishable. Native stop reason remains unknown. Wrong lookups block dependent synthetic inputs. No live execution. Reuse existing private V9a suite and model only after a verified Android build.
+- Node 24.24.0 passed 784 tests, including 12 new cases. Java 21 JVM harness passed stream and dependency checks. All 17 input hashes match the independent evaluator. Full Android source compilation was checked against stubs only. No Android SDK build, handset run, model inference or paid calls in this step.
+
+## 2027-01-01 · 137 · Isolated V9b CI and handoff
+
+- Owner approved the separate Android lab build. The first compile referenced the generic lab folder lacking V9Decision.java. The follow-up commit restored that module. Net changes relative to the prior lab commit are 14 additions confined to the V9b module and its workflow. Original integration, main, 2205 and production remain unchanged remotely.
+- [Android check 53103683939](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/53103683939) succeeded at af2e385589bd057d211c3acdd50520b8fa4e95cb on experiment/cherry-local-lab-v9-20270101. Debug APK com.cherryai.pilot.offline.v9b, ARM64, min API 26. JVM stream checks, build, lint, alignment, signature and permissions passed. Independent download checks verified the CI artifact hash, APK SHA-256 f3efbd3bed993f1c3e93657e26cd470883010d5aa4bed6c7876f6954028d5735, manifest, ABI, suite and model pins. The Kotlin debug helper matches the V9a binary. No model or phone export is bundled.
+- Private phone ZIP SHA-256 378e8fa4707ab41fa38bd15f92f64e7686674dc244172e6cd1b347e03d55bbef. Reuse the pinned V9a suite with V9 model.litertlm. Next evaluate cherry-v9b-phone.jsonl with the V9b scorer. No device result, provider usage or retraining decision inferred.
+
+## 2027-01-01 · 138 · V9b phone evidence and count input correction
+
+- [Private run reviewed in aggregate](../experiments/cherry-hybrid-collaboration/V9B.md#phone-observations--2027-01-01). All 17 expected prompt hashes matched. 14/17 proposed actions matched. Original counts 0/3, single-field omission 3/3, explicit scope 3/3, fresh wording 3/3 and rate chains 5/5. Stream completion succeeded but native finish remained unknown in every row.
+- Removed the irrelevant unknown role from offline count probes. Confirmed exact phone prompt parity for the three corrected scopes. Replayed the pinned V9a controls with byte-identical historical report. Node 24.24.0 passed 785 tests across collaboration, gateway, Lite, C1b–f and D2a with no skips.
+- Defer V10. Agent and customer local steps totaled 8.039 and 13.529 seconds respectively. Next compare fewer local calls without weakening verification. No live reads, token measurements, release, provider changes or merge.
+
+## 2027-01-01 · 139 · Single local lookup and Cloud request comparison
+
+- [Offline experiment](../experiments/cherry-hybrid-collaboration/DELEGATION.md#single-local-lookup-comparison--2027-01-01) reduced scripted local proposals from 2 and 3 to 1 each with identical verified synthetic reads, including the customer parent. Native-only comparison returned the same data. V9a replay remained byte-identical. Pinned V9b replay rejected unknown finish with zero reads. No end-to-end speedup claimed.
+- Exercised the existing Lite handler for customer commission with a scripted provider. Three signed continuations and four outbound request bodies totaled 163,271 bytes. The hypothetical delegation and answer totaled 59,727 bytes. No provider token measurements. No live requests, new training, app build, deployment or merge.
+- Node 24.24.0 passed 799 tests including 14 new tests with no skips. Java stream and dependency checks passed with 17/17 private input hashes matching the JS evaluator. Both rate modes rejected ambiguous, stale, denied, cancelled and mismatched test cases.
+
+## 2027-01-01 · 140 · Runtime counter diagnostics and two-pass Cloud transport
+
+- Checked LiteRT-LM 0.21.0 Session and Message sources and the prior APK method inventory. Added revision 2 local counter diagnostics and independent scorer boundary checks. V9b revision 1 stays unknown for counters and native finish. Both recorded rate replays stopped before any reads. V9a replay was byte-identical.
+- Added an offline two-stage Groq stream experiment for two rate jobs. The host compares three execution modes with identical request bodies. Per-attempt reports retain missing usage, cancellation and late errors. Scripted answers and usage are test fixtures. No real tokens or phone latency measured.
+- Node 24.24.0 passed 809/809, no skips. JVM stream, cancellation, boundary and dependency checks passed with 17/17 matching private input hashes. Android source compiled against temporary stubs only. No new APK, installation, cloud inference, deployment, model training or merge. Next verify true termination versus output caps on hardware and actual provider usage on an approved synthetic route.
+
+## 2027-01-01 · 141 · Gemma quota handoff decision
+
+- Recorded the owner's requirement in §19.14. Two in-process protocol 55 Auto probes used the existing Lite handler and simulated Cloudflare error 3036. The same Burmese question reached Groq once. A scripted success completed, while a Groq 429 stopped without a loop.
+- Five existing targeted fallback, handoff, partial-output and preview tests passed. The new rate-turn experiment remains Groq-only. No live calls, runtime changes, deployment or production quota recovery claim.
+
+## 2027-01-01 · 142 · Gemma-first Auto and scoped handoff
+
+- Updated §19.15 and the Lite default. Chat and work use Gemma first. A confirmed quota rejection allows a single eligible handoff to Groq and starts a 60-second local retry delay. Signed work preserves its route and evidence. Explicit policies still apply. The default provider decision no longer uses question patterns. Protocol 55 task hints remain a separate review item.
+- Exercised signed identity and payout continuations, short Burmese and ASCII rate replies, one unsaved preview, changed-rate rejection, Groq 413, disabled routes, double rejection and recovery with a simulated clock. Both Cloud adapters carried the same synthetic delegation and results across three phone execution modes for two rate tasks. Tested handoff before and after phone work.
+- Node 24.24.0 passed 826/826 offline tests with zero skips. Replaying the recorded V9b phone outputs in both local modes for both rate jobs still produced unconfirmed_finish and zero reads. Next isolate device termination before claiming end-to-end readiness. No new phone run, live Cloud usage, measured savings, training, APK, deployment or merge.
+
+## 2027-01-01 · 143 · V9b.3 diagnostic controls and isolated build
+
+- Added [six standalone controls](../experiments/cherry-hybrid-collaboration/V9B.md#v9b3-finish-probes--2027-01-01). The pinned prior V9b log still has 17 complete frames and unknown native finish. Added variable caps, a deliberate cancel and bounded context pressure. The independent scorer validates the prompt hashes, limits and discarded data. No inferred stop, read authorization or cloud token credit.
+- Node 24.24.0 passed 831/831 offline tests with zero skips. JVM tests passed first-fragment cancellation, a late successful callback, truncation, invalid imports and dependency checks. Java and JS matched 17 ordinary prompt hashes plus six control identities and limits.
+- [CI 53133158944](https://github.com/thetmyopaing4889-svg/Ledger2D/actions/runs/53133158944) passed at c703892482c55b8e1a9a230e6e4c3ad9bf640de7 on the existing experiment/cherry-local-lab-v9-20270101 branch. Only eight lab sources and tests changed remotely. Android build, lint, signature, alignment, ARM64 and permission checks passed. Downloaded artifact SHA-256 731c15c48acbb74a1ec5f5eeb6da40d43c3a61f721a9eff452475752e76a7d86 and APK f7488f80d9ed8299f6c6c72d2db8c60d5e275eac2a5a88fb87f55ca595111159 matched. Verified V9b.3 method inventory, manifest and model/suite pins. APK contains no model, suite or phone log.
+- Private Cherry-Lab-V9b-3.zip SHA-256 4290dbd34051fc33be321fd158ffd9fc06e409df299906101dd1402fee5aeb8d. Same isolated lab package with a different CI debug certificate. Preserve external model and prior results before removing an old lab installation. Next evaluate cherry-v9b-finish.jsonl from the six-control button. No new hardware results, live Cloud requests, retraining, product release or 2205 merge.
+
+## 2027-01-01 · 144 · V9b.3 phone review
+
+- Verified all six device controls and compared the identity frame with the prior pinned run. The normal 4,091 ms step recorded 426 local prefill and 19 local decode tokens. The one-token limit returned done on an incomplete frame. Both 18 and 19 returned the reference frame at the boundary. Cancellation and the pressure error discarded all output.
+- Recorded the inference limitation and the next decision in §19.17. Two synthetic regression tests added. Node passed 833/833 with no skips. The offline default and quota-handoff routes made no read after an unconfirmed proposal. No private log committed, deployment, new build, cloud inference or training.
+
+## 2027-01-01 · 145 · Native stop prototype and Gemma rate trials
+
+- Master plan §19.18. The v0.21.0 C++ host probe passed 7,680 synthetic branch checks using the upstream detector. The patch applies to the pinned source and rejects drift. No runtime build or new device stop evidence. The old V9b.3 verdict stands.
+- The two Gemma rate tasks reached matching synthetic grants after role and field guidance. The final paired dispatch and answer measurements were 832 and 844 tokens. See DELEGATION.md for the earlier failures, reused dispatches, figures and wording problems. No Local inference, real phone reads or measured Groq fallback.
+- Node 24.24.0 passed 838/838 offline tests, zero skipped. JVM lab controls passed, including cancellation, malformed results, 17 prompt parity checks and six control identities and limits. No private captures, app changes, APK, deployment, training or merge.
+
+## 2027-01-01 · 146 · Stop ID, JNI host and quota continuity
+
+- §19.19 records the pinned source extension and the unverified Android boundary. The generated four-file diff passed application checks. The host receiver uses a separate typed terminal event. No stop ID was inferred from a past phone report.
+- 7,680 host branch checks, 1,024 JNI cases, 36 scripted Cloud route cases and seven offline inspector checks passed. Node passed 838/838 with no skips. The existing JVM lab checks passed with 17 prompt hashes and six control identities. No duplicate read during simulated quota handoff.
+- The real V9 file, full Android runtime build and hardware measurements remain outstanding. No APK, live provider call, new model, deployment or 2205 merge. The private offline inspection page contains no weights, logs or credentials.
+
+## 2027-01-02 · 147 · V9 metadata and matching stop sequences
+
+- Recorded the owner's offline hash match, format 1.9.0 and 17 stop entries in §19.20. The fourteen string lookups remain unresolved by the file inspector. The engine can convert strings into token sequences. Preserve the distinction between registered, matched and actionable.
+- The V2 patch passed application checks against pinned upstream sources. Host checks passed 7,680 branch cases, 2,816 JNI decisions and 120 routed simulations, with the three known IDs and synthetic supplementary sequences. Node passed 838/838 with no skips. JVM lab checks included 17 input hashes and six control identities.
+- Staged V9c Java compiled with API stubs. No Android SDK or Bazel available here. The remote V9 branch returned V7 build configuration, so no push or CI run. Full Android compilation, verified effective stop table and hardware testing remain outstanding. No live inference, product APK, deployment, training or merge.
+
+## 2027-01-02 · 148 · One integrated Preview, no separate V9c handoff
+
+- §19.21 replaces the standalone phone trial. The full app's Diagnostics settings accept the existing pinned suite and V9 export into private no-backup storage. Neither file nor the lab activity belongs in the APK. Release and ordinary debug builds use an empty adapter.
+- After a single successful profile read, protocol 55 receipt and archived answer, compare an agent or verified customer-pair profile proposal against the requested action. Only the role and verified state enter the fixed English task. No second read or Cloud call. This is a diagnostic comparison, not model-driven ledger execution. Counts retain their native path. Keep the delayed result attached to its own receipt and discard it after removal.
+- The stock runtime can report a frame but cannot attest a stop. The V2 target requires a separately built matching native and Kotlin AAR. No verified V2 AAR is available yet. The CI job inspects a single isolated Preview and publishes checks only. No separate phone test, production change or 2205 merge.
+- Local Node 838/838, pinned JVM suite, 17 prompt hashes and six control identities passed. Host API doubles checked both Preview adapters including invalid file replacements, missing model, mismatched role, timeout, cancellation and removal. No model inference in those tests. The local Gradle distribution was unavailable. Android build, end-to-end V2 evidence, actual model delegation, keyboard, Back and device acceptance remain open.
